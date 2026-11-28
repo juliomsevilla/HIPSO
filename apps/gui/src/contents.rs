@@ -260,6 +260,7 @@ impl App {
         let mut reorder: Option<Vec<Item>> = None;
         let mut act: Vec<(usize, LayerCmd)> = Vec::new();
         let mut cloud_solo: Option<usize> = None;
+        let mut cloud_splat: Option<usize> = None;
         let mut cloud_zoom: Option<usize> = None;
         let mut cloud_remove: Option<usize> = None;
         let mut clouds_zoom = false;
@@ -369,6 +370,7 @@ impl App {
                                             v.sym.legend(v.color)
                                         },
                                     ),
+                                    RefKind::Splat(_) => ("@lsplat", t.text, Vec::new()),
                                     _ => ("@lraster", t.text, Vec::new()),
                                 };
                                 (
@@ -413,12 +415,15 @@ impl App {
                             let open = memory_flag(ui, lid.with("open"), true);
                             let editing = self.active == Some(k) && self.edit_layer_on();
                             // tabla (solo capas vectoriales), zoom y quitar
+                            let is_splat = matches!(self.refs[k].kind, RefKind::Splat(_));
                             let actions: &[(&str, &str)] = if is_vec {
                                 &[
                                     ("@table", "Tabla de atributos"),
                                     ("@full", "Zoom a la capa"),
                                     ("@close", "Quitar la capa"),
                                 ]
+                            } else if is_splat {
+                                &[("@full", "Abrir el visor"), ("@close", "Quitar la capa")]
                             } else {
                                 &[("@full", "Zoom a la capa"), ("@close", "Quitar la capa")]
                             };
@@ -541,7 +546,11 @@ impl App {
                                             ui.close();
                                         }
                                     };
-                                    item(ui, "Zoom a la capa", LayerCmd::Zoom);
+                                    if is_splat {
+                                        item(ui, "Abrir el visor", LayerCmd::Zoom);
+                                    } else {
+                                        item(ui, "Zoom a la capa", LayerCmd::Zoom);
+                                    }
                                     if is_vec {
                                         item(ui, "Tabla de atributos", LayerCmd::Table);
                                         item(ui, "Editar esta capa", LayerCmd::Edit);
@@ -757,6 +766,18 @@ impl App {
                                                 cloud_solo = Some(k);
                                                 ui.close();
                                             }
+                                            let las = p.extension().is_some_and(|e| {
+                                                e.eq_ignore_ascii_case("las") || e.eq_ignore_ascii_case("laz")
+                                            });
+                                            if ui
+                                                .add_enabled(las, egui::Button::new("Ver en el visor de splats"))
+                                                .on_disabled_hover_text("Solo se convierten las nubes LAS y LAZ.")
+                                                .on_hover_text("Convierte la nube en una escena de Gaussian Splatting (una gaussiana por punto, con uno de cada tantos si pasa de 6 millones) y la abre en la ventana del visor.")
+                                                .clicked()
+                                            {
+                                                cloud_splat = Some(k);
+                                                ui.close();
+                                            }
                                             ui.separator();
                                             if ui.add_enabled(place > 0, egui::Button::new("Subir en el orden de dibujo")).clicked() {
                                                 cloud_move = Some((k, place - 1));
@@ -911,6 +932,10 @@ impl App {
         if let Some((k, to)) = cloud_move {
             self.move_cloud(k, to);
         }
+        if let Some(k) = cloud_splat {
+            let path = self.clouds[k].clone();
+            self.add_splat(ctx, path);
+        }
         if let Some(k) = cloud_solo
             && k < 64
         {
@@ -972,6 +997,9 @@ impl App {
         if r.arrow {
             set_flag(ui, id, !open);
         }
+        // las capas de servicios web (WMS, WMTS, XYZ) van bajo el mapa base y se ven aunque este
+        // esté apagado
+        self.web_rows(ui, t);
         let Some(bm) = self.basemap.as_mut().filter(|b| b.on && open) else {
             return;
         };
@@ -1004,4 +1032,71 @@ impl App {
             });
         });
     }
+    /// Las filas de las capas de servicios web: casilla, nombre, opacidad y quitar, y un botón para
+    /// añadir otra.
+    fn web_rows(&mut self, ui: &mut egui::Ui, t: &Tokens) {
+        let mut remove: Option<usize> = None;
+        let mut up: Option<usize> = None;
+        if let Some(bm) = self.basemap.as_mut() {
+            for k in 0..bm.web.len() {
+                let id = egui::Id::new(("contents_web", k));
+                let on = bm.web[k].on;
+                let o = row(
+                    ui,
+                    t,
+                    id,
+                    &RowSpec {
+                        depth: 1,
+                        arrow: None,
+                        check: Some(if on { Check::On } else { Check::Off }),
+                        icon: Some(("@basemap", t.accent)),
+                        swatch: None,
+                        label: bm.web[k].name.clone(),
+                        bold: false,
+                        selected: false,
+                        dim: !on,
+                        actions: &[("@above", "Subir en el orden de dibujo"), ("@close", "Quitar el servicio web")],
+                    },
+                );
+                if o.check {
+                    bm.web[k].on = !on;
+                }
+                match o.action {
+                    Some(0) => up = Some(k),
+                    Some(1) => remove = Some(k),
+                    _ => {}
+                }
+                if on {
+                    ui.horizontal(|ui| {
+                        ui.add_space(INDENT * 2.0 + 24.0);
+                        ui.label(egui::RichText::new("Opacidad").color(t.weak).size(11.0));
+                        ui.add(egui::Slider::new(&mut bm.web[k].opacity, 0.0..=1.0).show_value(false));
+                    });
+                    if let Some(e) = bm.error_of(&bm.web[k]) {
+                        ui.horizontal(|ui| {
+                            ui.add_space(INDENT * 2.0 + 24.0);
+                            ui.add(egui::Label::new(egui::RichText::new(e).color(Color32::from_rgb(220, 90, 80)).size(11.0)).wrap());
+                        });
+                    }
+                }
+            }
+            if let Some(k) = remove
+                && k < bm.web.len()
+            {
+                bm.web.remove(k);
+            }
+            if let Some(k) = up
+                && k + 1 < bm.web.len()
+            {
+                bm.web.swap(k, k + 1);
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(INDENT + 6.0);
+            if ui.small_button("＋ Servicio web…").on_hover_text("Añadir una capa WMS, WMTS, WFS o de teselas XYZ").clicked() {
+                self.open_web_dialog();
+            }
+        });
+    }
+
 }

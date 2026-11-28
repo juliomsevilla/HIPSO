@@ -709,7 +709,7 @@ impl App {
             .filter_map(|(k, r)| match &r.kind {
                 RefKind::Vector(_) => Some((Src::Layer(k), format!("{} (capa)", r.name))),
                 RefKind::Raster { .. } => Some((Src::Layer(k), format!("{} (ráster)", r.name))),
-                RefKind::Image(_) => None,
+                RefKind::Image(_) | RefKind::Splat(_) => None,
             })
             .collect();
         if self.store.is_some() {
@@ -735,7 +735,7 @@ impl App {
             Src::Layer(k) => match &self.refs.get(k)?.kind {
                 RefKind::Vector(v) => Some(Data::Vector(v)),
                 RefKind::Raster { grid, .. } => Some(Data::Raster(grid)),
-                RefKind::Image(_) => None,
+                RefKind::Image(_) | RefKind::Splat(_) => None,
             },
             Src::Points => self.store.as_deref().map(Data::Points),
         }

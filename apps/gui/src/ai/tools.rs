@@ -206,6 +206,8 @@ fn list_tools(group: &str) -> String {
     let mut out = String::new();
     for (g, list) in by_group {
         out.push_str(&format!("{g}:\n"));
+        // un grupo largo (Vectorial) lleva una descripción corta para que quepa entero en la respuesta
+        let width = if list.len() > 25 { 55 } else { 150 };
         for e in list {
             if want.is_empty() {
                 out.push_str(&format!("  {} ({})\n", e.tool, e.title));
@@ -213,7 +215,7 @@ fn list_tools(group: &str) -> String {
                 let about = d
                     .tool(e.tool)
                     .and_then(|t| t.body.lines().find(|l| !l.trim().is_empty()))
-                    .map_or(String::new(), |l| cut(l.trim(), 150));
+                    .map_or(String::new(), |l| cut(l.trim(), width));
                 out.push_str(&format!("  {} ({}): {about}\n", e.tool, e.title));
             }
         }
@@ -743,6 +745,63 @@ mod tests {
         // los resultados nunca pasan del tope
         let big = run("leer_seccion", &Json::Obj(vec![("id".into(), Json::Str("m10".into()))]), &env).text;
         assert!(big.chars().count() <= CAP + 400);
+    }
+
+    /// Lo nuevo (servicios web, consultas, estadísticas por grupos, tablas dinámicas, ajuste, formas,
+    /// etiquetas y relaciones) está en lo que el asistente puede buscar, listar y explicar.
+    #[test]
+    fn the_assistant_sees_the_new_tools_and_features() {
+        let env = Env::default();
+        let help = |n: &str| run("ayuda_herramienta", &Json::Obj(vec![("nombre".into(), Json::Str(n.into()))]), &env).text;
+        for (tool, needle) in [
+            ("query", "--layer"),
+            ("group-stats", "--values"),
+            ("pivot", "--cols"),
+            ("web-layers", "WMS"),
+            ("wfs-download", "--bbox"),
+            ("hypsometry", "--bins"),
+            ("table-to-points", "--epsg"),
+        ] {
+            let h = help(tool);
+            assert!(h.contains(needle), "{tool}: {h}");
+        }
+        let l = run("listar_herramientas", &Json::Obj(vec![("grupo".into(), Json::Str("vectorial".into()))]), &env).text;
+        for tool in ["query", "group-stats", "pivot", "web-layers", "wfs-download"] {
+            assert!(l.contains(tool), "{tool} no está en la lista de Vectorial: {l}");
+        }
+        let search = |q: &str| run("buscar_manual", &Json::Obj(vec![("consulta".into(), Json::Str(q.into()))]), &env).text;
+        for (q, needle) in [
+            ("tabla dinámica", "dinámica"),
+            ("servicio web WMS WFS", "WMS"),
+            ("ajuste del cursor intersección", "ntersecci"),
+            ("rectángulo girado círculo digitalizar", "rcunferencia"),
+            ("relaciones de uno a muchos", "uno a muchos"),
+            ("consulta SQL JOIN GROUP BY", "Consulta SQL"),
+            ("reglas de solape de etiquetas", "pisan"),
+            ("GML orden de los ejes", "GML"),
+        ] {
+            let r = search(q);
+            assert!(r.contains(needle), "«{q}» no encuentra «{needle}»: {r}");
+        }
+    }
+
+    /// Las órdenes nuevas se pueden encadenar en un flujo que el asistente arma y se valida.
+    #[test]
+    fn a_flow_chains_the_new_tools() -> hipso_core::Result<()> {
+        let Some(schema) = schema() else { return Ok(()) };
+        let dir = std::env::temp_dir().join(format!("hipso_ai_flows2_{}", std::process::id()));
+        let env = Env { layers: Vec::new(), schema: Some(Arc::new(schema)), flows_dir: Some(dir.clone()) };
+        let args = Json::parse(
+            r#"{"nombre":"WFS a tabla dinámica","entradas":[],
+            "pasos":[{"id":"descarga","herramienta":"wfs-download","opciones":{"url":"https://ejemplo.es/wfs","layer":"au:Unit"}},
+                     {"id":"grupos","herramienta":"group-stats","opciones":{"values":["area"],"by":["nivel"]},"entradas":{"input":"descarga"}},
+                     {"id":"dinamica","herramienta":"pivot","opciones":{"rows":["nivel"],"cols":"tipo"},"entradas":{"input":"descarga"}},
+                     {"id":"consulta","herramienta":"query","opciones":{"sql":"SELECT count(*) FROM descarga"},"entradas":{"layers":"descarga"}}]}"#,
+        )?;
+        let out = create_flow(&args, &env);
+        assert!(out.flow.is_some(), "{}", out.text);
+        let _ = std::fs::remove_dir_all(dir);
+        Ok(())
     }
 
     #[test]

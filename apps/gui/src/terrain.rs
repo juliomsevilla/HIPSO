@@ -1,5 +1,7 @@
 //! Análisis del terreno (Superficies): pendiente, orientación, sombreado, curvaturas, rugosidad,
-//! TRI, TPI, depresiones, flujo acumulado, humedad, cauces, subcuencas y cuenca visual de un MDT.
+//! TRI, TPI, depresiones, flujo acumulado (D8 o multidireccional), humedad, cauces, subcuencas, MDT
+//! sin depresiones (desbaste), altura sobre el cauce, aperturas, factor de visión del cielo y cuenca
+//! visual de un MDT.
 
 use super::*;
 use crate::numfield::NumField;
@@ -23,6 +25,15 @@ pub struct TerrainTool {
     pub target: f64,
     pub max_distance: f64,
     pub edges: terrain::Edges,
+    /// Flujo y TWI: reparto multidireccional en lugar de D8.
+    pub multidirectional: bool,
+    pub exponent: f64,
+    /// Productos de drenaje: desbastar las depresiones con salida cerca.
+    pub breach: bool,
+    pub breach_depth: f64,
+    pub breach_length: f64,
+    /// Aperturas y factor de visión del cielo: direcciones.
+    pub directions: usize,
 }
 
 impl TerrainTool {
@@ -36,7 +47,15 @@ impl TerrainTool {
             z_factor: 1.0,
             azimuth: 315.0,
             altitude: 45.0,
-            radius: 10.0,
+            // el horizonte pide un radio mayor que el de la posición topográfica
+            radius: if matches!(
+                product,
+                Product::OpennessPositive | Product::OpennessNegative | Product::SkyView
+            ) {
+                50.0
+            } else {
+                10.0
+            },
             threshold_ha: 1.0,
             observer_x: String::new(),
             observer_y: String::new(),
@@ -44,6 +63,12 @@ impl TerrainTool {
             target: 0.0,
             max_distance: 1000.0,
             edges: terrain::Edges::NoData,
+            multidirectional: false,
+            exponent: hipso_core::hydro::FREEMAN_EXPONENT,
+            breach: false,
+            breach_depth: 5.0,
+            breach_length: 100.0,
+            directions: 8,
         }
     }
 }
@@ -84,6 +109,21 @@ fn help(p: Product) -> &'static str {
             "Celdas por las que vierte al menos la superficie indicada: la red de drenaje."
         }
         Product::Subbasins => "Cuenca de cada tramo de la red de drenaje, numeradas desde 1.",
+        Product::Breached => {
+            "El MDT sin depresiones: las que tienen una salida cerca se desbastan con un canal mínimo hasta la primera celda más baja, y las demás se rellenan. Sirve como MDT corregido para seguir el agua sin colmatar cauces con puentes o alcantarillas."
+        }
+        Product::Hand => {
+            "Altura de cada celda sobre el cauce al que drena (HAND): 0 en el cauce, lo que sube el terreno sobre él en las laderas. Las celdas que salen del mapa sin encontrar un cauce quedan vacías."
+        }
+        Product::OpennessPositive => {
+            "Cuánto cielo ve cada celda hasta el radio (apertura positiva, Yokoyama et al.): 90° en el llano, más en cumbres y lomas, menos en hondonadas."
+        }
+        Product::OpennessNegative => {
+            "Cuánto terreno rodea a la celda por encima, hasta el radio (apertura negativa): alta en vaguadas y hoyos, baja en cumbres."
+        }
+        Product::SkyView => {
+            "Fracción de cielo que ve cada celda, de 0 a 1 (Zakšek et al.): 1 con el cielo entero a la vista, hacia 0 en un barranco estrecho."
+        }
         Product::Viewshed => {
             "Qué celdas ve un observador (1 las ve, 0 no). El resto, fuera del alcance, queda vacío."
         }
@@ -162,7 +202,23 @@ impl App {
                             ui.add(NumField::new(&mut t.radius).range(0.1..=10000.0).suffix(" m"));
                         });
                     }
-                    Product::Streams | Product::Subbasins => {
+                    Product::OpennessPositive | Product::OpennessNegative | Product::SkyView => {
+                        ui.horizontal(|ui| {
+                            ui.label("Radio");
+                            ui.add(NumField::new(&mut t.radius).range(1.0..=10000.0).suffix(" m"));
+                            ui.label("Direcciones");
+                            egui::ComboBox::from_id_salt("terrain_directions")
+                                .selected_text(t.directions.to_string())
+                                .width(60.0)
+                                .show_ui(ui, |ui| {
+                                    for d in [8usize, 16, 32] {
+                                        ui.selectable_value(&mut t.directions, d, d.to_string());
+                                    }
+                                });
+                        });
+                        ui.label(egui::RichText::new("Hasta dónde mira cada celda y en cuántas direcciones. Un radio de 50 m en un MDT de 1 m es lo habitual; con un radio grande el cálculo tarda más (crece con el radio dividido entre la celda).").color(weak).size(11.0));
+                    }
+                    Product::Streams | Product::Subbasins | Product::Hand => {
                         ui.horizontal(|ui| {
                             ui.label("Superficie mínima que vierte");
                             ui.add(NumField::new(&mut t.threshold_ha).range(0.0001..=100000.0).suffix(" ha"));
@@ -185,6 +241,41 @@ impl App {
                         });
                     }
                     _ => {}
+                }
+                // lo que sigue el agua: cómo se reparte y qué se hace con las depresiones
+                if matches!(t.product, Product::FlowAccumulation | Product::Wetness) {
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut t.multidirectional, "Flujo multidireccional (Freeman)");
+                        if t.multidirectional {
+                            ui.label("Exponente");
+                            ui.add(NumField::new(&mut t.exponent).range(0.5..=10.0));
+                        }
+                    });
+                    ui.label(egui::RichText::new("Reparte el agua de cada celda entre todas las vecinas más bajas, en proporción a la pendiente: en las laderas se dispersa y en los valles se reúne. Sin marcar (D8) toda va a la vecina de mayor descenso. El exponente 1,1 es el de Freeman.").color(weak).size(11.0));
+                }
+                if matches!(
+                    t.product,
+                    Product::FlowAccumulation
+                        | Product::Wetness
+                        | Product::Streams
+                        | Product::Subbasins
+                        | Product::Hand
+                        | Product::Breached
+                ) {
+                    if t.product == Product::Breached {
+                        t.breach = true;
+                    } else {
+                        ui.checkbox(&mut t.breach, "Desbastar las depresiones con salida cerca");
+                    }
+                    if t.breach {
+                        ui.horizontal(|ui| {
+                            ui.label("Profundidad máxima");
+                            ui.add(NumField::new(&mut t.breach_depth).range(0.01..=1000.0).suffix(" m"));
+                            ui.label("Longitud máxima");
+                            ui.add(NumField::new(&mut t.breach_length).range(1.0..=100000.0).suffix(" m"));
+                        });
+                        ui.label(egui::RichText::new("De cada depresión de una celda se busca el camino más barato hasta una celda más baja o el borde, y se excava un canal hasta la altura de la depresión; las que no tienen salida a esa distancia, o a las que se llega por terreno que habría que bajar más que la profundidad máxima, se rellenan. Así un cauce con un puente o una alcantarilla sigue siendo un cauce.").color(weak).size(11.0));
+                    }
                 }
                 if matches!(
                     t.product,
@@ -242,6 +333,10 @@ impl App {
                 (job.azimuth, job.altitude) = (t.azimuth, t.altitude);
                 job.radius = t.radius;
                 job.threshold = t.threshold_ha * 10_000.0;
+                job.multidirectional = t.multidirectional;
+                (job.exponent, job.breach) = (t.exponent, t.breach);
+                (job.breach_depth, job.breach_length) = (t.breach_depth, t.breach_length);
+                job.directions = t.directions;
                 job.observer = num(&t.observer_x)
                     .zip(num(&t.observer_y))
                     .map(|(x, y)| [x, y]);

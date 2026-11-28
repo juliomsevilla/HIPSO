@@ -601,7 +601,7 @@ impl Tools {
                     if ui.button("…").clicked()
                         && let Some(p) = pick_file(
                             "Unidades de muestreo",
-                            &["shp", "geojson", "json", "gpkg", "kml", "kmz", "csv", "txt"],
+                            &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "txt"],
                         )
                     {
                         self.s2.file = p.display().to_string();
@@ -714,7 +714,7 @@ impl Tools {
                             .desired_width(220.0),
                     );
                     if ui.button("…").clicked()
-                        && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz"])
+                        && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
                     {
                         self.s2.limit = p.display().to_string();
                     }

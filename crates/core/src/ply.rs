@@ -15,14 +15,14 @@ use crate::las::{Reader, Writer, WriterOptions, epsg_record};
 use crate::{Error, Result, check_cancel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Format {
+pub(crate) enum Format {
     Ascii,
     Little,
     Big,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     I8,
     U8,
     I16,
@@ -61,7 +61,7 @@ impl Kind {
         matches!(self, Kind::F32 | Kind::F64)
     }
 
-    fn read(self, b: &[u8], big: bool) -> f64 {
+    pub(crate) fn read(self, b: &[u8], big: bool) -> f64 {
         macro_rules! num {
             ($t:ty, $n:expr) => {{
                 let a: [u8; $n] = b[..$n].try_into().unwrap_or([0; $n]);
@@ -85,24 +85,24 @@ impl Kind {
     }
 }
 
-struct Prop {
-    name: String,
-    kind: Kind,
-    offset: usize,
+pub(crate) struct Prop {
+    pub(crate) name: String,
+    pub(crate) kind: Kind,
+    pub(crate) offset: usize,
 }
 
-struct Header {
-    format: Format,
-    vertices: u64,
-    props: Vec<Prop>,
-    stride: usize,
+pub(crate) struct Header {
+    pub(crate) format: Format,
+    pub(crate) vertices: u64,
+    pub(crate) props: Vec<Prop>,
+    pub(crate) stride: usize,
 }
 
-fn bad(what: &str) -> Error {
+pub(crate) fn bad(what: &str) -> Error {
     Error::Format(format!("PLY: {what}"))
 }
 
-fn read_header<R: BufRead>(r: &mut R) -> Result<Header> {
+pub(crate) fn read_header<R: BufRead>(r: &mut R) -> Result<Header> {
     let mut line = String::new();
     r.read_line(&mut line)?;
     if line.trim() != "ply" {

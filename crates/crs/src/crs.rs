@@ -55,6 +55,11 @@ mod wkt1_write;
 mod wkt2;
 
 pub(crate) use def::Def;
+pub use grid::{GridNeed, with_all_grids_assumed};
+#[cfg(not(target_family = "wasm"))]
+pub use grid::{grid_search_dirs, installed_proj_dirs, locate_grid};
+#[cfg(not(target_family = "wasm"))]
+pub use grid::fetch_grid;
 pub use grid::{
     GridOptions, register_grid, reset_grid_cache, set_grid_options, set_grid_search_paths,
     set_network_enabled,
@@ -973,6 +978,29 @@ pub struct TransformOptions {
     pub target_ellipsoidal_height: bool,
 }
 
+/// Una transformación candidata entre dos sistemas y las rejillas que necesita
+/// ([`Transformer::grid_needs`]).
+#[derive(Debug, Clone)]
+pub struct OperationNeeds {
+    /// El nombre en EPSG (las dos separadas por « + » si es una cadena).
+    pub name: String,
+    /// Si es una transformación de alturas (geoide) y no de datum horizontal.
+    pub vertical: bool,
+    /// Su precisión en metros, negativa si no se conoce.
+    pub accuracy: f64,
+    /// Su área de uso: oeste, sur, este y norte en grados.
+    pub bounds: Option<[f64; 4]>,
+    /// Las rejillas que requiere (vacío: no necesita ninguna).
+    pub grids: Vec<grid::GridNeed>,
+}
+
+impl OperationNeeds {
+    /// Si se puede usar con lo que hay instalado.
+    pub fn usable(&self) -> bool {
+        self.grids.iter().all(|g| g.optional || g.path.is_some() || g.builtin)
+    }
+}
+
 /// Transforma coordenadas de un sistema a otro, como lo hace GDAL: unidades lineales y angulares,
 /// orden de ejes y meridianos origen como los definen los sistemas y, cuando los datums difieren,
 /// la transformación de datum que GDAL (PROJ) elige para cada punto entre las que lista para el
@@ -1225,6 +1253,50 @@ impl Transformer {
             same_vertical_datum,
             src_horizontal,
         })
+    }
+
+    /// Las transformaciones de datum y de alturas que se consideran para este par, por orden de
+    /// preferencia, con las rejillas que cada una necesita y dónde están. La que se usa para un
+    /// punto depende de su posición y de qué rejillas hay: la primera cuya área lo contiene y cuyas
+    /// rejillas están.
+    pub fn grid_needs(&self) -> Vec<OperationNeeds> {
+        let describe = |ops: &[std::sync::Arc<datum::Op>], vertical: bool| {
+            let grids: Vec<grid::GridNeed> = {
+                let mut seen = std::collections::HashSet::new();
+                ops.iter()
+                    .flat_map(|o| o.grids())
+                    .filter(|(n, _)| seen.insert(n.clone()))
+                    .map(|(n, opt)| grid::need(&n, opt))
+                    .collect()
+            };
+            let name = ops
+                .iter()
+                .map(|o| o.name.clone())
+                .filter(|n| !n.is_empty())
+                .collect::<Vec<_>>()
+                .join(" + ");
+            OperationNeeds {
+                name,
+                vertical,
+                accuracy: ops.iter().map(|o| o.accuracy).fold(0.0, |a, b| {
+                    if a < 0.0 || b < 0.0 { -1.0 } else { a + b }
+                }),
+                bounds: ops.first().map(|o| o.bounds),
+                grids,
+            }
+        };
+        let mut out: Vec<OperationNeeds> = self
+            .route
+            .candidates()
+            .iter()
+            .map(|c| describe(c, false))
+            .collect();
+        out.extend(
+            self.vertical_ops
+                .iter()
+                .map(|(o, _)| describe(std::slice::from_ref(o), true)),
+        );
+        out
     }
 
     /// Transforma un punto.
@@ -2146,5 +2218,32 @@ mod tests {
             "{w}"
         );
         assert_eq!(SpatialRef::from_wkt(&w).epsg, Some(2263));
+    }
+}
+
+#[cfg(test)]
+mod grid_needs_tests {
+    use super::*;
+
+    /// ED50 a ETRS89 lista, entre sus candidatas, las de las rejillas del IGN que vienen incluidas, y
+    /// ninguna rejilla se da por perdida aunque no haya carpetas de rejillas (las pruebas no ven las
+    /// del equipo).
+    #[test]
+    fn ed50_to_etrs89_lists_the_builtin_spanish_grids() {
+        let a = SpatialRef::parse("EPSG:4230").expect("ED50");
+        let b = SpatialRef::parse("EPSG:4258").expect("ETRS89");
+        let t = grid::with_all_grids_assumed(|| Transformer::new(&a, &b)).expect("transformer");
+        let ops = t.grid_needs();
+        assert!(!ops.is_empty());
+        let with_grids: Vec<_> = ops.iter().filter(|o| !o.grids.is_empty()).collect();
+        assert!(!with_grids.is_empty(), "debe haber una operación con rejilla");
+        assert!(
+            with_grids
+                .iter()
+                .flat_map(|o| &o.grids)
+                .any(|g| g.builtin),
+            "alguna rejilla es la incluida del IGN"
+        );
+        assert!(with_grids.iter().any(|o| o.usable()));
     }
 }

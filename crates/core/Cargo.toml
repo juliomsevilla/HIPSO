@@ -18,6 +18,8 @@ png.workspace = true
 zune-jpeg.workspace = true
 jpeg-encoder.workspace = true
 e57.workspace = true
+roxmltree.workspace = true
+ureq.workspace = true
 geo = "0.33"
 
 [lints]

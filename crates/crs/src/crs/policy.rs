@@ -208,6 +208,17 @@ mod tests {
     }
 
     #[test]
+    fn point_outside_every_operation_area_is_refused_when_strict() {
+        // EPSG:23028 (ED50 / UTM 28N) solo vale para Irlanda en el mar; en Canarias ninguna
+        // operación cubre el punto y se usa otra que no le corresponde.
+        let tr = t("EPSG:23028", "EPSG:25828");
+        let (x, y) = (450_000.0, 3_100_000.0);
+        let (_, n) = tr.transform_checked(x, y, 0.0, Policy::LENIENT).unwrap();
+        assert!(n.contains(Approximation::NextBestOperation), "{n:?}");
+        assert!(tr.transform_checked(x, y, 0.0, Policy::STRICT).is_err());
+    }
+
+    #[test]
     fn unknown_datum_is_noted_and_refused_when_strict() {
         // Un sistema definido solo por su elipsoide no tiene datum desde el que desplazar.
         let tr = t("+proj=utm +zone=30 +ellps=intl +units=m +no_defs", "EPSG:25830");

@@ -1,6 +1,7 @@
 //! Análisis de terreno sobre un MDT (o cualquier rejilla de alturas): pendiente, orientación,
 //! sombreado, curvaturas, rugosidad, escabrosidad e índices de posición (ventanas 3x3), los
-//! productos de drenaje de [`crate::hydro`] y la cuenca visual de [`crate::viewshed`]. Cada
+//! productos de drenaje de [`crate::hydro`], la apertura del terreno y el factor de visión del cielo
+//! ([`horizon`]) y la cuenca visual de [`crate::viewshed`]. Cada
 //! producto es un GeoTIFF del tamaño de la entrada; la rejilla se lee una vez y cada ventana se
 //! ejecuta en paralelo por filas.
 //!
@@ -45,11 +46,21 @@ pub enum Product {
     Streams,
     /// Cuencas de los tramos de cauce, numeradas.
     Subbasins,
+    /// El MDT sin depresiones: desbastadas las que tienen salida cerca y rellenadas las demás.
+    Breached,
+    /// Altura de cada celda sobre el cauce al que drena (HAND).
+    Hand,
+    /// Apertura positiva: cuánto cielo ve la celda (alta en cumbres y lomas).
+    OpennessPositive,
+    /// Apertura negativa: cuánto terreno la rodea por encima (alta en vaguadas y hoyos).
+    OpennessNegative,
+    /// Factor de visión del cielo: la fracción de cielo visible, de 0 a 1.
+    SkyView,
     Viewshed,
 }
 
 impl Product {
-    pub const ALL: [Product; 15] = [
+    pub const ALL: [Product; 20] = [
         Product::Slope,
         Product::Aspect,
         Product::Hillshade,
@@ -64,6 +75,11 @@ impl Product {
         Product::Wetness,
         Product::Streams,
         Product::Subbasins,
+        Product::Breached,
+        Product::Hand,
+        Product::OpennessPositive,
+        Product::OpennessNegative,
+        Product::SkyView,
         Product::Viewshed,
     ];
 
@@ -83,6 +99,11 @@ impl Product {
             Product::Wetness => "Índice de humedad (TWI)",
             Product::Streams => "Red de drenaje",
             Product::Subbasins => "Subcuencas",
+            Product::Breached => "MDT sin depresiones (desbaste)",
+            Product::Hand => "Altura sobre el cauce (HAND)",
+            Product::OpennessPositive => "Apertura positiva",
+            Product::OpennessNegative => "Apertura negativa",
+            Product::SkyView => "Factor de visión del cielo",
             Product::Viewshed => "Cuenca visual",
         }
     }
@@ -103,6 +124,11 @@ impl Product {
             Product::Wetness => "twi",
             Product::Streams => "drenaje",
             Product::Subbasins => "subcuencas",
+            Product::Breached => "mdt_corregido",
+            Product::Hand => "hand",
+            Product::OpennessPositive => "apertura_pos",
+            Product::OpennessNegative => "apertura_neg",
+            Product::SkyView => "svf",
             Product::Viewshed => "visibilidad",
         }
     }
@@ -150,6 +176,18 @@ pub struct TerrainJob {
     pub max_distance: f64,
     /// Productos 3x3: qué hacen las ventanas sobre bordes y celdas vacías.
     pub edges: Edges,
+    /// Acumulación de flujo y TWI: reparto multidireccional (Freeman, 1991) en lugar de D8.
+    pub multidirectional: bool,
+    /// Reparto multidireccional: exponente de la pendiente (1,1 es el de Freeman).
+    pub exponent: f64,
+    /// Productos de drenaje: desbastar las depresiones con salida cerca antes de rellenar las demás.
+    pub breach: bool,
+    /// Desbaste: lo más que se rebaja una celda, en las unidades de la altura.
+    pub breach_depth: f64,
+    /// Desbaste: lo más lejos que se busca la salida de una depresión, unidades del mapa.
+    pub breach_length: f64,
+    /// Apertura y factor de visión del cielo: direcciones que se miran (de 4 a 64).
+    pub directions: usize,
 }
 
 impl TerrainJob {
@@ -169,6 +207,12 @@ impl TerrainJob {
             target_height: 0.0,
             max_distance: 1000.0,
             edges: Edges::NoData,
+            multidirectional: false,
+            exponent: crate::hydro::FREEMAN_EXPONENT,
+            breach: false,
+            breach_depth: 5.0,
+            breach_length: 100.0,
+            directions: 8,
         }
     }
 }
@@ -195,12 +239,17 @@ pub fn compute(g: &Grid, job: &TerrainJob) -> Result<Grid> {
         Product::Curvature => curvature(g, z, Curv::Total, job.edges),
         Product::Roughness => roughness(g, z, job.edges),
         Product::Ruggedness => ruggedness(g, z, job.edges),
-        Product::Position => position(g, z, job.radius)?,
+        Product::Position => position(g, z, job.radius, job.edges)?,
         Product::FillDepth => crate::hydro::fill_depth(g, z)?,
-        Product::FlowAccumulation => crate::hydro::flow_accumulation(g, z)?,
-        Product::Wetness => crate::hydro::wetness(g, z)?,
-        Product::Streams => crate::hydro::streams(g, z, job.threshold)?,
-        Product::Subbasins => crate::hydro::subbasins(g, z, job.threshold)?,
+        Product::FlowAccumulation => crate::hydro::flow_accumulation_with(g, z, &hydro_opts(job, g))?,
+        Product::Wetness => crate::hydro::wetness_with(g, z, &hydro_opts(job, g))?,
+        Product::Streams => crate::hydro::streams_with(g, z, job.threshold, &hydro_opts(job, g))?,
+        Product::Subbasins => crate::hydro::subbasins_with(g, z, job.threshold, &hydro_opts(job, g))?,
+        Product::Breached => crate::hydro::breached_filled(g, z, &breach_opts(job, g))?,
+        Product::Hand => crate::hydro::hand(g, z, job.threshold, &hydro_opts(job, g))?,
+        Product::OpennessPositive => horizon(g, z, job.radius, job.directions, Horizon::Positive)?,
+        Product::OpennessNegative => horizon(g, z, job.radius, job.directions, Horizon::Negative)?,
+        Product::SkyView => horizon(g, z, job.radius, job.directions, Horizon::SkyView)?,
         Product::Viewshed => {
             let obs = job.observer.ok_or_else(|| {
                 Error::Param("la cuenca visual necesita la posición del observador".into())
@@ -215,6 +264,26 @@ pub fn compute(g: &Grid, job: &TerrainJob) -> Result<Grid> {
             )?
         }
     })
+}
+
+/// Los límites del desbaste que pide el trabajo, con la longitud en celdas.
+fn breach_opts(job: &TerrainJob, g: &Grid) -> crate::hydro::Breach {
+    crate::hydro::Breach {
+        max_depth: job.breach_depth,
+        max_length: (job.breach_length / g.cell).round().max(1.0) as usize,
+    }
+}
+
+/// Cómo siguen el agua los productos de drenaje en este trabajo.
+fn hydro_opts(job: &TerrainJob, g: &Grid) -> crate::hydro::Opts {
+    crate::hydro::Opts {
+        flow: if job.multidirectional {
+            crate::hydro::Flow::Fd8 { exponent: job.exponent }
+        } else {
+            crate::hydro::Flow::D8
+        },
+        breach: job.breach.then(|| breach_opts(job, g)),
+    }
 }
 
 /// Los rásteres con más celdas que esto se trabajan en franjas (véase [`run_streamed`]).
@@ -233,7 +302,11 @@ fn halo(job: &TerrainJob, cell: f64) -> Option<usize> {
         | Product::Curvature
         | Product::Roughness
         | Product::Ruggedness => Some(1),
-        Product::Position => Some((job.radius / cell).round().max(1.0) as usize + 1),
+        Product::Position => Some((job.radius / cell).ceil().max(1.0) as usize + 1),
+        // el horizonte de una celda llega hasta el radio
+        Product::OpennessPositive | Product::OpennessNegative | Product::SkyView => {
+            Some((job.radius / cell).ceil().max(1.0) as usize + 1)
+        }
         _ => None,
     }
 }
@@ -377,6 +450,8 @@ pub fn run(job: &TerrainJob) -> Result<String> {
             | Product::Wetness
             | Product::Streams
             | Product::Subbasins
+            | Product::Breached
+            | Product::Hand
     ) && let Ok(pyr) = crate::pyramid::Pyramid::open(&job.input)
         && let Some(mem) = crate::copc_cache::total_memory()
     {
@@ -562,16 +637,126 @@ pub fn ruggedness(g: &Grid, z: f64, edges: Edges) -> Grid {
     })
 }
 
-/// Altura menos la altura media de las celdas dentro de `radius` (excluido el centro). Cada fila
+/// Qué horizonte mide [`horizon`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Horizon {
+    /// Apertura positiva (Yokoyama et al., 2002): el promedio, en las direcciones, de 90° menos el
+    /// ángulo del horizonte sobre la horizontal. 90° en el llano, más en una cima (el horizonte
+    /// baja), menos en una hondonada.
+    Positive,
+    /// Apertura negativa: lo mismo sobre la superficie invertida, 90° más el ángulo del horizonte
+    /// más bajo. Alta en vaguadas y hoyos, baja en cimas.
+    Negative,
+    /// Factor de visión del cielo (Zakšek et al., 2011): `1 − sen(ángulo del horizonte)` promediado
+    /// en las direcciones, con el horizonte nunca por debajo de la horizontal. 1 con el cielo
+    /// entero a la vista, hacia 0 en un barranco estrecho.
+    SkyView,
+}
+
+/// La apertura del terreno o el factor de visión del cielo de cada celda. Desde la celda se mira
+/// en `directions` direcciones hasta `radius` (unidades del mapa), y en cada una se toma la mayor
+/// (o menor) pendiente hacia las celdas del rayo, `(altura − altura de la celda) / distancia`,
+/// cuya arcotangente es el ángulo del horizonte. Un rayo se corta al salir del ráster o al llegar a
+/// una celda vacía; una dirección sin ninguna celda no cuenta, y una celda sin ninguna dirección
+/// queda vacía. El coste crece con el radio (unas `directions · radio / celda` lecturas por celda):
+/// un radio de 50 m en un MDT de 1 m es lo habitual.
+pub fn horizon(g: &Grid, z: f64, radius: f64, directions: usize, kind: Horizon) -> Result<Grid> {
+    if !(radius >= 2.0 * g.cell) {
+        return Err(Error::Param(
+            "el radio del horizonte debe ser al menos dos celdas".into(),
+        ));
+    }
+    if !(4..=64).contains(&directions) {
+        return Err(Error::Param(
+            "las direcciones del horizonte deben estar entre 4 y 64".into(),
+        ));
+    }
+    // las celdas de cada rayo (desplazamiento en columnas y filas, y distancia), hasta el radio
+    let k_max = (radius / g.cell).floor() as i32;
+    let rays: Vec<Vec<(i32, i32, f32)>> = (0..directions)
+        .map(|d| {
+            let theta = std::f64::consts::TAU * d as f64 / directions as f64;
+            let (sx, sy) = (theta.cos(), theta.sin());
+            let mut ray: Vec<(i32, i32, f32)> = Vec::new();
+            for k in 1..=(k_max * 2) {
+                let (dc, dr) = (
+                    (f64::from(k) * 0.5 * sx).round() as i32,
+                    // las filas crecen hacia el sur
+                    (-f64::from(k) * 0.5 * sy).round() as i32,
+                );
+                let dist = f64::from(dc).hypot(f64::from(dr)) * g.cell;
+                if dist > radius {
+                    break;
+                }
+                if (dc, dr) != (0, 0) && ray.last().is_none_or(|l| (l.0, l.1) != (dc, dr)) {
+                    ray.push((dc, dr, dist as f32));
+                }
+            }
+            ray
+        })
+        .collect();
+    let zf = z as f32;
+    let (cols, rows) = (g.cols as i32, g.rows as i32);
+    let mut out = g.like();
+    out.data.par_chunks_mut(g.cols).enumerate().for_each(|(r, row)| {
+        for (c, o) in row.iter_mut().enumerate() {
+            let z0 = g.data[r * g.cols + c];
+            if z0.is_nan() {
+                continue;
+            }
+            let (mut total, mut seen) = (0.0f64, 0u32);
+            for ray in &rays {
+                let (mut hi, mut lo) = (f32::NEG_INFINITY, f32::INFINITY);
+                for &(dc, dr, dist) in ray {
+                    let (c2, r2) = (c as i32 + dc, r as i32 + dr);
+                    if c2 < 0 || r2 < 0 || c2 >= cols || r2 >= rows {
+                        break;
+                    }
+                    let v = g.data[r2 as usize * g.cols + c2 as usize];
+                    if v.is_nan() {
+                        break;
+                    }
+                    let s = (v - z0) * zf / dist;
+                    hi = hi.max(s);
+                    lo = lo.min(s);
+                }
+                if hi == f32::NEG_INFINITY {
+                    continue;
+                }
+                seen += 1;
+                total += match kind {
+                    Horizon::Positive => 90.0 - f64::from(hi).atan().to_degrees(),
+                    Horizon::Negative => 90.0 + f64::from(lo).atan().to_degrees(),
+                    Horizon::SkyView => {
+                        let s = f64::from(hi).max(0.0);
+                        1.0 - s / (1.0 + s * s).sqrt()
+                    }
+                };
+            }
+            if seen > 0 {
+                *o = (total / f64::from(seen)) as f32;
+            }
+        }
+    });
+    Ok(out)
+}
+
+/// Altura menos la altura media de las celdas cuyo centro está a `radius` o menos del de la celda
+/// (excluida ella misma). Con `Edges::NoData` (lo habitual) una celda cuyo círculo sale del ráster o
+/// toca una celda vacía no tiene valor, como en `gdaldem TPI`; con las otras dos opciones se promedian
+/// las celdas que hay. Cada fila
 /// del disco se toma de sumas acumuladas, de modo que el coste crece con el radio, no con su
 /// cuadrado.
-pub fn position(g: &Grid, z: f64, radius: f64) -> Result<Grid> {
+pub fn position(g: &Grid, z: f64, radius: f64, edges: Edges) -> Result<Grid> {
     if !(radius >= g.cell) {
         return Err(Error::Param(
             "el radio de la posición topográfica debe ser al menos una celda".into(),
         ));
     }
-    let rc = (radius / g.cell).round().max(1.0) as isize;
+    // el radio en celdas, sin redondear: una celda cuenta si su centro está a `radius` o menos del de
+    // la celda (con 1,5 celdas son las ocho vecinas, como la ventana de 3×3 de GDAL)
+    let r = radius / g.cell;
+    let rc = r.floor() as isize;
     if rc as usize > g.cols.max(g.rows) {
         return Err(Error::Param("el radio es mayor que el ráster".into()));
     }
@@ -591,8 +776,11 @@ pub fn position(g: &Grid, z: f64, radius: f64) -> Result<Grid> {
             }
         });
     let half: Vec<isize> = (-rc..=rc)
-        .map(|dy| ((rc * rc - dy * dy) as f64).sqrt().floor() as isize)
+        .map(|dy| (r * r - (dy * dy) as f64 + 1e-9).sqrt().floor() as isize)
         .collect();
+    // las celdas que tiene el círculo, sin la del centro
+    let full: i64 = half.iter().map(|hw| 2 * *hw as i64 + 1).sum::<i64>() - 1;
+    let strict = edges == Edges::NoData;
     let mut out = g.like();
     out.data
         .par_chunks_mut(g.cols)
@@ -601,6 +789,14 @@ pub fn position(g: &Grid, z: f64, radius: f64) -> Result<Grid> {
             for (c, o) in row.iter_mut().enumerate() {
                 let e = g.data[r * g.cols + c];
                 if e.is_nan() {
+                    continue;
+                }
+                if strict
+                    && (r < rc as usize
+                        || c < rc as usize
+                        || r + rc as usize >= g.rows
+                        || c + rc as usize >= g.cols)
+                {
                     continue;
                 }
                 let (mut s, mut n) = (-f64::from(e), -1i64);
@@ -615,7 +811,7 @@ pub fn position(g: &Grid, z: f64, radius: f64) -> Result<Grid> {
                     s += sum[base + c1] - sum[base + c0];
                     n += i64::from(cnt[base + c1] - cnt[base + c0]);
                 }
-                if n > 0 {
+                if n > 0 && (!strict || n == full) {
                     *o = (f64::from(e) * z - s / n as f64 * z) as f32;
                 }
             }
@@ -702,7 +898,7 @@ mod tests {
         g.data[3 * 7 + 3] = 18.0;
         assert_eq!(mid(&roughness(&g, 1.0, Edges::Center)), 8.0);
         assert_eq!(mid(&ruggedness(&g, 1.0, Edges::Center)), 8.0);
-        let p = position(&g, 1.0, 2.0)?;
+        let p = position(&g, 1.0, 2.0, Edges::Center)?;
         assert!((mid(&p) - 8.0).abs() < 1e-4);
         // un vecino de la cima la ve en su media
         assert!(p.data[3 * 7 + 4] < 0.0);
@@ -714,7 +910,7 @@ mod tests {
         let g = surface(21, 17, |x, y| {
             (x * 0.7).sin() * 3.0 + (y * 0.4).cos() * 2.0 + 0.1 * x
         })?;
-        let p = position(&g, 1.0, 3.0)?;
+        let p = position(&g, 1.0, 3.0, Edges::Center)?;
         for &(c, r) in &[(10usize, 8usize), (1, 1), (19, 15), (0, 8)] {
             let (mut s, mut n) = (0.0f64, 0);
             for dr in -3i32..=3 {
@@ -734,6 +930,46 @@ mod tests {
                 (f64::from(p.data[r * g.cols + c]) - want).abs() < 1e-4,
                 "({c},{r})"
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn position_with_a_radius_of_one_and_a_half_cells_is_the_eight_neighbour_window() -> Result<()> {
+        let g = surface(9, 7, |x, y| (x * 0.9).sin() * 4.0 + (y * 0.6).cos() * 3.0 + 0.2 * x * y)?;
+        let p = position(&g, 1.0, 1.5, Edges::NoData)?;
+        for r in 1..6usize {
+            for c in 1..8usize {
+                let mut s = 0.0f64;
+                for (dr, dc) in [(-1i32, -1i32), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)] {
+                    s += f64::from(g.data[(r as i32 + dr) as usize * 9 + (c as i32 + dc) as usize]);
+                }
+                let want = f64::from(g.data[r * 9 + c]) - s / 8.0;
+                assert!((f64::from(p.data[r * 9 + c]) - want).abs() < 1e-4, "({c},{r})");
+            }
+        }
+        // un radio de 1,4 celdas deja fuera las diagonales: son las cuatro vecinas de la cruz
+        let q = position(&g, 1.0, 1.4, Edges::NoData)?;
+        let cross = f64::from(g.data[3 * 9 + 4])
+            - [(2usize, 4usize), (4, 4), (3, 3), (3, 5)].iter().map(|&(r, c)| f64::from(g.data[r * 9 + c])).sum::<f64>() / 4.0;
+        assert!((f64::from(q.data[3 * 9 + 4]) - cross).abs() < 1e-4);
+        Ok(())
+    }
+
+    #[test]
+    fn position_leaves_borders_and_holes_empty_unless_asked_otherwise() -> Result<()> {
+        let mut g = surface(9, 9, |x, y| x * 0.5 + y * 0.25)?;
+        g.data[4 * 9 + 4] = f32::NAN;
+        let p = position(&g, 1.0, 1.5, Edges::NoData)?;
+        let at = |c: usize, r: usize| p.data[r * 9 + c];
+        // el borde y las ocho vecinas del hueco no tienen valor; el interior sí
+        assert!(at(0, 4).is_nan() && at(4, 0).is_nan() && at(8, 8).is_nan());
+        assert!(at(3, 3).is_nan() && at(5, 4).is_nan() && at(4, 4).is_nan());
+        assert!(at(2, 2).is_finite() && at(6, 6).is_finite());
+        // con las otras opciones se promedian las celdas que hay
+        for e in [Edges::Center, Edges::RepeatEdge] {
+            let q = position(&g, 1.0, 1.5, e)?;
+            assert!(q.data[4].is_finite() && q.data[3 * 9 + 3].is_finite() && q.data[4 * 9 + 4].is_nan());
         }
         Ok(())
     }
@@ -827,6 +1063,77 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
+    /// Un cono de pendiente 1 (45°) alrededor del centro de una rejilla de 41 x 41.
+    fn cone(sign: f64) -> Result<Grid> {
+        surface(41, 41, |x, y| sign * (x - 20.5).hypot(y - 20.5))
+    }
+
+    #[test]
+    fn horizon_is_exact_on_a_flat_surface_and_on_a_cone() -> Result<()> {
+        let flat = surface(41, 41, |_, _| 7.0)?;
+        let at = |g: &Grid| g.data[20 * 41 + 20];
+        let p = horizon(&flat, 1.0, 10.0, 8, Horizon::Positive)?;
+        let n = horizon(&flat, 1.0, 10.0, 8, Horizon::Negative)?;
+        let v = horizon(&flat, 1.0, 10.0, 8, Horizon::SkyView)?;
+        assert!((at(&p) - 90.0).abs() < 1e-4 && (at(&n) - 90.0).abs() < 1e-4 && (at(&v) - 1.0).abs() < 1e-6);
+        // en el fondo de un cono hundido, el horizonte está a 45° en todas las direcciones: el centro
+        // del cono está entre cuatro celdas, así que se toma la pendiente de un cono ideal
+        let bowl = cone(1.0)?;
+        let c = 20 * 41 + 20;
+        let (p, n, v) = (
+            horizon(&bowl, 1.0, 10.0, 16, Horizon::Positive)?.data[c],
+            horizon(&bowl, 1.0, 10.0, 16, Horizon::Negative)?.data[c],
+            horizon(&bowl, 1.0, 10.0, 16, Horizon::SkyView)?.data[c],
+        );
+        assert!((p - 45.0).abs() < 3.0, "apertura positiva {p}");
+        assert!((n - 135.0).abs() < 3.0, "apertura negativa {n}");
+        assert!((v - (1.0 - 0.5f32.sqrt())).abs() < 0.05, "factor de visión {v}");
+        // en la cima de un cono (invertido) se ve todo el cielo y el terreno cae hacia abajo
+        let peak = cone(-1.0)?;
+        let (p, n, v) = (
+            horizon(&peak, 1.0, 10.0, 16, Horizon::Positive)?.data[c],
+            horizon(&peak, 1.0, 10.0, 16, Horizon::Negative)?.data[c],
+            horizon(&peak, 1.0, 10.0, 16, Horizon::SkyView)?.data[c],
+        );
+        assert!((p - 135.0).abs() < 3.0, "{p}");
+        assert!((n - 45.0).abs() < 3.0, "{n}");
+        assert!((v - 1.0).abs() < 1e-3, "{v}");
+        Ok(())
+    }
+
+    #[test]
+    fn horizon_ignores_what_is_beyond_the_radius_and_stops_at_gaps() -> Result<()> {
+        // un muro de 30 m a 12 m de la celda central (columna 32): el radio de 10 no lo ve y el de 15, sí
+        let mut g = surface(41, 41, |_, _| 0.0)?;
+        for r in 0..41 {
+            g.data[r * 41 + 32] = 30.0;
+        }
+        let c = 20 * 41 + 20;
+        let near = horizon(&g, 1.0, 10.0, 8, Horizon::SkyView)?.data[c];
+        let far = horizon(&g, 1.0, 15.0, 8, Horizon::SkyView)?.data[c];
+        assert!((near - 1.0).abs() < 1e-6, "{near}");
+        assert!(far < 0.95, "{far}");
+        // un hueco de datos entre la celda y el muro corta el rayo hacia el este
+        let mut gap = g.clone();
+        gap.data[20 * 41 + 26] = f32::NAN;
+        gap.data[19 * 41 + 26] = f32::NAN;
+        gap.data[21 * 41 + 26] = f32::NAN;
+        let cut = horizon(&gap, 1.0, 15.0, 8, Horizon::SkyView)?.data[c];
+        assert!(cut > far, "{cut} {far}");
+        // una celda vacía sigue vacía
+        assert!(horizon(&gap, 1.0, 15.0, 8, Horizon::SkyView)?.data[20 * 41 + 26].is_nan());
+        Ok(())
+    }
+
+    #[test]
+    fn horizon_refuses_unusable_arguments() -> Result<()> {
+        let g = surface(9, 9, |_, _| 0.0)?;
+        assert!(horizon(&g, 1.0, 1.0, 8, Horizon::Positive).is_err());
+        assert!(horizon(&g, 1.0, 5.0, 2, Horizon::Positive).is_err());
+        assert!(horizon(&g, 1.0, 5.0, 100, Horizon::Positive).is_err());
         Ok(())
     }
 }

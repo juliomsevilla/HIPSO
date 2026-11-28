@@ -47,6 +47,7 @@ pub fn epsg_of(path: &Path) -> Option<u16> {
         "geojson" | "json" => crate::geojson::epsg_hint(path),
         "gpkg" => crate::gpkg::epsg_hint(path),
         "kml" | "kmz" => Some(4326),
+        "gml" => crate::gml::epsg_hint(path),
         _ => std::fs::read_to_string(path.with_extension("prj"))
             .ok()
             .and_then(|t| crate::vector::epsg_from_prj(&t)),

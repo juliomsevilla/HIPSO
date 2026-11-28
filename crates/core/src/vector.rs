@@ -711,6 +711,8 @@ pub fn read_regions(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
         crate::geojson::read_regions(path, opts)
     } else if ext == "kml" || ext == "kmz" {
         crate::kml::read_regions(path, opts)
+    } else if ext == "gml" {
+        crate::gml::read_regions(path, opts)
     } else if ext == "gpkg" {
         crate::geojson::regions_of(&crate::gpkg::read_layer(path, None)?, opts)
     } else {
@@ -2100,6 +2102,31 @@ pub fn write_layer(
     kind: crate::view::GeomKind,
     prj: Option<&str>,
 ) -> Result<()> {
+    write_layer_z(path, d, kind, prj, None)
+}
+
+/// La altura de un vértice dada su posición; `NAN` si no hay valor ahí.
+pub type HeightFn<'a> = &'a (dyn Fn(f64, f64) -> f64 + Sync);
+
+/// [`write_layer`] con una altura para cada vértice: el shapefile se escribe en 3D (`PointZ`,
+/// `PolyLineZ` o `PolygonZ`). Solo el shapefile guarda alturas; un vértice sin valor (`NAN`) se
+/// escribe como sin dato.
+pub fn write_layer_z(
+    path: &Path,
+    d: &crate::view::VectorData,
+    kind: crate::view::GeomKind,
+    prj: Option<&str>,
+    z: Option<HeightFn>,
+) -> Result<()> {
+    if z.is_some()
+        && !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("shp"))
+    {
+        return Err(Error::Param(
+            "las alturas de los vértices solo se guardan en un shapefile (.shp)".into(),
+        ));
+    }
     if path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("gpkg"))
@@ -2143,7 +2170,7 @@ pub fn write_layer(
         .ok_or_else(|| Error::Param(format!("«{}» no es un archivo", path.display())))?;
     let dir = crate::paths::temp_sibling(path);
     std::fs::create_dir_all(&dir)?;
-    let done = write_shapefile(&dir.join(name), d, kind, prj).and_then(|()| {
+    let done = write_shapefile(&dir.join(name), d, kind, prj, z).and_then(|()| {
         let beside = path.parent().unwrap_or(Path::new(""));
         for e in std::fs::read_dir(&dir)? {
             let e = e?;
@@ -2159,6 +2186,12 @@ pub fn write_layer(
     done
 }
 
+/// La altura de un vértice; un valor que falta pasa a ser el «sin dato» del formato.
+fn height(h: HeightFn, p: &[f64; 2]) -> f64 {
+    let v = h(p[0], p[1]);
+    if v.is_finite() { v } else { shapefile::NO_DATA }
+}
+
 /// Los bytes de un campo de texto de un DBF: el mínimo con el que se escribe y el máximo que admite.
 const DBF_TEXT: (usize, usize) = (80, 254);
 
@@ -2167,6 +2200,7 @@ fn write_shapefile(
     d: &crate::view::VectorData,
     kind: crate::view::GeomKind,
     prj: Option<&str>,
+    z: Option<HeightFn>,
 ) -> Result<()> {
     use crate::view::GeomKind;
     use crate::fieldtype::FieldType;
@@ -2237,11 +2271,29 @@ fn write_shapefile(
         match kind {
             GeomKind::Point => {
                 if let Some(p) = f.parts.first().and_then(|p| p.first()) {
-                    w.write_shape_and_record(&ShpPoint::new(p[0], p[1]), &rec)
-                        .map_err(shp_err)?;
+                    if let Some(h) = z {
+                        w.write_shape_and_record(&PointZ::new(p[0], p[1], height(h, p), shapefile::NO_DATA), &rec)
+                            .map_err(shp_err)?;
+                    } else {
+                        w.write_shape_and_record(&ShpPoint::new(p[0], p[1]), &rec)
+                            .map_err(shp_err)?;
+                    }
                 }
             }
             GeomKind::Line => {
+                if let Some(h) = z {
+                    let parts: Vec<Vec<PointZ>> = f
+                        .parts
+                        .iter()
+                        .filter(|p| p.len() >= 2)
+                        .map(|p| p.iter().map(|q| PointZ::new(q[0], q[1], height(h, q), shapefile::NO_DATA)).collect())
+                        .collect();
+                    if !parts.is_empty() {
+                        w.write_shape_and_record(&shapefile::PolylineZ::with_parts(parts), &rec)
+                            .map_err(shp_err)?;
+                    }
+                    continue;
+                }
                 let parts: Vec<Vec<ShpPoint>> = f
                     .parts
                     .iter()
@@ -2290,8 +2342,21 @@ fn write_shapefile(
                     })
                     .collect();
                 if !rings.is_empty() {
-                    w.write_shape_and_record(&shapefile::Polygon::with_rings(rings), &rec)
-                        .map_err(shp_err)?;
+                    if let Some(h) = z {
+                        let up = |q: &ShpPoint| PointZ::new(q.x, q.y, height(h, &[q.x, q.y]), shapefile::NO_DATA);
+                        let rings: Vec<PolygonRing<PointZ>> = rings
+                            .into_iter()
+                            .map(|r| match r {
+                                PolygonRing::Outer(v) => PolygonRing::Outer(v.iter().map(up).collect()),
+                                PolygonRing::Inner(v) => PolygonRing::Inner(v.iter().map(up).collect()),
+                            })
+                            .collect();
+                        w.write_shape_and_record(&shapefile::PolygonZ::with_rings(rings), &rec)
+                            .map_err(shp_err)?;
+                    } else {
+                        w.write_shape_and_record(&shapefile::Polygon::with_rings(rings), &rec)
+                            .map_err(shp_err)?;
+                    }
                 }
             }
         }

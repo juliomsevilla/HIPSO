@@ -375,6 +375,7 @@ impl VecLayer {
         };
         shift(&mut self.sym.field);
         shift(&mut self.labels.field);
+        shift(&mut self.labels.priority);
         if self.sym.field.is_none() {
             self.sym.breaks.clear();
             self.sym.colors.clear();
@@ -511,6 +512,27 @@ fn alpha(c: [u8; 3], a: f32) -> Color32 {
 }
 
 /// Del mapa a la pantalla para un fotograma.
+/// El punto de una polilínea a la distancia `d` de su principio y el ángulo del trazo ahí, de modo
+/// que un texto escrito con él se lea siempre de izquierda a derecha.
+fn along(pts: &[Pos2], d: f32) -> Option<(Pos2, f32)> {
+    let mut left = d;
+    for w in pts.windows(2) {
+        let l = (w[1] - w[0]).length();
+        if l > 0.0 && left <= l {
+            let p = w[0] + (w[1] - w[0]) * (left / l);
+            let mut a = (w[1].y - w[0].y).atan2(w[1].x - w[0].x);
+            if a > std::f32::consts::FRAC_PI_2 {
+                a -= std::f32::consts::PI;
+            } else if a < -std::f32::consts::FRAC_PI_2 {
+                a += std::f32::consts::PI;
+            }
+            return Some((p, a));
+        }
+        left -= l;
+    }
+    None
+}
+
 struct Xf {
     plan: Plan,
     w: usize,
@@ -877,6 +899,8 @@ impl App {
             ],
             RefKind::Vector(v) => v.data.bounds,
             RefKind::Image(il) => il.display_extent(),
+            // una escena no tiene lugar en el mapa
+            RefKind::Splat(_) => return None,
         };
         b.iter().all(|v| v.is_finite()).then_some(b)
     }
@@ -982,6 +1006,11 @@ impl App {
     }
 
     pub fn zoom_to_layer(&mut self, k: usize) {
+        // una escena no tiene lugar en el mapa: «zoom» es abrir su ventana
+        if matches!(self.refs.get(k).map(|r| &r.kind), Some(RefKind::Splat(_))) {
+            self.splat_win = Some(self.refs[k].path.clone());
+            return;
+        }
         if let Some(b) = self.layer_extent(k) {
             self.zoom_to_bounds(b);
         }
@@ -1228,7 +1257,7 @@ impl App {
             let RefKind::Vector(v) = &r.kind else {
                 continue;
             };
-            if v.is_heavy() || v.labels.field.is_none() {
+            if v.is_heavy() || !v.labels.active() {
                 continue;
             }
             let visible: Vec<usize> = v.in_window(view);
@@ -1236,56 +1265,125 @@ impl App {
         }
     }
 
-    /// Etiquetas sin solapes: una etiqueta que cubriría otra ya colocada se deja fuera.
-    fn paint_labels(
-        &self,
-        clip: &egui::Painter,
-        v: &VecLayer,
-        visible: &[usize],
-        xf: &Xf,
-        rect: Rect,
-    ) {
-        let Some(c) = v.labels.field else {
+    /// Las etiquetas de una capa, con las reglas de solape de esa capa. Las cajas ya ocupadas se
+    /// comparten entre las capas del mismo fotograma, de modo que las etiquetas de una capa no
+    /// tapan las de otra que se dibujó antes.
+    fn paint_labels(&self, clip: &egui::Painter, v: &VecLayer, visible: &[usize], xf: &Xf, rect: Rect) {
+        use crate::symbology::Overlap;
+        let lb = &v.labels;
+        if !lb.active() {
             return;
+        }
+        let font = FontId::proportional(lb.size);
+        // los elementos, en el orden en que compiten por el sitio
+        let mut order: Vec<usize> = visible.iter().copied().take(6000).collect();
+        let key = |i: usize| -> f64 {
+            if let Some(c) = lb.priority {
+                return v.data.num.get(i).and_then(|r| r.get(c)).copied().filter(|x| x.is_finite()).unwrap_or(f64::NEG_INFINITY);
+            }
+            if lb.largest_first && v.kind == view::GeomKind::Polygon {
+                let b = v.geom.bbox[i];
+                return (b[2] - b[0]) * (b[3] - b[1]);
+            }
+            0.0
         };
-        let font = FontId::proportional(v.labels.size);
-        let mut placed: Vec<Rect> = Vec::new();
-        for &i in visible.iter().take(4000) {
-            let Some(text) = v
-                .data
-                .text
-                .get(i)
-                .and_then(|r| r.get(c))
-                .filter(|t| !t.is_empty())
-            else {
-                continue;
-            };
-            let mut at = xf.s(&v.geom.anchor[i]);
-            if !rect.contains(at) {
+        if lb.priority.is_some() || (lb.largest_first && v.kind == view::GeomKind::Polygon) {
+            order.sort_by(|&a, &b| key(b).total_cmp(&key(a)));
+        }
+        // el texto: un campo o una expresión
+        let texts: std::collections::HashMap<usize, String> = if lb.expr.trim().is_empty() {
+            let Some(c) = lb.field else { return };
+            order
+                .iter()
+                .filter_map(|&i| v.data.text.get(i).and_then(|r| r.get(c)).filter(|t| !t.is_empty()).map(|t| (i, t.clone())))
+                .collect()
+        } else {
+            let only: std::collections::HashSet<usize> = order.iter().copied().collect();
+            hipso_core::fieldcalc::evaluate(&v.data, v.kind, lb.expr.trim(), Some(&only))
+                .map(|r| r.into_iter().filter(|(_, t)| !t.is_empty()).collect())
+                .unwrap_or_default()
+        };
+        let frame = clip.ctx().cumulative_pass_nr();
+        let mut boxes = self.label_boxes.borrow_mut();
+        if boxes.0 != frame {
+            *boxes = (frame, Vec::new());
+        }
+        let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for &i in &order {
+            let Some(text) = texts.get(&i) else { continue };
+            if lb.unique && !seen.insert(text.as_str()) {
                 continue;
             }
-            let galley = clip.layout_no_wrap(text.clone(), font.clone(), color32(v.labels.color));
+            let galley = clip.layout_no_wrap(text.clone(), font.clone(), color32(lb.color));
             let size = galley.size();
-            if v.kind == view::GeomKind::Point {
-                at.x += v.point_size + 3.0 + size.x / 2.0;
-            }
-            let r = Rect::from_center_size(at, size).expand(2.0);
-            if placed.iter().any(|p| p.intersects(r)) {
-                continue;
-            }
-            placed.push(r);
-            if v.labels.halo {
-                let dark =
-                    clip.layout_no_wrap(text.clone(), font.clone(), Color32::from_black_alpha(220));
-                for d in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-                    clip.galley(
-                        r.min + Vec2::new(2.0 + d.0, 2.0 + d.1),
-                        dark.clone(),
-                        Color32::BLACK,
-                    );
+            // los sitios donde puede ir: (centro, ángulo)
+            let mut spots: Vec<(Pos2, f32)> = Vec::new();
+            let at = xf.s(&v.geom.anchor[i]);
+            match v.kind {
+                view::GeomKind::Point => {
+                    let r = v.point_size + 3.0;
+                    let (dx, dy) = (r + size.x / 2.0, r + size.y / 2.0);
+                    for (ox, oy) in [(dx, 0.0), (-dx, 0.0), (0.0, -dy), (0.0, dy), (dx, -dy), (-dx, -dy), (dx, dy), (-dx, dy)] {
+                        spots.push((at + Vec2::new(ox, oy), 0.0));
+                    }
+                }
+                view::GeomKind::Line => {
+                    // a lo largo de la parte más larga
+                    let part = v.data.features[i].parts.iter().max_by_key(|p| p.len());
+                    let pts: Vec<Pos2> = part.map(|p| p.iter().map(|q| xf.s(q)).collect()).unwrap_or_default();
+                    let total: f32 = pts.windows(2).map(|w| (w[1] - w[0]).length()).sum();
+                    if lb.follow_line && total >= size.x * 0.8 {
+                        for f in [0.5, 0.35, 0.65, 0.2, 0.8] {
+                            if let Some(s) = along(&pts, total * f) {
+                                spots.push(s);
+                            }
+                        }
+                    } else {
+                        spots.push((at, 0.0));
+                        spots.push((at + Vec2::new(0.0, -size.y * 1.1), 0.0));
+                        spots.push((at + Vec2::new(0.0, size.y * 1.1), 0.0));
+                    }
+                }
+                view::GeomKind::Polygon => {
+                    if lb.fit_polygon {
+                        let b = v.geom.bbox[i];
+                        let (p0, p1) = (xf.s(&[b[0], b[1]]), xf.s(&[b[2], b[3]]));
+                        if (p1.x - p0.x).abs() < size.x || (p1.y - p0.y).abs() < size.y {
+                            continue;
+                        }
+                    }
+                    spots.push((at, 0.0));
+                    spots.push((at + Vec2::new(0.0, -size.y * 1.1), 0.0));
+                    spots.push((at + Vec2::new(0.0, size.y * 1.1), 0.0));
                 }
             }
-            clip.galley(r.min + Vec2::new(2.0, 2.0), galley, Color32::WHITE);
+            if lb.overlap != Overlap::Reposition {
+                spots.truncate(1);
+            }
+            let mut placed = None;
+            for (c, angle) in spots {
+                if !rect.contains(c) {
+                    continue;
+                }
+                let (s, co) = (angle.sin().abs(), angle.cos().abs());
+                let r = Rect::from_center_size(c, Vec2::new(size.x * co + size.y * s, size.x * s + size.y * co)).expand(2.0);
+                if lb.overlap == Overlap::Allow || !boxes.1.iter().any(|p| p.intersects(r)) {
+                    placed = Some((c, angle, r));
+                    break;
+                }
+            }
+            let Some((c, angle, r)) = placed else { continue };
+            boxes.1.push(r);
+            let shape = |pos: Pos2, color: Color32| {
+                egui::epaint::TextShape::new(pos, galley.clone(), color).with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER)
+            };
+            if lb.halo && !crate::halo::is_dark() {
+                let dark = clip.layout_no_wrap(text.clone(), font.clone(), Color32::from_black_alpha(220));
+                for d in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                    clip.add(egui::epaint::TextShape::new(c + Vec2::new(d.0, d.1), dark.clone(), Color32::BLACK).with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER));
+                }
+            }
+            clip.add(shape(c, Color32::WHITE));
         }
     }
 
@@ -1322,6 +1420,8 @@ impl App {
                         }
                     }
                 }
+                // una escena no tiene lugar en el mapa
+                RefKind::Splat(_) => {}
             }
         }
         out
@@ -1370,6 +1470,9 @@ impl App {
                             ext([il.pyr.x0, il.pyr.y_top - f64::from(f.rows) * il.pyr.cell, il.pyr.x0 + f64::from(f.cols) * il.pyr.cell, il.pyr.y_top])
                         ));
                     }
+                }
+                RefKind::Splat(s) => {
+                    l.push(format!("  Escena de Gaussian Splatting · {} gaussianas", s.cloud.len()));
                 }
             }
             l.push(format!("  Sistema: {system}"));
@@ -2006,6 +2109,247 @@ fn disc(mesh: &mut egui::Mesh, c: Pos2, r: f32, sides: u32, col: Color32) {
     }
     for k in 0..sides {
         mesh.add_triangle(base, base + 1 + k, base + 1 + (k + 1) % sides);
+    }
+}
+
+
+
+// ------------------------------------------------------------------------ Gaussian Splatting
+
+/// Una escena de Gaussian Splatting que se lee en su hilo.
+pub struct SplatJob {
+    path: PathBuf,
+    /// La escena y, si salió de una nube de puntos, la nota de cuántos puntos se tomaron.
+    rx: std::sync::mpsc::Receiver<Result<(hipso_core::splat::SplatCloud, String), String>>,
+    started: std::time::Instant,
+}
+
+impl App {
+    /// Abre una escena de Gaussian Splatting como capa y su ventana. La lectura va en un hilo. Una
+    /// nube de puntos (LAS o LAZ) se convierte en el momento, sin escribir ningún archivo.
+    pub fn add_splat(&mut self, ctx: &egui::Context, p: PathBuf) {
+        if !crate::splat_view::ready() {
+            self.log("Las escenas de Gaussian Splatting se dibujan con la tarjeta gráfica y necesitan el renderizador wgpu. Arranca con HIPSO_RENDERER=wgpu, o cámbialo en Ajustes.");
+            return;
+        }
+        if self.splat_loading.iter().any(|j| j.path == p) {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (src, repaint) = (p.clone(), ctx.clone());
+        let spawned = std::thread::Builder::new()
+            .name("splat-read".into())
+            .spawn(move || {
+                let cloud_file = src.extension().is_some_and(|e| {
+                    e.eq_ignore_ascii_case("las") || e.eq_ignore_ascii_case("laz")
+                });
+                let r = if cloud_file {
+                    hipso_core::export::splat_cloud(&src).map(|(c, taken, total)| {
+                        let note = if taken < total {
+                            format!(" (un punto de cada {}: {taken} de {total})", total.div_ceil(taken.max(1)))
+                        } else {
+                            String::new()
+                        };
+                        (c, note)
+                    })
+                } else {
+                    hipso_core::splat::read(&src).map(|c| (c, String::new()))
+                };
+                let _ = tx.send(r.map_err(|e| e.to_string()));
+                repaint.request_repaint();
+            });
+        if spawned.is_err() {
+            self.log(format!("No se pudo leer {}", p.display()));
+            return;
+        }
+        let is_cloud = p.extension().is_some_and(|e| {
+            e.eq_ignore_ascii_case("las") || e.eq_ignore_ascii_case("laz")
+        });
+        self.log(if is_cloud {
+            format!("Convirtiendo la nube {} en escena…", p.display())
+        } else {
+            format!("Leyendo la escena {}…", p.display())
+        });
+        self.splat_loading.push(SplatJob {
+            path: p,
+            rx,
+            started: std::time::Instant::now(),
+        });
+    }
+
+    /// Recoge las escenas que terminaron de leerse y las añade como capas.
+    pub fn poll_splats(&mut self, ctx: &egui::Context) {
+        if self.splat_loading.is_empty() {
+            return;
+        }
+        let mut finished = Vec::new();
+        for (k, j) in self.splat_loading.iter().enumerate() {
+            if let Ok(r) = j.rx.try_recv() {
+                finished.push((k, r));
+            }
+        }
+        for (k, r) in finished.into_iter().rev() {
+            let job = self.splat_loading.remove(k);
+            match r {
+                Ok((cloud, note)) => {
+                    let n = cloud.len();
+                    if n > crate::splat_view::capacity() {
+                        self.log(format!(
+                            "La escena {} tiene {n} gaussianas y la tarjeta gráfica admite {}: no se abre.",
+                            job.path.display(),
+                            crate::splat_view::capacity()
+                        ));
+                        continue;
+                    }
+                    self.remove_paths(&job.path);
+                    let name = job
+                        .path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let mut layer = crate::splat_view::SplatLayer::new(cloud, ctx);
+                    // si la escena viene de un proyecto, con sus ajustes; si no, la ventana se abre
+                    let (mut visible, mut window) = (true, true);
+                    if let Some((j, vis)) = self.splat_restore.remove(&job.path) {
+                        let s = crate::splat_view::Settings::from_json(&j, &layer);
+                        layer.apply(&s);
+                        (visible, window) = (vis, s.window);
+                    }
+                    let at = self.add_ref(
+                        RefLayer {
+                            opacity: 1.0,
+                            name,
+                            path: job.path.clone(),
+                            kind: RefKind::Splat(Box::new(layer)),
+                            visible,
+                        },
+                        false,
+                    );
+                    self.sel_layer = Some(at);
+                    if window {
+                        self.splat_win = Some(job.path.clone());
+                    }
+                    self.log(format!(
+                        "Escena abierta: {} gaussianas{note} en {:.1} s.",
+                        n,
+                        job.started.elapsed().as_secs_f64()
+                    ));
+                }
+                Err(e) => self.log(format!("No se pudo abrir {}: {e}", job.path.display())),
+            }
+        }
+        if !self.splat_loading.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        }
+    }
+
+    /// La ventana aparte con la escena abierta: comparte el contexto y el renderizador del
+    /// programa, de modo que sigue su tema y se cierra con él.
+    pub fn splat_window(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.splat_win.clone() else {
+            return;
+        };
+        let Some(k) = self
+            .refs
+            .iter()
+            .position(|r| r.path == path && matches!(r.kind, RefKind::Splat(_)))
+        else {
+            self.splat_win = None;
+            return;
+        };
+        let background = color32(self.style.background);
+        let title = format!("{} · {}", crate::brand::NAME, self.refs[k].name);
+        let name = self.refs[k].name.clone();
+        let visible = self.refs[k].visible;
+        let RefKind::Splat(layer) = &mut self.refs[k].kind else {
+            return;
+        };
+        // `--splat-bench`: gira la cámara sin parar; a los 4 s cuenta los fotogramas de 8 s, los
+        // imprime y sale
+        let mut bench = self.splat_bench.take();
+        if let Some((start, frames)) = &mut bench {
+            ctx.request_repaint();
+            let t = start.elapsed().as_secs_f64();
+            if t >= 4.0 {
+                *frames += 1;
+            }
+            if t >= 12.0 {
+                eprintln!(
+                    "Visor de splats ({}, {} gaussianas): {} fotogramas en 8 s = {:.1} por segundo",
+                    crate::RENDERER.get().copied().unwrap_or("?"),
+                    layer.cloud.len(),
+                    frames,
+                    *frames as f64 / 8.0
+                );
+                std::process::exit(0);
+            }
+            layer.orbit.yaw += 0.01;
+        }
+        let mut close = false;
+        let mut body = |ui: &mut egui::Ui| {
+            egui::Panel::top("splat_controls").show(ui, |ui| {
+                crate::splat_view::controls(ui, layer);
+            });
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new())
+                .show(ui, |ui| {
+                    crate::splat_view::show(ui, layer, background, &name, visible);
+                });
+        };
+        ctx.show_viewport_immediate(
+            egui::ViewportId::from_hash_of("hipso_splat_viewer"),
+            egui::ViewportBuilder::default()
+                .with_title(title)
+                .with_icon(crate::brand::app_icon())
+                .with_inner_size([1100.0, 720.0])
+                .with_min_inner_size([480.0, 320.0]),
+            |ctx, _class| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new())
+                    .show(ctx, &mut body);
+                if ctx.input(|i| i.viewport().close_requested()) {
+                    close = true;
+                }
+            },
+        );
+        self.splat_bench = bench;
+        if close {
+            self.splat_win = None;
+        }
+    }
+
+    /// El botón *Visor de splats*: cierra la ventana si está abierta; si no, abre la de la escena
+    /// seleccionada o de la primera que haya, y sin ninguna pide el archivo.
+    pub fn toggle_splat(&mut self, ctx: &egui::Context) {
+        if self.splat_win.take().is_some() {
+            return;
+        }
+        let is_splat = |r: &RefLayer| matches!(r.kind, RefKind::Splat(_));
+        let at = self
+            .sel_layer
+            .filter(|k| self.refs.get(*k).is_some_and(is_splat))
+            .or_else(|| self.refs.iter().position(is_splat));
+        if let Some(k) = at {
+            self.splat_win = Some(self.refs[k].path.clone());
+            return;
+        }
+        let files = crate::prefs::dialog()
+            .add_filter("Escenas y nubes de puntos", &["ply", "splat", "las", "laz"])
+            .pick_files()
+            .unwrap_or_default();
+        for f in files {
+            self.add_splat(ctx, f);
+        }
+    }
+
+    /// La pestaña de simbología de una escena.
+    pub fn splat_tab(&mut self, ui: &mut egui::Ui, k: usize) {
+        if let RefKind::Splat(l) = &mut self.refs[k].kind {
+            crate::splat_view::controls(ui, l);
+        }
+        if ui.button("Abrir el visor").clicked() {
+            self.splat_win = Some(self.refs[k].path.clone());
+        }
     }
 }
 

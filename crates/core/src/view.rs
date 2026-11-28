@@ -992,7 +992,12 @@ pub struct Style {
     pub intensity_max: u16,
     /// Altura sobre el suelo que llega al extremo de la rampa al colorear por altura.
     pub hag_max: f64,
+    /// Tamaño mínimo en píxeles de un punto de la planta y el 3D.
     pub point_size: usize,
+    /// Factor del tamaño con que se dibujan los puntos de la planta y el 3D (1: el que dan el
+    /// espaciado y el tope del 3D). Se aplica al final, sobre el tamaño ya acotado, de modo que
+    /// cada paso del botón *Puntos* se nota aunque el espaciado, y no el mínimo, mande en el tamaño.
+    pub dot_scale: f32,
     /// Tamaño en píxeles de los puntos del perfil, aparte de `point_size` de la planta y el 3D.
     pub profile_size: usize,
     /// Las clases que se dibujan.
@@ -1049,6 +1054,7 @@ impl Default for Style {
             intensity_max: 255,
             hag_max: 30.0,
             point_size: 1,
+            dot_scale: 1.0,
             profile_size: 2,
             classes: ClassSet::all(),
             class_colors: crate::classes::default_colors(),
@@ -1656,7 +1662,18 @@ fn edl_of(st: &Style) -> f32 {
 /// Tamaño del punto en píxeles: al menos el elegido, y tan grande como parece el espaciado entre
 /// puntos en pantalla (`px_per_unit` píxeles por unidad del mapa).
 fn dot(st: &Style, px_per_unit: f64) -> i64 {
+    scaled(st, unscaled_dot(st, px_per_unit))
+}
+
+/// Como [`dot`], sin el factor `dot_scale` (el 3D lo aplica después del tope).
+fn unscaled_dot(st: &Style, px_per_unit: f64) -> i64 {
     ((st.spacing * px_per_unit * 0.9).ceil() as i64).clamp(st.point_size.max(1) as i64, 24)
+}
+
+/// Un tamaño de punto multiplicado por el factor del estilo (`dot_scale`), en píxeles enteros y sin
+/// bajar de uno: redondeado hacia arriba, para que un punto no desaparezca al reducirlo.
+fn scaled(st: &Style, size: i64) -> i64 {
+    ((size as f64 * f64::from(st.dot_scale)).ceil() as i64).clamp(1, 32)
 }
 
 /// Espaciado medio, en píxeles, a partir del cual la vista en planta toma los huecos por huecos de
@@ -2087,7 +2104,7 @@ pub fn render_3d_surface(
                 }
                 // los puntos más cercanos parecen mayores: el tamaño sigue la perspectiva
                 let natural = if s.lvl.is_empty() {
-                    dot(st, f / depth_axis)
+                    unscaled_dot(st, f / depth_axis)
                 } else {
                     // el tamaño del nivel del punto, no uno común a toda la nube
                     let sp = s.lvl_spacing0 / f64::from(1u32 << u32::from(s.lvl[i]).min(30));
@@ -2097,7 +2114,7 @@ pub fn render_3d_surface(
                     px as i64,
                     py as i64,
                     depth_axis as f32,
-                    natural.min(st.max_dot3.max(st.point_size).max(1) as i64),
+                    scaled(st, natural.min(st.max_dot3.max(st.point_size).max(1) as i64)),
                     st.color(s, i),
                     st.round_dots,
                 );
@@ -2739,6 +2756,12 @@ pub fn read_vector(path: &Path) -> Result<VectorData> {
         .is_some_and(|e| e.eq_ignore_ascii_case("kml") || e.eq_ignore_ascii_case("kmz"))
     {
         return crate::kml::read_vector(path).map(|r| r.0);
+    }
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gml"))
+    {
+        return crate::gml::read_vector(path).map(|r| r.0);
     }
     if path
         .extension()
@@ -3408,6 +3431,76 @@ mod scattered_tests {
         // 2 km² sobre 200 000 puntos: unos pocos metros entre puntos, no cientos
         assert!(st.spacing < 5.0, "{}", st.spacing);
         assert!(dot(&st, 0.5) <= 3, "{}", dot(&st, 0.5));
+    }
+
+    /// Una nube de 63 × 63 puntos separados 1,6 m, para medir el tamaño de los puntos dibujados.
+    fn grid_cloud() -> PointStore {
+        let n = 63usize * 63;
+        let mut s = PointStore {
+            stride: 1,
+            bounds: [0.0, 0.0, 0.0, 100.0, 100.0, 30.0],
+            ..PointStore::default()
+        };
+        for i in 0..n {
+            s.x.push((i % 63) as f32 * 1.6);
+            s.y.push((i / 63) as f32 * 1.6);
+            s.z.push(((i % 63) / 5) as f32);
+            s.class.push(1);
+            s.intensity.push(100);
+            s.ret.push(0x11);
+            s.src.push(0);
+            s.scan.push(0);
+            s.file.push(0);
+        }
+        s.total = n as u64;
+        s
+    }
+
+    fn lit(img: &Image, bg: [u8; 3]) -> usize {
+        img.rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[..3] != bg)
+            .count()
+    }
+
+    #[test]
+    fn each_step_of_the_dot_scale_changes_the_drawn_size_in_the_plan_and_the_3d() {
+        let s = grid_cloud();
+        let (w, h) = (800, 600);
+        let v = Plan::fit(s.bounds, w, h);
+        let o = Orbit::fit(s.bounds);
+        let scales = [0.4f32, 1.0, 1.4, 2.0, 3.0];
+        // el tamaño lo manda el espaciado, no el mínimo `point_size`; sin rellenar los huecos de la
+        // planta, que taparían la diferencia
+        let mut st = Style::fit(&s);
+        st.fill = false;
+        for (what, spacing) in [("planta", 0.4), ("3D", 0.6)] {
+            st.spacing = spacing;
+            let mut last = 0;
+            for scale in scales {
+                st.dot_scale = scale;
+                let img = if what == "planta" {
+                    render_plan(&s, &v, w, h, &st)
+                } else {
+                    render_3d(&s, &o, w, h, &st)
+                };
+                let n = lit(&img, st.background);
+                assert!(
+                    n > last,
+                    "{what}: con el factor {scale} se iluminan {n} píxeles, y con el anterior {last}"
+                );
+                last = n;
+            }
+        }
+    }
+
+    #[test]
+    fn a_dot_scale_of_one_leaves_the_size_as_it_was() {
+        let st = Style::fit(&grid_cloud());
+        assert_eq!(st.dot_scale, 1.0);
+        assert_eq!(dot(&st, 3.0), unscaled_dot(&st, 3.0));
     }
 
     #[test]

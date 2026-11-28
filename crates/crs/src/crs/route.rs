@@ -211,6 +211,20 @@ fn relevant(op: &Op, src: &Def, dst: &Def, aoi: Option<&[f64; 4]>) -> bool {
 }
 
 impl Route {
+    /// Las transformaciones que se consideran entre los dos sistemas, por orden de preferencia: cada
+    /// una con sus pasos (una cadena da las dos transformaciones que la componen).
+    pub(crate) fn candidates(&self) -> Vec<Vec<Arc<Op>>> {
+        match &self.kind {
+            Kind::Same => Vec::new(),
+            Kind::List(legs) => legs.iter().map(|l| vec![l.op.clone()]).collect(),
+            Kind::Chains { chains, .. } => chains
+                .iter()
+                .map(|c| c.legs.iter().map(|l| l.op.clone()).collect())
+                .collect(),
+            Kind::Hub => vec![self.dst_ops.clone()],
+        }
+    }
+
     /// La ruta de `src` a `dst`.
     pub fn new(src: &Def, dst: &Def) -> Self {
         let aoi = area_of_interest(src, dst);
@@ -465,6 +479,9 @@ impl Route {
                 // Ninguna transformación para el punto: la primera que no necesita rejilla, como
                 // `proj_trans` de PROJ.
                 let first = chains.iter().find(|c| !c.rank.needs_grids())?;
+                // El punto queda fuera del área de todas las operaciones: se usa una que no le
+                // corresponde, y la política estricta tiene que poder rechazarlo.
+                super::policy::note(super::policy::Approximation::NextBestOperation);
                 run(first)
             }
             Kind::Hub => {

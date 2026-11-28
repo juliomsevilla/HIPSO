@@ -124,7 +124,7 @@ pub fn geometry_of(parts: &[Vec<[f64; 2]>], kind: GeomKind) -> Option<Geometry<f
     }
 }
 
-fn bbox(parts: &[Vec<[f64; 2]>]) -> [f64; 4] {
+pub(crate) fn bbox(parts: &[Vec<[f64; 2]>]) -> [f64; 4] {
     let mut b = [f64::NAN; 4];
     let mut first = true;
     for p in parts.iter().flatten() {
@@ -167,7 +167,7 @@ impl Relation {
         }
     }
 
-    fn holds(self, a: &Geometry<f64>, b: &Geometry<f64>) -> bool {
+    pub(crate) fn holds(self, a: &Geometry<f64>, b: &Geometry<f64>) -> bool {
         let m = a.relate(b);
         match self {
             Relation::Intersects => m.is_intersects(),

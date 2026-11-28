@@ -1089,7 +1089,7 @@ fn the_vector_ribbon_groups_are_in_order_and_hold_their_tools() {
     let app = App::default();
     let groups = app.vector_groups();
     let captions: Vec<&str> = groups.iter().map(|g| g.caption).collect();
-    assert_eq!(captions, vec!["Capa", "Geometría", "Tabla", "Geoprocesos"]);
+    assert_eq!(captions, vec!["Capa", "Geometría", "Conversión", "Consultas", "Tabla", "Geoprocesos"]);
     let labels = |caption: &str| -> Vec<&'static str> {
         groups
             .iter()
@@ -1109,8 +1109,16 @@ fn the_vector_ribbon_groups_are_in_order_and_hold_their_tools() {
     for want in ["Búfer", "Disolver", "Unión", "Intersección", "Estadística zonal", "Combinar capas", "Cercanía"] {
         assert!(geo.contains(&want), "falta {want} en Geoprocesos: {geo:?}");
     }
+    let queries = labels("Consultas");
+    for want in ["Consulta SQL", "Estadísticas por grupos", "Tabla dinámica", "Relaciones"] {
+        assert!(queries.contains(&want), "falta {want} en Consultas: {queries:?}");
+    }
+    assert!(
+        groups.iter().find(|g| g.caption == "Capa").is_some_and(|g| g.big.iter().any(|i| i.label == "Servicio\nweb")),
+        "falta el botón de servicios web en Capa"
+    );
     // cada herramienta está en un solo grupo
-    let all: Vec<&str> = ["Geometría", "Tabla", "Geoprocesos"].iter().flat_map(|c| labels(c)).collect();
+    let all: Vec<&str> = ["Geometría", "Conversión", "Consultas", "Tabla", "Geoprocesos"].iter().flat_map(|c| labels(c)).collect();
     let mut unique = all.clone();
     unique.sort_unstable();
     unique.dedup();
@@ -1579,4 +1587,265 @@ fn a_geopackage_opened_before_the_cloud_is_reloaded_in_its_crs() {
     assert_eq!(app.refs.len(), 1);
     let RefKind::Vector(v) = &app.refs[0].kind else { panic!() };
     assert!(v.data.bounds[0] > 800_000.0, "{:?}", v.data.bounds);
+}
+
+/// Una aplicación con una capa vectorial activa del tipo dado y la vista a 10 píxeles por unidad.
+fn editing_app(kind: view::GeomKind, features: Vec<Vec<Vec<[f64; 2]>>>) -> App {
+    let mut data = view::VectorData::default();
+    data.polygons = kind == view::GeomKind::Polygon;
+    for parts in features {
+        data.features.push(view::Feature { parts });
+        data.text.push(Vec::new());
+        data.num.push(Vec::new());
+    }
+    let mut app = App::default();
+    app.refs.push(RefLayer {
+        name: "edicion".into(),
+        path: PathBuf::from("/tmp/edicion.shp"),
+        kind: RefKind::Vector(Box::new(layers::VecLayer::new(data, kind))),
+        visible: true,
+        opacity: 1.0,
+    });
+    app.active = Some(0);
+    app.nav = Nav::Digitize;
+    app.plan = Plan { cx: 0.0, cy: 0.0, scale: 10.0 };
+    app
+}
+
+fn layer_parts(app: &App) -> Vec<Vec<Vec<[f64; 2]>>> {
+    app.active_vec().map(|v| v.data.features.iter().map(|f| f.parts.clone()).collect()).unwrap_or_default()
+}
+
+#[test]
+fn rectangle_rotated_rectangle_and_circle_are_digitized_as_closed_rings() {
+    let mut app = editing_app(view::GeomKind::Polygon, Vec::new());
+    app.vedit.snap_on = false;
+    app.vm.shape = vecmore::DrawShape::Rectangle;
+    app.digitize_click((0.0, 0.0));
+    assert_eq!(app.dig_draft.len(), 1);
+    // un doble clic repite el punto y no cuenta
+    app.digitize_click((0.0, 0.0));
+    assert_eq!(app.dig_draft.len(), 1);
+    app.digitize_click((10.0, 5.0));
+    assert!(app.dig_draft.is_empty());
+    let f = layer_parts(&app);
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0][0], vec![[0.0, 0.0], [10.0, 0.0], [10.0, 5.0], [0.0, 5.0], [0.0, 0.0]]);
+    // el círculo: centro y un punto
+    app.vm.shape = vecmore::DrawShape::Circle;
+    app.digitize_click((20.0, 0.0));
+    app.digitize_click((25.0, 0.0));
+    let f = layer_parts(&app);
+    assert_eq!(f.len(), 2);
+    assert_eq!(f[1][0].len(), hipso_core::shapes::CIRCLE_SIDES + 1);
+    assert!(f[1][0].iter().all(|p| ((p[0] - 20.0).hypot(p[1]) - 5.0).abs() < 1e-9));
+    // el rectángulo girado: un lado y el ancho
+    app.vm.shape = vecmore::DrawShape::RotatedRectangle;
+    app.digitize_click((0.0, 10.0));
+    app.digitize_click((10.0, 10.0));
+    assert_eq!(layer_parts(&app).len(), 2);
+    app.digitize_click((5.0, 13.0));
+    let f = layer_parts(&app);
+    assert_eq!(f.len(), 3);
+    assert_eq!(f[2][0], vec![[0.0, 10.0], [10.0, 10.0], [10.0, 13.0], [0.0, 13.0], [0.0, 10.0]]);
+    // el botón derecho cancela una forma a medias
+    app.vm.shape = vecmore::DrawShape::Circle;
+    app.digitize_click((50.0, 0.0));
+    assert_eq!(app.dig_draft.len(), 1);
+    app.digitize_finish();
+    assert!(app.dig_draft.is_empty() && layer_parts(&app).len() == 3);
+}
+
+#[test]
+fn snapping_picks_the_class_the_user_chose_on_the_layers_the_user_chose() {
+    use hipso_core::snapping::SnapKind;
+    let mut app = editing_app(
+        view::GeomKind::Line,
+        vec![vec![vec![[0.0, 0.0], [10.0, 10.0]]], vec![vec![[0.0, 10.0], [10.0, 0.0]]]],
+    );
+    // por defecto: vértices, extremos e intersecciones; el cursor a 0,36 del cruce, a menos de un píxel de diez
+    let h = app.snap_hit((5.3, 4.8), None);
+    assert_eq!(h.map(|h| h.kind), Some(SnapKind::Intersection));
+    let p = h.map_or([0.0; 2], |h| h.point);
+    assert!((p[0] - 5.0).abs() < 1e-9 && (p[1] - 5.0).abs() < 1e-9, "{p:?}");
+    // sin intersecciones no hay a qué ajustarse en el cruce, y con puntos medios se va a uno
+    app.vedit.snap.intersections = false;
+    assert_eq!(app.snap_hit((5.3, 4.8), None), None);
+    app.vedit.snap.midpoints = true;
+    assert_eq!(app.snap_hit((5.3, 4.8), None).map(|h| h.kind), Some(SnapKind::Midpoint));
+    // una capa excluida no cuenta
+    app.vedit.snap_off.insert("edicion".into());
+    assert_eq!(app.snap_hit((5.3, 4.8), None), None);
+    app.vedit.snap_off.clear();
+    // el ajuste apagado deja el punto como está
+    app.vedit.snap_on = false;
+    assert_eq!(app.snap_hit((5.3, 4.8), None), None);
+    // un elemento que se mueve no cuenta para sí mismo
+    app.vedit.snap_on = true;
+    app.vedit.snap.vertices = true;
+    assert_eq!(app.snap_hit((10.2, 10.1), Some((0, 0))), None);
+    assert_eq!(app.snap_hit((10.2, 10.1), None).map(|h| h.kind), Some(SnapKind::Vertex));
+}
+
+/// Cuántos textos pinta `paint_vector_labels` para una capa de puntos pegados con esas reglas.
+fn label_count(overlap: symbology::Overlap, expr: &str, unique: bool) -> usize {
+    halo::set_dark(true);
+    let mut data = view::VectorData::default();
+    data.fields = vec!["n".into(), "h".into()];
+    data.points = true;
+    for (k, (name, h)) in [("Pino", 5.0), ("Haya", 9.0), ("Pino", 2.0)].iter().enumerate() {
+        data.features.push(view::Feature { parts: vec![vec![[0.05 * k as f64, 0.0]]] });
+        data.text.push(vec![name.to_string(), h.to_string()]);
+        data.num.push(vec![f64::NAN, *h]);
+    }
+    let mut layer = layers::VecLayer::new(data, view::GeomKind::Point);
+    layer.labels.field = Some(0);
+    layer.labels.overlap = overlap;
+    layer.labels.expr = expr.to_string();
+    layer.labels.unique = unique;
+    let mut app = App::default();
+    app.dark = true;
+    app.plan = Plan { cx: 0.0, cy: 0.0, scale: 10.0 };
+    app.refs.push(RefLayer {
+        name: "p".into(),
+        path: PathBuf::new(),
+        kind: RefKind::Vector(Box::new(layer)),
+        visible: true,
+        opacity: 1.0,
+    });
+    let ctx = egui::Context::default();
+    let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0));
+    let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..egui::RawInput::default() }, |ui| {
+        app.paint_vector_labels(ui.painter(), rect, 400, 300, 0..1);
+    });
+    out.textures_delta.clear();
+    out.shapes.iter().filter(|s| matches!(s.shape, egui::Shape::Text(_))).count()
+}
+
+#[test]
+fn label_overlap_rules_hide_move_or_allow_colliding_labels() {
+    use symbology::Overlap;
+    // tres puntos a medio píxel de distancia: los textos se pisan
+    assert_eq!(label_count(Overlap::Allow, "", false), 3);
+    assert_eq!(label_count(Overlap::Hide, "", false), 1);
+    // probando otras posiciones caben más que ocultando, y nunca más que permitiendo todo
+    let moved = label_count(Overlap::Reposition, "", false);
+    assert!((2..=3).contains(&moved), "{moved}");
+    // «no repetir» quita el segundo Pino aunque haya sitio
+    assert_eq!(label_count(Overlap::Allow, "", true), 2);
+    // una expresión da el texto
+    assert_eq!(label_count(Overlap::Allow, "\"n\" || '-' || \"h\"", false), 3);
+    assert_eq!(label_count(Overlap::Allow, "if(\"h\" > 3, 'alto', '')", false), 2);
+    halo::set_dark(false);
+}
+
+/// Todo botón de la cinta se puede pedir también por el buscador de comandos (Ctrl+K), y se
+/// encuentra por su nombre sin acentos y por palabras sueltas.
+#[test]
+fn the_command_finder_has_every_ribbon_button() {
+    let app = App::default();
+    let entries = app.palette_entries();
+    let mut missing: Vec<String> = Vec::new();
+    for (tab, groups) in [
+        ("LiDAR", app.lidar_groups()),
+        ("Vectorial", app.vector_groups()),
+        ("Ráster", app.raster_groups()),
+        ("Flujos", app.flow_groups()),
+    ] {
+        for g in &groups {
+            let items = g.big.iter().chain(g.menus.iter().flat_map(|m| m.items.iter())).chain(g.columns.iter().flatten());
+            for i in items {
+                if !entries.iter().any(|(_, _, a)| *a == i.action) {
+                    missing.push(format!("{tab} › {} › {}", g.caption, i.label.replace('\n', " ")));
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{} botones sin entrada en el buscador de comandos:\n  {}", missing.len(), missing.join("\n  "));
+    let find = |q: &str| -> Vec<String> {
+        let words: Vec<String> = fold(q).split_whitespace().map(str::to_string).collect();
+        entries
+            .iter()
+            .filter(|(l, k, _)| {
+                let hay = fold(&format!("{l} {k}"));
+                words.iter().all(|w| hay.contains(w.as_str()))
+            })
+            .map(|(l, _, _)| l.clone())
+            .collect()
+    };
+    for (q, want) in [
+        ("pendiente", "Pendiente"),
+        ("curva hipsometrica", "hipsométrica"),
+        ("servicio web", "Servicio web"),
+        ("consulta sql", "SQL"),
+        ("tabla dinamica", "dinámica"),
+        ("relaciones", "elaciones"),
+        ("poligonos lineas", "Polígonos a líneas"),
+        ("circulo", "írculo"),
+        ("ajuste cursor", "Ajuste"),
+        ("zonas encharcadas", "encharcadas"),
+        ("quitar huecos", "huecos"),
+        ("hand cauce", "HAND"),
+    ] {
+        assert!(find(q).iter().any(|l| l.contains(want)), "«{q}» no encuentra «{want}»: {:?}", find(q));
+    }
+}
+
+#[test]
+fn the_view_crs_can_be_changed_and_layers_follow() {
+    let dir = Carpeta::new("vista_crs").unwrap();
+    let (a, b) = (dir.0.join("a.shp"), dir.0.join("b.shp"));
+    write_point_shp(&a, 500_000.0, 4_400_000.0, Some(25830));
+    write_point_shp(&b, 500_100.0, 4_400_100.0, Some(25830));
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.add_vector(&a);
+    assert_eq!(app.project_crs(), Some(25830));
+    assert!(app.set_view_crs(&ctx, 4258));
+    assert_eq!(app.project_crs(), Some(4258));
+    let RefKind::Vector(v) = &app.refs[0].kind else { panic!() };
+    // 500 000 / 4 400 000 en UTM 30N son unos -3° y 39,7° de latitud
+    assert!((v.data.bounds[0] + 3.0).abs() < 0.01, "{:?}", v.data.bounds);
+    assert!((v.data.bounds[1] - 39.75).abs() < 0.2, "{:?}", v.data.bounds);
+    // lo que se abre después se convierte al sistema nuevo
+    app.add_vector(&b);
+    let RefKind::Vector(w) = &app.refs.last().unwrap().kind else { panic!() };
+    assert!(w.data.bounds[0] < 0.0 && w.data.bounds[0] > -4.0, "{:?}", w.data.bounds);
+    // volver al original devuelve las coordenadas
+    assert!(app.set_view_crs(&ctx, 25830));
+    let RefKind::Vector(v) = &app.refs[0].kind else { panic!() };
+    assert!((v.data.bounds[0] - 500_000.0).abs() < 0.01, "{:?}", v.data.bounds);
+    // con una nube abierta, la vista no se toca
+    app.clouds.push(dir.0.join("x.laz"));
+    assert!(!app.set_view_crs(&ctx, 4258));
+    assert_eq!(app.work_crs, Some(25830));
+}
+
+#[test]
+fn clouds_can_be_moved_to_another_view_crs_after_a_confirmation() {
+    let dir = Carpeta::new("nubes_vista_crs").unwrap();
+    let (raw, cloud) = (dir.0.join("raw.las"), dir.0.join("nube.las"));
+    write_las(&raw);
+    hipso_core::ops::assign_projection(&raw, &hipso_core::ops::CrsSource::Epsg(25830), &cloud, false).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.clouds.push(cloud.clone());
+    app.style.files = 1;
+    assert_eq!(app.project_crs(), Some(25830));
+    // primero solo se prepara el aviso: no se escribe nada
+    let plan = app.plan_cloud_swap(25829);
+    assert_eq!(plan.jobs.len(), 1);
+    assert!(plan.left.is_empty());
+    assert!(!plan.jobs[0].2.exists());
+    // una nube que ya está en el sistema no se toca
+    assert!(app.plan_cloud_swap(25830).jobs.is_empty());
+    app.run_cloud_swap(&ctx, plan);
+    finish_task(&mut app, &ctx);
+    // la copia sustituye a la original y la vista pasa al sistema nuevo
+    assert_eq!(app.clouds.len(), 1, "{:?}", app.clouds);
+    assert_ne!(app.clouds[0], cloud);
+    assert!(app.clouds[0].exists());
+    assert_eq!(hipso_core::crs::epsg_of(&app.clouds[0]), Some(25829));
+    assert!(cloud.exists());
+    assert_eq!(app.project_crs(), Some(25829));
 }

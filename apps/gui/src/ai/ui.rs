@@ -48,6 +48,7 @@ impl App {
                 RefKind::Raster { .. } => "ráster",
                 RefKind::Vector(_) => "vector",
                 RefKind::Image(_) => "imagen",
+                RefKind::Splat(_) => "escena de Gaussian Splatting",
             };
             layers.push(LayerInfo { name: r.name.clone(), kind: kind.into(), path: r.path.display().to_string(), note: String::new() });
         }

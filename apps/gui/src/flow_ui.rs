@@ -1798,12 +1798,40 @@ pub(crate) fn label_es(tool: &str, id: &str) -> Option<&'static str> {
     })
 }
 
-/// Los flujos de ejemplo que trae el programa: nombre y contenido (`docs/recetas/flujos`).
-pub const EXAMPLES: [(&str, &str); 6] = [
+/// Los flujos de ejemplo que trae el programa: nombre y contenido (`docs/recetas/flujos` y
+/// `docs/recetas/flujos-extra`).
+pub const EXAMPLES: [(&str, &str); 17] = [
     ("MDT, CHM y árboles", include_str!("../../../docs/recetas/flujos/mdt-chm-arboles.model.json")),
     ("MDT y derivados del terreno", include_str!("../../../docs/recetas/flujos/terreno-derivados.model.json")),
     ("Volumen de acopios", include_str!("../../../docs/recetas/flujos/acopios.model.json")),
     ("Inventario por área", include_str!("../../../docs/recetas/flujos/inventario-por-area.model.json")),
     ("Cambio entre dos fechas", include_str!("../../../docs/recetas/flujos/cambio-entre-fechas.model.json")),
     ("Estadística por rodales", include_str!("../../../docs/recetas/flujos/rodales-estadistica.model.json")),
+    ("Clasificar y modelos de superficie", include_str!("../../../docs/recetas/flujos-extra/clasificar-superficies.model.json")),
+    ("Entrega de la nube", include_str!("../../../docs/recetas/flujos-extra/entrega-nube.model.json")),
+    ("Control de calidad del MDT", include_str!("../../../docs/recetas/flujos-extra/control-calidad.model.json")),
+    ("Estructura del dosel", include_str!("../../../docs/recetas/flujos-extra/estructura-dosel.model.json")),
+    ("Huecos del dosel", include_str!("../../../docs/recetas/flujos-extra/huecos-dosel.model.json")),
+    ("Árboles en 3D", include_str!("../../../docs/recetas/flujos-extra/arboles-3d.model.json")),
+    ("Rodalización por objetos", include_str!("../../../docs/recetas/flujos-extra/rodalizacion.model.json")),
+    ("Afección sobre rodales", include_str!("../../../docs/recetas/flujos-extra/afeccion-rodales.model.json")),
+    ("Aptitud por pendientes", include_str!("../../../docs/recetas/flujos-extra/aptitud-pendientes.model.json")),
+    ("Hidrología", include_str!("../../../docs/recetas/flujos-extra/hidrologia.model.json")),
+    ("Desmonte y terraplén", include_str!("../../../docs/recetas/flujos-extra/desmonte-terraplen.model.json")),
 ];
+
+#[cfg(test)]
+mod examples_tests {
+    use super::*;
+
+    #[test]
+    fn todos_los_ejemplos_se_cargan_y_sus_nombres_no_se_repiten() {
+        let mut names = std::collections::HashSet::new();
+        for (name, text) in EXAMPLES {
+            assert!(names.insert(name), "el ejemplo «{name}» está repetido");
+            let m = Model::from_json(text).unwrap_or_else(|e| panic!("«{name}» no se carga: {e}"));
+            assert!(!m.nodes.is_empty(), "«{name}» no tiene nodos");
+        }
+        assert_eq!(names.len(), 17);
+    }
+}

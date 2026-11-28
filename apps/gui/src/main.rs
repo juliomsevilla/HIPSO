@@ -16,10 +16,13 @@ mod charts;
 mod cli_tool_ui;
 mod coords;
 mod crs_ask;
+mod view_crs;
 mod editmore;
 mod fieldpick;
 mod flow_ui;
 mod basemap;
+mod webdlg;
+mod sqlwin;
 mod brand;
 mod change_ui;
 mod classtable;
@@ -43,6 +46,7 @@ mod project;
 mod ribbon;
 mod rs;
 mod rstools;
+mod splat_view;
 mod symbology;
 mod terrain;
 mod cutfill_ui;
@@ -195,6 +199,30 @@ Si es de gráficos, prueba                      a definir la variable de entorno
     }
 }
 
+/// La configuración de wgpu con lo mismo que trae eframe, salvo que el dispositivo pide los
+/// límites de búfer de la tarjeta: una escena de Gaussian Splatting de varios millones de
+/// gaussianas cabe en un solo búfer de almacenamiento, pero no en los 128 MiB que se piden por
+/// omisión.
+fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+    let mut cfg = WgpuConfiguration::default();
+    if let WgpuSetup::CreateNew(setup) = &mut cfg.wgpu_setup {
+        let base = setup.device_descriptor.clone();
+        setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+            let mut d = base(adapter);
+            let have = adapter.limits();
+            d.required_limits.max_storage_buffer_binding_size = d
+                .required_limits
+                .max_storage_buffer_binding_size
+                .max(have.max_storage_buffer_binding_size);
+            d.required_limits.max_buffer_size =
+                d.required_limits.max_buffer_size.max(have.max_buffer_size);
+            d
+        });
+    }
+    cfg
+}
+
 fn run(renderer: eframe::Renderer) -> eframe::Result {
     let _ = RENDERER.set(renderer_name(renderer));
     let options = eframe::NativeOptions {
@@ -204,6 +232,7 @@ fn run(renderer: eframe::Renderer) -> eframe::Result {
             .with_icon(brand::app_icon())
             .with_title(brand::NAME),
         renderer,
+        wgpu_options: wgpu_options(),
         ..Default::default()
     };
     eframe::run_native(
@@ -211,6 +240,9 @@ fn run(renderer: eframe::Renderer) -> eframe::Result {
         options,
         Box::new(|cc| {
             theme::install_fonts(&cc.egui_ctx);
+            if let Some(rs) = &cc.wgpu_render_state {
+                splat_view::install(rs);
+            }
             let mut app = App::default();
             app.startup(&cc.egui_ctx, std::env::args().skip(1).collect());
             theme::apply(&cc.egui_ctx, &app.tokens());
@@ -369,6 +401,8 @@ enum RefKind {
     },
     Vector(Box<layers::VecLayer>),
     Image(Box<rs::ImageLayer>),
+    /// Una escena de Gaussian Splatting, que se mira en su propia ventana.
+    Splat(Box<splat_view::SplatLayer>),
 }
 
 struct RefLayer {
@@ -442,6 +476,17 @@ enum Action {
     ToggleLog,
     /// Muestra u oculta el dock del EDA.
     ToggleCharts,
+    /// Abre o cierra la ventana del visor de Gaussian Splatting.
+    ToggleSplat,
+    /// La ventana de servicios web (WMS, WMTS, WFS y teselas XYZ).
+    WebServices,
+    ViewCrs,
+    /// Activa o desactiva el ajuste del cursor al digitalizar.
+    ToggleSnap,
+    /// Digitalizar con una forma: 0 libre, 1 rectángulo, 2 rectángulo girado, 3 círculo.
+    DrawShape(u8),
+    /// La ventana de consultas en una pestaña: 0 SQL, 1 estadísticas por grupos, 2 tabla dinámica, 3 relaciones.
+    Sql(u8),
     ToggleBasemap,
     LoadRaster,
     LoadVector,
@@ -591,6 +636,16 @@ struct App {
     new_layer: Option<layers::NewLayerDlg>,
     /// Un GeoPackage con varias tablas: cuál de ellas abrir.
     gpkg_pick: Option<(PathBuf, Vec<(String, bool)>)>,
+    /// Escenas de Gaussian Splatting que se están leyendo, cada una en su hilo.
+    splat_loading: Vec<layers::SplatJob>,
+    /// La escena cuya ventana está abierta, por su ruta.
+    splat_win: Option<PathBuf>,
+    /// Si ya se aplicaron los ajustes por omisión de la vista 3D en esta sesión.
+    view3d_defaults_done: bool,
+    /// `--splat-bench`: gira la cámara del visor de escenas y cuenta los fotogramas (véase `splat_window`).
+    splat_bench: Option<(Instant, u64)>,
+    /// Lo que un proyecto dice de las escenas que aún se están leyendo: sus ajustes y si se ven.
+    splat_restore: std::collections::HashMap<PathBuf, (hipso_core::json::Json, bool)>,
     table_layer: Option<usize>,
     vedit: vecedit::VecEditState,
     /// Diálogos de las herramientas vectoriales: calculadora de campos, selección por localización,
@@ -628,6 +683,9 @@ struct App {
     info_run: Option<Receiver<Result<String, String>>>,
     tools: Tools,
     running: Option<Running>,
+    /// Reproyección de las nubes a otro sistema en marcha: las nubes que las copias sustituirán y el
+    /// sistema que tenía la vista.
+    swap_clouds: Option<(Vec<PathBuf>, Option<u16>)>,
     log: Vec<String>,
     palette: Option<String>,
     show_classes: bool,
@@ -652,6 +710,17 @@ struct App {
     crs_cache: std::collections::HashMap<PathBuf, Option<u16>>,
     /// El mapa de teselas web bajo las capas (se hace la primera vez que se activa).
     basemap: Option<basemap::Basemap>,
+    /// La ventana de servicios web (WMS, WMTS, WFS y teselas XYZ).
+    webdlg: webdlg::WebDialog,
+    view_crs: view_crs::ViewCrs,
+    /// Las cajas de las etiquetas ya colocadas en este fotograma (el número del fotograma y las cajas), compartidas entre capas.
+    label_boxes: std::cell::RefCell<(u64, Vec<Rect>)>,
+    /// La ventana de consultas SQL, estadísticas por grupos, tablas dinámicas y relaciones.
+    sqlwin: sqlwin::SqlWin,
+    /// Las relaciones de uno a muchos entre capas (se guardan en el proyecto).
+    links: Vec<hipso_core::exprenv::Link>,
+    /// El tamaño en píxeles del lienzo del mapa en la última vez que se dibujó.
+    view_px: (usize, usize),
     /// Capas abiertas antes que ninguna nube: se llevan al sistema de la nube cuando hay una.
     pending_conform: Vec<PathBuf>,
     /// El sistema del trabajo mientras no hay nube: el de la primera capa abierta.
@@ -778,6 +847,11 @@ impl Default for App {
             edit_confirm: None,
             new_layer: None,
             gpkg_pick: None,
+            splat_loading: Vec::new(),
+            splat_win: None,
+            splat_bench: None,
+            view3d_defaults_done: false,
+            splat_restore: std::collections::HashMap::new(),
             table_layer: None,
             vedit: vecedit::VecEditState::default(),
             vm: vecmore::State::default(),
@@ -802,6 +876,7 @@ impl Default for App {
             info_run: None,
             tools: Tools::default(),
             running: None,
+            swap_clouds: None,
             log: vec![format!(
                 "{} listo. Abre una nube LAS/LAZ (Archivo → Abrir).",
                 brand::NAME
@@ -830,6 +905,12 @@ impl Default for App {
             co: corridor_ui::CorridorTool::default(),
             crs_cache: std::collections::HashMap::new(),
             basemap: None,
+            webdlg: webdlg::WebDialog::default(),
+            view_crs: view_crs::ViewCrs::default(),
+            label_boxes: std::cell::RefCell::new((0, Vec::new())),
+            sqlwin: sqlwin::SqlWin::default(),
+            links: Vec::new(),
+            view_px: (0, 0),
             pending_conform: Vec::new(),
             work_crs: None,
             crs_given: std::collections::HashMap::new(),
@@ -976,6 +1057,21 @@ fn is_cloud(p: &Path) -> bool {
     })
 }
 
+/// El texto en minúsculas y sin acentos, para buscar sin que importen.
+fn fold(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'ä' => 'a',
+            'é' | 'è' | 'ë' => 'e',
+            'í' | 'ì' | 'ï' => 'i',
+            'ó' | 'ò' | 'ö' => 'o',
+            'ú' | 'ù' | 'ü' => 'u',
+            c => c,
+        })
+        .collect()
+}
+
 impl App {
     /// Oscuro o claro: la interfaz y el fondo de las vistas.
     fn set_theme(&mut self, ctx: &egui::Context, dark: bool) {
@@ -983,6 +1079,25 @@ impl App {
         theme::apply(ctx, &self.tokens());
         self.style.background = if dark { [18, 21, 26] } else { [221, 225, 231] };
         self.colors_rev += 1;
+    }
+
+    /// Los ajustes por omisión de la vista 3D, la primera vez que se elige en la sesión: lo que da
+    /// un aspecto de visor web de nubes de puntos. Se activan el relieve (la sombra de borde que
+    /// da profundidad), los puntos cuadrados con un tope de 4 píxeles y el detalle por vista con
+    /// 12 millones de puntos (que empieza a leer cuando la copia COPC está lista). Después son del
+    /// usuario: elegir otra vez el 3D no los toca.
+    fn view3d_defaults(&mut self) {
+        if std::mem::replace(&mut self.view3d_defaults_done, true) {
+            return;
+        }
+        if self.style.edl <= 0.0 {
+            self.style.edl = 0.4;
+        }
+        self.style.round_dots = false;
+        self.style.max_dot3 = 4;
+        self.vdet.on = true;
+        self.vdet.budget_m = viewdetail::VIEW_BUDGET_M;
+        self.touch();
     }
 
     fn tokens(&self) -> Tokens {
@@ -1165,6 +1280,7 @@ impl App {
                     }
                 }
                 "--bench" => self.bench = Some((Instant::now(), 0)),
+                "--splat-bench" => self.splat_bench = Some((Instant::now(), 0)),
                 "--table" => self.table_layer = Some(0),
                 "--ndvi" => self.rs.compute_at_start = true,
                 "--newlayer" => self.new_layer = Some(layers::NewLayerDlg::default()),
@@ -1389,7 +1505,7 @@ impl App {
                     self.log(format!("No se pudo abrir {}", p.display()));
                 }
             }
-            "shp" | "geojson" | "json" | "gpkg" | "kml" | "kmz" => self.add_vector(&p),
+            "shp" | "geojson" | "json" | "gpkg" | "kml" | "kmz" | "gml" => self.add_vector(&p),
             "csv" | "tsv" | "xlsx" => self.add_table(&p),
             "e57" => {
                 if self.running.is_some() {
@@ -1415,6 +1531,8 @@ impl App {
                     );
                 }
             }
+            "splat" => self.add_splat(ctx, p),
+            "ply" if hipso_core::splat::is_splat_ply(&p) => self.add_splat(ctx, p),
             "ply" => {
                 if self.running.is_some() {
                     self.log("Hay otro proceso en marcha: espera a que termine para abrir el PLY.");
@@ -1662,18 +1780,56 @@ impl App {
                         on: self.table_layer.is_some(),
                         action: Action::LayerTable,
                     },
+                    Item {
+                        icon: "@basemap",
+                        label: "Servicio\nweb",
+                        on: self.webdlg.open,
+                        action: Action::WebServices,
+                    },
+                    Item {
+                        icon: "@crs",
+                        label: "Sistema de\nla vista",
+                        on: self.view_crs.open,
+                        action: Action::ViewCrs,
+                    },
                 ],
                 menus: vec![],
-                columns: vec![],
+                // crear una malla y pasar una tabla con coordenadas a puntos (índices 22 y 23)
+                columns: columns(cli_items(&[22, 23, 31, 32])),
             },
             Group {
                 caption: "Geometría",
-                icon: "@classify",
+                icon: "@geometry",
                 big: vec![],
                 menus: vec![],
-                // validez, topología, simplificar, paralela y recortar: lo que cambia o repara la forma
-                // de los elementos (índices 11, 12, 13 y 4 de la ventana genérica)
-                columns: columns(ops(true).into_iter().chain(cli_items(&[11, 12, 13, 4])).collect()),
+                // validez, topología, simplificar, paralela, recortar, métricas de forma, envolvente
+                // mínima, dividir polígonos, quitar huecos y suavizar: lo que cambia, repara o mide la
+                // forma de los elementos (índices 11, 12, 13, 4, 21, 24, 27, 29 y 30 de la ventana
+                // genérica), poner altura a una capa y el casco cóncavo (índices 33 y 36)
+                columns: columns(ops(true).into_iter().chain(cli_items(&[11, 12, 13, 4, 21, 24, 27, 29, 30, 33, 36])).collect()),
+            },
+            Group {
+                caption: "Conversión",
+                icon: "@poly2line",
+                big: vec![],
+                menus: vec![],
+                // polígonos a líneas, líneas a polígonos, vértices a puntos y las celdas de un ráster a
+                // puntos o a polígonos (índices 25, 26, 28, 34 y 35)
+                columns: columns(cli_items(&[25, 26, 28, 34, 35])),
+            },
+            Group {
+                caption: "Consultas",
+                icon: "@sql",
+                big: vec![],
+                menus: vec![],
+                columns: vec![
+                    vec![
+                        Item { icon: "@sql", label: "Consulta SQL", on: self.sqlwin.open && self.sqlwin.tab == sqlwin::Tab::Sql, action: Action::Sql(0) },
+                        Item { icon: "@groupstats", label: "Estadísticas por grupos", on: self.sqlwin.open && self.sqlwin.tab == sqlwin::Tab::Stats, action: Action::Sql(1) },
+                        Item { icon: "@pivot", label: "Tabla dinámica", on: self.sqlwin.open && self.sqlwin.tab == sqlwin::Tab::Pivot, action: Action::Sql(2) },
+                    ],
+                    vec![Item { icon: "@links", label: "Relaciones", on: self.sqlwin.open && self.sqlwin.tab == sqlwin::Tab::Links, action: Action::Sql(3) }],
+                ],
             },
             Group {
                 caption: "Tabla",
@@ -1811,21 +1967,26 @@ impl App {
                 caption: "Análisis del terreno",
                 icon: "@terrain",
                 big: vec![],
+                // los productos de `Product::ALL` que reúne cada menú, por su índice: relieve
+                // (pendiente, orientación, sombreado, aperturas y factor de visión del cielo),
+                // forma del terreno, hidrología y visibilidad
                 menus: [
-                    ("@terrain_relief", "Relieve", 0..3),
-                    ("@terrain_form", "Forma del\nterreno", 3..9),
-                    ("@terrain_hydro", "Hidrología", 9..14),
-                    ("@terrain_view", "Visibilidad\ny rutas", 14..15),
+                    ("@terrain_relief", "Relieve", vec![0, 1, 2, 16, 17, 18]),
+                    ("@terrain_form", "Forma del\nterreno", (3..9).collect::<Vec<usize>>()),
+                    ("@terrain_hydro", "Hidrología", (9..16).collect::<Vec<usize>>()),
+                    ("@terrain_view", "Visibilidad\ny rutas", vec![19]),
                 ]
                 .into_iter()
                 .map(|(icon, label, range)| {
                     let mut items: Vec<Item<Action>> = range
+                        .into_iter()
                         .map(|k| Item {
                             icon: [
                                 "@t_slope", "@t_aspect", "@t_hillshade", "@t_plancurv",
                                 "@t_profcurv", "@t_curv", "@t_rough", "@t_tri", "@t_tpi",
                                 "@t_filldepth", "@t_flowacc", "@t_wetness", "@t_streams",
-                                "@t_subbasins", "@t_viewshed",
+                                "@t_subbasins", "@t_breach", "@t_hand", "@t_openpos",
+                                "@t_openneg", "@t_svf", "@t_viewshed",
                             ][k],
                             label: hipso_core::terrain::Product::ALL[k].name(),
                             on: self.tt[k].open,
@@ -1852,6 +2013,13 @@ impl App {
                             label: "Crestas y drenaje",
                             on: self.ln.open,
                             action: Action::Lines,
+                        });
+                        // la curva hipsométrica (índice 20 de la ventana genérica)
+                        items.push(Item {
+                            icon: cli_tool_ui::TOOLS[20].1,
+                            label: cli_tool_ui::TOOLS[20].3,
+                            on: self.cli_tool_open(20),
+                            action: Action::CliTool(20),
                         });
                     }
                     if icon == "@terrain_view" {
@@ -2052,6 +2220,7 @@ impl App {
 
     fn poll(&mut self, ctx: &egui::Context) {
         self.poll_images(ctx);
+        self.poll_splats(ctx);
         // cada medio minuto el registro dice cuánto lleva el trabajo y cuánto le queda
         if self.last_progress_log.elapsed() >= Duration::from_secs(30) {
             let started = self
@@ -2132,6 +2301,7 @@ impl App {
                         ColorBy::Rgb
                     };
                     st.point_size = self.style.point_size;
+                    st.dot_scale = self.style.dot_scale;
                     st.classes = self.style.classes;
                     st.returns = self.style.returns;
                     st.class_colors = self.style.class_colors;
@@ -2186,6 +2356,18 @@ impl App {
             let (label, show) = (run.label.clone(), run.show.clone());
             let (outputs, pre) = (run.outputs.clone(), run.pre.clone());
             self.running = None;
+            let swap = self.swap_clouds.take();
+            if let Some((olds, was)) = swap
+                && result.is_ok()
+            {
+                // las copias entran en lugar de las nubes que reproyectan
+                for o in olds {
+                    if let Some(k) = self.clouds.iter().position(|c| *c == o) {
+                        self.drop_cloud(k);
+                    }
+                }
+                self.work_crs = was;
+            }
             if let Some((n, toggled)) = self.ed.saving.take()
                 && result.is_ok()
             {
@@ -2251,7 +2433,7 @@ impl App {
                 .is_some_and(|n| n.to_string_lossy().ends_with("_troncos"));
             let loadable = !on_demand
                 && (hipso_core::raster::is_raster_ext(&e)
-                    || matches!(e.as_str(), "shp" | "geojson" | "gpkg" | "kml" | "kmz" | "las" | "laz"));
+                    || matches!(e.as_str(), "shp" | "geojson" | "gpkg" | "kml" | "kmz" | "gml" | "las" | "laz"));
             if f.is_file() && loadable && !list.contains(f) {
                 list.push(f.clone());
             }
@@ -2652,7 +2834,7 @@ impl App {
                 s.zmin.to_bits(),
                 s.zmax.to_bits(),
                 s.intensity_max,
-                s.point_size,
+                (s.point_size, s.dot_scale.to_bits()),
                 s.classes,
                 s.returns,
                 (
@@ -2677,6 +2859,7 @@ impl App {
                     "las",
                     "laz",
                     "ply",
+                    "splat",
                     "e57",
                     "xyz",
                     "txt",
@@ -2690,6 +2873,7 @@ impl App {
                         "Nubes de puntos",
                         &["las", "laz", "ply", "e57", "xyz", "txt"],
                     )
+                    .add_filter("Gaussian Splatting", &["ply", "splat"])
                     .add_filter("Capas (ráster y vectoriales)", &layer_extensions())
                     .pick_files()
                     .unwrap_or_default();
@@ -2807,7 +2991,10 @@ impl App {
                 self.touch();
             }
             Action::PointSize(d) => {
-                self.style.point_size = (self.style.point_size as i32 + d).clamp(1, 12) as usize
+                // cada paso cambia el tamaño dibujado una quinta parte, sobre el que ya dan el
+                // espaciado y el tope; redondeado a 0,01 para que subir y bajar vuelva al mismo valor
+                let v = f64::from(self.style.dot_scale) * 1.2f64.powi(d);
+                self.style.dot_scale = ((v.clamp(0.2, 8.0) * 100.0).round() / 100.0) as f32;
             }
             Action::ProfileSize(d) => {
                 self.style.profile_size = (self.style.profile_size as i32 + d).clamp(1, 12) as usize
@@ -2816,6 +3003,32 @@ impl App {
             Action::ToggleContours => self.contours_on = !self.contours_on,
             Action::ToggleLog => self.show_log = !self.show_log,
             Action::ToggleCharts => self.ch.open = !self.ch.open,
+            Action::ToggleSplat => self.toggle_splat(ctx),
+            Action::WebServices => self.open_web_dialog(),
+            Action::ViewCrs => self.open_view_crs(),
+            Action::ToggleSnap => {
+                self.vedit.snap_on = !self.vedit.snap_on;
+                let on = self.vedit.snap_on;
+                self.log(if on { "Ajuste del cursor activado." } else { "Ajuste del cursor desactivado." });
+            }
+            Action::DrawShape(k) => {
+                self.vm.shape = match k {
+                    1 => vecmore::DrawShape::Rectangle,
+                    2 => vecmore::DrawShape::RotatedRectangle,
+                    3 => vecmore::DrawShape::Circle,
+                    _ => vecmore::DrawShape::Free,
+                };
+                self.dig_draft.clear();
+                if self.nav != Nav::Digitize {
+                    self.toggle_edit_tool(Nav::Digitize);
+                }
+            }
+            Action::Sql(k) => self.open_sql_window(match k {
+                1 => sqlwin::Tab::Stats,
+                2 => sqlwin::Tab::Pivot,
+                3 => sqlwin::Tab::Links,
+                _ => sqlwin::Tab::Sql,
+            }),
             Action::ToggleAssistant => {
                 self.ai.open = !self.ai.open;
                 self.ai.want_focus();
@@ -2847,7 +3060,7 @@ impl App {
             }
             Action::LoadVector => {
                 for p in crate::prefs::dialog()
-                    .add_filter("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz"])
+                    .add_filter("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
                     .add_filter("Tabla (CSV, TSV, XLSX)", &["csv", "tsv", "xlsx"])
                     .pick_files()
                     .unwrap_or_default()
@@ -2936,12 +3149,16 @@ impl App {
             }
             Action::NorthUp => self.orbit.yaw = 0.0,
             Action::Layout(k) => {
+                let before = self.layout;
                 self.layout = [
                     Layout::Plan,
                     Layout::PlanProfile,
                     Layout::View3d,
                     Layout::All,
                 ][usize::from(k.min(3))];
+                if self.layout == Layout::View3d && before != Layout::View3d {
+                    self.view3d_defaults();
+                }
             }
             Action::Classes => self.show_classes = !self.show_classes,
             Action::About => self.show_backstage(backstage::Page::About),
@@ -3145,6 +3362,18 @@ impl App {
             ("Clases visibles y colores", Action::Classes),
             ("Mostrar u ocultar el registro", Action::ToggleLog),
             ("EDA: análisis exploratorio de datos (histograma, dispersión, cajas y estadísticas)", Action::ToggleCharts),
+            ("Visor de splats: escena de Gaussian Splatting en una ventana aparte", Action::ToggleSplat),
+            ("Servicio web: añadir una capa WMS, WMTS, WFS o de teselas XYZ", Action::WebServices),
+            ("Sistema de la vista: cambiar el sistema de coordenadas del mapa", Action::ViewCrs),
+            ("Ajuste del cursor: activar o desactivar", Action::ToggleSnap),
+            ("Digitalizar: forma libre", Action::DrawShape(0)),
+            ("Digitalizar: rectángulo", Action::DrawShape(1)),
+            ("Digitalizar: rectángulo girado", Action::DrawShape(2)),
+            ("Digitalizar: círculo", Action::DrawShape(3)),
+            ("Consulta SQL sobre las capas abiertas", Action::Sql(0)),
+            ("Estadísticas por grupos de una capa (número, suma, media…)", Action::Sql(1)),
+            ("Tabla dinámica de una capa", Action::Sql(2)),
+            ("Relaciones de uno a muchos entre tablas", Action::Sql(3)),
             ("Asistente de IA: explica el programa, explora los datos y crea flujos", Action::ToggleAssistant),
             ("Ajustes (caché)", Action::Settings),
             ("Constructor de flujos", Action::Flows),
@@ -3422,10 +3651,12 @@ impl App {
                                             ui.label("Puntos");
                                             ribbon::stepper(
                                                 ui,
-                                                "Puntos más pequeños en la planta y el 3D (−)",
-                                                "Puntos más grandes en la planta y el 3D (+)",
+                                                "Puntos más pequeños en la planta y el 3D (−): un quinto menos cada vez",
+                                                "Puntos más grandes en la planta y el 3D (+): un quinto más cada vez",
                                                 |d| self.act(ctx, Action::PointSize(d)),
                                             );
+                                            ui.label(format!("{:.0} %", self.style.dot_scale * 100.0))
+                                                .on_hover_text("Tamaño de los puntos respecto al que da el programa (100 %). Se cambia con los botones − y +, o con las teclas − y +.");
                                         });
                                         ui.horizontal(|ui| {
                                             let status = self.store.as_ref().map_or_else(
@@ -3455,6 +3686,17 @@ impl App {
                                                 self.reload(ctx);
                                             }
                                         });
+                                        if ribbon::small_button(
+                                            ui,
+                                            &t,
+                                            "@lsplat",
+                                            "Visor de splats",
+                                            self.splat_win.is_some(),
+                                        )
+                                        .clicked()
+                                        {
+                                            self.act(ctx, Action::ToggleSplat);
+                                        }
                                     });
                                 });
                                 ribbon::fold_group(ui, &t, "Navegación", "✋", 3, |ui| {
@@ -3869,6 +4111,7 @@ ui.menu_button("⚙", |ui| {
             None => "sin declarar".to_string(),
         });
         let mut stop_cli: Option<usize> = None;
+        let mut open_view_crs = false;
         egui::Panel::bottom("status")
             .exact_size(24.0)
             .frame(
@@ -3886,9 +4129,15 @@ ui.menu_button("⚙", |ui| {
                     }));
                     ui.separator();
                     if let Some(sys) = &system {
-                        ui.label(small(format!("Sistema: {sys}"))).on_hover_text(
-                            "Sistema de coordenadas de la vista: el de la primera nube. Las capas en otro sistema se pasan a este al cargarlas.",
-                        );
+                        if ui
+                            .add(egui::Label::new(small(format!("Sistema: {sys}"))).sense(egui::Sense::click()))
+                            .on_hover_text(
+                                "Sistema de coordenadas de la vista: el de la primera nube o, sin nubes, el de la primera capa. Las capas en otro sistema se pasan a este al cargarlas. Clic para cambiarlo.",
+                            )
+                            .clicked()
+                        {
+                            open_view_crs = true;
+                        }
                         ui.separator();
                     }
                     if let Some(s) = &self.store {
@@ -3973,6 +4222,9 @@ ui.menu_button("⚙", |ui| {
             });
         if let Some(k) = stop_cli {
             self.cli_stop(k);
+        }
+        if open_view_crs {
+            self.open_view_crs();
         }
         if self.show_log {
             egui::Panel::bottom("log")
@@ -4186,6 +4438,7 @@ ui.menu_button("⚙", |ui| {
             rect.width().max(8.0) as usize,
             rect.height().max(8.0) as usize,
         );
+        self.view_px = (w, h);
         let resp = ui.interact(rect, ui.id().with("plan"), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, color32(self.style.background));
@@ -5330,7 +5583,7 @@ ui.menu_button("⚙", |ui| {
                 && match &r.kind {
                     RefKind::Raster { .. } => true,
                     RefKind::Image(l) => l.work.bands.len() == 1,
-                    RefKind::Vector(_) => false,
+                    RefKind::Vector(_) | RefKind::Splat(_) => false,
                 }
         };
         self.sel_layer
@@ -5375,7 +5628,7 @@ ui.menu_button("⚙", |ui| {
                 let st = rs::GridStyle::new(&g);
                 (g, st)
             }
-            RefKind::Vector(_) => return,
+            RefKind::Vector(_) | RefKind::Splat(_) => return,
         };
         let shade = style.mode != rs::GridMode::Hillshade;
         // las celdas vacías quedan transparentes: la superficie las salta
@@ -5674,6 +5927,30 @@ ui.menu_button("⚙", |ui| {
 
     // ----------------------------------------------------------------------------- dialogs
 
+    /// Lo que ofrece el buscador de comandos: la lista fija y todos los botones de la cinta (con su
+    /// pestaña y su grupo, y su ayuda como palabras de búsqueda), sin repetir acciones.
+    fn palette_entries(&self) -> Vec<(String, String, Action)> {
+        let mut out: Vec<(String, String, Action)> = Self::commands().into_iter().map(|(n, a)| (n.to_string(), String::new(), a)).collect();
+        for (tab, groups) in [
+            ("LiDAR", self.lidar_groups()),
+            ("Vectorial", self.vector_groups()),
+            ("Ráster", self.raster_groups()),
+            ("Flujos", self.flow_groups()),
+        ] {
+            for g in &groups {
+                let items = g.big.iter().chain(g.menus.iter().flat_map(|m| m.items.iter())).chain(g.columns.iter().flatten());
+                for i in items {
+                    if out.iter().any(|(_, _, a)| *a == i.action) {
+                        continue;
+                    }
+                    let label = i.label.replace('\n', " ");
+                    out.push((format!("{tab} › {} › {label}", g.caption), tips::tip(i.label).unwrap_or_default().to_string(), i.action));
+                }
+            }
+        }
+        out
+    }
+
     fn palette_window(&mut self, ctx: &egui::Context) {
         let Some(q) = self.palette.clone() else {
             return;
@@ -5681,6 +5958,7 @@ ui.menu_button("⚙", |ui| {
         let mut text = q;
         let mut chosen = None;
         let mut close = false;
+        let entries = self.palette_entries();
         egui::Window::new("Comandos")
             .title_bar(false)
             .collapsible(false)
@@ -5694,14 +5972,18 @@ ui.menu_button("⚙", |ui| {
                         .desired_width(f32::INFINITY),
                 );
                 r.request_focus();
-                let needle = text.to_lowercase();
-                let list: Vec<_> = Self::commands()
-                    .into_iter()
-                    .filter(|(n, _)| n.to_lowercase().contains(&needle))
-                    .take(12)
+                let needle: Vec<String> = fold(&text).split_whitespace().map(str::to_string).collect();
+                let list: Vec<(String, Action)> = entries
+                    .iter()
+                    .filter(|(label, words, _)| {
+                        let hay = fold(&format!("{label} {words}"));
+                        needle.iter().all(|w| hay.contains(w.as_str()))
+                    })
+                    .map(|(label, _, a)| (label.clone(), *a))
+                    .take(14)
                     .collect();
                 for (n, a) in &list {
-                    if ui.selectable_label(false, *n).clicked() {
+                    if ui.selectable_label(false, n).clicked() {
                         chosen = Some(*a);
                     }
                 }
@@ -5967,6 +6249,7 @@ impl eframe::App for App {
                 std::process::exit(0);
             }
         }
+        halo::set_dark(self.dark);
         if self.theme_pending
             && let Some(theme) = ctx.system_theme()
         {
@@ -6120,7 +6403,11 @@ impl eframe::App for App {
         self.edit_confirm_window(&ctx);
         self.vecmore_windows(&ctx);
         self.gpkg_window(&ctx);
+        self.splat_window(&ctx);
+        self.web_dialog(&ctx);
+        self.sql_window(&ctx);
         self.crs_window(&ctx);
+        self.view_crs_window(&ctx);
         self.rs_window(&ctx);
         self.raster_tools_window(&ctx);
         self.terrain_windows(&ctx);
@@ -6169,6 +6456,33 @@ fn progress_text(started: Instant) -> Option<String> {
 /// Extensiones de todo lo que abre el diálogo de Capas.
 fn layer_extensions() -> Vec<&'static str> {
     let mut v = hipso_core::raster::EXTENSIONS.to_vec();
-    v.extend(["shp", "geojson", "json", "gpkg", "kml", "kmz", "csv", "tsv", "xlsx"]);
+    v.extend(["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "tsv", "xlsx"]);
     v
+}
+
+#[cfg(test)]
+mod view3d_defaults_tests {
+    use super::*;
+
+    #[test]
+    fn la_primera_vez_que_se_elige_el_3d_se_activan_los_ajustes_y_despues_no_se_tocan() {
+        let mut a = App::default();
+        a.style.edl = 0.0;
+        a.style.round_dots = true;
+        a.style.max_dot3 = 4;
+        a.act(&egui::Context::default(), Action::Layout(2));
+        assert!(a.layout == Layout::View3d);
+        assert!(a.style.edl > 0.0 && !a.style.round_dots && a.style.max_dot3 == 4);
+        assert!(a.vdet.on && a.vdet.budget_m == 12);
+        // el usuario los quita y vuelve a elegir el 3D: se respeta lo suyo
+        a.style.edl = 0.0;
+        a.style.round_dots = true;
+        a.act(&egui::Context::default(), Action::Layout(0));
+        a.act(&egui::Context::default(), Action::Layout(2));
+        assert!(a.style.edl == 0.0 && a.style.round_dots);
+        a.vdet.on = false;
+        a.act(&egui::Context::default(), Action::Layout(0));
+        a.act(&egui::Context::default(), Action::Layout(2));
+        assert!(!a.vdet.on);
+    }
 }

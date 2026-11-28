@@ -281,7 +281,7 @@ impl App {
                 ui.checkbox(&mut t.allow_ballpark, "Aceptar aproximaciones (sin ajuste de datum, o altura sin corregir donde no hay geoide)");
                 ui.checkbox(&mut t.allow_fallback, "Aceptar una transformación menos precisa si falta la mejor (por ejemplo, una rejilla)");
                 ui.label(
-                    egui::RichText::new("Las rejillas de geoide y de datum se buscan en HIPSO_GRID_DIR, PROJ_DATA y PROJ_LIB; las de España vienen incluidas. Cada resultado se guarda junto al original como «<nombre>_epsg<código>».")
+                    egui::RichText::new("Las rejillas de geoide y de datum se buscan en HIPSO_GRID_DIR, PROJ_DATA y PROJ_LIB y en los datos de PROJ de QGIS u otros programas instalados; las de España vienen incluidas. Cada resultado se guarda junto al original como «<nombre>_epsg<código>».")
                         .color(weak)
                         .size(11.0),
                 );

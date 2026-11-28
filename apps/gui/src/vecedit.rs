@@ -68,9 +68,14 @@ impl Op {
 type Vertex = (usize, usize, usize);
 
 pub struct VecEditState {
-    /// La digitalización y el movimiento de vértices se ajustan a los vértices de las capas
-    /// visibles.
-    pub snap: bool,
+    /// El ajuste está activo.
+    pub snap_on: bool,
+    /// A qué se ajusta: vértices, extremos, intersecciones, puntos medios, centros y bordes.
+    pub snap: hipso_core::snapping::Modes,
+    /// Ajustar solo a la capa activa en lugar de a todas las visibles.
+    pub snap_active_only: bool,
+    /// Capas que no cuentan para el ajuste (por su nombre en el panel de contenido).
+    pub snap_off: std::collections::HashSet<String>,
     drag: Option<Vertex>,
     moving: Option<[f64; 2]>,
     pub rect_start: Option<Pos2>,
@@ -114,7 +119,10 @@ pub struct VecEditState {
 impl Default for VecEditState {
     fn default() -> Self {
         Self {
-            snap: true,
+            snap_on: true,
+            snap: hipso_core::snapping::Modes::default(),
+            snap_active_only: false,
+            snap_off: std::collections::HashSet::new(),
             drag: None,
             moving: None,
             rect_start: None,
@@ -252,6 +260,11 @@ impl App {
         match self.active_vec().map(|v| v.kind) {
             None => "Digitalizar: crea una capa (Nueva capa) o elige una capa vectorial en el panel de capas".to_string(),
             Some(view::GeomKind::Point) => "Digitalizar puntos: clic = añadir un punto".to_string(),
+            Some(_) if self.vm.shape != vecmore::DrawShape::Free => match self.vm.shape {
+                vecmore::DrawShape::Rectangle => "Rectángulo: clic = una esquina, segundo clic = la esquina opuesta · botón derecho o Esc = cancelar".to_string(),
+                vecmore::DrawShape::RotatedRectangle => "Rectángulo girado: dos clics para un lado, un tercero para el ancho · botón derecho o Esc = cancelar".to_string(),
+                _ => "Círculo: clic = el centro, segundo clic = un punto de la circunferencia · botón derecho o Esc = cancelar".to_string(),
+            },
             Some(k) => format!(
                 "Digitalizar {}: clic = vértice ({} puestos) · botón derecho, doble clic o Intro = terminar · Retroceso = quitar el último · Esc = cancelar{}",
                 if k == view::GeomKind::Line { "líneas" } else { "polígonos" },
@@ -275,77 +288,76 @@ impl App {
         })
     }
 
-    /// El vértice más cercano de las capas visibles a un punto del mapa, a menos de `tol` (`skip`:
-    /// una capa y elemento cuyos vértices no cuentan).
-    fn snap_to(&self, m: (f64, f64), skip: Option<(usize, usize)>) -> [f64; 2] {
+    /// El punto de ajuste más cercano de las capas que cuentan a un punto del mapa, a menos de diez
+    /// píxeles (`skip`: una capa y elemento cuya geometría no cuenta, el que se está moviendo).
+    pub fn snap_hit(&self, m: (f64, f64), skip: Option<(usize, usize)>) -> Option<hipso_core::snapping::Hit> {
+        use hipso_core::snapping::{self, Source};
+        if !self.vedit.snap_on || !self.vedit.snap.any() {
+            return None;
+        }
         let tol = self.tol(10.0);
-        let (mut best, mut d) = ([m.0, m.1], tol);
-        let mut on_vertex = false;
+        let win = [m.0 - tol, m.1 - tol, m.0 + tol, m.1 + tol];
+        let mut sources: Vec<Source> = Vec::new();
         for (k, r) in self.refs.iter().enumerate().filter(|(_, r)| r.visible) {
             let RefKind::Vector(v) = &r.kind else {
                 continue;
             };
-            for i in v.in_window([m.0 - tol, m.1 - tol, m.0 + tol, m.1 + tol]) {
-                if skip == Some((k, i)) {
-                    continue;
-                }
-                if self.vedit.snap {
-                    for q in v.data.features[i].parts.iter().flatten() {
-                        let dd = (q[0] - m.0).hypot(q[1] - m.1);
-                        if dd < d {
-                            (d, best, on_vertex) = (dd, *q, true);
-                        }
-                    }
+            if (self.vedit.snap_active_only && self.active != Some(k)) || self.vedit.snap_off.contains(&r.name) {
+                continue;
+            }
+            for i in v.in_window(win) {
+                if skip != Some((k, i)) {
+                    sources.push(Source {
+                        parts: &v.data.features[i].parts,
+                        polygon: v.kind == view::GeomKind::Polygon,
+                    });
                 }
             }
         }
-        // sin vértice a tiro, el punto más cercano de un borde (los vértices mandan sobre los bordes)
-        if self.vm.snap_edges && !on_vertex {
-            for (k, r) in self.refs.iter().enumerate().filter(|(_, r)| r.visible) {
-                let RefKind::Vector(v) = &r.kind else {
-                    continue;
-                };
-                for i in v.in_window([m.0 - tol, m.1 - tol, m.0 + tol, m.1 + tol]) {
-                    if skip == Some((k, i)) {
-                        continue;
-                    }
-                    for part in &v.data.features[i].parts {
-                        for w in part.windows(2) {
-                            let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
-                            let l2 = dx * dx + dy * dy;
-                            if l2 == 0.0 {
-                                continue;
-                            }
-                            let t = (((m.0 - w[0][0]) * dx + (m.1 - w[0][1]) * dy) / l2).clamp(0.0, 1.0);
-                            let q = [w[0][0] + t * dx, w[0][1] + t * dy];
-                            let dd = (q[0] - m.0).hypot(q[1] - m.1);
-                            if dd < d {
-                                (d, best) = (dd, q);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        best
+        snapping::snap(sources, [m.0, m.1], tol, self.vedit.snap)
+    }
+
+    /// El punto al que se ajusta un punto del mapa, o él mismo si no hay a qué.
+    fn snap_to(&self, m: (f64, f64), skip: Option<(usize, usize)>) -> [f64; 2] {
+        self.snap_hit(m, skip).map_or([m.0, m.1], |h| h.point)
     }
 
     pub fn digitize_click(&mut self, m: (f64, f64)) {
-        let p = if self.vedit.snap || self.vm.snap_edges {
-            self.snap_to(m, None)
-        } else {
-            [m.0, m.1]
-        };
+        let p = self.snap_to(m, None);
         match self.active_vec().map(|v| v.kind) {
             None => {
                 self.log("Crea una capa vectorial (Nueva capa) o elígela en el panel de capas.")
             }
             Some(view::GeomKind::Point) => self.add_feature(vec![vec![p]]),
+            Some(_) if self.vm.shape != vecmore::DrawShape::Free => self.shape_click(p),
             Some(_) => self.dig_draft.push(p),
         }
     }
 
+    /// Un clic de una forma regular: se acumulan los puntos y, con los que hacen falta, se añade.
+    fn shape_click(&mut self, p: [f64; 2]) {
+        let shape = self.vm.shape;
+        // un doble clic repite el punto: no cuenta
+        if self.dig_draft.last() == Some(&p) {
+            return;
+        }
+        self.dig_draft.push(p);
+        if self.dig_draft.len() < shape.clicks() {
+            return;
+        }
+        let d = std::mem::take(&mut self.dig_draft);
+        match shape.ring(&d) {
+            Some(ring) => self.add_feature(vec![ring]),
+            None => self.log("Esa forma no tiene tamaño: elige puntos distintos."),
+        }
+    }
+
     pub fn digitize_finish(&mut self) {
+        // las formas regulares se completan solas con el último clic: el botón derecho las cancela
+        if self.vm.shape != vecmore::DrawShape::Free {
+            self.dig_draft.clear();
+            return;
+        }
         let Some(kind) = self.active_vec().map(|v| v.kind) else {
             return;
         };
@@ -764,11 +776,7 @@ impl App {
                 }
                 if let (Some(vx), true, Some(m)) = (self.vedit.drag, left_down, m) {
                     let skip = self.active.map(|k| (k, vx.0));
-                    let pos = if self.vedit.snap || self.vm.snap_edges {
-                        self.snap_to(m, skip)
-                    } else {
-                        [m.0, m.1]
-                    };
+                    let pos = self.snap_to(m, skip);
                     if let Some(v) = self.active_vec_mut() {
                         v.set_vertex(vx, pos);
                     }
@@ -953,18 +961,90 @@ impl App {
             }
         }
         let yellow = Color32::from_rgb(255, 220, 0);
+        // dónde caería un clic ahora: el punto de ajuste si lo hay, y a qué se ajusta
+        let editing = matches!(self.nav, Nav::Digitize | Nav::VecVertex | Nav::VecMove);
+        let aim: Option<([f64; 2], Option<hipso_core::snapping::Hit>)> = pointer.filter(|_| editing).map(|p| {
+            let m = self.plan.to_map(f64::from(p.x - rect.left()), f64::from(p.y - rect.top()), w, h);
+            let skip = self.vedit.drag.and_then(|vx| self.active.map(|k| (k, vx.0)));
+            let hit = self.snap_hit(m, skip);
+            (hit.map_or([m.0, m.1], |h| h.point), hit)
+        });
         if !self.dig_draft.is_empty() {
+            let shape = self.vm.shape;
             let mut pts: Vec<Pos2> = self.dig_draft.iter().map(to_s).collect();
             for p in &pts {
                 clip.circle_filled(*p, 3.0, yellow);
             }
-            if let Some(p) = pointer {
-                pts.push(p);
+            if shape != vecmore::DrawShape::Free {
+                // la forma con el punto del cursor como el que falta
+                let mut all = self.dig_draft.clone();
+                if let Some((q, _)) = aim {
+                    all.push(q);
+                }
+                match shape.ring(&all) {
+                    Some(ring) => {
+                        let s: Vec<Pos2> = ring.iter().map(to_s).collect();
+                        if self.active_vec().is_some_and(|v| v.kind == view::GeomKind::Polygon) {
+                            clip.add(egui::Shape::convex_polygon(s.clone(), yellow.gamma_multiply(0.15), Stroke::NONE));
+                        }
+                        clip.add(egui::Shape::line(s, Stroke::new(self.line_weight, yellow)));
+                    }
+                    // aún sin tamaño: la guía de los puntos puestos hasta el cursor
+                    None => {
+                        pts.extend(aim.map(|(q, _)| to_s(&q)));
+                        clip.add(egui::Shape::dashed_line(&pts, Stroke::new(1.2, yellow), 5.0, 4.0));
+                    }
+                }
+            } else {
+                if let Some((q, _)) = aim {
+                    pts.push(to_s(&q));
+                } else if let Some(p) = pointer {
+                    pts.push(p);
+                }
+                clip.add(egui::Shape::line(pts, Stroke::new(self.line_weight, yellow)));
             }
-            clip.add(egui::Shape::line(
-                pts,
-                Stroke::new(self.line_weight, yellow),
-            ));
+        }
+        // el marcador de ajuste, con el nombre de a qué se ajusta
+        if let Some((q, Some(hit))) = aim {
+            use hipso_core::snapping::SnapKind;
+            let c = to_s(&q);
+            let magenta = Color32::from_rgb(255, 47, 208);
+            let s = Stroke::new(2.0, magenta);
+            let r = 6.0;
+            match hit.kind {
+                SnapKind::Vertex => {
+                    clip.rect_stroke(Rect::from_center_size(c, Vec2::splat(2.0 * r)), 0.0, s, egui::StrokeKind::Middle);
+                }
+                SnapKind::Endpoint => {
+                    clip.rect_stroke(Rect::from_center_size(c, Vec2::splat(2.0 * r)), 0.0, s, egui::StrokeKind::Middle);
+                    clip.circle_filled(c, 2.0, magenta);
+                }
+                SnapKind::Intersection => {
+                    clip.line_segment([c + Vec2::new(-r, -r), c + Vec2::new(r, r)], s);
+                    clip.line_segment([c + Vec2::new(-r, r), c + Vec2::new(r, -r)], s);
+                }
+                SnapKind::Midpoint => {
+                    clip.add(egui::Shape::closed_line(
+                        vec![c + Vec2::new(0.0, -r), c + Vec2::new(r, r * 0.8), c + Vec2::new(-r, r * 0.8)],
+                        s,
+                    ));
+                }
+                SnapKind::Centre => {
+                    clip.circle_stroke(c, r, s);
+                    clip.circle_filled(c, 1.8, magenta);
+                }
+                SnapKind::Edge => {
+                    clip.add(egui::Shape::closed_line(
+                        vec![c + Vec2::new(0.0, -r), c + Vec2::new(r, 0.0), c + Vec2::new(0.0, r), c + Vec2::new(-r, 0.0)],
+                        s,
+                    ));
+                }
+            }
+            let label = hit.kind.label();
+            let galley = clip.layout_no_wrap(label.to_string(), egui::FontId::proportional(11.5), Color32::WHITE);
+            let at = c + Vec2::new(r + 6.0, -galley.size().y - 2.0);
+            clip.rect_filled(Rect::from_min_size(at - Vec2::new(3.0, 1.0), galley.size() + Vec2::new(6.0, 2.0)), 3.0, Color32::from_black_alpha(190));
+            clip.galley(at, galley, Color32::WHITE);
         }
         if let (Some(a), Some(b)) = (self.vedit.rect_start, pointer)
             && self.nav == Nav::VecSelect

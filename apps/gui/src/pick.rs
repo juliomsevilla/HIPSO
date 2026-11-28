@@ -70,7 +70,7 @@ pub fn vector(
         loaded,
         (
             "Capa vectorial",
-            &["shp", "geojson", "json", "gpkg", "kml", "kmz"],
+            &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"],
         ),
         "No hay capas vectoriales cargadas",
     );

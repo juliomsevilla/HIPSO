@@ -1076,11 +1076,11 @@ impl Tools {
             .auto(paths::product(
                 input,
                 if self.ex_fmt == 4 { "optimizada" } else { tag },
-                Self::EX_EXT[self.ex_fmt.min(4)],
+                Self::EX_EXT[self.ex_fmt.min(5)],
             ));
     }
 
-    const EX_EXT: [&'static str; 5] = ["laz", "las", "csv", "shp", "copc.laz"];
+    const EX_EXT: [&'static str; 6] = ["laz", "las", "csv", "shp", "copc.laz", "splat"];
 
     fn seg_name(&self) -> &'static str {
         match self.crown.method {
@@ -1805,7 +1805,7 @@ impl Tools {
     fn export_form(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label("Formato");
-            for (k, n) in ["LAZ", "LAS", "Texto (ASCII)", "Shapefile 3D", "COPC"]
+            for (k, n) in ["LAZ", "LAS", "Texto (ASCII)", "Shapefile 3D", "COPC", "Gaussian Splatting"]
                 .iter()
                 .enumerate()
             {
@@ -1839,8 +1839,15 @@ impl Tools {
             );
         }
         self.out_export.row(ui, "Salida", || {
-            save_as(Self::EX_EXT[self.ex_fmt.min(4)], "puntos")
+            save_as(Self::EX_EXT[self.ex_fmt.min(5)], "puntos")
         });
+        if self.ex_fmt == 5 {
+            ui.label(
+                egui::RichText::new("Escena de Gaussian Splatting (.splat) para verla en el visor de escenas: cada punto es una gaussiana redonda, con su color (o una rampa de elevación si la nube no lo trae) y un radio que sigue a la distancia a su vecino más cercano. Las coordenadas van respecto al centro de la nube. La nube se guarda entera en memoria mientras se convierte (unos 70 bytes por punto) y la escena admite 40 millones de gaussianas: con nubes grandes, usa «uno de cada n puntos» o recorta antes una zona.")
+                    .size(11.0)
+                    .weak(),
+            );
+        }
         if self.ex_fmt == 2 {
             ui.label("Columnas (en este orden):");
             ui.horizontal_wrapped(|ui| {
@@ -2164,8 +2171,8 @@ impl Tools {
                         vec![],
                     )
                 } else if self.ex_fmt != 2 {
-                    let ext = Self::EX_EXT[self.ex_fmt.min(3)];
-                    let to_cloud = self.ex_fmt < 2;
+                    let fmt = self.ex_fmt;
+                    let ext = Self::EX_EXT[fmt.min(5)];
                     (
                         Box::new(move || {
                             let mut total = export::Exported::default();
@@ -2181,10 +2188,10 @@ impl Tools {
                                     output.clone()
                                 };
                                 let d = dtms.get(k).map(PathBuf::as_path);
-                                total.add(&if to_cloud {
-                                    export::cloud(i, &o, &filter, d)?
-                                } else {
-                                    export::shapefile_points(i, &o, &filter, d)?
+                                total.add(&match fmt {
+                                    0 | 1 => export::cloud(i, &o, &filter, d)?,
+                                    5 => export::splat_scene(i, &o, &filter, d)?,
+                                    _ => export::shapefile_points(i, &o, &filter, d)?,
                                 });
                             }
                             Ok(total.text(&output.display().to_string()))

@@ -694,7 +694,7 @@ impl Tools {
             ui.label("Capa de polígonos");
             ui.add(egui::TextEdit::singleline(&mut s.cp_layer).desired_width(260.0));
             if ui.button("…").clicked()
-                && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz"])
+                && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
             {
                 s.cp_layer = p.display().to_string();
             }
@@ -810,7 +810,7 @@ impl Tools {
                 ui.label("Capa");
                 ui.add(egui::TextEdit::singleline(&mut s.el_layer).desired_width(330.0));
                 if ui.button("…").clicked()
-                    && let Some(p) = pick_file("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "csv", "txt"])
+                    && let Some(p) = pick_file("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "txt"])
                 {
                     s.el_layer = p.display().to_string();
                 }
@@ -1184,7 +1184,7 @@ impl Tools {
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut s.vol_file).desired_width(330.0));
                 if ui.button("…").clicked()
-                    && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz"])
+                    && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
                 {
                     s.vol_file = p.display().to_string();
                 }

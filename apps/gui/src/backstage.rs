@@ -318,15 +318,19 @@ impl App {
                 apply = true;
             }
         });
-        ui.label(weak("También se buscan las carpetas de las variables PROJ_DATA y PROJ_LIB y la de la caché de descargas."));
+        ui.label(weak("También se buscan las carpetas de las variables PROJ_DATA y PROJ_LIB, la de la caché de descargas y los datos de PROJ de otros programas instalados."));
+        let found = hipso_core::gridreport::installed_dirs();
+        if found.is_empty() {
+            ui.label(weak("No se ha encontrado ninguna instalación de QGIS ni de PROJ en el equipo."));
+        } else {
+            for d in found {
+                ui.label(weak(&format!("Encontradas: {}", d.display())));
+            }
+        }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.label("Descargar las rejillas que falten de la CDN de PROJ");
             apply |= tri(ui, "adv_net", &mut self.settings.adv.grid_network, "Automático (variable HIPSO_NETWORK; por defecto, no)");
-        });
-        ui.horizontal(|ui| {
-            ui.label("Descargarlas enteras");
-            apply |= tri(ui, "adv_dl", &mut self.settings.adv.grid_download, "Automático (solo los bloques que se usan)");
         });
         ui.label("Dirección de la CDN");
         let r = ui.add(

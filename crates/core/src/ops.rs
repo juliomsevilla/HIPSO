@@ -272,7 +272,15 @@ pub fn contour_lines(g: &Grid, interval: f64) -> Vec<(f64, Vec<[f64; 2]>)> {
                     }
                 }
             }
-            out.push((level, line));
+            // una celda cuyo valor cae a una milésima del nivel deja un anillo de milímetros, un
+            // residuo del cálculo y no un rasgo del terreno: se descarta
+            let length: f64 = line
+                .windows(2)
+                .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+                .sum();
+            if length >= g.cell * 0.005 {
+                out.push((level, line));
+            }
         }
     }
     out
@@ -445,6 +453,19 @@ mod tests {
         let lines = contour_lines(&g, 2.5);
         assert_eq!(lines.len(), 3);
         assert!(lines.iter().all(|l| l.1.len() == 6));
+        Ok(())
+    }
+
+    #[test]
+    fn a_node_a_hair_above_the_level_leaves_no_speck_of_a_contour() -> Result<()> {
+        let mut g = Grid::new(0.0, 0.0, 20.0, 5, 5)?;
+        g.data.iter_mut().for_each(|v| *v = 460.0);
+        // 470,0004 sobre el nivel 470: el anillo mediría una fracción de milímetro
+        g.data[2 * 5 + 2] = 470.0004;
+        assert!(contour_lines(&g, 10.0).is_empty());
+        // 475 sí deja una curva
+        g.data[2 * 5 + 2] = 475.0;
+        assert_eq!(contour_lines(&g, 10.0).len(), 1);
         Ok(())
     }
 

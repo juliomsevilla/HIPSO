@@ -373,23 +373,76 @@ fn fmt(v: f64) -> String {
     }
 }
 
+/// Qué se hace cuando una etiqueta cubriría otra ya colocada.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Overlap {
+    /// Se deja fuera la etiqueta que estorba (la que se coloca después).
+    #[default]
+    Hide,
+    /// Se prueban otras posiciones: alrededor de un punto, a lo largo de una línea, algo más
+    /// arriba o abajo en un polígono; si ninguna está libre, se deja fuera.
+    Reposition,
+    /// Se dibujan todas, aunque se pisen.
+    Allow,
+}
+
+impl Overlap {
+    pub const ALL: [Overlap; 3] = [Overlap::Hide, Overlap::Reposition, Overlap::Allow];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Overlap::Hide => "Ocultar las que se pisan",
+            Overlap::Reposition => "Probar otras posiciones",
+            Overlap::Allow => "Permitir que se pisen",
+        }
+    }
+}
+
 /// Cómo se etiquetan los elementos.
 #[derive(Clone, Debug)]
 pub struct Labels {
     pub field: Option<usize>,
+    /// Una expresión (la de la calculadora de campos) que da el texto en lugar del campo.
+    pub expr: String,
     pub size: f32,
     pub color: [u8; 3],
     pub halo: bool,
+    pub overlap: Overlap,
+    /// Un campo numérico que ordena las etiquetas: las de mayor valor se colocan primero y son
+    /// las que se quedan cuando hay conflicto.
+    pub priority: Option<usize>,
+    /// En capas de polígonos, colocar primero los más grandes.
+    pub largest_first: bool,
+    /// No repetir un texto ya puesto en la capa.
+    pub unique: bool,
+    /// En capas de líneas, escribir girada siguiendo el trazo.
+    pub follow_line: bool,
+    /// En capas de polígonos, etiquetar solo los que son tan anchos como el texto.
+    pub fit_polygon: bool,
 }
 
 impl Default for Labels {
     fn default() -> Self {
         Self {
             field: None,
+            expr: String::new(),
             size: 12.0,
             color: [255, 255, 255],
             halo: true,
+            overlap: Overlap::Hide,
+            priority: None,
+            largest_first: false,
+            unique: false,
+            follow_line: true,
+            fit_polygon: false,
         }
+    }
+}
+
+impl Labels {
+    /// Si la capa se etiqueta (con un campo o con una expresión).
+    pub fn active(&self) -> bool {
+        self.field.is_some() || !self.expr.trim().is_empty()
     }
 }
 

@@ -47,9 +47,60 @@ pub struct State {
     /// Con la herramienta de digitalizar, el trazo reforma el contorno de los polígonos en lugar
     /// de crear uno nuevo.
     pub reshape: bool,
-    /// La digitalización y el movimiento de vértices se ajustan también a los bordes (a cualquier
-    /// punto de un segmento), no solo a los vértices.
-    pub snap_edges: bool,
+    /// La forma que se digitaliza: libre (vértice a vértice), rectángulo, rectángulo girado o círculo.
+    pub shape: DrawShape,
+}
+
+/// Qué se dibuja con la herramienta de digitalizar en capas de líneas y de polígonos.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DrawShape {
+    /// Un clic por vértice.
+    #[default]
+    Free,
+    /// Dos clics: las esquinas opuestas.
+    Rectangle,
+    /// Tres clics: los extremos de un lado y un punto que da el ancho.
+    RotatedRectangle,
+    /// Dos clics: el centro y un punto de la circunferencia.
+    Circle,
+}
+
+impl DrawShape {
+    pub const ALL: [DrawShape; 4] = [
+        DrawShape::Free,
+        DrawShape::Rectangle,
+        DrawShape::RotatedRectangle,
+        DrawShape::Circle,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            DrawShape::Free => "Libre",
+            DrawShape::Rectangle => "Rectángulo",
+            DrawShape::RotatedRectangle => "Rectángulo girado",
+            DrawShape::Circle => "Círculo",
+        }
+    }
+
+    /// Cuántos clics hacen falta para completar la forma.
+    pub fn clicks(self) -> usize {
+        match self {
+            DrawShape::Free => 0,
+            DrawShape::Rectangle | DrawShape::Circle => 2,
+            DrawShape::RotatedRectangle => 3,
+        }
+    }
+
+    /// El anillo cerrado de la forma con los puntos dados (el último puede ser el del cursor).
+    pub fn ring(self, pts: &[[f64; 2]]) -> Option<Vec<[f64; 2]>> {
+        use hipso_core::shapes;
+        match (self, pts) {
+            (DrawShape::Rectangle, [a, b, ..]) if a[0] != b[0] && a[1] != b[1] => Some(shapes::rectangle(*a, *b)),
+            (DrawShape::RotatedRectangle, [a, b, c, ..]) => shapes::rotated_rectangle(*a, *b, *c),
+            (DrawShape::Circle, [c, p, ..]) => shapes::circle(*c, *p),
+            _ => None,
+        }
+    }
 }
 
 impl App {
@@ -187,6 +238,9 @@ impl App {
                             "round(x, 2)", "floor(x)", "ceil(x)", "abs(x)", "sqrt(x)", "ln(x)", "log10(x)", "pow(x, y)", "min(a, b)", "max(a, b)",
                             "upper(t)", "lower(t)", "trim(t)", "len(t)", "concat(a, b)", "left(t, n)", "right(t, n)", "substr(t, desde, n)",
                             "replace(t, 'a', 'b')", "if(cond, si, no)", "coalesce(a, b)",
+                            "overlay_intersects('capa')", "overlay_within('capa', campo)", "overlay_count('capa')", "overlay_sum('capa', campo)",
+                            "overlay_nearest('capa', campo)", "distance_to('capa')", "area_overlap('capa')", "length_inside('capa')",
+                            "rel_count('relación')", "rel_sum('relación', campo)", "parent('relación', campo)", "lookup('capa', clave, valor, campo)",
                         ] {
                             if ui.button(f).clicked() {
                                 d.expr.push_str(f);
@@ -206,27 +260,43 @@ impl App {
                     ui.label(&d.msg);
                 }
             });
-        if let Some(v) = self.active_vec_mut() {
-            let only: Option<HashSet<usize>> = (d.only_selected && !v.selected.is_empty()).then(|| v.selected.clone());
+        if let Some(k) = self.active {
+            let only: Option<HashSet<usize>> = self
+                .active_vec()
+                .and_then(|v| (d.only_selected && !v.selected.is_empty()).then(|| v.selected.clone()));
+            // las demás capas y las relaciones están a la vista de la expresión (overlay_*, rel_*…)
             if test {
-                let few: HashSet<usize> = (0..v.data.features.len()).filter(|i| only.as_ref().is_none_or(|s| s.contains(i))).take(3).collect();
-                d.msg = match fieldcalc::evaluate(&v.data, v.kind, &d.expr, Some(&few)) {
-                    Ok(r) => r.iter().map(|(i, t)| format!("fila {} → {}", i + 1, if t.is_empty() { "(vacío)" } else { t })).collect::<Vec<_>>().join("   ·   "),
-                    Err(e) => format!("Error: {e}"),
-                };
+                d.msg = self
+                    .with_expr_env(k, |env, v| {
+                        let few: HashSet<usize> = (0..v.data.features.len()).filter(|i| only.as_ref().is_none_or(|s| s.contains(i))).take(3).collect();
+                        match fieldcalc::evaluate_in(env, &v.data, v.kind, &d.expr, Some(&few)) {
+                            Ok(r) => r.iter().map(|(i, t)| format!("fila {} → {}", i + 1, if t.is_empty() { "(vacío)" } else { t })).collect::<Vec<_>>().join("   ·   "),
+                            Err(e) => format!("Error: {e}"),
+                        }
+                    })
+                    .unwrap_or_default();
             }
             if apply {
-                v.push_undo();
-                match fieldcalc::apply(&mut v.data, v.kind, &d.field, &d.expr, only.as_ref()) {
-                    Ok(n) => {
-                        v.dirty = true;
-                        v.reclassify();
-                        d.msg = format!("{n} elementos calculados en «{}».", d.field.trim());
+                let computed = self.with_expr_env(k, |env, v| fieldcalc::compute_in(env, &v.data, v.kind, &d.expr, only.as_ref()));
+                match computed {
+                    Some(Ok(c)) => {
+                        if let Some(v) = self.active_vec_mut() {
+                            v.push_undo();
+                            match fieldcalc::write(&mut v.data, &d.field, c) {
+                                Ok(n) => {
+                                    v.dirty = true;
+                                    v.reclassify();
+                                    d.msg = format!("{n} elementos calculados en «{}».", d.field.trim());
+                                }
+                                Err(e) => {
+                                    v.undo.pop();
+                                    d.msg = format!("Error: {e}");
+                                }
+                            }
+                        }
                     }
-                    Err(e) => {
-                        v.undo.pop();
-                        d.msg = format!("Error: {e}");
-                    }
+                    Some(Err(e)) => d.msg = format!("Error: {e}"),
+                    None => {}
                 }
             }
         }
@@ -279,8 +349,10 @@ impl App {
                     ui.label(&d.msg);
                 }
             });
-        if go && let Some(v) = self.active_vec_mut() {
-            match fieldcalc::select(&v.data, v.kind, &d.expr) {
+        if go && let Some(k) = self.active {
+            let picked = self.with_expr_env(k, |env, v| fieldcalc::select_in(env, &v.data, v.kind, &d.expr));
+            if let (Some(res), Some(v)) = (picked, self.active_vec_mut()) {
+            match res {
                 Ok(hits) => {
                     d.msg = format!("{} elementos cumplen la expresión.", hits.len());
                     match d.mode {
@@ -294,6 +366,7 @@ impl App {
                     }
                 }
                 Err(e) => d.msg = format!("Error: {e}"),
+            }
             }
         }
         if open {

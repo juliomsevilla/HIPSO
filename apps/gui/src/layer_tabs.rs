@@ -209,7 +209,7 @@ impl App {
                             ui.selectable_value(&mut v.labels.field, Some(c), f);
                         }
                     });
-                ui.add_enabled_ui(v.labels.field.is_some(), |ui| {
+                ui.add_enabled_ui(v.labels.active(), |ui| {
                     ui.horizontal(|ui| {
                         ui.add(
                             crate::numfield::NumField::new(&mut v.labels.size)
@@ -217,8 +217,44 @@ impl App {
                                 .suffix(" pt"),
                         );
                         egui::color_picker::color_edit_button_srgb(ui, &mut v.labels.color);
-                        ui.checkbox(&mut v.labels.halo, "Halo");
+                        ui.checkbox(&mut v.labels.halo, "Halo").on_hover_text("Con el tema oscuro el texto va blanco y sin halo");
                     });
+                });
+                // las reglas: qué texto, qué pasa cuando se pisan y quién gana
+                let cfg = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                let is_poly = v.kind == view::GeomKind::Polygon;
+                let is_line = v.kind == view::GeomKind::Line;
+                egui::containers::menu::MenuButton::new("Reglas ▾").config(cfg).ui(ui, |ui| {
+                    ui.set_min_width(260.0);
+                    ui.label(egui::RichText::new("Texto").strong());
+                    ui.add(
+                        egui::TextEdit::singleline(&mut v.labels.expr)
+                            .hint_text("Expresión: \"nombre\" || ' ' || round($area / 10000, 1)")
+                            .desired_width(250.0),
+                    )
+                    .on_hover_text("Si se escribe una expresión, da el texto en lugar del campo elegido");
+                    ui.separator();
+                    ui.label(egui::RichText::new("Si dos etiquetas se pisan").strong());
+                    for o in crate::symbology::Overlap::ALL {
+                        ui.radio_value(&mut v.labels.overlap, o, o.label());
+                    }
+                    ui.separator();
+                    ui.label(egui::RichText::new("Quién se coloca primero").strong());
+                    let prio = v.labels.priority.and_then(|c| v.data.fields.get(c)).map_or("Orden de la capa".to_string(), |f| format!("Mayor «{f}»"));
+                    egui::ComboBox::from_id_salt("lab_prio").selected_text(prio).width(200.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut v.labels.priority, None, "Orden de la capa");
+                        for (c, f) in v.data.fields.iter().enumerate() {
+                            ui.selectable_value(&mut v.labels.priority, Some(c), format!("Mayor «{f}»"));
+                        }
+                    });
+                    if is_poly {
+                        ui.checkbox(&mut v.labels.largest_first, "Los polígonos más grandes primero");
+                        ui.checkbox(&mut v.labels.fit_polygon, "Solo si el texto cabe en el polígono");
+                    }
+                    if is_line {
+                        ui.checkbox(&mut v.labels.follow_line, "Seguir el trazo de la línea");
+                    }
+                    ui.checkbox(&mut v.labels.unique, "No repetir el mismo texto");
                 });
             });
         });
@@ -267,9 +303,69 @@ impl App {
                     }
                 }
             });
+            // los nombres de las capas vectoriales, para elegir a cuáles se ajusta
+            let vector_names: Vec<String> = self
+                .refs
+                .iter()
+                .filter(|r| r.visible && matches!(r.kind, RefKind::Vector(_)))
+                .map(|r| r.name.clone())
+                .collect();
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut self.vedit.snap, "Ajustar a vértices");
-                ui.checkbox(&mut self.vm.snap_edges, "Ajustar a bordes");
+                ui.checkbox(&mut self.vedit.snap_on, "Ajuste")
+                    .on_hover_text("Activa o desactiva el ajuste del cursor al digitalizar y mover vértices");
+                let cfg = egui::containers::menu::MenuConfig::new()
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                egui::containers::menu::MenuButton::new("A qué se ajusta ▾").config(cfg.clone()).ui(ui, |ui| {
+                    ui.set_min_width(210.0);
+                    ui.label(egui::RichText::new("Se ajusta a").strong());
+                    for k in hipso_core::snapping::SnapKind::ALL {
+                        let mut on = self.vedit.snap.get(k);
+                        let tip = match k {
+                            hipso_core::snapping::SnapKind::Vertex => "Los vértices de líneas y polígonos",
+                            hipso_core::snapping::SnapKind::Endpoint => "El primer y el último punto de cada línea",
+                            hipso_core::snapping::SnapKind::Intersection => "Donde se cruzan dos segmentos, aunque no haya vértice",
+                            hipso_core::snapping::SnapKind::Midpoint => "El punto medio de cada segmento",
+                            hipso_core::snapping::SnapKind::Centre => "El centroide de un polígono y el punto de media longitud de una línea",
+                            hipso_core::snapping::SnapKind::Edge => "Cualquier punto de un borde (solo cuando no hay un punto a tiro)",
+                        };
+                        if ui.checkbox(&mut on, k.label()).on_hover_text(tip).changed() {
+                            self.vedit.snap.set(k, on);
+                        }
+                    }
+                    ui.separator();
+                    ui.label(egui::RichText::new("A qué capas").strong());
+                    ui.radio_value(&mut self.vedit.snap_active_only, false, "Todas las visibles");
+                    ui.radio_value(&mut self.vedit.snap_active_only, true, "Solo la capa activa");
+                    if !self.vedit.snap_active_only && !vector_names.is_empty() {
+                        ui.add_space(2.0);
+                        for name in &vector_names {
+                            let mut on = !self.vedit.snap_off.contains(name);
+                            if ui.checkbox(&mut on, name).changed() {
+                                if on {
+                                    self.vedit.snap_off.remove(name);
+                                } else {
+                                    self.vedit.snap_off.insert(name.clone());
+                                }
+                            }
+                        }
+                    }
+                });
+                egui::containers::menu::MenuButton::new(format!("Forma: {} ▾", self.vm.shape.label())).ui(ui, |ui| {
+                    for s in crate::vecmore::DrawShape::ALL {
+                        let tip = match s {
+                            crate::vecmore::DrawShape::Free => "Un clic por vértice",
+                            crate::vecmore::DrawShape::Rectangle => "Dos clics: esquinas opuestas",
+                            crate::vecmore::DrawShape::RotatedRectangle => "Tres clics: un lado y el ancho",
+                            crate::vecmore::DrawShape::Circle => "Dos clics: el centro y un punto de la circunferencia",
+                        };
+                        if ui.selectable_value(&mut self.vm.shape, s, s.label()).on_hover_text(tip).clicked() {
+                            self.dig_draft.clear();
+                            if s != crate::vecmore::DrawShape::Free && self.nav != Nav::Digitize {
+                                toggle = Some(Nav::Digitize);
+                            }
+                        }
+                    }
+                });
             });
             ui.horizontal_wrapped(|ui| {
                 if ribbon::small_button_on(ui, t, "@reshape", "Reformar", self.vm.reshape && self.nav == Nav::Digitize, polygons).clicked() {
@@ -409,6 +505,7 @@ impl App {
                 RefKind::Vector(_) => self.vector_symbology(ui, &t, k),
                 RefKind::Image(_) => self.image_tab(ui, &t, ctx, k),
                 RefKind::Raster { .. } => self.grid_tab(ui, &t, ctx, k),
+                RefKind::Splat(_) => self.splat_tab(ui, k),
             }
             ribbon::panel_groups(ui, false);
         });

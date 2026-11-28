@@ -16,8 +16,11 @@ use std::collections::HashSet;
 
 use geo::{Area, Centroid};
 
+use geo::{BooleanOps, Geometry};
+
+use crate::exprenv::{Env, key_of};
 use crate::geomops::multipolygon_of;
-use crate::vecops::{geometry_of, nice};
+use crate::vecops::{Relation, bbox, geometry_of, nice};
 use crate::view::{GeomKind, VectorData};
 use crate::{Error, Result};
 
@@ -218,6 +221,13 @@ impl Parser {
         while self.s.get(self.i).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
             self.i += 1;
         }
+        // `tabla.campo`: el punto va dentro del nombre cuando le sigue una letra
+        while self.s.get(self.i) == Some(&'.') && self.s.get(self.i + 1).is_some_and(|c| c.is_alphabetic() || *c == '_') {
+            self.i += 1;
+            while self.s.get(self.i).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
+                self.i += 1;
+            }
+        }
         self.s[start..self.i].iter().collect()
     }
 
@@ -266,7 +276,13 @@ impl Parser {
                 let mut args = Vec::new();
                 if !self.eat(")") {
                     loop {
-                        args.push(self.expr()?);
+                        // `count(*)`: el asterisco cuenta filas
+                        if self.peek() == Some('*') {
+                            self.i += 1;
+                            args.push(E::Str("*".into()));
+                        } else {
+                            args.push(self.expr()?);
+                        }
                         if self.eat(",") {
                             continue;
                         }
@@ -297,7 +313,7 @@ fn parse(expr: &str) -> Result<E> {
 }
 
 #[derive(Clone, Debug)]
-enum V {
+pub(crate) enum V {
     N(f64),
     /// Texto sin tipo declarado (un literal, el resultado de una función): se lee como número
     /// cuando lo es.
@@ -311,7 +327,7 @@ enum V {
 }
 
 impl V {
-    fn num(&self) -> f64 {
+    pub(crate) fn num(&self) -> f64 {
         match self {
             V::N(x) | V::D(x) => *x,
             V::B(b) => f64::from(u8::from(*b)),
@@ -319,7 +335,7 @@ impl V {
         }
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         match self {
             V::N(x) => nice(*x),
             V::T(s) | V::S(s) => s.clone(),
@@ -328,7 +344,7 @@ impl V {
         }
     }
 
-    fn truth(&self) -> bool {
+    pub(crate) fn truth(&self) -> bool {
         match self {
             V::B(b) => *b,
             V::D(_) => true,
@@ -364,7 +380,7 @@ impl V {
 /// Cómo se ordenan dos valores, según lo que son: fechas por día (un texto que se lee como fecha
 /// cuenta como tal), sí/no como falso < verdadero, el texto de un campo como texto, el resto como
 /// números cuando ambos lo son.
-fn compare(l: &V, r: &V) -> std::cmp::Ordering {
+pub(crate) fn compare(l: &V, r: &V) -> std::cmp::Ordering {
     if (matches!(l, V::D(_)) || matches!(r, V::D(_)))
         && let (Some(a), Some(b)) = (l.date(), r.date())
     {
@@ -390,13 +406,28 @@ struct Ctx<'a> {
     d: &'a VectorData,
     kind: GeomKind,
     row: usize,
+    env: Option<&'a Env<'a>>,
+    /// Las filas del grupo cuando se evalúa un agregado (`sum`, `count`…): una por fila de la tabla.
+    group: Option<&'a [usize]>,
+}
+
+/// La unión de los polígonos `rows` de la capa `li`: lo que cubren, sin contar dos veces lo que se solapa.
+fn covered_by(env: &Env, li: usize, rows: &[usize]) -> Option<geo::MultiPolygon<f64>> {
+    let polys: Vec<geo::MultiPolygon<f64>> = rows
+        .iter()
+        .filter_map(|&k| match env.geometry(li, k) {
+            Some(Geometry::MultiPolygon(m)) => Some(m),
+            _ => None,
+        })
+        .collect();
+    (!polys.is_empty()).then(|| geo::algorithm::bool_ops::unary_union(polys.iter()))
 }
 
 fn ring_length(r: &[[f64; 2]]) -> f64 {
     r.windows(2).map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1])).sum()
 }
 
-impl Ctx<'_> {
+impl<'a> Ctx<'a> {
     fn parts(&self) -> &[Vec<[f64; 2]>] {
         &self.d.features[self.row].parts
     }
@@ -422,6 +453,19 @@ impl Ctx<'_> {
                 }
                 V::N(self.parts().iter().map(|r| ring_length(r)).sum())
             }
+            "xmin" | "xmax" | "ymin" | "ymax" => {
+                let b = bbox(self.parts());
+                if b.iter().any(|v| !v.is_finite()) {
+                    return Ok(V::T(String::new()));
+                }
+                V::N(match name {
+                    "xmin" => b[0],
+                    "ymin" => b[1],
+                    "xmax" => b[2],
+                    _ => b[3],
+                })
+            }
+            "num_parts" => V::N(self.parts().len() as f64),
             "x" | "y" => {
                 let p = if self.kind == GeomKind::Point {
                     self.parts().iter().flatten().next().map(|p| (p[0], p[1]))
@@ -586,6 +630,13 @@ impl Ctx<'_> {
                     None => V::T(String::new()),
                 }
             }
+            // los agregados de un grupo de filas (consultas SQL, estadísticas y tablas dinámicas)
+            "count" | "sum" | "avg" | "mean" | "stddev" | "variance" | "median" | "group_concat" | "string_agg"
+                if self.group.is_some() =>
+            {
+                return self.group_aggregate(f, args);
+            }
+            "min" | "max" if args.len() == 1 && self.group.is_some() => return self.group_aggregate(f, args),
             "min" | "max" => {
                 if args.iter().any(|e| matches!(self.eval(e), Ok(V::D(_)))) {
                     let d: Vec<f64> = args.iter().filter_map(|e| self.eval(e).ok().and_then(|v| v.date())).collect();
@@ -650,27 +701,303 @@ impl Ctx<'_> {
                 }
                 V::T(String::new())
             }
+            f if f.starts_with("overlay_") || matches!(f, "distance_to" | "distancia_a" | "area_overlap" | "length_inside") => {
+                self.spatial(f, args)?
+            }
+            f if f.starts_with("rel_") || matches!(f, "parent" | "padre" | "lookup") => self.related(f, args)?,
             other => return Err(bad(format!("no existe la función «{other}»"))),
         })
     }
+
+    /// Un agregado de `args[0]` sobre las filas del grupo.
+    fn group_aggregate(&self, f: &str, args: &[E]) -> Result<V> {
+        let rows = self.group.unwrap_or(&[]);
+        if f == "count" && matches!(args.first(), Some(E::Str(s)) if s == "*") {
+            return Ok(V::N(rows.len() as f64));
+        }
+        let first = args.first().ok_or_else(|| bad(format!("{f} lleva un argumento")))?;
+        let vals: Vec<V> = rows
+            .iter()
+            .map(|&r| Ctx { d: self.d, kind: self.kind, row: r, env: self.env, group: None }.eval(first))
+            .collect::<Result<_>>()?;
+        let present: Vec<&V> = vals.iter().filter(|v| !v.text().trim().is_empty()).collect();
+        let nums: Vec<f64> = present.iter().map(|v| v.num()).filter(|x| x.is_finite()).collect();
+        let n = nums.len() as f64;
+        let mean = nums.iter().sum::<f64>() / n;
+        Ok(match f {
+            "count" => V::N(present.len() as f64),
+            "sum" => V::N(nums.iter().sum()),
+            "avg" | "mean" => if nums.is_empty() { V::T(String::new()) } else { V::N(mean) },
+            "variance" | "stddev" => {
+                if nums.len() < 2 {
+                    V::T(String::new())
+                } else {
+                    let var = nums.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0);
+                    V::N(if f == "variance" { var } else { var.sqrt() })
+                }
+            }
+            "median" => {
+                if nums.is_empty() {
+                    V::T(String::new())
+                } else {
+                    let mut s = nums.clone();
+                    s.sort_by(f64::total_cmp);
+                    V::N(if s.len() % 2 == 1 { s[s.len() / 2] } else { (s[s.len() / 2 - 1] + s[s.len() / 2]) / 2.0 })
+                }
+            }
+            "min" | "max" => {
+                let pick = present.iter().copied().cloned().reduce(|a, b| {
+                    let o = compare(&a, &b);
+                    if (f == "min" && o.is_le()) || (f == "max" && o.is_ge()) { a } else { b }
+                });
+                pick.unwrap_or(V::T(String::new()))
+            }
+            _ => {
+                let sep = if args.len() > 1 { self.eval(&args[1])?.text() } else { ", ".to_string() };
+                V::T(present.iter().map(|v| v.text()).collect::<Vec<_>>().join(&sep))
+            }
+        })
+    }
+
+    /// Un nombre (de capa, de campo, de relación) dado como texto o como nombre a secas.
+    fn name_arg(&self, args: &[E], i: usize, f: &str) -> Result<String> {
+        match args.get(i) {
+            Some(E::Str(s) | E::Field(s)) => Ok(s.clone()),
+            Some(other) => Ok(self.eval(other)?.text()),
+            None => Err(bad(format!("a {f} le falta un argumento"))),
+        }
+    }
+
+    fn env(&self, f: &str) -> Result<&'a Env<'a>> {
+        self.env.ok_or_else(|| bad(format!("{f} necesita otras capas cargadas")))
+    }
+
+    /// Una capa de otra tabla, evaluada en una fila suya, para leer un campo.
+    fn other_field(&self, li: usize, row: usize, field: &str) -> Result<V> {
+        let env = self.env("el campo de otra capa")?;
+        let l = env.layers[li];
+        Ctx { d: l.data, kind: l.kind, row, env: self.env, group: None }.field(field)
+    }
+
+    /// Las funciones que miran lo que hay en otra capa: relaciones espaciales, agregados de lo que
+    /// toca al elemento, el elemento más cercano y las superficies o longitudes compartidas.
+    fn spatial(&self, f: &str, args: &[E]) -> Result<V> {
+        let env = self.env(f)?;
+        let lname = self.name_arg(args, 0, f)?;
+        let li = env.layer_index(&lname).ok_or_else(|| bad(format!("no hay una capa «{lname}» cargada")))?;
+        let g = geometry_of(self.parts(), self.kind);
+        let b = bbox(self.parts());
+        let Some(g) = g else {
+            return Ok(match f {
+                "overlay_count" => V::N(0.0),
+                "overlay_disjoint" => flag(true),
+                f if f.starts_with("overlay_") && args.len() == 1 && f != "overlay_nearest" => flag(false),
+                _ => V::T(String::new()),
+            });
+        };
+        let other = env.layers[li];
+        let rel = match f {
+            "overlay_within" => Relation::Within,
+            "overlay_contains" => Relation::Contains,
+            "overlay_touches" => Relation::Touches,
+            "overlay_crosses" => Relation::Crosses,
+            // «no toca a ninguno» es lo contrario de intersectar con alguno
+            _ => Relation::Intersects,
+        };
+        let hits = |rel: Relation| -> Vec<usize> {
+            env.candidates(li, b)
+                .into_iter()
+                .filter(|&k| env.geometry(li, k).is_some_and(|h| rel.holds(&g, &h)))
+                .collect()
+        };
+        match f {
+            "distance_to" | "distancia_a" => Ok(env.nearest(li, &g, b).map_or(V::T(String::new()), |(_, d)| V::N(d))),
+            "overlay_nearest" => {
+                let field = self.name_arg(args, 1, f)?;
+                match env.nearest(li, &g, b) {
+                    Some((k, _)) => self.other_field(li, k, &field),
+                    None => Ok(V::T(String::new())),
+                }
+            }
+            "area_overlap" => {
+                if self.kind != GeomKind::Polygon || other.kind != GeomKind::Polygon {
+                    return Err(bad("area_overlap necesita capas de polígonos"));
+                }
+                let mine = multipolygon_of(self.parts());
+                // lo que cubre la capa es la unión de sus polígonos: dos que se solapan no cuentan dos veces
+                let covered = covered_by(env, li, &hits(Relation::Intersects));
+                Ok(V::N(covered.map_or(0.0, |u| mine.intersection(&u).unsigned_area())))
+            }
+            "length_inside" => {
+                if self.kind != GeomKind::Line || other.kind != GeomKind::Polygon {
+                    return Err(bad("length_inside necesita líneas dentro de una capa de polígonos"));
+                }
+                let Geometry::MultiLineString(mls) = &g else { return Ok(V::N(0.0)) };
+                let covered = covered_by(env, li, &hits(Relation::Intersects));
+                let total = covered.map_or(0.0, |u| {
+                    u.clip(mls, false).0.iter().map(|l| l.0.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum::<f64>()).sum::<f64>()
+                });
+                Ok(V::N(total))
+            }
+            "overlay_disjoint" => Ok(flag(hits(Relation::Intersects).is_empty())),
+            "overlay_count" | "overlay_sum" | "overlay_mean" | "overlay_min" | "overlay_max" | "overlay_concat" => {
+                let rows = hits(Relation::Intersects);
+                self.aggregate(f.trim_start_matches("overlay_"), &rows, args, li)
+            }
+            _ => {
+                let rows = hits(rel);
+                if args.len() >= 2 {
+                    let field = self.name_arg(args, 1, f)?;
+                    match rows.first() {
+                        Some(&k) => self.other_field(li, k, &field),
+                        None => Ok(V::T(String::new())),
+                    }
+                } else {
+                    Ok(flag(!rows.is_empty()))
+                }
+            }
+        }
+    }
+
+    /// Un agregado de un campo de las filas `rows` de la capa `li`: `count`, `sum`, `mean`, `min`,
+    /// `max`, `concat` (con un separador como tercer argumento) o `first`.
+    fn aggregate(&self, what: &str, rows: &[usize], args: &[E], li: usize) -> Result<V> {
+        if what == "count" {
+            return Ok(V::N(rows.len() as f64));
+        }
+        let field = self.name_arg(args, 1, what)?;
+        let vals: Vec<V> = rows.iter().map(|&k| self.other_field(li, k, &field)).collect::<Result<_>>()?;
+        let nums = || vals.iter().map(V::num).filter(|x| x.is_finite());
+        Ok(match what {
+            "sum" => V::N(nums().sum()),
+            "mean" => {
+                let (n, s) = nums().fold((0usize, 0.0), |(n, s), x| (n + 1, s + x));
+                if n == 0 { V::T(String::new()) } else { V::N(s / n as f64) }
+            }
+            "min" => nums().reduce(f64::min).map_or(V::T(String::new()), V::N),
+            "max" => nums().reduce(f64::max).map_or(V::T(String::new()), V::N),
+            "first" => vals.into_iter().next().unwrap_or(V::T(String::new())),
+            "concat" => {
+                let sep = if args.len() > 2 { self.eval(&args[2])?.text() } else { ", ".to_string() };
+                V::T(vals.iter().map(V::text).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(&sep))
+            }
+            other => return Err(bad(format!("no existe el agregado «{other}»"))),
+        })
+    }
+
+    /// Las funciones de relaciones de uno a muchos entre tablas: de un elemento padre a sus filas
+    /// hijas (`rel_count`, `rel_sum`…), de una fila hija a su padre (`parent`) y la búsqueda de un
+    /// valor en otra capa (`lookup`).
+    fn related(&self, f: &str, args: &[E]) -> Result<V> {
+        let env = self.env(f)?;
+        if f == "lookup" {
+            // lookup('capa', "campo_clave", valor, "campo_devuelto")
+            if args.len() != 4 {
+                return Err(bad("lookup lleva 4 argumentos: capa, campo de la clave, valor y campo devuelto"));
+            }
+            let lname = self.name_arg(args, 0, f)?;
+            let li = env.layer_index(&lname).ok_or_else(|| bad(format!("no hay una capa «{lname}» cargada")))?;
+            let (kf, rf) = (self.name_arg(args, 1, f)?, self.name_arg(args, 3, f)?);
+            let key = key_of(&self.eval(&args[2])?.text());
+            let idx = env.index(li, &kf).ok_or_else(|| bad(format!("la capa «{lname}» no tiene un campo «{kf}»")))?;
+            return match idx.get(&key).and_then(|r| r.first()) {
+                Some(&k) => self.other_field(li, k, &rf),
+                None => Ok(V::T(String::new())),
+            };
+        }
+        let rname = self.name_arg(args, 0, f)?;
+        let link = env.link(&rname).ok_or_else(|| bad(format!("no hay una relación «{rname}»")))?;
+        let here = |n: &str| crate::exprenv::same_layer(n, env.current);
+        if f == "parent" || f == "padre" {
+            if !here(&link.child) {
+                return Err(bad(format!("«{}» no es la capa hija de la relación «{rname}»", env.current)));
+            }
+            let li = env.layer_index(&link.parent).ok_or_else(|| bad(format!("la capa padre «{}» no está cargada", link.parent)))?;
+            let field = self.name_arg(args, 1, f)?;
+            let mine = self.field(&link.child_field)?.text();
+            if mine.trim().is_empty() {
+                return Ok(V::T(String::new()));
+            }
+            let idx = env.index(li, &link.parent_field).ok_or_else(|| bad(format!("la capa padre no tiene un campo «{}»", link.parent_field)))?;
+            return match idx.get(&key_of(&mine)).and_then(|r| r.first()) {
+                Some(&k) => self.other_field(li, k, &field),
+                None => Ok(V::T(String::new())),
+            };
+        }
+        if !here(&link.parent) {
+            return Err(bad(format!("«{}» no es la capa padre de la relación «{rname}»", env.current)));
+        }
+        let li = env.layer_index(&link.child).ok_or_else(|| bad(format!("la capa hija «{}» no está cargada", link.child)))?;
+        let mine = self.field(&link.parent_field)?.text();
+        let rows: Vec<usize> = if mine.trim().is_empty() {
+            Vec::new()
+        } else {
+            env.index(li, &link.child_field)
+                .ok_or_else(|| bad(format!("la capa hija no tiene un campo «{}»", link.child_field)))?
+                .get(&key_of(&mine))
+                .cloned()
+                .unwrap_or_default()
+        };
+        self.aggregate(f.trim_start_matches("rel_"), &rows, args, li)
+    }
 }
 
-fn eval_rows(d: &VectorData, kind: GeomKind, expr: &str, only: Option<&HashSet<usize>>) -> Result<Vec<(usize, V)>> {
+fn eval_rows<'a>(env: &'a Env<'a>, d: &'a VectorData, kind: GeomKind, expr: &str, only: Option<&HashSet<usize>>) -> Result<Vec<(usize, V)>> {
     let e = parse(expr)?;
     let mut out = Vec::new();
     for row in 0..d.features.len() {
         if only.is_some_and(|s| !s.contains(&row)) {
             continue;
         }
-        out.push((row, Ctx { d, kind, row }.eval(&e)?));
+        out.push((row, Ctx { d, kind, row, env: Some(env), group: None }.eval(&e)?));
     }
     Ok(out)
+}
+
+/// Una expresión leída, para evaluarla muchas veces.
+pub(crate) struct Compiled(E);
+
+pub(crate) fn compile(expr: &str) -> Result<Compiled> {
+    parse(expr).map(Compiled)
+}
+
+/// Si la expresión contiene un agregado (`count`, `sum`… con un argumento).
+pub(crate) fn has_aggregate(c: &Compiled) -> bool {
+    fn walk(e: &E) -> bool {
+        match e {
+            E::Call(f, args) => {
+                matches!(f.as_str(), "count" | "sum" | "avg" | "mean" | "stddev" | "variance" | "median" | "group_concat" | "string_agg")
+                    || (matches!(f.as_str(), "min" | "max") && args.len() == 1)
+                    || args.iter().any(walk)
+            }
+            E::Neg(a) => walk(a),
+            E::Bin(_, a, b) => walk(a) || walk(b),
+            _ => false,
+        }
+    }
+    walk(&c.0)
+}
+
+/// Evalúa una expresión en una fila de `d`; con `group`, los agregados recorren esas filas.
+pub(crate) fn eval_at<'a>(c: &Compiled, env: &'a Env<'a>, d: &'a VectorData, kind: GeomKind, row: usize, group: Option<&'a [usize]>) -> Result<V> {
+    Ctx { d, kind, row, env: Some(env), group }.eval(&c.0)
+}
+
+/// El tipo que recibe una columna hecha por una expresión: el de los valores que da.
+pub(crate) fn type_of(values: &[V]) -> crate::fieldtype::FieldType {
+    let v: Vec<(usize, V)> = values.iter().cloned().enumerate().collect();
+    type_of_values(&v)
 }
 
 /// Los valores de `expr` para las filas pedidas (todas, o `only`), como texto; comprueba la
 /// expresión sin cambiar nada.
 pub fn evaluate(d: &VectorData, kind: GeomKind, expr: &str, only: Option<&HashSet<usize>>) -> Result<Vec<(usize, String)>> {
-    Ok(eval_rows(d, kind, expr, only)?
+    evaluate_in(&Env::empty(), d, kind, expr, only)
+}
+
+/// Como [`evaluate`], con las demás capas y relaciones de `env` a la vista de la expresión.
+pub fn evaluate_in<'a>(env: &'a Env<'a>, d: &'a VectorData, kind: GeomKind, expr: &str, only: Option<&HashSet<usize>>) -> Result<Vec<(usize, String)>> {
+    Ok(eval_rows(env, d, kind, expr, only)?
         .into_iter()
         .map(|(row, v)| {
             (row, match v {
@@ -684,10 +1011,15 @@ pub fn evaluate(d: &VectorData, kind: GeomKind, expr: &str, only: Option<&HashSe
 /// Las filas para las que se cumple `expr`: una comparación verdadera, un número distinto de cero,
 /// un texto que no está vacío.
 pub fn select(d: &VectorData, kind: GeomKind, expr: &str) -> Result<Vec<usize>> {
+    select_in(&Env::empty(), d, kind, expr)
+}
+
+/// Como [`select`], con las demás capas y relaciones de `env` a la vista de la expresión.
+pub fn select_in<'a>(env: &'a Env<'a>, d: &'a VectorData, kind: GeomKind, expr: &str) -> Result<Vec<usize>> {
     let e = parse(expr)?;
     let mut out = Vec::new();
     for row in 0..d.features.len() {
-        if (Ctx { d, kind, row }).eval(&e)?.truth() {
+        if (Ctx { d, kind, row, env: Some(env), group: None }).eval(&e)?.truth() {
             out.push(row);
         }
     }
@@ -716,11 +1048,27 @@ fn type_of_values(values: &[(usize, V)]) -> crate::fieldtype::FieldType {
 /// un error); uno que no existe se hace con el tipo de los valores. No cambia nada si la expresión
 /// falla en alguna fila o un valor no cabe. Devuelve cuántas filas se fijaron.
 pub fn apply(d: &mut VectorData, kind: GeomKind, field: &str, expr: &str, only: Option<&HashSet<usize>>) -> Result<usize> {
+    let values = Computed(eval_rows(&Env::empty(), d, kind, expr, only)?);
+    write(d, field, values)
+}
+
+/// Los valores de una expresión ya calculados, a la espera de escribirse en un campo (el cálculo
+/// lee otras capas y la escritura cambia una: se hacen por separado para no pedir las dos cosas a
+/// la vez).
+pub struct Computed(Vec<(usize, V)>);
+
+/// Calcula `expr` para las filas pedidas con las demás capas de `env` a la vista.
+pub fn compute_in<'a>(env: &'a Env<'a>, d: &'a VectorData, kind: GeomKind, expr: &str, only: Option<&HashSet<usize>>) -> Result<Computed> {
+    Ok(Computed(eval_rows(env, d, kind, expr, only)?))
+}
+
+/// Escribe unos valores calculados en `field` (véase [`apply`]).
+pub fn write(d: &mut VectorData, field: &str, values: Computed) -> Result<usize> {
     let name = field.trim();
     if name.is_empty() {
         return Err(bad("falta el nombre del campo"));
     }
-    let values = eval_rows(d, kind, expr, only)?;
+    let values = values.0;
     let text = |v: &V| match v {
         V::N(x) if !x.is_finite() => String::new(),
         v => v.text(),
@@ -892,6 +1240,129 @@ mod tests {
         assert_eq!(t("nuevo_s"), Some(Text));
         assert_eq!(t("nuevo_b"), Some(Bool));
         assert_eq!(d.text[0][5], "2025-04-10");
+        Ok(())
+    }
+
+    /// Parcelas (cuadrados de 10) y, aparte, árboles (puntos) y una tabla de visitas.
+    fn parcels() -> VectorData {
+        let sq = |x: f64| vec![[x, 0.0], [x, 10.0], [x + 10.0, 10.0], [x + 10.0, 0.0], [x, 0.0]];
+        VectorData {
+            features: vec![Feature { parts: vec![sq(0.0)] }, Feature { parts: vec![sq(10.0)] }, Feature { parts: vec![sq(40.0)] }],
+            polygons: true,
+            fields: vec!["id".into(), "dueño".into()],
+            text: vec![vec!["1".into(), "Ana".into()], vec!["2".into(), "Beto".into()], vec!["3".into(), "Cris".into()]],
+            num: vec![vec![1.0, f64::NAN], vec![2.0, f64::NAN], vec![3.0, f64::NAN]],
+            ..VectorData::default()
+        }
+    }
+
+    fn trees() -> VectorData {
+        let pt = |x: f64, y: f64| Feature { parts: vec![vec![[x, y]]] };
+        VectorData {
+            features: vec![pt(2.0, 2.0), pt(5.0, 5.0), pt(12.0, 3.0), pt(30.0, 5.0)],
+            points: true,
+            fields: vec!["parcela".into(), "altura".into()],
+            text: vec![
+                vec!["1".into(), "8".into()],
+                vec!["1".into(), "12".into()],
+                vec!["2".into(), "20".into()],
+                vec!["".into(), "5".into()],
+            ],
+            num: vec![vec![1.0, 8.0], vec![1.0, 12.0], vec![2.0, 20.0], vec![f64::NAN, 5.0]],
+            ..VectorData::default()
+        }
+    }
+
+    fn eval_in(env: &Env, d: &VectorData, kind: GeomKind, expr: &str) -> Result<Vec<String>> {
+        Ok(evaluate_in(env, d, kind, expr, None)?.into_iter().map(|r| r.1).collect())
+    }
+
+    #[test]
+    fn spatial_functions_look_at_other_layers() -> Result<()> {
+        let (p, a) = (parcels(), trees());
+        let env = Env::new(
+            "parcelas",
+            vec![crate::exprenv::Layer { name: "parcelas", data: &p, kind: GeomKind::Polygon }, crate::exprenv::Layer { name: "arboles", data: &a, kind: GeomKind::Point }],
+            Vec::new(),
+        );
+        // los árboles dentro de cada parcela, sus alturas y el más cercano
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_count('arboles')")?, ["2", "1", "0"]);
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_sum('arboles', \"altura\")")?, ["20", "20", "0"]);
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_mean('arboles', altura)")?, ["10", "20", ""]);
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_max('arboles', altura)")?, ["12", "20", ""]);
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_concat('arboles', altura, '+')")?, ["8+12", "20", ""]);
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_intersects('arboles')")?, ["Sí", "Sí", "No"]);
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_disjoint('arboles')")?, ["No", "No", "Sí"]);
+        // el valor de un campo del primero que cumple, y vacío si ninguno
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_intersects('arboles', altura)")?, ["8", "20", ""]);
+        // el más cercano a la tercera parcela (en x = 40) es el árbol de x = 30: a 10
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "distance_to('arboles')")?, ["0", "0", "10"]);
+        assert_eq!(eval_in(&env, &p, GeomKind::Polygon, "overlay_nearest('arboles', altura)")?[2], "5");
+        // los árboles saben en qué parcela están
+        assert_eq!(eval_in(&env, &a, GeomKind::Point, "overlay_within('parcelas', dueño)")?, ["Ana", "Ana", "Beto", ""]);
+        assert!(eval_in(&env, &a, GeomKind::Point, "overlay_within('no_existe')").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn overlap_area_and_length_inside() -> Result<()> {
+        let p = parcels();
+        // un cuadrado de 10 que solape 5x10 con la primera parcela y 5x10 con la segunda
+        let cuadro = VectorData {
+            features: vec![Feature { parts: vec![vec![[5.0, 0.0], [5.0, 10.0], [15.0, 10.0], [15.0, 0.0], [5.0, 0.0]]] }],
+            polygons: true,
+            ..VectorData::default()
+        };
+        let linea = VectorData {
+            features: vec![Feature { parts: vec![vec![[-5.0, 5.0], [25.0, 5.0]]] }],
+            ..VectorData::default()
+        };
+        let env = Env::new("x", vec![crate::exprenv::Layer { name: "parcelas", data: &p, kind: GeomKind::Polygon }], Vec::new());
+        assert_eq!(eval_in(&env, &cuadro, GeomKind::Polygon, "area_overlap('parcelas')")?, ["100"]);
+        // 20 de los 30 de la línea quedan dentro de las dos primeras parcelas
+        assert_eq!(eval_in(&env, &linea, GeomKind::Line, "length_inside('parcelas')")?, ["20"]);
+        assert!(eval_in(&env, &p, GeomKind::Polygon, "length_inside('parcelas')").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn one_to_many_relations_aggregate_children_and_find_the_parent() -> Result<()> {
+        let (p, a) = (parcels(), trees());
+        let link = crate::exprenv::Link {
+            name: "arboles_de_parcela".into(),
+            parent: "parcelas".into(),
+            parent_field: "id".into(),
+            child: "arboles".into(),
+            child_field: "parcela".into(),
+        };
+        let layers = || {
+            vec![crate::exprenv::Layer { name: "parcelas", data: &p, kind: GeomKind::Polygon }, crate::exprenv::Layer { name: "arboles", data: &a, kind: GeomKind::Point }]
+        };
+        let as_parent = Env::new("parcelas", layers(), vec![link.clone()]);
+        assert_eq!(eval_in(&as_parent, &p, GeomKind::Polygon, "rel_count('arboles_de_parcela')")?, ["2", "1", "0"]);
+        assert_eq!(eval_in(&as_parent, &p, GeomKind::Polygon, "rel_sum('arboles_de_parcela', altura)")?, ["20", "20", "0"]);
+        assert_eq!(eval_in(&as_parent, &p, GeomKind::Polygon, "rel_mean('arboles_de_parcela', altura)")?, ["10", "20", ""]);
+        assert_eq!(eval_in(&as_parent, &p, GeomKind::Polygon, "rel_concat('arboles_de_parcela', altura)")?, ["8, 12", "20", ""]);
+        // desde un hijo, el padre; el hijo sin clave no tiene padre
+        let as_child = Env::new("arboles", layers(), vec![link]);
+        assert_eq!(eval_in(&as_child, &a, GeomKind::Point, "parent('arboles_de_parcela', dueño)")?, ["Ana", "Ana", "Beto", ""]);
+        // una relación solo vale desde su capa
+        assert!(eval_in(&as_child, &a, GeomKind::Point, "rel_count('arboles_de_parcela')").is_err());
+        assert!(eval_in(&as_child, &a, GeomKind::Point, "rel_count('otra')").is_err());
+        // buscar un valor en otra capa por una clave
+        assert_eq!(eval_in(&as_child, &a, GeomKind::Point, "lookup('parcelas', id, parcela, dueño)")?, ["Ana", "Ana", "Beto", ""]);
+        Ok(())
+    }
+
+    #[test]
+    fn computed_values_are_written_after_the_other_layers_are_released() -> Result<()> {
+        let (mut p, a) = (parcels(), trees());
+        let c = {
+            let env = Env::new("parcelas", vec![crate::exprenv::Layer { name: "arboles", data: &a, kind: GeomKind::Point }], Vec::new());
+            compute_in(&env, &p, GeomKind::Polygon, "overlay_count('arboles')", None)?
+        };
+        assert_eq!(write(&mut p, "n_arboles", c)?, 3);
+        assert_eq!(p.text.iter().map(|r| r[2].clone()).collect::<Vec<_>>(), ["2", "1", "0"]);
         Ok(())
     }
 }

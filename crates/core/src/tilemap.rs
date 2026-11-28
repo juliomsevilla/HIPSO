@@ -62,12 +62,18 @@ pub fn tiles_in(bounds: [f64; 4], z: u8) -> Vec<Tile> {
     out
 }
 
-/// La URL de una tesela a partir de una plantilla con `{z}`, `{x}` y `{y}`.
+/// La URL de una tesela a partir de una plantilla con `{z}`, `{x}` y `{y}`, o con `{bbox}` (la
+/// extensión de la tesela en metros de Web Mercator, `xmín,ymín,xmáx,ymáx`, como la pide un WMS).
 pub fn url(template: &str, z: u8, x: u32, y: u32) -> String {
-    template
+    let mut s = template
         .replace("{z}", &z.to_string())
         .replace("{x}", &x.to_string())
-        .replace("{y}", &y.to_string())
+        .replace("{y}", &y.to_string());
+    if s.contains("{bbox}") {
+        let e = extent(z, x, y);
+        s = s.replace("{bbox}", &format!("{:.6},{:.6},{:.6},{:.6}", e[0], e[1], e[2], e[3]));
+    }
+    s
 }
 
 #[cfg(test)]
@@ -120,6 +126,11 @@ mod tests {
         assert_eq!(
             url("https://t/{z}/{x}/{y}.png", 3, 4, 5),
             "https://t/3/4/5.png"
+        );
+        // un WMS pide cada tesela por su extensión: la del mundo entero en el zoom 0
+        assert_eq!(
+            url("https://w/wms?BBOX={bbox}", 0, 0, 0),
+            "https://w/wms?BBOX=-20037508.342789,-20037508.342789,20037508.342789,20037508.342789"
         );
     }
 }

@@ -34,7 +34,7 @@ impl Kind {
             Kind::Any => &[],
             Kind::Cloud => &["las", "laz"],
             Kind::Raster => &["tif", "tiff", "jp2", "img", "hgt", "asc"],
-            Kind::Vector => &["shp", "geojson", "json", "gpkg", "kml", "kmz"],
+            Kind::Vector => &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"],
             Kind::Table => &["csv", "txt", "xlsx", "xls"],
         }
     }
@@ -233,12 +233,44 @@ pub fn gate(tool: &str, id: &str) -> Option<Gate> {
                 return Some(Gate::Set("field"));
             }
         }
+        "grid" => {
+            if id == "touch" {
+                return Some(Gate::Set("clip"));
+            }
+        }
         "terrain" => {
             if matches!(id, "azimuth" | "altitude") {
                 return Some(Gate::Is("product", &["hillshade"], None));
             }
             if id == "radius" {
-                return Some(Gate::Is("product", &["tpi"], None));
+                return Some(Gate::Is(
+                    "product",
+                    &["tpi", "openness-positive", "openness-negative", "sky-view"],
+                    None,
+                ));
+            }
+            if id == "directions" {
+                return Some(Gate::Is(
+                    "product",
+                    &["openness-positive", "openness-negative", "sky-view"],
+                    None,
+                ));
+            }
+            if id == "multidirectional" {
+                return Some(Gate::Is("product", &["flow-accumulation", "twi"], None));
+            }
+            if id == "exponent" {
+                return Some(Gate::Flag("multidirectional"));
+            }
+            if id == "breach" {
+                return Some(Gate::Is(
+                    "product",
+                    &["flow-accumulation", "twi", "streams", "subbasins", "hand", "breached"],
+                    None,
+                ));
+            }
+            if matches!(id, "breach_depth" | "breach_length") {
+                return Some(Gate::Flag("breach"));
             }
             if id == "percent" {
                 return Some(Gate::Is("product", &["slope"], None));
@@ -476,6 +508,7 @@ pub const CATALOG: &[Entry] = &[
     e("trees3d", "Inventario", "Segmentar con puntos", C, &[C, V, T], "laz"),
     e("tree-metrics", "Inventario", "Métricas de cada árbol", C, &[V, T], "csv"),
     e("terrain", "Terreno", "Análisis de terreno", R, &[R, V], "tif"),
+    e("hypsometry", "Terreno", "Curva hipsométrica", R, &[T], "csv"),
     e("flood", "Terreno", "Inundación", R, &[R, T], "tif"),
     e("ridges", "Terreno", "Crestas y vaguadas", R, &[V], "shp"),
     e("leastcost", "Terreno", "Ruta de menor coste", R, &[V], "shp"),
@@ -494,12 +527,25 @@ pub const CATALOG: &[Entry] = &[
     e("cog", "Ráster", "Escribir COG", R, &[R], "tif"),
     e("vectorize", "Ráster", "Vectorizar", R, &[V], "shp"),
     e("zonal", "Vectorial", "Estadística zonal", A, &[V], "shp"),
+    e("drape", "Vectorial", "Poner altura a una capa", A, &[V], "shp"),
+    e("cells-to-points", "Ráster", "Celdas a puntos", R, &[V], "shp"),
+    e("cells-to-polygons", "Ráster", "Celdas a polígonos", R, &[V], "shp"),
+    e("concave-hull", "Vectorial", "Casco cóncavo", V, &[V], "shp"),
     e("is-valid", "Vectorial", "Comprobar validez", V, &[], "txt"),
     e("make-valid", "Vectorial", "Reparar geometrías", V, &[V], "shp"),
     e("buffer", "Vectorial", "Búfer", V, &[V], "shp"),
     e("dissolve", "Vectorial", "Disolver", V, &[V], "shp"),
     e("union", "Vectorial", "Unión", V, &[V], "shp"),
     e("intersect", "Vectorial", "Intersección", V, &[V], "shp"),
+    e("difference", "Vectorial", "Diferencia", V, &[V], "shp"),
+    e("sym-difference", "Vectorial", "Diferencia simétrica", V, &[V], "shp"),
+    e("centroids", "Vectorial", "Centroides", V, &[V], "shp"),
+    e("surface-points", "Vectorial", "Puntos en la superficie", V, &[V], "shp"),
+    e("spatial-join", "Vectorial", "Unir por localización", V, &[V], "shp"),
+    e("select-by-location", "Vectorial", "Extraer por localización", V, &[V], "shp"),
+    e("explode", "Vectorial", "Separar partes", V, &[V], "shp"),
+    e("random-points", "Vectorial", "Puntos aleatorios", V, &[V], "shp"),
+    e("regular-points", "Vectorial", "Puntos regulares", V, &[V], "shp"),
     e("voronoi", "Vectorial", "Voronoi", V, &[V], "shp"),
     e("extract", "Vectorial", "Extraer valores de un ráster", V, &[V], "shp"),
     e("join-table", "Vectorial", "Unir una tabla a una capa", V, &[V], "shp"),
@@ -510,7 +556,26 @@ pub const CATALOG: &[Entry] = &[
     e("summary", "Vectorial", "Estadísticas de resumen", A, &[T], "csv"),
     e("topology", "Vectorial", "Comprobar topología", A, &[V], "csv"),
     e("fix-topology", "Vectorial", "Reparar topología", V, &[V], "shp"),
+    e("shape-metrics", "Vectorial", "Métricas de forma", V, &[V], "shp"),
     e("simplify", "Vectorial", "Simplificar", V, &[V], "shp"),
+    e("field-calc", "Vectorial", "Calculadora de campos", V, &[V], "shp"),
+    e("transform-features", "Vectorial", "Mover, girar y escalar", V, &[V], "shp"),
+    e("select-expression", "Vectorial", "Seleccionar por expresión", V, &[V], "shp"),
+    e("query", "Vectorial", "Consulta SQL", V, &[T], "csv"),
+    e("group-stats", "Vectorial", "Estadísticas por grupos", V, &[T], "csv"),
+    e("pivot", "Vectorial", "Tabla dinámica", V, &[T], "csv"),
+    e("grids", "Preparar", "Rejillas de una transformación", A, &[], "txt"),
+    e("web-layers", "Vectorial", "Capas de un servicio web", A, &[], "txt"),
+    e("wfs-download", "Vectorial", "Descargar de un servicio WFS", A, &[V], "geojson"),
+    e("grid", "Vectorial", "Crear malla", A, &[V], "shp"),
+    e("table-to-points", "Vectorial", "Tabla a puntos", T, &[V], "shp"),
+    e("bounding", "Vectorial", "Envolvente mínima", V, &[V], "shp"),
+    e("polygons-to-lines", "Vectorial", "Polígonos a líneas", V, &[V], "shp"),
+    e("lines-to-polygons", "Vectorial", "Líneas a polígonos", V, &[V], "shp"),
+    e("split-polygons", "Vectorial", "Dividir polígonos con líneas", V, &[V], "shp"),
+    e("vertices", "Vectorial", "Vértices a puntos", V, &[V], "shp"),
+    e("remove-holes", "Vectorial", "Quitar huecos", V, &[V], "shp"),
+    e("smooth", "Vectorial", "Suavizar líneas", V, &[V], "shp"),
     e("parallel", "Vectorial", "Paralela", V, &[V], "shp"),
     e("fields", "Vectorial", "Quitar y renombrar campos", V, &[V], "shp"),
     e("rasterize", "Ráster", "Rasterizar una capa", V, &[R], "tif"),
@@ -567,6 +632,9 @@ const ARG_KINDS: &[(&str, &str, Kind)] = &[
     ("clip-vector", "mask", V),
     ("near", "to", V),
     ("rasterize", "reference", R),
+    ("hypsometry", "zones", V),
+    ("grid", "clip", V),
+    ("split-polygons", "lines", V),
     ("tabulate", "values", R),
     ("classify", "recipe", A),
     ("dtm", "recipe", A),
@@ -598,6 +666,14 @@ const FIELD_ARGS: &[(&str, &str, &str, bool)] = &[
     ("join-table", "table_key", "table", false),
     ("fields", "drop", "input", false),
     ("fields", "rename", "input", false),
+    ("group-stats", "by", "input", false),
+    ("group-stats", "values", "input", true),
+    ("pivot", "rows", "input", false),
+    ("pivot", "cols", "input", false),
+    ("pivot", "value", "input", true),
+    ("hypsometry", "name_field", "zones", false),
+    ("table-to-points", "x", "input", false),
+    ("table-to-points", "y", "input", false),
     ("obia", "class_field", "samples", false),
     ("change", "stand_field", "stands", false),
     ("model", "response", "field", true),

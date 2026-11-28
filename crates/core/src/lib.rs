@@ -16,6 +16,8 @@ pub mod cluster;
 pub mod cloudtools;
 pub mod cog;
 pub mod colorize;
+pub mod cellvec;
+pub mod concavehull;
 pub mod copc;
 pub mod copc_cache;
 pub mod editops;
@@ -35,9 +37,11 @@ pub mod corridor;
 pub mod crs;
 pub mod csf;
 pub mod cutfill;
+pub mod drape;
 pub mod dtmcheck;
 pub mod e57;
 pub mod edit;
+pub mod exprenv;
 pub mod export;
 pub mod extras;
 pub mod features;
@@ -49,6 +53,7 @@ pub mod flood;
 pub mod footprint;
 pub mod forest;
 pub mod geojson;
+pub mod gml;
 pub mod geomops;
 pub mod gpkg;
 pub mod gpkg_write;
@@ -59,6 +64,7 @@ pub mod histogram;
 #[cfg(test)]
 mod hostile;
 pub mod hydro;
+pub mod hypsometry;
 pub mod idw;
 pub mod inspect;
 pub mod intensity;
@@ -93,11 +99,17 @@ pub mod rasterfmt;
 pub mod rastermask;
 pub mod rasterops;
 pub mod rastertools;
+pub mod gridreport;
 pub mod reproject;
 pub mod rtree;
 pub mod rules;
+pub mod shapemetrics;
 pub mod sheets;
+pub mod shapes;
+pub mod snapping;
+pub mod sqltable;
 pub mod smrf;
+pub mod splat;
 pub mod sqlite;
 pub mod stools;
 pub mod terrain;
@@ -115,9 +127,12 @@ pub mod trees;
 pub mod trees3d;
 pub mod treemetrics;
 pub mod vdensity;
+pub mod pointgen;
+pub mod vecbuild;
 pub mod vecops;
 pub mod vector;
 pub mod view;
+pub mod webservice;
 pub mod viewshed;
 pub mod volume;
 pub mod voronoi;
@@ -269,7 +284,6 @@ pub(crate) fn check_vector_format(path: &std::path::Path) -> Result<()> {
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
     let name = match ext.as_str() {
-        "gml" => "GML",
         "gdb" => "geodatabase de Esri",
         "dxf" | "dwg" => "CAD",
         "fgb" => "FlatGeobuf",

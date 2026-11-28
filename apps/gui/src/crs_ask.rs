@@ -5,7 +5,7 @@
 use super::*;
 
 /// Los códigos que se ofrecen en la lista de la ventana.
-const COMMON: [u16; 10] = [
+pub(crate) const COMMON: [u16; 10] = [
     25828, 25829, 25830, 25831, 4258, 32628, 32630, 32631, 4326, 3857,
 ];
 
@@ -16,7 +16,7 @@ pub struct CrsAsk {
 }
 
 /// El código escrito, si es un sistema que se sabe transformar.
-fn known(text: &str) -> Option<u16> {
+pub(crate) fn known(text: &str) -> Option<u16> {
     let t = text.trim();
     let t = t
         .strip_prefix("EPSG:")

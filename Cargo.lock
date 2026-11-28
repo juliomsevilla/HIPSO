@@ -1699,8 +1699,10 @@ dependencies = [
  "laz",
  "png",
  "rayon",
+ "roxmltree",
  "shapefile",
  "tiff",
+ "ureq",
  "zune-jpeg",
 ]
 
@@ -1715,6 +1717,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tiff",
+ "ureq",
  "wbprojection",
 ]
 

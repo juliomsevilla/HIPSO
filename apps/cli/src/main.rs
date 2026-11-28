@@ -89,6 +89,46 @@ enum ClipModeArg {
     Metrics,
 }
 
+/// Cómo debe estar un elemento respecto a los de otra capa.
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum RelationArg {
+    /// Intersecta con alguno
+    Intersects,
+    /// Está dentro de alguno
+    Within,
+    /// Contiene a alguno
+    Contains,
+    /// Toca (solo el borde) a alguno
+    Touches,
+    /// Cruza a alguno
+    Crosses,
+    /// No toca a ninguno
+    Disjoint,
+}
+
+impl From<RelationArg> for hipso_core::vecops::Relation {
+    fn from(r: RelationArg) -> Self {
+        use hipso_core::vecops::Relation as R;
+        match r {
+            RelationArg::Intersects => R::Intersects,
+            RelationArg::Within => R::Within,
+            RelationArg::Contains => R::Contains,
+            RelationArg::Touches => R::Touches,
+            RelationArg::Crosses => R::Crosses,
+            RelationArg::Disjoint => R::Disjoint,
+        }
+    }
+}
+
+/// Qué campos pasa una unión por localización.
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum JoinArg {
+    /// Los del primer elemento coincidente
+    First,
+    /// La suma y la media de los campos numéricos de todos los coincidentes
+    Summary,
+}
+
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum SampleArg {
     /// Parcelas al azar (--count), con una distancia mínima entre centros
@@ -235,7 +275,7 @@ enum TerrainArg {
     Tpi,
     /// Profundidad de depresiones: lo que hay que rellenar para que el agua salga
     FillDepth,
-    /// Acumulación de flujo (D8): superficie que vierte a cada celda, en m²
+    /// Acumulación de flujo (D8, o multidireccional con --multidirectional): superficie que vierte a cada celda, en m²
     FlowAccumulation,
     /// Índice topográfico de humedad ln(a / tan β)
     Twi,
@@ -243,8 +283,30 @@ enum TerrainArg {
     Streams,
     /// Subcuencas: la cuenca de cada tramo de la red de drenaje
     Subbasins,
+    /// MDT sin depresiones: desbastadas las que tienen salida cerca y rellenadas las demás
+    Breached,
+    /// Altura sobre el cauce (HAND): lo que sube cada celda sobre el cauce al que drena
+    Hand,
+    /// Apertura positiva: cuánto cielo ve la celda, hasta --radius (alta en cumbres)
+    OpennessPositive,
+    /// Apertura negativa: cuánto terreno la rodea por encima, hasta --radius (alta en vaguadas)
+    OpennessNegative,
+    /// Factor de visión del cielo, de 0 a 1, hasta --radius
+    SkyView,
     /// Cuenca visual de un observador (--observer)
     Viewshed,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum BoundArg {
+    /// El polígono convexo más pequeño que contiene los puntos
+    Hull,
+    /// El rectángulo girado de menor área
+    Rectangle,
+    /// El círculo más pequeño
+    Circle,
+    /// El rectángulo alineado con los ejes (la caja)
+    Envelope,
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -2098,7 +2160,7 @@ enum Cmd {
     Terrain {
         /// El MDT (un GeoTIFF en un sistema proyectado, celda en metros)
         input: PathBuf,
-        /// Producto que se calcula: pendiente, orientación, sombreado, curvaturas, rugosidad, TRI, TPI, depresiones, flujo, TWI, cauces, subcuencas o cuenca visual
+        /// Producto que se calcula: pendiente, orientación, sombreado, curvaturas, rugosidad, TRI, TPI, depresiones, flujo, TWI, cauces, subcuencas, MDT sin depresiones, altura sobre el cauce, apertura positiva y negativa, factor de visión del cielo o cuenca visual
         #[arg(long, value_enum)]
         product: TerrainArg,
         /// GeoTIFF; por defecto: <resultados>/<entrada>_<producto>.tif
@@ -2107,9 +2169,10 @@ enum Cmd {
         /// Pendiente en porcentaje en lugar de grados
         #[arg(long)]
         percent: bool,
-        /// Ventanas sobre el borde del ráster o una celda vacía (productos 3x3): `nodata` (por
+        /// Ventanas sobre el borde del ráster o una celda vacía (productos 3x3 y TPI): `nodata` (por
         /// defecto, sin valor), `repeat` (repite las celdas del borde; sin valor alrededor de los
-        /// huecos) o `center` (los vecinos que faltan toman la altura del centro)
+        /// huecos) o `center` (los vecinos que faltan toman la altura del centro). El TPI, con
+        /// `repeat` o `center`, promedia las celdas que existen
         #[arg(long, default_value = "nodata")]
         edges: String,
         /// Multiplica las alturas cuando no están en las unidades de la celda
@@ -2122,12 +2185,32 @@ enum Cmd {
         /// Sombreado: altura de la luz sobre el horizonte en grados
         #[arg(long, default_value_t = 45.0)]
         altitude: f64,
-        /// TPI: radio del entorno (unidades del mapa)
+        /// TPI, apertura y factor de visión del cielo: radio del entorno (unidades del mapa)
         #[arg(long, default_value_t = 10.0)]
         radius: f64,
-        /// Cauces y subcuencas: superficie drenada (m²) que forma un cauce
+        /// Cauces, subcuencas y altura sobre el cauce: superficie drenada (m²) que forma un cauce
         #[arg(long, default_value_t = 10000.0)]
         threshold: f64,
+        /// Acumulación de flujo y TWI: reparte el agua entre todas las vecinas más bajas, en
+        /// proporción a la pendiente (Freeman, 1991), en lugar de dársela a una sola (D8)
+        #[arg(long)]
+        multidirectional: bool,
+        /// Con --multidirectional: exponente de la pendiente en el reparto (1,1 es el de Freeman)
+        #[arg(long, default_value_t = 1.1)]
+        exponent: f64,
+        /// Productos de drenaje: desbasta las depresiones que tienen salida cerca (un canal mínimo
+        /// hasta la primera celda más baja) antes de rellenar las demás
+        #[arg(long)]
+        breach: bool,
+        /// Desbaste: lo más que se rebaja una celda, en las unidades de la altura
+        #[arg(long, default_value_t = 5.0)]
+        breach_depth: f64,
+        /// Desbaste: lo más lejos que se busca la salida de una depresión (unidades del mapa)
+        #[arg(long, default_value_t = 100.0)]
+        breach_length: f64,
+        /// Apertura y factor de visión del cielo: direcciones que se miran (de 4 a 64)
+        #[arg(long, default_value_t = 8)]
+        directions: usize,
         /// Cuenca visual: la X y la Y del observador
         #[arg(long, num_args = 2, value_names = ["X", "Y"])]
         observer: Option<Vec<f64>>,
@@ -2140,6 +2223,176 @@ enum Cmd {
         /// Cuenca visual: hasta dónde mira el observador (unidades del mapa)
         #[arg(long, default_value_t = 1000.0)]
         max_distance: f64,
+    },
+    /// Curva hipsométrica de un MDT, de todo él o de cada polígono de una capa: qué fracción del
+    /// área queda por encima de cada altura, y la integral hipsométrica
+    Hypsometry {
+        /// El MDT (un GeoTIFF)
+        input: PathBuf,
+        /// Capa de polígonos (rodales, cuencas, fincas): una curva por polígono, con su nombre del
+        /// campo `--name-field` o su número
+        #[arg(long)]
+        zones: Option<PathBuf>,
+        /// Campo de la capa que da nombre a cada zona
+        #[arg(long)]
+        name_field: Option<String>,
+        /// Intervalos de altura de la curva (de 10 a 1 000)
+        #[arg(long, default_value_t = 100)]
+        bins: usize,
+        /// Multiplica las alturas cuando no están en metros
+        #[arg(long, default_value_t = 1.0)]
+        z_factor: f64,
+        /// CSV; por defecto: <resultados>/<entrada>_hipsometria.csv
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Añade a cada polígono de una capa sus índices de forma: área, perímetro, compacidad,
+    /// dimensión fractal, ejes del rectángulo mínimo, elongación y radio de giro
+    ShapeMetrics {
+        /// Capa de polígonos (.shp, .geojson, .gpkg)
+        input: PathBuf,
+        /// Shapefile; por defecto: <resultados>/<entrada>_forma.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Crea una malla de rectángulos o de hexágonos que cubre una capa, un ráster o una extensión,
+    /// con el centro de cada celda en su tabla; opcionalmente solo donde hay unos polígonos
+    Grid {
+        /// Capa o ráster cuya extensión cubre la malla (o `--extent`)
+        input: Option<PathBuf>,
+        /// La extensión a mano: X mínima, Y mínima, X máxima, Y máxima
+        #[arg(long, num_args = 4, value_names = ["XMIN", "YMIN", "XMAX", "YMAX"], allow_hyphen_values = true)]
+        extent: Option<Vec<f64>>,
+        /// Lado del rectángulo, o distancia entre los centros de hexágonos vecinos (unidades del mapa)
+        #[arg(long)]
+        cell: f64,
+        /// Altura del rectángulo, si no es igual al lado; no cuenta en los hexágonos
+        #[arg(long)]
+        cell_y: Option<f64>,
+        /// Celdas hexagonales en lugar de rectangulares (con una punta hacia el norte)
+        #[arg(long)]
+        hexagons: bool,
+        /// Hexágonos con el lado plano hacia el norte, como los de QGIS (implica --hexagons); --cell es su altura
+        #[arg(long)]
+        flat_top: bool,
+        /// Capa de polígonos: solo las celdas cuyo centro cae dentro de alguno
+        #[arg(long)]
+        clip: Option<PathBuf>,
+        /// Con --clip: conservar las celdas que tocan los polígonos, no solo las de centro dentro
+        #[arg(long)]
+        touch: bool,
+        /// Código EPSG de la malla, si la entrada no lo declara
+        #[arg(long)]
+        epsg: Option<u16>,
+        /// Capa; por defecto: <resultados>/<entrada>_malla.shp (con --extent, obligatorio)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Convierte una tabla (CSV, texto o Excel) con columnas de coordenadas en una capa de puntos,
+    /// con todas las columnas como atributos
+    TableToPoints {
+        /// La tabla (.csv, .tsv, .txt o .xlsx)
+        input: PathBuf,
+        /// Columna de la X (por omisión se busca entre x, este, lon…)
+        #[arg(long)]
+        x: Option<String>,
+        /// Columna de la Y (por omisión se busca entre y, norte, lat…)
+        #[arg(long)]
+        y: Option<String>,
+        /// Código EPSG de las coordenadas (la tabla no lo dice)
+        #[arg(long)]
+        epsg: Option<u16>,
+        /// Capa; por defecto: <resultados>/<entrada>_puntos.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// La envolvente mínima de una capa: convexa, rectángulo girado, círculo o caja, de toda la
+    /// capa o de cada elemento
+    Bounding {
+        /// Capa de puntos, líneas o polígonos
+        input: PathBuf,
+        /// Qué envolvente se calcula
+        #[arg(long, value_enum, default_value = "hull")]
+        shape: BoundArg,
+        /// Una envolvente por elemento, con sus atributos, en lugar de una para toda la capa
+        #[arg(long)]
+        by_feature: bool,
+        /// Capa de polígonos; por defecto: <resultados>/<entrada>_envolvente.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Los contornos de una capa de polígonos como líneas: una por anillo, con los atributos del
+    /// polígono y un campo HUECO
+    PolygonsToLines {
+        /// Capa de polígonos
+        input: PathBuf,
+        /// Capa de líneas; por defecto: <resultados>/<entrada>_lineas.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Los polígonos que forman las líneas de una capa: se parten en sus cruces, se quitan los
+    /// cabos sueltos y cada recinto cerrado es un polígono
+    LinesToPolygons {
+        /// Capa de líneas
+        input: PathBuf,
+        /// Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son
+        /// lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico)
+        #[arg(long)]
+        tolerance: Option<f64>,
+        /// Capa de polígonos; por defecto: <resultados>/<entrada>_poligonos.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Divide los polígonos de una capa por donde los cruzan las líneas de otra; cada trozo conserva
+    /// los atributos del polígono y gana un campo PARTE
+    SplitPolygons {
+        /// Capa de polígonos que se divide
+        input: PathBuf,
+        /// Capa de líneas con las que se divide
+        #[arg(long)]
+        lines: PathBuf,
+        /// Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son
+        /// lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico)
+        #[arg(long)]
+        tolerance: Option<f64>,
+        /// Capa de polígonos; por defecto: <resultados>/<entrada>_dividida.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Los vértices de una capa de líneas o de polígonos como puntos, con los atributos del
+    /// elemento y los campos PARTE y ORDEN
+    Vertices {
+        /// Capa de líneas o de polígonos
+        input: PathBuf,
+        /// Solo el primer y el último vértice de cada línea
+        #[arg(long)]
+        ends_only: bool,
+        /// Capa de puntos; por defecto: <resultados>/<entrada>_vertices.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Quita los huecos de los polígonos: todos o, con --max-area, solo los pequeños
+    RemoveHoles {
+        /// Capa de polígonos
+        input: PathBuf,
+        /// Quita solo los huecos de esta área (unidades del mapa al cuadrado) o menos; 0 los quita todos
+        #[arg(long, default_value_t = 0.0)]
+        max_area: f64,
+        /// Capa de polígonos; por defecto: <resultados>/<entrada>_sin_huecos.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Suaviza líneas y contornos de polígonos cortando esquinas (Chaikin): cada pasada casi
+    /// duplica los vértices; las líneas conservan sus extremos
+    Smooth {
+        /// Capa de líneas o de polígonos
+        input: PathBuf,
+        /// Pasadas de suavizado, de 1 a 8
+        #[arg(long, default_value_t = 2)]
+        iterations: u8,
+        /// Capa; por defecto: <resultados>/<entrada>_suavizada.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
     },
     /// Simulación de inundación sobre un MDT: el área, el volumen y la profundidad del agua a uno o
     /// varios niveles, desde unas semillas. Con conectividad, un hoyo detrás de una cresta queda
@@ -2308,6 +2561,8 @@ enum Cmd {
     },
     /// Calculadora ráster: una expresión sobre rásteres con nombres, celda a celda. Funciones: abs
     /// sqrt ln log10 exp pow min max floor ceil round sin cos tan atan2 clamp if isnan;
+    /// estadísticos de una pila de rásteres: sum mean median range std percentile(p, ...) y count
+    /// (con `nan` delante, p. ej. `nanmedian(A,B,C)`, omiten las celdas vacías);
     /// comparaciones, `and`, `or`, `not`, `%`, `^`. `A.2` es la banda 2 de A. Ejemplo: `hipso calc
     /// "if(A>0, A, 0)" A=chm.tif -o out.tif`
     Calc {
@@ -2624,6 +2879,10 @@ enum Cmd {
         /// Divide los elementos de varias partes en un polígono por parte
         #[arg(long)]
         split_parts: bool,
+        /// Añade las coordenadas de la celda más baja y de la más alta de cada polígono (min_x, min_y,
+        /// max_x, max_y), por ejemplo la posición de la cima de cada copa
+        #[arg(long)]
+        positions: bool,
         /// Shapefile; por defecto: <resultados>/<ráster>_zonal.shp
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -2700,6 +2959,195 @@ enum Cmd {
         #[arg(long)]
         make_valid: bool,
         /// Shapefile; por defecto: <resultados>/<primera>_interseccion.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Diferencia de dos capas de polígonos: lo de la primera que no cubre la segunda (atributos de la primera)
+    Difference {
+        /// La primera capa de polígonos
+        first: PathBuf,
+        /// La segunda capa de polígonos, la que se quita
+        second: PathBuf,
+        /// Repara antes los polígonos inválidos
+        #[arg(long)]
+        make_valid: bool,
+        /// Shapefile; por defecto: <resultados>/<primera>_diferencia.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Diferencia simétrica de dos capas de polígonos: lo que está en una y no en la otra
+    SymDifference {
+        /// La primera capa de polígonos
+        first: PathBuf,
+        /// La segunda capa de polígonos
+        second: PathBuf,
+        /// Repara antes los polígonos inválidos
+        #[arg(long)]
+        make_valid: bool,
+        /// Shapefile; por defecto: <resultados>/<primera>_difsimetrica.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Un punto por elemento en su centroide (con todos los atributos)
+    Centroids {
+        /// La capa (puntos, líneas o polígonos)
+        input: PathBuf,
+        /// Capa de salida; por defecto: <resultados>/<capa>_centroides.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Un punto por elemento que siempre cae dentro de él (para polígonos cóncavos, donde el centroide puede quedar fuera)
+    SurfacePoints {
+        /// La capa (puntos, líneas o polígonos)
+        input: PathBuf,
+        /// Capa de salida; por defecto: <resultados>/<capa>_puntos_sup.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Une a los elementos de una capa los atributos de los de otra que cumplen una relación espacial
+    SpatialJoin {
+        /// La capa a la que se unen los atributos
+        first: PathBuf,
+        /// La capa de la que salen los atributos
+        second: PathBuf,
+        /// Relación del elemento de la primera con los de la segunda
+        #[arg(long, value_enum, default_value = "intersects")]
+        relation: RelationArg,
+        /// Qué campos se pasan
+        #[arg(long, value_enum, default_value = "first")]
+        mode: JoinArg,
+        /// Prefijo de los campos nuevos
+        #[arg(long, default_value = "b_")]
+        prefix: String,
+        /// Capa de salida; por defecto: <resultados>/<primera>_unido.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Extrae de una capa los elementos que cumplen una relación espacial con los de otra
+    SelectByLocation {
+        /// La capa de la que se extrae
+        first: PathBuf,
+        /// La capa con la que se compara
+        second: PathBuf,
+        /// Relación del elemento de la primera con los de la segunda
+        #[arg(long, value_enum, default_value = "intersects")]
+        relation: RelationArg,
+        /// Se quedan los que NO la cumplen
+        #[arg(long)]
+        invert: bool,
+        /// Capa de salida; por defecto: <resultados>/<primera>_extraido.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Parte los elementos de varias partes en un elemento por parte, con los mismos atributos
+    Explode {
+        /// La capa (líneas o polígonos)
+        input: PathBuf,
+        /// Capa de salida; por defecto: <resultados>/<capa>_partes.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Puntos aleatorios: dentro de los polígonos, a lo largo de las líneas o en la caja de unos puntos; con semilla, así que se repiten
+    RandomPoints {
+        /// La capa que da dónde caen (polígonos, líneas o puntos)
+        input: PathBuf,
+        /// Número de puntos: en total, repartidos según el área o la longitud de cada elemento (o por elemento con --per-feature)
+        #[arg(long)]
+        count: usize,
+        /// Pone --count puntos en cada elemento en lugar de repartirlos
+        #[arg(long)]
+        per_feature: bool,
+        /// Distancia mínima entre puntos (0: ninguna)
+        #[arg(long, default_value_t = 0.0)]
+        min_distance: f64,
+        /// Semilla del generador
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// Capa de salida; por defecto: <resultados>/<capa>_aleatorios.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Puntos regulares: una cuadrícula dentro de los polígonos, un punto cada cierta distancia a lo largo de las líneas o la cuadrícula en la caja de unos puntos
+    RegularPoints {
+        /// La capa que da dónde caen (polígonos, líneas o puntos)
+        input: PathBuf,
+        /// Separación entre puntos en las unidades de la capa
+        #[arg(long)]
+        spacing: f64,
+        /// Separación en Y, si es otra que --spacing
+        #[arg(long)]
+        spacing_y: Option<f64>,
+        /// Desplaza medio paso: los puntos quedan en el centro de las celdas
+        #[arg(long)]
+        centered: bool,
+        /// Capa de salida; por defecto: <resultados>/<capa>_regulares.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Pone altura a una capa: cada vértice toma el valor de un ráster (un MDT) en su posición,
+    /// interpolado entre las cuatro celdas más próximas, y la capa se escribe como shapefile 3D
+    Drape {
+        /// La capa (puntos, líneas o polígonos), en el sistema del ráster
+        input: PathBuf,
+        /// El ráster del que sale la altura (un MDT, un MDS o cualquier otro)
+        #[arg(long)]
+        raster: PathBuf,
+        /// Se suma a la altura de cada vértice (por ejemplo, la altura de un cable sobre el suelo)
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+        offset: f64,
+        /// Toma el valor de la celda que contiene el vértice en lugar de interpolar entre las cuatro
+        /// más próximas (como hace `Set Z value from raster` de QGIS)
+        #[arg(long)]
+        nearest: bool,
+        /// Shapefile 3D; por defecto: <resultados>/<capa>_3d.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Celdas de un ráster a puntos: uno en el centro de cada celda con valor, con el valor, la
+    /// columna y la fila como atributos
+    CellsToPoints {
+        /// El ráster (un GeoTIFF)
+        input: PathBuf,
+        /// Solo las celdas con un valor de al menos este
+        #[arg(long, allow_negative_numbers = true)]
+        min: Option<f64>,
+        /// Solo las celdas con un valor de como mucho este
+        #[arg(long, allow_negative_numbers = true)]
+        max: Option<f64>,
+        /// Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_puntos.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Celdas de un ráster a polígonos: un cuadrado por cada celda con valor, con el valor, la
+    /// columna y la fila como atributos (para agrupar las celdas por clase, `vectorize`)
+    CellsToPolygons {
+        /// El ráster (un GeoTIFF)
+        input: PathBuf,
+        /// Solo las celdas con un valor de al menos este
+        #[arg(long, allow_negative_numbers = true)]
+        min: Option<f64>,
+        /// Solo las celdas con un valor de como mucho este
+        #[arg(long, allow_negative_numbers = true)]
+        max: Option<f64>,
+        /// Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_celdas.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Casco cóncavo de los vértices de una capa: el contorno de su triangulación de Delaunay sin los
+    /// triángulos de borde de lados largos. Sirve para la huella real de una nube de puntos de árboles,
+    /// de una copa o de una parcela, donde el casco convexo sobrestima
+    ConcaveHull {
+        /// La capa cuyos vértices se envuelven (puntos, líneas o polígonos)
+        input: PathBuf,
+        /// De 0 a 1: con 1 es el casco convexo y cuanto menor, más se ciñe a los puntos. Es la fracción
+        /// de la diferencia entre el lado más largo y el más corto de la triangulación que se admite
+        /// en el contorno
+        #[arg(long, default_value_t = 0.3)]
+        ratio: f64,
+        /// Un casco por cada valor distinto de este campo
+        #[arg(long)]
+        by: Option<String>,
+        /// Capa de salida; por defecto: <resultados>/<capa>_casco.<ext>
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3044,12 +3492,12 @@ enum Cmd {
         #[arg(long)]
         class: Option<String>,
     },
-    /// Extrae puntos de LAS/LAZ a LAS/LAZ, a columnas ASCII o a un shapefile de puntos 3D
+    /// Extrae puntos de LAS/LAZ a LAS/LAZ, a columnas ASCII, a un shapefile de puntos 3D o a una escena de Gaussian Splatting
     Export {
         /// Nubes LAS o LAZ que exportar
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
-        /// Archivo (o, con varias entradas, una carpeta). .laz y .las escriben una nube, .shp un shapefile PointZ y cualquier otro, texto
+        /// Archivo (o, con varias entradas, una carpeta). .laz y .las escriben una nube, .shp un shapefile PointZ, .splat una escena de Gaussian Splatting (una gaussiana redonda por punto, con su color) y cualquier otro, texto
         #[arg(short, long)]
         output: PathBuf,
         /// Exporta alturas sobre el suelo: cada nube menos su MDT
@@ -3160,6 +3608,154 @@ enum Cmd {
         #[arg(long, default_value = "")]
         prefix: String,
         /// Capa de salida; por defecto: <resultados>/<capa>_union.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Consulta SQL (SELECT con JOIN, WHERE, GROUP BY, ORDER BY y LIMIT) sobre una o varias capas
+    Query {
+        /// La consulta, por ejemplo: SELECT p.nombre, count(*) AS n FROM parcelas p JOIN arboles a ON p.id = a.parcela GROUP BY p.nombre
+        sql: String,
+        /// Las capas que se consultan (.shp, .gpkg, .geojson…); cada una se llama como su archivo, sin la extensión
+        #[arg(long = "layer", required = true, num_args = 1..)]
+        layers: Vec<PathBuf>,
+        /// Una relación de uno a muchos para las funciones rel_* y parent, como NOMBRE=PADRE.campo>HIJA.campo
+        #[arg(long = "relation")]
+        relations: Vec<String>,
+        /// Salida: un .csv o, si la consulta pide la geometría (SELECT *, …), una capa (.shp, .gpkg o .geojson); por defecto: <resultados>/consulta.csv
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Calculadora de campos: añade (o rellena) un campo de una capa con el resultado de una expresión ($area, $length, overlay_*, rel_*, parent…); el resto de capas están a la vista de la expresión
+    FieldCalc {
+        /// La capa a la que se añade el campo
+        input: PathBuf,
+        /// El nombre del campo (si existe, se sobrescribe)
+        #[arg(long)]
+        field: String,
+        /// La expresión, por ejemplo: round($area / 10000, 2)
+        #[arg(long)]
+        expression: String,
+        /// Solo se calculan los elementos que cumplen esta otra expresión; el resto queda vacío
+        #[arg(long = "where")]
+        where_: Option<String>,
+        /// Otras capas que la expresión puede consultar
+        #[arg(long = "layer")]
+        layers: Vec<PathBuf>,
+        /// Una relación de uno a muchos, como NOMBRE=PADRE.campo>HIJA.campo
+        #[arg(long = "relation")]
+        relations: Vec<String>,
+        /// Capa de salida; por defecto: <resultados>/<capa>_calculada.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Mueve, gira y escala los elementos de una capa (todos, o los que cumplen una expresión) alrededor del centro de ese conjunto
+    TransformFeatures {
+        /// La capa
+        input: PathBuf,
+        /// Desplazamiento en X, en las unidades de la capa
+        #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+        dx: f64,
+        /// Desplazamiento en Y
+        #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+        dy: f64,
+        /// Giro en grados, antihorario, alrededor del centro del conjunto
+        #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+        angle: f64,
+        /// Factor de escala alrededor del centro del conjunto
+        #[arg(long, default_value_t = 1.0)]
+        scale: f64,
+        /// Solo se transforman los elementos que cumplen esta expresión
+        #[arg(long = "where")]
+        where_: Option<String>,
+        /// Capa de salida; por defecto: <resultados>/<capa>_transformada.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Selecciona por expresión: escribe solo los elementos de una capa para los que la expresión es verdadera
+    SelectExpression {
+        /// La capa
+        input: PathBuf,
+        /// La expresión, por ejemplo: "altura" > 20 AND overlay_intersects('zonas')
+        #[arg(long)]
+        expression: String,
+        /// Otras capas que la expresión puede consultar
+        #[arg(long = "layer")]
+        layers: Vec<PathBuf>,
+        /// Una relación de uno a muchos, como NOMBRE=PADRE.campo>HIJA.campo
+        #[arg(long = "relation")]
+        relations: Vec<String>,
+        /// Capa de salida; por defecto: <resultados>/<capa>_seleccion.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Estadísticas por grupos de una capa: número, suma, media, mínimo, máximo… de campos numéricos
+    GroupStats {
+        /// La capa (.shp, .gpkg o .geojson)
+        input: PathBuf,
+        /// Campos por los que agrupar (uno por cada valor distinto o combinación)
+        #[arg(long = "by")]
+        by: Vec<String>,
+        /// Campos numéricos que se resumen
+        #[arg(long = "values", required = true, num_args = 1..)]
+        values: Vec<String>,
+        /// Estadísticas: count, sum, avg, min, max, stddev, median, variance
+        #[arg(long, value_delimiter = ',', default_value = "count,sum,avg,min,max")]
+        stats: Vec<String>,
+        /// Tabla de salida (.csv); por defecto: <resultados>/<capa>_estadisticas.csv
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Tabla dinámica de una capa: filas por unos campos, columnas por los valores de otro y un agregado en cada celda
+    Pivot {
+        /// La capa (.shp, .gpkg o .geojson)
+        input: PathBuf,
+        /// Campos de las filas
+        #[arg(long = "rows", required = true, num_args = 1..)]
+        rows: Vec<String>,
+        /// Campo cuyos valores forman las columnas
+        #[arg(long)]
+        cols: String,
+        /// Campo que se agrega en cada celda (sin él, se cuentan los elementos)
+        #[arg(long)]
+        value: Option<String>,
+        /// Agregado: count, sum, avg, min, max, median, stddev
+        #[arg(long, default_value = "count")]
+        agg: String,
+        /// Tabla de salida (.csv); por defecto: <resultados>/<capa>_dinamica.csv
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Qué rejillas necesita pasar de un sistema de coordenadas a otro y dónde están; con --fetch, las descarga de la CDN de PROJ
+    Grids {
+        /// Sistema de origen (código EPSG o definición); sin él se listan los directorios de rejillas
+        #[arg(long)]
+        from: Option<String>,
+        /// Sistema de destino (código EPSG o definición)
+        #[arg(long)]
+        to: Option<String>,
+        /// Descarga las rejillas que faltan de la CDN de PROJ a la caché (hace falta red)
+        #[arg(long)]
+        fetch: bool,
+    },
+    /// Lista lo que ofrece un servicio web WMS, WMTS o WFS (capas, sistemas de coordenadas y formatos)
+    WebLayers {
+        /// La dirección del servicio (con o sin la petición GetCapabilities)
+        url: String,
+    },
+    /// Descarga elementos de un servicio WFS como una capa GeoJSON (en longitud y latitud, o GML convertido)
+    WfsDownload {
+        /// La dirección del servicio WFS
+        url: String,
+        /// El tipo de elemento (nombre que da web-layers)
+        #[arg(long)]
+        layer: String,
+        /// Solo lo que cae en este cuadro de longitud y latitud: oeste,sur,este,norte
+        #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+        bbox: Option<Vec<f64>>,
+        /// Como máximo este número de elementos
+        #[arg(long)]
+        max: Option<u32>,
+        /// Capa de salida (.geojson); por defecto: <resultados>/<tipo>.geojson junto al directorio actual
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3465,11 +4061,105 @@ fn xy(text: &str, option: &str) -> std::result::Result<[f64; 2], hipso_core::Err
 }
 
 /// La extensión de capa de salida: la de la entrada si es un formato que se escribe, si no shapefile.
+/// La tolerancia con que se unen puntos y líneas casi coincidentes: 1 mm, que es 0,001 en un sistema
+/// métrico y 0,00000001° en uno geográfico (el de la capa, o el que sugiere su extensión).
+fn snap_tolerance(input: &Path, d: &hipso_core::view::VectorData) -> f64 {
+    let geographic = match hipso_core::crs::epsg_of(input) {
+        Some(e) => (4000..5000).contains(&e),
+        None => d.bounds[2].abs() <= 360.0 && d.bounds[0].abs() <= 360.0 && d.bounds[3].abs() <= 90.0 && d.bounds[1].abs() <= 90.0,
+    };
+    if geographic { 1e-8 } else { 1e-3 }
+}
+
 fn layer_ext(p: &Path) -> String {
     match p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()) {
         Some(e) if matches!(e.as_str(), "shp" | "gpkg" | "geojson") => e,
         _ => "shp".into(),
     }
+}
+
+/// Diferencia (o diferencia simétrica) de dos capas de polígonos.
+fn difference_layers(first: &Path, second: &Path, make_valid: bool, output: Option<PathBuf>, symmetric: bool) -> Result<String> {
+    use hipso_core::geomops;
+    let (mut a, mut b) = (geomops::read_polygons(first)?, geomops::read_polygons(second)?);
+    if make_valid {
+        a = geomops::make_valid(&a)?.0;
+        b = geomops::make_valid(&b)?.0;
+    }
+    let warn = match (hipso_core::crs::epsg_of(first), hipso_core::crs::epsg_of(second)) {
+        (Some(x), Some(y)) if x != y => format!("\naviso: las capas están en EPSG:{x} y EPSG:{y}: reproyecta antes"),
+        _ => String::new(),
+    };
+    let r = if symmetric { geomops::symmetric_difference(&a, &b)? } else { geomops::difference(&a, &b)? };
+    let out = out_path(output, first, if symmetric { "difsimetrica" } else { "diferencia" }, "shp");
+    geomops::write_polygons(&r, &out)?;
+    Ok(format!("{} piezas -> {}{warn}", r.features.len(), out.display()))
+}
+
+/// Un punto por elemento: su centroide o un punto que cae dentro de él.
+fn representative_layer(input: &Path, output: Option<PathBuf>, on_surface: bool) -> Result<String> {
+    let (d, kind, prj) = hipso_core::vecops::read_layer(input)?;
+    let r = hipso_core::vecops::representative_points(&d, kind, on_surface);
+    let out = out_path(output, input, if on_surface { "puntos_sup" } else { "centroides" }, &layer_ext(input));
+    hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Point, prj.as_deref())?;
+    Ok(format!("{} puntos -> {}", r.features.len(), out.display()))
+}
+
+/// Una capa cargada para una consulta.
+struct QueryLayer {
+    name: String,
+    path: PathBuf,
+    data: hipso_core::view::VectorData,
+    kind: hipso_core::view::GeomKind,
+    prj: Option<String>,
+}
+
+/// Lee las capas de `--layer`: una ruta, que se llama como su archivo, o `NOMBRE=ruta`.
+fn load_query_layers(specs: &[String]) -> hipso_core::Result<Vec<QueryLayer>> {
+    let mut out = Vec::new();
+    for s in specs {
+        let (name, path) = match s.split_once('=') {
+            Some((n, p)) if !n.is_empty() && !p.is_empty() => (n.to_string(), PathBuf::from(p)),
+            _ => (paths::stem(Path::new(s)), PathBuf::from(s)),
+        };
+        let (data, kind, prj) = hipso_core::vecops::read_layer(&path)?;
+        out.push(QueryLayer { name, path, data, kind, prj });
+    }
+    Ok(out)
+}
+
+/// El entorno de una consulta con esas capas y las relaciones `NOMBRE=PADRE.campo>HIJA.campo`.
+fn query_env<'a>(layers: &'a [QueryLayer], relations: &[String]) -> hipso_core::Result<hipso_core::exprenv::Env<'a>> {
+    use hipso_core::exprenv::{Env, Layer, Link};
+    let mut links = Vec::new();
+    for r in relations {
+        let bad = || hipso_core::Error::Param(format!("la relación «{r}» debe ser NOMBRE=PADRE.campo>HIJA.campo"));
+        let (name, rest) = r.split_once('=').ok_or_else(bad)?;
+        let (p, c) = rest.split_once('>').ok_or_else(bad)?;
+        let (pl, pf) = p.rsplit_once('.').ok_or_else(bad)?;
+        let (cl, cf) = c.rsplit_once('.').ok_or_else(bad)?;
+        links.push(Link { name: name.trim().into(), parent: pl.trim().into(), parent_field: pf.trim().into(), child: cl.trim().into(), child_field: cf.trim().into() });
+    }
+    let current = layers.first().map_or("", |l| l.name.as_str());
+    Ok(Env::new(current, layers.iter().map(|l| Layer { name: &l.name, data: &l.data, kind: l.kind }).collect(), links))
+}
+
+/// Escribe el resultado de una consulta: CSV, o una capa si trae geometría.
+fn write_table(out: &Path, t: &hipso_core::sqltable::Table, env: &hipso_core::exprenv::Env, layers: &[QueryLayer]) -> hipso_core::Result<()> {
+    let ext = out.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    if matches!(ext.as_str(), "csv" | "txt" | "tsv") {
+        std::fs::write(out, t.to_csv())?;
+        return Ok(());
+    }
+    let Some((li, _)) = &t.geometry else {
+        return Err(hipso_core::Error::Param("una salida que no es CSV necesita que la consulta pida la geometría (por ejemplo SELECT *, …)".into()));
+    };
+    let (d, kind) = t.to_layer(env);
+    let kind = kind.unwrap_or(layers[*li].kind);
+    hipso_core::vector::write_layer(out, &d, kind, layers[*li].prj.as_deref())
 }
 
 fn out_path(given: Option<PathBuf>, input: &Path, tag: &str, ext: &str) -> PathBuf {
@@ -3575,6 +4265,158 @@ fn run(cmd: Cmd) -> Result<()> {
                 j.fields.join(", "),
                 out.display()
             )
+        }
+        Cmd::Query { sql, layers, relations, output } => {
+            let specs: Vec<String> = layers.iter().map(|l| l.to_string_lossy().into_owned()).collect();
+            let loaded = load_query_layers(&specs)?;
+            let env = query_env(&loaded, &relations)?;
+            let t = hipso_core::sqltable::run(&env, &sql)?;
+            let first = loaded.first().map(|l| l.path.clone()).unwrap_or_default();
+            let out = output.unwrap_or_else(|| paths::results_dir(&first).join("consulta.csv"));
+            write_table(&out, &t, &env, &loaded)?;
+            format!("{} filas, {} columnas -> {}", t.rows(), t.fields.len(), out.display())
+        }
+        Cmd::FieldCalc { input, field, expression, where_, layers, relations, output } => {
+            let mut specs = vec![format!("{}={}", paths::stem(&input), input.display())];
+            specs.extend(layers.iter().map(|l| l.to_string_lossy().into_owned()));
+            let loaded = load_query_layers(&specs)?;
+            let (computed, only) = {
+                let env = query_env(&loaded, &relations)?;
+                let l = &loaded[0];
+                let only: Option<std::collections::HashSet<usize>> = match &where_ {
+                    Some(w) => Some(hipso_core::fieldcalc::select_in(&env, &l.data, l.kind, w)?.into_iter().collect()),
+                    None => None,
+                };
+                (hipso_core::fieldcalc::compute_in(&env, &l.data, l.kind, &expression, only.as_ref())?, only)
+            };
+            let mut data = loaded[0].data.clone();
+            let n = hipso_core::fieldcalc::write(&mut data, &field, computed)?;
+            let out = out_path(output, &input, "calculada", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &data, loaded[0].kind, loaded[0].prj.as_deref())?;
+            format!("campo «{field}» calculado en {n} elementos{} -> {}", only.map_or(String::new(), |o| format!(" ({} cumplen la condición)", o.len())), out.display())
+        }
+        Cmd::TransformFeatures { input, dx, dy, angle, scale, where_, output } => {
+            let loaded = load_query_layers(&[format!("{}={}", paths::stem(&input), input.display())])?;
+            let mut data = loaded[0].data.clone();
+            let idx: Vec<usize> = match &where_ {
+                Some(w) => {
+                    let env = query_env(&loaded, &[])?;
+                    hipso_core::fieldcalc::select_in(&env, &loaded[0].data, loaded[0].kind, w)?
+                }
+                None => (0..data.features.len()).collect(),
+            };
+            let all: Vec<Vec<[f64; 2]>> = idx.iter().flat_map(|&i| data.features[i].parts.clone()).collect();
+            let pivot = hipso_core::editops::center_of(&all).ok_or_else(|| hipso_core::Error::Param("no hay elementos que transformar".into()))?;
+            for &i in &idx {
+                hipso_core::editops::transform(&mut data.features[i].parts, pivot, dx, dy, angle, scale);
+            }
+            let b = data.features.iter().flat_map(|f| f.parts.iter().flatten()).fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+            data.bounds = b;
+            let out = out_path(output, &input, "transformada", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &data, loaded[0].kind, loaded[0].prj.as_deref())?;
+            format!("{} elementos transformados -> {}", idx.len(), out.display())
+        }
+        Cmd::SelectExpression { input, expression, layers, relations, output } => {
+            let mut specs = vec![format!("{}={}", paths::stem(&input), input.display())];
+            specs.extend(layers.iter().map(|l| l.to_string_lossy().into_owned()));
+            let loaded = load_query_layers(&specs)?;
+            let rows = {
+                let env = query_env(&loaded, &relations)?;
+                hipso_core::fieldcalc::select_in(&env, &loaded[0].data, loaded[0].kind, &expression)?
+            };
+            let d = &loaded[0].data;
+            let mut r = d.clone();
+            r.features = rows.iter().map(|&i| d.features[i].clone()).collect();
+            r.text = rows.iter().map(|&i| d.text[i].clone()).collect();
+            r.num = rows.iter().map(|&i| d.num[i].clone()).collect();
+            let out = out_path(output, &input, "seleccion", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, loaded[0].kind, loaded[0].prj.as_deref())?;
+            format!("{} de {} elementos -> {}", rows.len(), d.features.len(), out.display())
+        }
+        Cmd::GroupStats { input, by, values, stats, output } => {
+            let loaded = load_query_layers(&[input.to_string_lossy().into_owned()])?;
+            let env = query_env(&loaded, &[])?;
+            let name = loaded[0].name.clone();
+            let sql = hipso_core::sqltable::stats_sql(&name, &by, &values, &stats);
+            let t = hipso_core::sqltable::run(&env, &sql)?;
+            let out = output.unwrap_or_else(|| paths::results_dir(&input).join(format!("{}_estadisticas.csv", paths::stem(&input))));
+            write_table(&out, &t, &env, &loaded)?;
+            format!("{} grupos, {} columnas -> {}", t.rows(), t.fields.len(), out.display())
+        }
+        Cmd::Pivot { input, rows, cols, value, agg, output } => {
+            let loaded = load_query_layers(&[input.to_string_lossy().into_owned()])?;
+            let env = query_env(&loaded, &[])?;
+            let name = loaded[0].name.clone();
+            let sql = hipso_core::sqltable::pivot_sql(&loaded[0].data, &name, &rows, &cols, value.as_deref(), &agg)?;
+            let t = hipso_core::sqltable::run(&env, &sql)?;
+            let out = output.unwrap_or_else(|| paths::results_dir(&input).join(format!("{}_dinamica.csv", paths::stem(&input))));
+            write_table(&out, &t, &env, &loaded)?;
+            format!("{} filas, {} columnas -> {}", t.rows(), t.fields.len(), out.display())
+        }
+        Cmd::Grids { from, to, fetch } => match (from, to) {
+            (Some(f), Some(t)) => {
+                let (text, missing) = hipso_core::gridreport::report(&f, &t, fetch)?;
+                format!("{text}{}", if missing > 0 { format!("Faltan {missing} rejillas.") } else { "No falta ninguna rejilla.".to_string() })
+            }
+            (None, None) => {
+                let mut s = String::from("Directorios de rejillas, por orden de búsqueda:\n");
+                for (d, n) in hipso_core::gridreport::directories() {
+                    s.push_str(&format!("{:>5} rejillas  {}\n", n, d.display()));
+                }
+                s.push_str("Se añaden con HIPSO_GRID_DIR, PROJ_DATA o en Ajustes; los de QGIS, Homebrew y el sistema se detectan solos (HIPSO_NO_SYSTEM_GRIDS=1 lo evita).");
+                s
+            }
+            _ => return Err(hipso_core::Error::Param("--from y --to van juntos".into())),
+        },
+        Cmd::WebLayers { url } => {
+            let (c, _) = hipso_core::webservice::connect(&url)?;
+            let mut s = format!(
+                "{} · {} {} · {} {}\nPeticiones a: {}\n",
+                if c.title.is_empty() { "(sin nombre)" } else { &c.title },
+                c.kind.label(),
+                c.version,
+                c.layers.len(),
+                if c.kind == hipso_core::webservice::Kind::Wfs { "tipos de elementos" } else { "capas" },
+                c.endpoint
+            );
+            if !c.formats.is_empty() {
+                s.push_str(&format!("Formatos: {}\n", c.formats.join(", ")));
+            }
+            if !c.matrix_sets.is_empty() {
+                s.push_str(&format!("Teselas en Web Mercator: {}\n", c.matrix_sets.iter().map(|m| m.id.as_str()).collect::<Vec<_>>().join(", ")));
+            }
+            for l in &c.layers {
+                let mercator = l.crs.iter().any(|x| x.contains("3857") || x.contains("900913"));
+                s.push_str(&format!(
+                    "{}\t{}\t{}{}\n",
+                    l.name,
+                    l.title,
+                    if l.crs.is_empty() { String::new() } else { format!("[{}] ", l.crs.iter().take(4).cloned().collect::<Vec<_>>().join(", ")) },
+                    if mercator && c.kind == hipso_core::webservice::Kind::Wms { "(Web Mercator: se puede mostrar en el mapa)" } else { "" }
+                ));
+            }
+            s
+        }
+        Cmd::WfsDownload { url, layer, bbox, max, output } => {
+            use hipso_core::webservice as ws;
+            let (c, base) = ws::connect(&url)?;
+            if c.kind != ws::Kind::Wfs {
+                return Err(hipso_core::Error::Param(format!("{url} es un servicio {}, no un WFS", c.kind.label())));
+            }
+            let l = c
+                .layers
+                .iter()
+                .find(|x| x.name.eq_ignore_ascii_case(&layer))
+                .ok_or_else(|| hipso_core::Error::Param(format!("el servicio no tiene un tipo «{layer}» (usa web-layers para verlos)")))?;
+            let b = match bbox.as_deref() {
+                Some([w, s, e, n]) => Some([*w, *s, *e, *n]),
+                Some(_) => return Err(hipso_core::Error::Param("--bbox lleva cuatro números: oeste,sur,este,norte".into())),
+                None => None,
+            };
+            let body = ws::fetch_text(&ws::wfs_url(&c, l, &base, b, max))?;
+            let out = output.unwrap_or_else(|| PathBuf::from(format!("{}.geojson", l.name.replace([':', '/', ' '], "_"))));
+            let n = ws::wfs_save(&body, &out)?;
+            format!("{n} elementos de {} -> {}", l.name, out.display())
         }
         Cmd::Merge { inputs, origin, output } => {
             let (d, kind, prj) = hipso_core::geoproc::merge(&inputs, origin.as_deref())?;
@@ -5771,6 +6613,12 @@ fn run(cmd: Cmd) -> Result<()> {
             altitude,
             radius,
             threshold,
+            multidirectional,
+            exponent,
+            breach,
+            breach_depth,
+            breach_length,
+            directions,
             observer,
             eye,
             target,
@@ -5792,6 +6640,11 @@ fn run(cmd: Cmd) -> Result<()> {
                 TerrainArg::Twi => Product::Wetness,
                 TerrainArg::Streams => Product::Streams,
                 TerrainArg::Subbasins => Product::Subbasins,
+                TerrainArg::Breached => Product::Breached,
+                TerrainArg::Hand => Product::Hand,
+                TerrainArg::OpennessPositive => Product::OpennessPositive,
+                TerrainArg::OpennessNegative => Product::OpennessNegative,
+                TerrainArg::SkyView => Product::SkyView,
                 TerrainArg::Viewshed => Product::Viewshed,
             };
             let out = out_path(output, &input, product.tag(), "tif");
@@ -5806,16 +6659,174 @@ fn run(cmd: Cmd) -> Result<()> {
             job.z_factor = z_factor;
             (job.azimuth, job.altitude) = (azimuth, altitude);
             (job.radius, job.threshold) = (radius, threshold);
+            job.multidirectional = multidirectional;
+            (job.exponent, job.breach) = (exponent, breach);
+            (job.breach_depth, job.breach_length) = (breach_depth, breach_length);
+            job.directions = directions;
             job.observer = observer.and_then(|o| Some([*o.first()?, *o.get(1)?]));
             (job.observer_height, job.target_height) = (eye, target);
             job.max_distance = max_distance;
             terrain(&job)?
+        }
+        Cmd::Hypsometry { input, zones, name_field, bins, z_factor, output } => {
+            use hipso_core::{grid::Grid, hypsometry, vector};
+            let g = Grid::read(&input)?;
+            let regions = match &zones {
+                Some(z) => {
+                    let mut list = vector::read_regions(z, &vector::ReadOptions::default())?;
+                    for (k, r) in list.iter_mut().enumerate() {
+                        let named = name_field
+                            .as_deref()
+                            .and_then(|f| r.attrs.iter().find(|a| a.0 == f).map(|a| a.1.clone()));
+                        r.name = named.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("{}", k + 1));
+                    }
+                    Some(list)
+                }
+                None => None,
+            };
+            let curves = hypsometry::hypsometry(&g, z_factor, regions.as_deref(), bins)?;
+            let out = out_path(output, &input, "hipsometria", "csv");
+            hypsometry::write_csv(&out, &curves)?;
+            format!("{}\n-> {}", hypsometry::describe(&curves), out.display())
+        }
+        Cmd::ShapeMetrics { input, output } => {
+            use hipso_core::{geomops, shapemetrics};
+            let layer = geomops::read_polygons(&input)?;
+            let r = shapemetrics::shape_metrics(&layer);
+            let out = out_path(output, &input, "forma", "shp");
+            geomops::write_polygons(&r, &out)?;
+            format!(
+                "{} polígonos; campos nuevos: {} -> {}",
+                r.features.len(),
+                shapemetrics::FIELDS.join(", "),
+                out.display()
+            )
+        }
+        Cmd::Grid { input, extent, cell, cell_y, hexagons, flat_top, clip, touch, epsg, output } => {
+            use hipso_core::vecbuild::{GridOpts, GridShape, make_grid};
+            let clip_layer = clip.as_deref().map(hipso_core::vecops::read_layer).transpose()?;
+            let ext: [f64; 4] = match (&extent, &input) {
+                (Some(e), _) if e.len() == 4 => [e[0], e[1], e[2], e[3]],
+                (_, Some(p)) => {
+                    let is_raster = p.extension().is_some_and(|e| hipso_core::raster::is_raster_ext(&e.to_string_lossy().to_ascii_lowercase()));
+                    if is_raster {
+                        hipso_core::pyramid::Pyramid::open(p)?.extent()
+                    } else {
+                        hipso_core::vecops::read_layer(p)?.0.bounds
+                    }
+                }
+                _ => return Err(hipso_core::Error::Param("indica la capa o el ráster que cubre la malla, o --extent".into())),
+            };
+            let shape = if flat_top { GridShape::HexagonFlat } else if hexagons { GridShape::Hexagon } else { GridShape::Square };
+            let d = make_grid(ext, &GridOpts { shape, cell, cell_y, touch }, clip_layer.as_ref().map(|c| &c.0))?;
+            let code = epsg.or_else(|| input.as_deref().and_then(hipso_core::crs::epsg_of)).or_else(|| clip.as_deref().and_then(hipso_core::crs::epsg_of));
+            let prj = clip_layer
+                .as_ref()
+                .and_then(|c| c.2.clone())
+                .or_else(|| code.and_then(hipso_core::vector::prj_for_epsg));
+            let out = match (&output, &input) {
+                (Some(o), _) => o.clone(),
+                (None, Some(p)) => out_path(None, p, "malla", "shp"),
+                _ => return Err(hipso_core::Error::Param("con --extent sin capa de entrada, indica la salida con -o".into())),
+            };
+            hipso_core::vector::write_layer(&out, &d, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
+            format!("{} celdas -> {}", d.features.len(), out.display())
+        }
+        Cmd::TableToPoints { input, x, y, epsg, output } => {
+            let t = hipso_core::vecbuild::table_to_points(&input, x.as_deref(), y.as_deref())?;
+            let out = out_path(output, &input, "puntos", "shp");
+            let prj = epsg.and_then(hipso_core::vector::prj_for_epsg);
+            hipso_core::vector::write_layer(&out, &t.data, hipso_core::view::GeomKind::Point, prj.as_deref())?;
+            format!(
+                "{} puntos (X en «{}», Y en «{}»){}{} -> {}",
+                t.data.features.len(),
+                t.x,
+                t.y,
+                if t.skipped > 0 { format!("; {} filas sin coordenadas válidas se dejan fuera", t.skipped) } else { String::new() },
+                if epsg.is_none() { "; sin sistema de coordenadas (usa --epsg)" } else { "" },
+                out.display()
+            )
+        }
+        Cmd::Bounding { input, shape, by_feature, output } => {
+            use hipso_core::vecbuild::{Bound, bounding};
+            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
+            let shape = match shape {
+                BoundArg::Hull => Bound::Hull,
+                BoundArg::Rectangle => Bound::Rectangle,
+                BoundArg::Circle => Bound::Circle,
+                BoundArg::Envelope => Bound::Envelope,
+            };
+            let (r, left) = bounding(&d, shape, by_feature)?;
+            let out = out_path(output, &input, "envolvente", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
+            format!(
+                "{} envolventes{} -> {}",
+                r.features.len(),
+                if left > 0 { format!("; {left} elementos sin envolvente se dejan fuera") } else { String::new() },
+                out.display()
+            )
+        }
+        Cmd::PolygonsToLines { input, output } => {
+            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
+            let r = hipso_core::vecbuild::polygons_to_lines(&d)?;
+            let out = out_path(output, &input, "lineas", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Line, prj.as_deref())?;
+            format!("{} líneas -> {}", r.features.len(), out.display())
+        }
+        Cmd::LinesToPolygons { input, tolerance, output } => {
+            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
+            let tolerance = tolerance.unwrap_or_else(|| snap_tolerance(&input, &d));
+            let r = hipso_core::vecbuild::lines_to_polygons(&d, tolerance)?;
+            let out = out_path(output, &input, "poligonos", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
+            format!("{} polígonos -> {}", r.features.len(), out.display())
+        }
+        Cmd::SplitPolygons { input, lines, tolerance, output } => {
+            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
+            let (l, _, _) = hipso_core::vecops::read_layer(&lines)?;
+            let tolerance = tolerance.unwrap_or_else(|| snap_tolerance(&input, &d));
+            let r = hipso_core::vecbuild::split_polygons(&d, &l, tolerance)?;
+            let out = out_path(output, &input, "dividida", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r.data, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
+            format!(
+                "{} polígonos de {} partidos en {} trozos -> {}",
+                r.divided,
+                d.features.len(),
+                r.data.features.len(),
+                out.display()
+            )
+        }
+        Cmd::Vertices { input, ends_only, output } => {
+            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
+            let r = hipso_core::vecbuild::vertices(&d, ends_only)?;
+            let out = out_path(output, &input, "vertices", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Point, prj.as_deref())?;
+            format!("{} vértices -> {}", r.features.len(), out.display())
+        }
+        Cmd::RemoveHoles { input, max_area, output } => {
+            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
+            let (r, n) = hipso_core::vecbuild::remove_holes(&d, max_area)?;
+            let out = out_path(output, &input, "sin_huecos", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
+            format!("{n} huecos quitados -> {}", out.display())
+        }
+        Cmd::Smooth { input, iterations, output } => {
+            let (d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
+            let r = hipso_core::vecbuild::smooth(&d, iterations)?;
+            let (before, after): (usize, usize) = (
+                d.features.iter().flat_map(|f| &f.parts).map(Vec::len).sum(),
+                r.features.iter().flat_map(|f| &f.parts).map(Vec::len).sum(),
+            );
+            let out = out_path(output, &input, "suavizada", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, kind, prj.as_deref())?;
+            format!("{before} vértices pasan a {after} tras {iterations} pasadas -> {}", out.display())
         }
         Cmd::Zonal {
             raster,
             regions,
             prefix,
             split_parts,
+            positions,
             output,
         } => {
             use hipso_core::{geomops, grid::Grid, vector, zonal};
@@ -5831,7 +6842,7 @@ fn run(cmd: Cmd) -> Result<()> {
             {
                 warn = format!("\naviso: el ráster es EPSG:{a} y los polígonos EPSG:{b}: los resultados no tendrán sentido; reproyecta antes");
             }
-            let mut layer = zonal::zonal_layer(&g, &list, &prefix)?;
+            let mut layer = zonal::zonal_layer_with(&g, &list, &prefix, positions)?;
             layer.prj = std::fs::read_to_string(regions.with_extension("prj"))
                 .ok()
                 .or_else(|| b.or(a).and_then(vector::prj_for_epsg));
@@ -5845,7 +6856,12 @@ fn run(cmd: Cmd) -> Result<()> {
             format!(
                 "{} polígonos, {with} con celdas; campos nuevos: {} -> {}{warn}",
                 layer.features.len(),
-                zonal::FIELDS.iter().map(|f| format!("{prefix}{f}")).collect::<Vec<_>>().join(", "),
+                zonal::FIELDS
+                    .iter()
+                    .chain(positions.then_some(&zonal::POSITION_FIELDS).into_iter().flatten())
+                    .map(|f| format!("{prefix}{f}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
                 out.display()
             )
         }
@@ -5963,6 +6979,85 @@ fn run(cmd: Cmd) -> Result<()> {
             let out = out_path(output, &first, "interseccion", "shp");
             geomops::write_polygons(&r, &out)?;
             format!("{} piezas -> {}{warn}", r.features.len(), out.display())
+        }
+        Cmd::Difference { first, second, make_valid, output } => difference_layers(&first, &second, make_valid, output, false)?,
+        Cmd::SymDifference { first, second, make_valid, output } => difference_layers(&first, &second, make_valid, output, true)?,
+        Cmd::Centroids { input, output } => representative_layer(&input, output, false)?,
+        Cmd::SurfacePoints { input, output } => representative_layer(&input, output, true)?,
+        Cmd::SpatialJoin { first, second, relation, mode, prefix, output } => {
+            use hipso_core::vecops;
+            let (a, ka, prj) = vecops::read_layer(&first)?;
+            let (b, kb, _) = vecops::read_layer(&second)?;
+            let mode = if mode == JoinArg::First { vecops::JoinMode::First } else { vecops::JoinMode::Summary };
+            let r = vecops::spatial_join(&a, ka, &b, kb, relation.into(), mode, &prefix)?;
+            let out = out_path(output, &first, "unido", &layer_ext(&first));
+            hipso_core::vector::write_layer(&out, &r, ka, prj.as_deref())?;
+            format!("{} elementos con los campos de la segunda capa -> {}", r.features.len(), out.display())
+        }
+        Cmd::SelectByLocation { first, second, relation, invert, output } => {
+            use hipso_core::vecops;
+            let (a, ka, prj) = vecops::read_layer(&first)?;
+            let (b, kb, _) = vecops::read_layer(&second)?;
+            let hit: std::collections::HashSet<usize> = vecops::select_by_location(&a, ka, &b, kb, relation.into()).into_iter().collect();
+            let keep: Vec<usize> = (0..a.features.len()).filter(|i| hit.contains(i) != invert).collect();
+            let mut r = a.clone();
+            r.features = keep.iter().map(|&i| a.features[i].clone()).collect();
+            r.text = keep.iter().map(|&i| a.text[i].clone()).collect();
+            r.num = keep.iter().map(|&i| a.num[i].clone()).collect();
+            let out = out_path(output, &first, "extraido", &layer_ext(&first));
+            hipso_core::vector::write_layer(&out, &r, ka, prj.as_deref())?;
+            format!("{} de {} elementos -> {}", r.features.len(), a.features.len(), out.display())
+        }
+        Cmd::Explode { input, output } => {
+            let (mut d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
+            let all: std::collections::HashSet<usize> = (0..d.features.len()).collect();
+            let before = d.features.len();
+            hipso_core::vecops::explode(&mut d, kind, &all);
+            let out = out_path(output, &input, "partes", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &d, kind, prj.as_deref())?;
+            format!("{before} elementos pasan a {} -> {}", d.features.len(), out.display())
+        }
+        Cmd::RandomPoints { input, count, per_feature, min_distance, seed, output } => {
+            let (d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
+            let o = hipso_core::pointgen::RandomOptions { count, per_feature, min_distance, seed };
+            let r = hipso_core::pointgen::random_points(&d, kind, &o)?;
+            let out = out_path(output, &input, "aleatorios", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Point, prj.as_deref())?;
+            format!("{} puntos -> {}", r.features.len(), out.display())
+        }
+        Cmd::RegularPoints { input, spacing, spacing_y, centered, output } => {
+            let (d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
+            let r = hipso_core::pointgen::regular_points(&d, kind, spacing, spacing_y.unwrap_or(spacing), centered)?;
+            let out = out_path(output, &input, "regulares", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Point, prj.as_deref())?;
+            format!("{} puntos -> {}", r.features.len(), out.display())
+        }
+        Cmd::Drape { input, raster, offset, nearest, output } => {
+            let out = out_path(output, &input, "3d", "shp");
+            let r = hipso_core::drape::drape(&input, &raster, offset, nearest, &out)?;
+            let aviso = if r.without_value > 0 {
+                format!("; {} sin valor (fuera del ráster o sobre celdas vacías)", r.without_value)
+            } else {
+                String::new()
+            };
+            format!("{} vértices con altura{aviso} -> {}", r.vertices - r.without_value, out.display())
+        }
+        Cmd::CellsToPoints { input, min, max, output } => {
+            let out = out_path(output, &input, "puntos", "shp");
+            let n = hipso_core::cellvec::run(&input, &out, false, hipso_core::cellvec::CellFilter { min, max })?;
+            format!("{n} puntos -> {}", out.display())
+        }
+        Cmd::CellsToPolygons { input, min, max, output } => {
+            let out = out_path(output, &input, "celdas", "shp");
+            let n = hipso_core::cellvec::run(&input, &out, true, hipso_core::cellvec::CellFilter { min, max })?;
+            format!("{n} polígonos -> {}", out.display())
+        }
+        Cmd::ConcaveHull { input, ratio, by, output } => {
+            let (d, _kind, prj) = hipso_core::vecops::read_layer(&input)?;
+            let h = hipso_core::concavehull::hull_layer(&d, ratio, by.as_deref())?;
+            let out = out_path(output, &input, "casco", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &h, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
+            format!("{} cascos -> {}", h.features.len(), out.display())
         }
         Cmd::Reclass {
             input,
@@ -6489,7 +7584,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 .extension()
                 .map(|e| e.to_string_lossy().to_ascii_lowercase())
                 .unwrap_or_default();
-            if ext == "shp" || ext == "las" || ext == "laz" {
+            if ext == "shp" || ext == "las" || ext == "laz" || ext == "splat" {
                 let mut total = export::Exported::default();
                 export::begin_for(&inputs);
                 for (k, i) in inputs.iter().enumerate() {
@@ -6499,10 +7594,10 @@ fn run(cmd: Cmd) -> Result<()> {
                         output.clone()
                     };
                     let d = dtms.get(k).map(PathBuf::as_path);
-                    total.add(&if ext == "shp" {
-                        export::shapefile_points(i, &out, &filter, d)?
-                    } else {
-                        export::cloud(i, &out, &filter, d)?
+                    total.add(&match ext.as_str() {
+                        "shp" => export::shapefile_points(i, &out, &filter, d)?,
+                        "splat" => export::splat_scene(i, &out, &filter, d)?,
+                        _ => export::cloud(i, &out, &filter, d)?,
                     });
                 }
                 total.text(&output.display().to_string())

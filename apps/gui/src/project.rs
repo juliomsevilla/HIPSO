@@ -46,8 +46,15 @@ impl App {
                     (RefKind::Vector(_), Some((_, t))) => quote(t),
                     _ => "null".to_string(),
                 };
+                let splat = match &r.kind {
+                    RefKind::Splat(l) => format!(
+                        ",\"splat\":{}",
+                        l.settings(self.splat_win.as_ref() == Some(&r.path)).json()
+                    ),
+                    _ => String::new(),
+                };
                 format!(
-                    "{{\"path\":{},\"table\":{},\"visible\":{},\"opacity\":{:?}}}",
+                    "{{\"path\":{},\"table\":{},\"visible\":{},\"opacity\":{:?}{splat}}}",
                     text(&r.path),
                     table,
                     r.visible,
@@ -61,12 +68,59 @@ impl App {
             .into_iter()
             .map(|(p, code)| format!("{{\"path\":{},\"epsg\":{code}}}", text(p)))
             .collect();
+        let basemap = match &self.basemap {
+            Some(b) => {
+                let web: Vec<String> = b
+                    .web
+                    .iter()
+                    .map(|l| {
+                        format!(
+                            "{{\"name\":{},\"template\":{},\"credit\":{},\"max_zoom\":{},\"on\":{},\"opacity\":{:?}}}",
+                            quote(&l.name),
+                            quote(&l.template),
+                            quote(&l.credit),
+                            l.max_zoom,
+                            l.on,
+                            l.opacity
+                        )
+                    })
+                    .collect();
+                format!(
+                    ",\n\"basemap\":{{\"on\":{},\"provider\":{},\"custom\":{},\"web\":[{}]}}",
+                    b.on,
+                    b.provider,
+                    quote(&b.custom),
+                    web.join(",")
+                )
+            }
+            None => String::new(),
+        };
+        let links: Vec<String> = self
+            .links
+            .iter()
+            .map(|l| {
+                format!(
+                    "{{\"name\":{},\"parent\":{},\"parent_field\":{},\"child\":{},\"child_field\":{}}}",
+                    quote(&l.name),
+                    quote(&l.parent),
+                    quote(&l.parent_field),
+                    quote(&l.child),
+                    quote(&l.child_field)
+                )
+            })
+            .collect();
+        let basemap = format!("{basemap},\n\"links\":[{}]", links.join(","));
+        // el sistema de la vista cuando lo fija el trabajo y no una nube
+        let view = match (self.clouds.is_empty(), self.work_crs) {
+            (true, Some(c)) => format!(",\n\"view_crs\":{c}"),
+            _ => String::new(),
+        };
         let layout = LAYOUTS.iter().position(|l| *l == self.layout).unwrap_or(0);
         let (p, o) = (&self.plan, &self.orbit);
         let body = format!(
             "{{\"version\":1,\n\"clouds\":[{}],\n\"layers\":[{}],\n\"layout\":{layout},\n\
-             \"plan\":[{:?},{:?},{:?}],\n\"orbit\":[{:?},{:?},{:?}],\n\"point_size\":{},\n\
-             \"crs\":[{}]}}\n",
+             \"plan\":[{:?},{:?},{:?}],\n\"orbit\":[{:?},{:?},{:?}],\n\"point_size\":{},\"dot_scale\":{:?},\n\
+             \"crs\":[{}]{view}{basemap}}}\n",
             clouds.join(","),
             layers.join(",\n"),
             p.cx,
@@ -76,6 +130,7 @@ impl App {
             o.pitch,
             o.exaggeration,
             self.style.point_size,
+            self.style.dot_scale,
             given.join(",")
         );
         match hipso_core::paths::write_atomic(&file, body) {
@@ -120,8 +175,63 @@ impl App {
         if let Some(l) = j.get("layout").and_then(Json::as_f64) {
             self.layout = LAYOUTS[(l as usize).min(3)];
         }
+        if let Some(b) = j.get("basemap") {
+            let bm = self
+                .basemap
+                .get_or_insert_with(|| crate::basemap::Basemap::new(ctx));
+            bm.on = b.get("on") == Some(&Json::Bool(true));
+            bm.provider = b
+                .get("provider")
+                .and_then(Json::as_f64)
+                .map_or(0, |v| (v as usize).min(crate::basemap::CUSTOM));
+            bm.custom = b
+                .get("custom")
+                .and_then(Json::as_str)
+                .unwrap_or_default()
+                .to_string();
+            bm.web = b
+                .get("web")
+                .and_then(Json::as_array)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|l| {
+                    let s = |k: &str| l.get(k).and_then(Json::as_str).map(str::to_string);
+                    let mut w = crate::basemap::WebLayer::new(
+                        &s("name")?,
+                        &s("template")?,
+                        &s("credit").unwrap_or_default(),
+                        l.get("max_zoom").and_then(Json::as_f64).map_or(19, |v| v as u8),
+                    );
+                    w.on = l.get("on") != Some(&Json::Bool(false));
+                    w.opacity = l
+                        .get("opacity")
+                        .and_then(Json::as_f64)
+                        .map_or(1.0, |v| (v as f32).clamp(0.0, 1.0));
+                    Some(w)
+                })
+                .collect();
+        }
+        self.links = j
+            .get("links")
+            .and_then(Json::as_array)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|l| {
+                let s = |k: &str| l.get(k).and_then(Json::as_str).map(str::to_string);
+                Some(hipso_core::exprenv::Link {
+                    name: s("name")?,
+                    parent: s("parent")?,
+                    parent_field: s("parent_field")?,
+                    child: s("child")?,
+                    child_field: s("child_field")?,
+                })
+            })
+            .collect();
         if let Some(s) = j.get("point_size").and_then(Json::as_f64) {
             self.style.point_size = (s as usize).clamp(1, 12);
+        }
+        if let Some(s) = j.get("dot_scale").and_then(Json::as_f64) {
+            self.style.dot_scale = (s as f32).clamp(0.2, 8.0);
         }
         if let [yaw, pitch, exag] = nums("orbit")[..] {
             (self.orbit.yaw, self.orbit.pitch, self.orbit.exaggeration) = (yaw, pitch, exag);
@@ -136,6 +246,13 @@ impl App {
             }
         }
         let mut missing = Vec::new();
+        // el sistema de la vista de un proyecto sin nubes, antes de abrir las capas para que se
+        // conviertan a él
+        if let Some(c) = j.get("view_crs").and_then(Json::as_f64)
+            && j.get("clouds").and_then(Json::as_array).is_none_or(|a| a.is_empty())
+        {
+            self.work_crs = Some(c as u16);
+        }
         let clouds: Vec<PathBuf> = j
             .get("clouds")
             .and_then(Json::as_array)
@@ -159,6 +276,14 @@ impl App {
             };
             if !p.exists() {
                 missing.push(p);
+                continue;
+            }
+            // una escena se lee en su hilo y llega después: lo que el proyecto dice de ella se le da
+            // cuando llegue
+            if let Some(s) = l.get("splat") {
+                self.splat_restore
+                    .insert(p.clone(), (s.clone(), l.get("visible") != Some(&Json::Bool(false))));
+                self.add_splat(ctx, p);
                 continue;
             }
             match l.get("table").and_then(Json::as_str) {

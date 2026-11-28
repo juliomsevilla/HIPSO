@@ -5,14 +5,12 @@
 //!
 //! Las rejillas se buscan por nombre, por orden, en: las rejillas registradas en memoria
 //! ([`register_grid`]), los directorios de `HIPSO_GRID_DIR`, `PROJ_DATA` y `PROJ_LIB`, el
-//! directorio del usuario de PROJ (donde escribe `projsync`) y la caché de descargas de terrio.
-//! Cuando `HIPSO_NETWORK` (o, si no está definida, `PROJ_NETWORK`) vale `ON`, una rejilla que no se
-//! encuentra en ninguna parte se descarga de la CDN de PROJ (`HIPSO_CDN_ENDPOINT`,
-//! `PROJ_NETWORK_ENDPOINT`, por defecto `https://cdn.proj.org`): se lee en su sitio con peticiones
-//! HTTP por rango, como la lee PROJ, trayendo solo la cabecera y los bloques de los puntos
-//! transformados; o, con `HIPSO_GRID_DOWNLOAD=YES`, se descarga entera a la caché
-//! (`HIPSO_GRID_CACHE`, por defecto `~/.cache/terrio/grids`), donde la encuentran las ejecuciones
-//! posteriores.
+//! directorio del usuario de PROJ (donde escribe `projsync`), la caché de descargas y los datos de
+//! PROJ de otros programas instalados (QGIS, Homebrew, el sistema; `HIPSO_NO_SYSTEM_GRIDS` lo
+//! desactiva). Cuando `HIPSO_NETWORK` (o, si no está definida, `PROJ_NETWORK`) vale `ON`, una rejilla
+//! que no se encuentra en ninguna parte se descarga entera de la CDN de PROJ (`HIPSO_CDN_ENDPOINT`,
+//! `PROJ_NETWORK_ENDPOINT`, por defecto `https://cdn.proj.org`) a la caché (`HIPSO_GRID_CACHE`, por
+//! defecto `~/.cache/terrio/grids`), donde la encuentran las ejecuciones posteriores.
 
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -53,8 +51,16 @@ impl Extent {
         self.geographic && self.east - self.west + self.res_x >= TWO_PI - 1e-10
     }
 
+    /// Si una extensión contiene a otra. Un borde de la subrejilla que coincide con el de la rejilla
+    /// madre cuenta como contenido aunque el redondeo de las coordenadas lo deje una millonésima de
+    /// celda fuera (la subrejilla CENTRE1M de `ca_nrc_NA83SCRS.tif` toca el borde sur de su madre);
+    /// sin esa tolerancia queda como rejilla aparte y nunca se elige sobre la madre.
     fn contains(&self, o: &Extent) -> bool {
-        o.west >= self.west && o.east <= self.east && o.south >= self.south && o.north <= self.north
+        let eps = (self.res_x + self.res_y) * 1e-6;
+        o.west >= self.west - eps
+            && o.east <= self.east + eps
+            && o.south >= self.south - eps
+            && o.north <= self.north + eps
     }
 
     /// Si un punto está dentro de la extensión, como `isPointInExtent` de PROJ.
@@ -1056,7 +1062,140 @@ fn machine_search_dirs() -> Vec<std::path::PathBuf> {
         });
     }
     dirs.extend(cache_dir());
+    // Los datos de PROJ de otros programas instalados (QGIS, Homebrew, el sistema): al final, para que
+    // lo que el usuario ha puesto a propósito tenga siempre preferencia.
+    if std::env::var_os("HIPSO_NO_SYSTEM_GRIDS").is_none() {
+        for d in installed_proj_dirs() {
+            if !dirs.contains(&d) {
+                dirs.push(d);
+            }
+        }
+    }
     dirs
+}
+
+/// Los directorios con datos de PROJ (`proj.db` y rejillas de PROJ-data) que otros programas
+/// instalados dejan en el equipo: QGIS, OSGeo4W, Homebrew, MacPorts y los paquetes del sistema. Solo
+/// cuentan los que existen y tienen rejillas (`.tif`, `.gsb`, `.gtx`) o `proj.db`.
+#[cfg(not(target_family = "wasm"))]
+pub fn installed_proj_dirs() -> Vec<std::path::PathBuf> {
+    static DIRS: OnceLock<Vec<std::path::PathBuf>> = OnceLock::new();
+    DIRS.get_or_init(scan_proj_dirs).clone()
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn scan_proj_dirs() -> Vec<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let mut cands: Vec<PathBuf> = Vec::new();
+    let mut children = |dir: &str, prefix: &str, tail: &str| {
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            let mut names: Vec<_> = rd
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
+                .map(|e| e.path())
+                .collect();
+            names.sort();
+            names.reverse(); // la versión más nueva primero
+            cands.extend(names.into_iter().map(|p| p.join(tail)));
+        }
+    };
+    if cfg!(target_os = "macos") {
+        children("/Applications", "QGIS", "Contents/Resources/qgis/proj");
+        cands.extend(
+            [
+                "/opt/homebrew/share/proj",
+                "/usr/local/share/proj",
+                "/opt/local/share/proj",
+                "/Library/Frameworks/PROJ.framework/Resources/proj",
+            ]
+            .map(PathBuf::from),
+        );
+    } else if cfg!(windows) {
+        children("C:\\Program Files", "QGIS", "share\\proj");
+        cands.push(PathBuf::from("C:\\OSGeo4W\\share\\proj"));
+        cands.push(PathBuf::from("C:\\OSGeo4W64\\share\\proj"));
+    } else {
+        cands.extend(
+            [
+                "/usr/share/proj",
+                "/usr/local/share/proj",
+                "/usr/share/qgis/proj",
+                "/opt/conda/share/proj",
+            ]
+            .map(PathBuf::from),
+        );
+    }
+    cands
+        .into_iter()
+        .filter(|d| d.join("proj.db").is_file() || has_grids(d))
+        .collect()
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn has_grids(d: &std::path::Path) -> bool {
+    std::fs::read_dir(d).is_ok_and(|rd| {
+        rd.flatten().any(|e| {
+            let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+            n.ends_with(".tif") || n.ends_with(".gsb") || n.ends_with(".gtx")
+        })
+    })
+}
+
+/// Un archivo de rejillas que hace falta, con dónde está.
+#[derive(Debug, Clone)]
+pub struct GridNeed {
+    pub name: String,
+    /// Si la transformación se puede hacer sin ella.
+    pub optional: bool,
+    /// Su ruta, si está en alguno de los directorios de búsqueda.
+    pub path: Option<std::path::PathBuf>,
+    /// Si la CDN de PROJ puede dársela (es un `.tif`).
+    pub on_cdn: bool,
+    /// Si viene incluida en HIPSO (las de España).
+    pub builtin: bool,
+}
+
+/// Los directorios en los que se buscan las rejillas, por orden.
+#[cfg(not(target_family = "wasm"))]
+pub fn grid_search_dirs() -> Vec<std::path::PathBuf> {
+    search_dirs()
+}
+
+/// Dónde está una rejilla (por su nombre actual o uno antiguo) en los directorios de búsqueda.
+#[cfg(not(target_family = "wasm"))]
+pub fn locate_grid(name: &str) -> Option<std::path::PathBuf> {
+    let mut names = vec![name.to_string()];
+    names.extend(old_names(name));
+    let dirs = search_dirs();
+    names
+        .iter()
+        .find_map(|n| dirs.iter().map(|d| d.join(n)).find(|f| f.is_file()))
+}
+
+pub(crate) fn need(name: &str, optional: bool) -> GridNeed {
+    #[cfg(not(target_family = "wasm"))]
+    let path = locate_grid(name);
+    #[cfg(target_family = "wasm")]
+    let path = None;
+    GridNeed {
+        name: name.to_string(),
+        optional,
+        path,
+        on_cdn: name.ends_with(".tif") && !name.contains(['/', '\\']),
+        builtin: registered().lock().is_ok_and(|r| r.contains_key(name)),
+    }
+}
+
+/// Descarga una rejilla de la CDN de PROJ a la caché, aunque el acceso de red automático esté
+/// desactivado (es una orden explícita del usuario). Devuelve su ruta.
+#[cfg(not(target_family = "wasm"))]
+pub fn fetch_grid(name: &str) -> Result<std::path::PathBuf, String> {
+    if let Some(p) = locate_grid(name) {
+        return Ok(p);
+    }
+    let path = download_to_cache(name)?;
+    reset_grid_cache();
+    Ok(path)
 }
 
 /// Los bytes de un archivo de rejillas, por nombre o ruta, de memoria o de los directorios locales.
@@ -1103,7 +1242,6 @@ fn present_locally(name: &str) -> bool {
 }
 
 /// La URL de una rejilla en la CDN de PROJ.
-#[cfg(remote)]
 fn cdn_url(name: &str) -> Option<String> {
     if name.contains(['/', '\\']) || !name.ends_with(".tif") {
         return None;
@@ -1119,44 +1257,36 @@ fn cdn_url(name: &str) -> Option<String> {
     Some(format!("{}/{name}", endpoint.trim_end_matches('/')))
 }
 
-/// Si las rejillas de la CDN se descargan enteras (`HIPSO_GRID_DOWNLOAD=YES`) en lugar de leerse
-/// por rangos.
-#[cfg(remote)]
-fn download_whole() -> bool {
-    if let Some(d) = config().lock().ok().and_then(|c| c.download) {
-        return d;
-    }
-    std::env::var("HIPSO_GRID_DOWNLOAD").is_ok_and(|v| {
-        matches!(
-            v.trim().to_ascii_uppercase().as_str(),
-            "YES" | "ON" | "TRUE" | "1"
-        )
-    })
-}
-
-/// Una rejilla GeoTIFF de la CDN de PROJ, leída en su sitio con peticiones HTTP por rango.
-/// `Err(true)` cuando la CDN no la tiene (estado 404), `Err(false)` cuando no se pudo leer en su
-/// sitio.
-#[cfg(remote)]
-fn open_remote(name: &str) -> Result<GridFile, bool> {
-    let url = cdn_url(name).ok_or(true)?;
-    let reader = crate::http::RangeReader::open(&crate::http::Remote::Url(url))
-        .map_err(|e| e.to_string().contains("status 404"))?;
-    read_tiff(GridReader::Remote(reader)).ok_or(false)
-}
-
-#[cfg(remote)]
-fn download(name: &str) -> Option<Arc<[u8]>> {
-    let url = cdn_url(name)?;
-    let dir = cache_dir()?;
-    std::fs::create_dir_all(&dir).ok()?;
+/// Descarga una rejilla de la CDN de PROJ a la caché y devuelve su ruta. Un `.tif` por nombre; la
+/// CDN responde 404 a lo que no tiene.
+#[cfg(not(target_family = "wasm"))]
+fn download_to_cache(name: &str) -> Result<std::path::PathBuf, String> {
+    let url = cdn_url(name).ok_or_else(|| format!("«{name}» no es una rejilla de la CDN de PROJ"))?;
+    let dir = cache_dir().ok_or("no hay carpeta de caché de rejillas")?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(600)))
+        .user_agent("hipso-crs")
+        .build()
+        .into();
+    let resp = agent.get(&url).call().map_err(|e| format!("{url}: {e}"))?;
     let tmp = dir.join(format!("{name}.part{}", std::process::id()));
-    if crate::http::download(&crate::http::Remote::Url(url), &tmp).is_err() {
+    let mut out = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    let mut body = resp.into_body();
+    let copied = std::io::copy(&mut body.as_reader(), &mut out).map_err(|e| e.to_string());
+    drop(out);
+    if let Err(e) = copied {
         let _ = std::fs::remove_file(&tmp);
-        return None;
+        return Err(e);
     }
     let path = dir.join(name);
-    std::fs::rename(&tmp, &path).ok()?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn download(name: &str) -> Option<Arc<[u8]>> {
+    let path = download_to_cache(name).ok()?;
     std::fs::read(path).ok().map(Arc::from)
 }
 
@@ -1179,28 +1309,8 @@ fn load(name: &str) -> Option<Arc<GridFile>> {
             }
         }
     }
-    // Leída en su sitio; una rejilla que no se puede leer así (un servidor sin peticiones por
-    // rango, una petición fallida) se descarga en su lugar, salvo que la CDN no la tenga.
-    #[cfg(remote)]
-    if bytes.is_none() && network_enabled() && !download_whole() {
-        match open_remote(name) {
-            Ok(file) => {
-                let file = Arc::new(file);
-                files()
-                    .lock()
-                    .ok()?
-                    .insert(name.to_string(), Some(file.clone()));
-                return Some(file);
-            }
-            Err(true) => {
-                files().lock().ok()?.insert(name.to_string(), None);
-                return None;
-            }
-            Err(false) => {}
-        }
-    }
-    #[cfg(remote)]
-    let bytes = if bytes.is_none() && network_enabled() {
+    #[cfg(not(target_family = "wasm"))]
+    let bytes = if bytes.is_none() && network_enabled() && name.ends_with(".tif") {
         download(name)
     } else {
         bytes
@@ -1215,10 +1325,22 @@ fn availability() -> &'static Mutex<HashMap<String, bool>> {
     A.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+static ASSUME_ALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ejecuta `f` como si todas las rejillas estuvieran instaladas: el transformador que se cree dentro
+/// lista también las operaciones cuyas rejillas faltan (para decir cuáles hay que descargar). No
+/// debe usarse para transformar puntos.
+pub fn with_all_grids_assumed<R>(f: impl FnOnce() -> R) -> R {
+    ASSUME_ALL.store(true, std::sync::atomic::Ordering::Relaxed);
+    let r = f();
+    ASSUME_ALL.store(false, std::sync::atomic::Ordering::Relaxed);
+    r
+}
+
 /// Si se puede usar una rejilla: presente en local o (con el acceso de red activado) en la CDN de
 /// PROJ. Es lo que hace que PROJ considere una operación que la necesita.
 pub(crate) fn available(name: &str) -> bool {
-    if name == "null" {
+    if name == "null" || ASSUME_ALL.load(std::sync::atomic::Ordering::Relaxed) {
         return true;
     }
     if let Some(a) = availability()
@@ -2290,5 +2412,31 @@ mod tests {
         assert_eq!(hgrid_apply(&sets, 0.1, 0.2, false), Some((0.1, 0.2)));
         assert!(hgrids("@surely_missing_grid.tif").unwrap().is_empty());
         assert!(hgrids("surely_missing_grid.tif").is_none());
+    }
+
+    #[test]
+    fn a_subgrid_touching_its_parents_edge_is_still_a_child() {
+        let parent = Extent {
+            west: 0.0,
+            east: 1.0,
+            south: std::f64::consts::FRAC_PI_4,
+            north: 1.5,
+            res_x: 0.0014544410433286,
+            res_y: 0.0014544410433286,
+            geographic: true,
+        };
+        // el borde sur de la hija difiere del de la madre en el redondeo de la última cifra
+        let child = Extent {
+            south: parent.south + 1e-16,
+            north: 1.0,
+            ..parent
+        };
+        let below = Extent {
+            south: parent.south - 1e-3,
+            ..child
+        };
+        assert!(parent.contains(&Extent { south: parent.south - 1e-16, ..child }));
+        assert!(parent.contains(&child));
+        assert!(!parent.contains(&below));
     }
 }

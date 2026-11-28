@@ -27,6 +27,7 @@ resvg = { version = "0.48", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 e57 = "0.11"
+roxmltree = "0.21"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

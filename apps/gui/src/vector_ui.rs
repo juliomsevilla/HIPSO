@@ -125,6 +125,8 @@ pub struct VectorTool {
     pub second: Option<PathBuf>,
     pub raster: Option<PathBuf>,
     pub prefix: String,
+    /// Estadística zonal: añadir dónde están la celda más baja y la más alta de cada polígono.
+    pub positions: bool,
     pub distance: f64,
     pub field: String,
     pub repair_first: bool,
@@ -151,6 +153,7 @@ impl VectorTool {
             second: None,
             raster: None,
             prefix: String::new(),
+            positions: false,
             distance: 10.0,
             field: String::new(),
             repair_first: false,
@@ -169,7 +172,7 @@ fn pick_vector(slot: &mut Option<PathBuf>, ui: &mut egui::Ui, label: &str, loade
         ui.label(slot.as_ref().map_or("(sin elegir)".to_string(), |p| paths::stem(p)));
         if ui.button("Archivo…").clicked()
             && let Some(p) = crate::prefs::dialog()
-                .add_filter("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz"])
+                .add_filter("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
                 .pick_file()
         {
             *slot = Some(p);
@@ -265,6 +268,7 @@ impl App {
                             ui.add(egui::TextEdit::singleline(&mut t.prefix).desired_width(70.0));
                             ui.label(egui::RichText::new("p. ej. «chm_» da chm_mean; un campo de shapefile tiene 10 caracteres como máximo").color(weak).size(11.0));
                         });
+                        ui.checkbox(&mut t.positions, "Añadir dónde están la celda más baja y la más alta (min_x, min_y, max_x, max_y)");
                     }
                     Op::Buffer => {
                         ui.horizontal(|ui| {
@@ -371,7 +375,7 @@ impl App {
                 };
                 let out = paths::unique(&paths::product(&layer, tag, "shp"));
                 let (raster, second) = (t.raster.clone(), t.second.clone());
-                let (prefix, distance, field, repair) = (t.prefix.clone(), t.distance, t.field.trim().to_string(), t.repair_first);
+                let (prefix, distance, field, repair, positions) = (t.prefix.clone(), t.distance, t.field.trim().to_string(), t.repair_first, t.positions);
                 let (rel, join_mode) = (t.rel, t.join_mode);
                 let (clip_mode, delaunay) = (t.clip_mode, t.delaunay);
                 let target = out.clone();
@@ -424,10 +428,11 @@ impl App {
                         Op::Zonal => {
                             let g = Grid::read(raster.as_deref().ok_or_else(|| hipso_core::Error::Param("falta el ráster".into()))?)?;
                             let regions = vector::read_regions(&layer, &vector::ReadOptions::default())?;
-                            let mut r = zonal::zonal_layer(&g, &regions, &prefix)?;
+                            let mut r = zonal::zonal_layer_with(&g, &regions, &prefix, positions)?;
                             r.prj = l.prj.clone();
                             let n = r.features.len();
-                            (r, format!("{n} polígonos con {} campos nuevos", zonal::FIELDS.len()))
+                            let fields = zonal::FIELDS.len() + if positions { zonal::POSITION_FIELDS.len() } else { 0 };
+                            (r, format!("{n} polígonos con {fields} campos nuevos"))
                         }
                         Op::Repair => {
                             let (r, n) = geomops::make_valid(&l)?;

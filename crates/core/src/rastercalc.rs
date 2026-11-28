@@ -78,6 +78,75 @@ enum Fn1 {
     Tan,
 }
 
+/// Un estadístico de una pila de valores.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stat {
+    Sum,
+    Mean,
+    Median,
+    Range,
+    /// Desviación típica de población (dividida entre el recuento).
+    Std,
+    /// El primer valor es el percentil (0 a 100) y los demás, los datos; interpolación lineal.
+    Percentile,
+    /// Cuántos valores tienen dato.
+    Count,
+}
+
+impl Stat {
+    /// Calcula el estadístico de `v`, que se reordena. Con `skip` se omiten las celdas vacías; sin
+    /// él, una celda vacía vacía el resultado (como `min` y `max`).
+    fn eval(self, v: &mut [f32], skip: bool) -> f32 {
+        let (p, data): (f32, &mut [f32]) = match self {
+            Stat::Percentile => match v.split_first_mut() {
+                Some((p, rest)) => (*p, rest),
+                None => return f32::NAN,
+            },
+            _ => (0.0, v),
+        };
+        if self == Stat::Count {
+            return data.iter().filter(|x| !x.is_nan()).count() as f32;
+        }
+        if !skip && data.iter().any(|x| x.is_nan()) {
+            return f32::NAN;
+        }
+        // las vacías al final, para trabajar con los que tienen dato
+        data.sort_unstable_by(|a, b| a.total_cmp(b));
+        let n = data.iter().take_while(|x| !x.is_nan()).count();
+        if n == 0 {
+            return f32::NAN;
+        }
+        let d = &data[..n];
+        match self {
+            Stat::Sum => d.iter().map(|&x| f64::from(x)).sum::<f64>() as f32,
+            Stat::Mean => (d.iter().map(|&x| f64::from(x)).sum::<f64>() / n as f64) as f32,
+            Stat::Median => quantile(d, 0.5),
+            Stat::Range => d[n - 1] - d[0],
+            Stat::Std => {
+                let m = d.iter().map(|&x| f64::from(x)).sum::<f64>() / n as f64;
+                (d.iter().map(|&x| (f64::from(x) - m).powi(2)).sum::<f64>() / n as f64).sqrt() as f32
+            }
+            Stat::Percentile => {
+                if p.is_nan() || !(0.0..=100.0).contains(&p) {
+                    f32::NAN
+                } else {
+                    quantile(d, f64::from(p) / 100.0)
+                }
+            }
+            // ya resuelto arriba: las celdas con dato
+            Stat::Count => n as f32,
+        }
+    }
+}
+
+/// El cuantil `q` (0 a 1) de valores ordenados, por interpolación lineal entre los dos más
+/// próximos (el tipo 7 de R y NumPy).
+fn quantile(sorted: &[f32], q: f64) -> f32 {
+    let h = (sorted.len() - 1) as f64 * q;
+    let (lo, hi) = (h.floor() as usize, h.ceil() as usize);
+    (f64::from(sorted[lo]) + (f64::from(sorted[hi]) - f64::from(sorted[lo])) * (h - lo as f64)) as f32
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Op {
     Const(f32),
@@ -98,6 +167,9 @@ enum Op {
     /// El menor de los últimos `n` valores.
     Min(usize),
     Max(usize),
+    /// Un estadístico de los últimos `n` valores (una pila de rásteres); el segundo campo dice si
+    /// las celdas vacías se omiten en lugar de vaciar el resultado.
+    Stat(Stat, usize, bool),
     Clamp,
     If,
     IsNan,
@@ -452,6 +524,19 @@ impl Parser<'_> {
             "if" => (Op::If, Some(3)),
             "min" => (Op::Min(n), None),
             "max" => (Op::Max(n), None),
+            // estadísticos de una pila; los que empiezan por `nan` omiten las celdas vacías
+            "sum" | "nansum" => (Op::Stat(Stat::Sum, n, name.starts_with("nan")), None),
+            "mean" | "nanmean" => (Op::Stat(Stat::Mean, n, name.starts_with("nan")), None),
+            "median" | "nanmedian" => (Op::Stat(Stat::Median, n, name.starts_with("nan")), None),
+            "range" | "nanrange" => (Op::Stat(Stat::Range, n, name.starts_with("nan")), None),
+            "std" | "nanstd" => (Op::Stat(Stat::Std, n, name.starts_with("nan")), None),
+            "percentile" | "nanpercentile" => {
+                if n < 3 {
+                    return bad("el percentil y dos o más valores");
+                }
+                (Op::Stat(Stat::Percentile, n, name.starts_with("nan")), None)
+            }
+            "count" => (Op::Stat(Stat::Count, n, true), None),
             _ => {
                 return Err(ParseError {
                     column: col,
@@ -489,7 +574,7 @@ fn depth_of(prog: &[Op]) -> usize {
             | Op::And
             | Op::Or
             | Op::Atan2 => (2, 1),
-            Op::Min(n) | Op::Max(n) => (*n, 1),
+            Op::Min(n) | Op::Max(n) | Op::Stat(_, n, _) => (*n, 1),
             Op::Clamp | Op::If => (3, 1),
         };
         d = d.saturating_sub(pops) + pushes;
@@ -599,6 +684,12 @@ impl Calc {
                             r = v;
                         }
                     }
+                    s.truncate(from);
+                    s.push(r);
+                }
+                Op::Stat(stat, n, skip) => {
+                    let from = s.len().saturating_sub(n);
+                    let r = stat.eval(&mut s[from..], skip);
                     s.truncate(from);
                     s.push(r);
                 }
@@ -965,6 +1056,32 @@ mod tests {
 
     fn calc(text: &str, names: &[&str], inputs: &[f32]) -> Result<f32> {
         Ok(Calc::parse(text, &vars(names))?.eval(inputs))
+    }
+
+    #[test]
+    fn stack_statistics_of_several_rasters() -> Result<()> {
+        let n = ["A", "B", "C", "D"];
+        let all = [4.0, 1.0, 3.0, 2.0];
+        assert_eq!(calc("sum(A,B,C,D)", &n, &all)?, 10.0);
+        assert_eq!(calc("mean(A,B,C,D)", &n, &all)?, 2.5);
+        assert_eq!(calc("median(A,B,C,D)", &n, &all)?, 2.5);
+        assert_eq!(calc("median(A,B,C)", &n, &all)?, 3.0);
+        assert_eq!(calc("range(A,B,C,D)", &n, &all)?, 3.0);
+        assert!((calc("std(A,B,C,D)", &n, &all)? - 1.118034).abs() < 1e-5);
+        // percentil 25 de 1,2,3,4: entre el primero y el segundo, 1,75
+        assert!((calc("percentile(25, A,B,C,D)", &n, &all)? - 1.75).abs() < 1e-6);
+        assert_eq!(calc("percentile(100, A,B,C,D)", &n, &all)?, 4.0);
+        assert!(calc("percentile(101, A,B,C,D)", &n, &all)?.is_nan());
+        // una celda vacía vacía el resultado, salvo con `nan` delante; `count` solo cuenta las que tienen dato
+        let gap = [4.0, f32::NAN, 3.0, 2.0];
+        assert!(calc("mean(A,B,C,D)", &n, &gap)?.is_nan());
+        assert_eq!(calc("nanmean(A,B,C,D)", &n, &gap)?, 3.0);
+        assert_eq!(calc("nanmedian(A,B,C,D)", &n, &gap)?, 3.0);
+        assert_eq!(calc("nanrange(A,B,C,D)", &n, &gap)?, 2.0);
+        assert_eq!(calc("count(A,B,C,D)", &n, &gap)?, 3.0);
+        assert!(calc("nanmean(A,B)", &n, &[f32::NAN, f32::NAN, 0.0, 0.0])?.is_nan());
+        assert!(Calc::compile("percentile(50, A)", &vars(&["A"])).is_err());
+        Ok(())
     }
 
     #[test]

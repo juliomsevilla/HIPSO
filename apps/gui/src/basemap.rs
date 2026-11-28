@@ -13,7 +13,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect};
 use hipso_core::reproject::{self, Transformer};
 use hipso_core::tilemap::{self, HALF_WORLD};
 use hipso_core::view::Plan;
@@ -124,7 +124,7 @@ fn register_mosaic() -> Result<String, String> {
 /// El índice del proveedor cuya dirección escribe el usuario.
 pub const CUSTOM: usize = PROVIDERS.len();
 
-const USER_AGENT: &str = concat!(
+pub(crate) const USER_AGENT: &str = concat!(
     "HIPSO/",
     env!("CARGO_PKG_VERSION"),
     " (+https://github.com/juliomsevilla/HIPSO)"
@@ -169,10 +169,40 @@ enum Slot {
     Failed(Instant),
 }
 
+/// Una capa de un servicio web (WMS, WMTS o teselas XYZ) que se dibuja sobre el mapa base.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WebLayer {
+    pub name: String,
+    /// La dirección de una tesela, con `{z}`, `{x}`, `{y}` o `{bbox}`.
+    pub template: String,
+    pub credit: String,
+    pub max_zoom: u8,
+    pub on: bool,
+    pub opacity: f32,
+}
+
+impl WebLayer {
+    pub fn new(name: &str, template: &str, credit: &str, max_zoom: u8) -> Self {
+        Self {
+            name: name.to_string(),
+            template: template.to_string(),
+            credit: credit.to_string(),
+            max_zoom,
+            on: true,
+            opacity: 1.0,
+        }
+    }
+}
+
 pub struct Basemap {
     pub on: bool,
     pub provider: usize,
     pub custom: String,
+    /// Las capas de servicios web, de abajo arriba, sobre el mapa base.
+    pub web: Vec<WebLayer>,
+    /// Por qué falla cada fuente de teselas (por el identificador de su dirección), para decírselo
+    /// al usuario en lugar de dejar un hueco mudo.
+    errors: HashMap<u64, String>,
     tiles: HashMap<Key, Slot>,
     queue: Arc<Queue>,
     done: Receiver<Done>,
@@ -197,6 +227,8 @@ impl Basemap {
             on: false,
             provider: 0,
             custom: String::new(),
+            web: Vec::new(),
+            errors: HashMap::new(),
             tiles: HashMap::new(),
             queue,
             done,
@@ -236,6 +268,14 @@ impl Basemap {
         for _ in 0..12 {
             let Ok(d) = self.done.try_recv() else { return };
             let name = format!("tile-{}-{}-{}", d.key.1, d.key.2, d.key.3);
+            match &d.image {
+                Ok(_) => {
+                    self.errors.remove(&d.key.0);
+                }
+                Err(e) => {
+                    self.errors.insert(d.key.0, e.clone());
+                }
+            }
             let slot = match d.image {
                 Ok((size, rgba)) => Slot::Ready {
                     tex: ctx.load_texture(
@@ -252,9 +292,122 @@ impl Basemap {
         ctx.request_repaint();
     }
 
-    /// Dibuja las teselas bajo la vista; pide las que faltan. `project` es el código EPSG del
-    /// sistema del trabajo. Devuelve lo que hay que decir al usuario cuando no se puede dibujar
-    /// nada.
+    /// El error más reciente de una capa web, para mostrarlo bajo su fila.
+    pub fn error_of(&self, layer: &WebLayer) -> Option<&str> {
+        self.errors.get(&Self::id(&layer.template)).map(String::as_str)
+    }
+
+    /// La dirección, el identificador de caché y el zoom máximo del mapa base elegido; el mosaico
+    /// reciente de Sentinel-2 se registra la primera vez que se usa. `Err` lleva lo que hay que
+    /// decir al usuario.
+    fn base_template(&mut self, ctx: &egui::Context) -> Result<(String, u64, u8), String> {
+        let Some((template, _, max_zoom)) = self.template().map(|(a, b, c)| (a.to_string(), b, c))
+        else {
+            return Err("Mapa base: escribe una dirección con {z}, {x} e {y}".into());
+        };
+        // la caché se guarda por la dirección con su hueco sin rellenar, de modo que el mosaico de
+        // cada sesión (que cambia con los días) comparta las teselas ya bajadas
+        let cache_id = Self::id(&template);
+        if !template.contains("{mosaic}") {
+            return Ok((template, cache_id, max_zoom));
+        }
+        let state = self.mosaic.lock().map(|m| m.clone()).unwrap_or(Mosaic::Idle);
+        match state {
+            Mosaic::Ready(id) => Ok((template.replace("{mosaic}", &id), cache_id, max_zoom)),
+            Mosaic::Pending => {
+                ctx.request_repaint_after(Duration::from_millis(500));
+                Err("Mapa base: preparando el mosaico reciente de Sentinel-2…".into())
+            }
+            Mosaic::Failed(at, why) if at.elapsed() < Duration::from_secs(60) => {
+                ctx.request_repaint_after(Duration::from_secs(5));
+                Err(format!("Mapa base: no se pudo preparar el mosaico de Sentinel-2 ({why}); se reintenta en un minuto"))
+            }
+            Mosaic::Idle | Mosaic::Failed(..) => {
+                if let Ok(mut m) = self.mosaic.lock() {
+                    *m = Mosaic::Pending;
+                }
+                let (shared, c) = (self.mosaic.clone(), ctx.clone());
+                std::thread::spawn(move || {
+                    let r = register_mosaic();
+                    if let Ok(mut m) = shared.lock() {
+                        *m = match r {
+                            Ok(id) => Mosaic::Ready(id),
+                            Err(e) => Mosaic::Failed(Instant::now(), e),
+                        };
+                    }
+                    c.request_repaint();
+                });
+                ctx.request_repaint_after(Duration::from_millis(500));
+                Err("Mapa base: preparando el mosaico reciente de Sentinel-2…".into())
+            }
+        }
+    }
+
+    /// Dibuja las teselas de una fuente bajo la vista y pide las que faltan. `bounds` es lo que
+    /// muestra la vista en metros de Web Mercator.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_source(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        plan: &Plan,
+        rect: Rect,
+        (w, h): (usize, usize),
+        from_map: &Transformer,
+        bounds: [f64; 4],
+        (template, pid, max_zoom): (&str, u64, u8),
+        tint: Color32,
+    ) {
+        let mut z = tilemap::zoom_for((bounds[2] - bounds[0]) / w.max(1) as f64, max_zoom);
+        let mut tiles = tilemap::tiles_in(bounds, z);
+        while tiles.len() > MAX_TILES && z > 0 {
+            z -= 1;
+            tiles = tilemap::tiles_in(bounds, z);
+        }
+        let centre = [(bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0];
+        let mut missing: Vec<(f64, Key)> = Vec::new();
+        for (z, x, y) in &tiles {
+            let key = (pid, *z, *x, *y);
+            let e = tilemap::extent(*z, *x, *y);
+            match self.tiles.get_mut(&key) {
+                Some(Slot::Ready { tex, used }) => {
+                    *used = self.frame;
+                    // la tesela se curva según difieren los dos sistemas: más celdas donde es
+                    // grande
+                    crate::warp::paint_warped(painter, tex.id(), e, from_map, plan, rect, w, h, tint, 10);
+                }
+                Some(Slot::Failed(at)) if at.elapsed() < Duration::from_secs(30) => {}
+                _ => {
+                    let d = (e[0] + e[2]) / 2.0 - centre[0];
+                    let f = (e[1] + e[3]) / 2.0 - centre[1];
+                    missing.push((d * d + f * f, key));
+                }
+            }
+        }
+        if !missing.is_empty() {
+            missing.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if let Ok(mut s) = self.queue.state.lock() {
+                // solo se descartan las peticiones pendientes de esta fuente: las de las demás
+                // capas siguen su camino
+                s.queue.retain(|j| j.key.0 != pid);
+                for (_, key) in missing {
+                    if !s.started.contains(&key) {
+                        s.queue.push_back(Job {
+                            key,
+                            url: tilemap::url(template, key.1, key.2, key.3),
+                            cache: cache_file(pid, key),
+                        });
+                    }
+                }
+            }
+            self.queue.wake.notify_all();
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+    }
+
+    /// Dibuja el mapa base y las capas de servicios web bajo la vista; pide las teselas que faltan.
+    /// `project` es el código EPSG del sistema del trabajo. Devuelve lo que hay que decir al
+    /// usuario cuando no se puede dibujar nada.
     #[allow(clippy::too_many_arguments)]
     pub fn paint(
         &mut self,
@@ -266,7 +419,7 @@ impl Basemap {
         h: usize,
         project: Option<u16>,
     ) -> Option<String> {
-        if !self.on {
+        if !self.on && !self.web.iter().any(|l| l.on) {
             return None;
         }
         self.frame += 1;
@@ -275,47 +428,6 @@ impl Basemap {
                 "Mapa base: la nube no declara su sistema de coordenadas (asígnalo con «Asignar proyección»)"
                     .into(),
             );
-        };
-        let Some((template, _, max_zoom)) = self.template().map(|(a, b, c)| (a.to_string(), b, c))
-        else {
-            return Some("Mapa base: escribe una dirección con {z}, {x} e {y}".into());
-        };
-        // la caché se guarda por la dirección con su hueco sin rellenar, de modo que el mosaico de
-        // cada sesión (que cambia con los días) comparta las teselas ya bajadas
-        let cache_id = Self::id(&template);
-        let template = if template.contains("{mosaic}") {
-            let state = self.mosaic.lock().map(|m| m.clone()).unwrap_or(Mosaic::Idle);
-            match state {
-                Mosaic::Ready(id) => template.replace("{mosaic}", &id),
-                Mosaic::Pending => {
-                    ctx.request_repaint_after(Duration::from_millis(500));
-                    return Some("Mapa base: preparando el mosaico reciente de Sentinel-2…".into());
-                }
-                Mosaic::Failed(at, why) if at.elapsed() < Duration::from_secs(60) => {
-                    ctx.request_repaint_after(Duration::from_secs(5));
-                    return Some(format!("Mapa base: no se pudo preparar el mosaico de Sentinel-2 ({why}); se reintenta en un minuto"));
-                }
-                Mosaic::Idle | Mosaic::Failed(..) => {
-                    if let Ok(mut m) = self.mosaic.lock() {
-                        *m = Mosaic::Pending;
-                    }
-                    let (shared, c) = (self.mosaic.clone(), ctx.clone());
-                    std::thread::spawn(move || {
-                        let r = register_mosaic();
-                        if let Ok(mut m) = shared.lock() {
-                            *m = match r {
-                                Ok(id) => Mosaic::Ready(id),
-                                Err(e) => Mosaic::Failed(Instant::now(), e),
-                            };
-                        }
-                        c.request_repaint();
-                    });
-                    ctx.request_repaint_after(Duration::from_millis(500));
-                    return Some("Mapa base: preparando el mosaico reciente de Sentinel-2…".into());
-                }
-            }
-        } else {
-            template
         };
         if self.mapped.as_ref().is_none_or(|m| m.0 != project) {
             let pair = reproject::transformer(3857, project)
@@ -344,61 +456,29 @@ impl Basemap {
         if !(bounds[2] > bounds[0] && bounds[3] > bounds[1]) {
             return Some("Mapa base: esta zona queda fuera del mapa mundial".into());
         }
-        let mut z = tilemap::zoom_for((bounds[2] - bounds[0]) / w.max(1) as f64, max_zoom);
-        let mut tiles = tilemap::tiles_in(bounds, z);
-        while tiles.len() > MAX_TILES && z > 0 {
-            z -= 1;
-            tiles = tilemap::tiles_in(bounds, z);
-        }
-        let pid = cache_id;
-        let tint = Color32::WHITE;
-        let centre = [(bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0];
-        let mut missing: Vec<(f64, Key)> = Vec::new();
-        for (z, x, y) in &tiles {
-            let key = (pid, *z, *x, *y);
-            let e = tilemap::extent(*z, *x, *y);
-            match self.tiles.get_mut(&key) {
-                Some(Slot::Ready { tex, used }) => {
-                    *used = self.frame;
-                    // la tesela se curva según difieren los dos sistemas: más celdas donde es
-                    // grande
-                    crate::warp::paint_warped(
-                        painter,
-                        tex.id(),
-                        e,
-                        &from_map,
-                        plan,
-                        rect,
-                        w,
-                        h,
-                        tint,
-                        10,
-                    );
+        let mut note = None;
+        let mut credits: Vec<String> = Vec::new();
+        if self.on {
+            match self.base_template(ctx) {
+                Ok((template, pid, max_zoom)) => {
+                    self.paint_source(ctx, painter, plan, rect, (w, h), &from_map, bounds, (&template, pid, max_zoom), Color32::WHITE);
                 }
-                Some(Slot::Failed(at)) if at.elapsed() < Duration::from_secs(30) => {}
-                _ => {
-                    let d = (e[0] + e[2]) / 2.0 - centre[0];
-                    let f = (e[1] + e[3]) / 2.0 - centre[1];
-                    missing.push((d * d + f * f, key));
-                }
+                Err(msg) => note = Some(msg),
+            }
+            if let Some(c) = self.credit() {
+                credits.push(c.to_string());
             }
         }
-        if !missing.is_empty() {
-            missing.sort_by(|a, b| a.0.total_cmp(&b.0));
-            if let Ok(mut s) = self.queue.state.lock() {
-                s.queue.clear();
-                for (_, key) in missing {
-                    if !s.started.contains(&key) {
-                        s.queue.push_back(Job {
-                            key,
-                            url: tilemap::url(&template, key.1, key.2, key.3),
-                            cache: cache_file(pid, key),
-                        });
-                    }
-                }
+        for k in 0..self.web.len() {
+            if !self.web[k].on {
+                continue;
             }
-            self.queue.wake.notify_all();
-            ctx.request_repaint_after(Duration::from_millis(250));
+            let l = self.web[k].clone();
+            let tint = Color32::from_white_alpha((l.opacity.clamp(0.0, 1.0) * 255.0) as u8);
+            self.paint_source(ctx, painter, plan, rect, (w, h), &from_map, bounds, (&l.template, Self::id(&l.template), l.max_zoom), tint);
+            if !l.credit.is_empty() && !credits.contains(&l.credit) {
+                credits.push(l.credit);
+            }
         }
         // mantener acotada la memoria: se sueltan las texturas menos recientes en pantalla
         if self.tiles.len() > KEEP_TEXTURES {
@@ -415,10 +495,11 @@ impl Basemap {
                 self.tiles.remove(&k);
             }
         }
-        // el crédito que pide el proveedor
-        if let Some(credit) = self.credit() {
+        // los créditos que piden los proveedores
+        if !credits.is_empty() {
+            let credit = credits.join(" · ");
             let font = FontId::proportional(11.0);
-            let galley = painter.layout_no_wrap(credit.to_string(), font.clone(), Color32::BLACK);
+            let galley = painter.layout(credit.clone(), font.clone(), Color32::BLACK, (rect.width() - 24.0).max(80.0));
             let r = Rect::from_min_size(
                 Pos2::new(
                     rect.right() - galley.size().x - 10.0,
@@ -427,16 +508,42 @@ impl Basemap {
                 galley.size() + egui::vec2(8.0, 3.0),
             );
             painter.rect_filled(r, 2.0, Color32::from_white_alpha(200));
-            painter.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                credit,
-                font,
-                Color32::BLACK,
-            );
+            painter.galley(r.min + egui::vec2(4.0, 1.5), galley, Color32::BLACK);
         }
-        None
+        note
     }
+}
+
+/// Las capas de servicios que el usuario guardó para reutilizarlas: una por línea, con el nombre,
+/// la dirección, el crédito y el zoom máximo separados por tabuladores.
+fn saved_file() -> Option<PathBuf> {
+    Some(crate::prefs::config_dir()?.join("servicios_web.txt"))
+}
+
+pub fn saved_services() -> Vec<WebLayer> {
+    let Some(text) = saved_file().and_then(|f| std::fs::read_to_string(f).ok()) else {
+        return Vec::new();
+    };
+    text.lines()
+        .filter_map(|l| {
+            let mut f = l.split('\t');
+            let (name, url, credit, zoom) = (f.next()?, f.next()?, f.next()?, f.next()?);
+            Some(WebLayer::new(name, url, credit, zoom.parse().ok()?))
+        })
+        .collect()
+}
+
+pub fn save_services(list: &[WebLayer]) {
+    let Some(file) = saved_file() else { return };
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    let text: String = list
+        .iter()
+        .map(|l| format!("{}\t{}\t{}\t{}\n", clean(&l.name), clean(&l.template), clean(&l.credit), l.max_zoom))
+        .collect();
+    let _ = std::fs::write(file, text);
 }
 
 /// La carpeta de las teselas: en la carpeta de caché del sistema.
@@ -549,6 +656,25 @@ fn fetch(agent: &ureq::Agent, job: &Job) -> Result<Vec<u8>, String> {
         .call()
         .map_err(|e| e.to_string())
         .and_then(|mut r| r.body_mut().read_to_vec().map_err(|e| e.to_string()));
+    // un servidor que se queja devuelve a menudo un texto (XML) con estado 200: no es una tesela y
+    // no debe quedarse una semana en la caché
+    let got = got.and_then(|bytes| {
+        let image = bytes.starts_with(&[0x89, b'P', b'N', b'G']) || bytes.starts_with(&[0xFF, 0xD8]);
+        if image {
+            Ok(bytes)
+        } else {
+            let text = String::from_utf8_lossy(&bytes[..bytes.len().min(400)]);
+            let plain: String = text
+                .split('<')
+                .filter_map(|s| s.split_once('>').map(|x| x.1.trim()).filter(|s| !s.is_empty()))
+                .collect::<Vec<_>>()
+                .join(" ");
+            Err(format!(
+                "el servicio no devolvió una imagen: {}",
+                if plain.is_empty() { text.trim().chars().take(120).collect::<String>() } else { plain.chars().take(160).collect() }
+            ))
+        }
+    });
     match got {
         Ok(bytes) => {
             if let Some(p) = &job.cache

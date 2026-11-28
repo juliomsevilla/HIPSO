@@ -50,7 +50,9 @@ pub fn zonal_stats(g: &Grid, regions: &[Region]) -> Result<Vec<Zone>> {
     Ok(regions.par_iter().map(|r| one(g, r)).collect())
 }
 
-fn one(g: &Grid, r: &Region) -> Zone {
+/// Recorre las celdas con valor cuyo centro está dentro de la región: llama a `f` con la posición
+/// del centro y el valor, por filas de norte a sur y de oeste a este.
+fn scan(g: &Grid, r: &Region, mut f: impl FnMut(f64, f64, f32)) {
     let b = r.bbox();
     let top = g.y0 + g.rows as f64 * g.cell;
     // celdas cuyos centros pueden caer en la caja
@@ -59,7 +61,6 @@ fn one(g: &Grid, r: &Region) -> Zone {
     let r0 = (((top - b[3]) / g.cell - 0.5).ceil().max(0.0)) as usize;
     let r1 = ((((top - b[1]) / g.cell - 0.5).floor()).max(-1.0) + 1.0) as usize;
     let (c1, r1) = (c1.min(g.cols), r1.min(g.rows));
-    let mut values: Vec<f64> = Vec::new();
     for row in r0..r1 {
         for col in c0..c1 {
             let v = g.data[row * g.cols + col];
@@ -68,10 +69,36 @@ fn one(g: &Grid, r: &Region) -> Zone {
             }
             let (x, y) = g.center(col, row);
             if r.contains(x, y) {
-                values.push(f64::from(v));
+                f(x, y, v);
             }
         }
     }
+}
+
+/// Los valores de `g` en las celdas cuyo centro está dentro de la región, sin las vacías.
+pub(crate) fn cell_values(g: &Grid, r: &Region) -> Vec<f64> {
+    let mut values: Vec<f64> = Vec::new();
+    scan(g, r, |_, _, v| values.push(f64::from(v)));
+    values
+}
+
+/// Dónde están el mínimo y el máximo de una región: el centro de la celda que los tiene (la primera
+/// en el recorrido, de norte a sur y de oeste a este, si hay empate). `None` si no tiene celdas.
+pub fn extremes(g: &Grid, r: &Region) -> Option<([f64; 2], [f64; 2])> {
+    let (mut lo, mut hi): (Option<(f32, [f64; 2])>, Option<(f32, [f64; 2])>) = (None, None);
+    scan(g, r, |x, y, v| {
+        if lo.is_none_or(|(m, _)| v < m) {
+            lo = Some((v, [x, y]));
+        }
+        if hi.is_none_or(|(m, _)| v > m) {
+            hi = Some((v, [x, y]));
+        }
+    });
+    Some((lo?.1, hi?.1))
+}
+
+fn one(g: &Grid, r: &Region) -> Zone {
+    let mut values = cell_values(g, r);
     if values.is_empty() {
         return Zone::empty(&r.name);
     }
@@ -108,19 +135,47 @@ fn one(g: &Grid, r: &Region) -> Zone {
 /// `chm_mean`). Un nombre de campo de shapefile tiene como mucho 10 caracteres.
 pub const FIELDS: [&str; 7] = ["count", "min", "max", "mean", "sum", "stddev", "median"];
 
+/// Los campos de posición que se añaden con `positions`: las coordenadas del centro de la celda más
+/// baja y de la más alta.
+pub const POSITION_FIELDS: [&str; 4] = ["min_x", "min_y", "max_x", "max_y"];
+
 /// Los polígonos como una capa que conserva sus atributos y gana un campo por estadístico de `g`
 /// dentro de cada uno. Las regiones sin celdas reciben valores vacíos y un recuento de 0.
 pub fn zonal_layer(g: &Grid, regions: &[Region], prefix: &str) -> Result<crate::geomops::PolyLayer> {
+    zonal_layer_with(g, regions, prefix, false)
+}
+
+/// [`zonal_layer`] y, con `positions`, cuatro campos más: las coordenadas del centro de la celda más
+/// baja y de la más alta de cada región ([`POSITION_FIELDS`]); vacíos si la región no tiene celdas.
+pub fn zonal_layer_with(
+    g: &Grid,
+    regions: &[Region],
+    prefix: &str,
+    positions: bool,
+) -> Result<crate::geomops::PolyLayer> {
     use crate::geomops::{Feature, PolyLayer, multipolygon_of, rings_of};
     let zones = zonal_stats(g, regions)?;
     let num = |v: f64| if v.is_nan() { String::new() } else { format!("{v}") };
+    let at: Vec<Option<([f64; 2], [f64; 2])>> = if positions {
+        regions.par_iter().map(|r| extremes(g, r)).collect()
+    } else {
+        vec![None; regions.len()]
+    };
     let features = regions
         .iter()
         .zip(&zones)
-        .map(|(r, z)| {
+        .zip(&at)
+        .map(|((r, z), at)| {
             let mut attrs = r.attrs.clone();
-            let vals = [z.count.to_string(), num(z.min), num(z.max), num(z.mean), num(z.sum), num(z.stddev), num(z.median)];
-            for (f, v) in FIELDS.iter().zip(vals) {
+            let mut vals = vec![z.count.to_string(), num(z.min), num(z.max), num(z.mean), num(z.sum), num(z.stddev), num(z.median)];
+            let mut names: Vec<&str> = FIELDS.to_vec();
+            if positions {
+                let (lo, hi) = at.map_or((None, None), |(a, b)| (Some(a), Some(b)));
+                let c = |p: Option<[f64; 2]>, k: usize| p.map_or(String::new(), |p| format!("{}", p[k]));
+                vals.extend([c(lo, 0), c(lo, 1), c(hi, 0), c(hi, 1)]);
+                names.extend(POSITION_FIELDS);
+            }
+            for (f, v) in names.iter().zip(vals) {
                 let mut name = format!("{prefix}{f}");
                 // nunca sobrescribir un campo que ya tiene la capa
                 while attrs.iter().any(|(k, _)| k.eq_ignore_ascii_case(&name)) {
@@ -158,6 +213,29 @@ mod tests {
         assert_eq!((z.min, z.max, z.mean, z.median), (7.5, 7.5, 7.5, 7.5));
         assert_eq!(z.sum, 450.0);
         assert_eq!(z.stddev, 0.0);
+        Ok(())
+    }
+
+    #[test]
+    fn positions_name_the_cells_of_the_lowest_and_highest_values() -> Result<()> {
+        let mut g = Grid::new(0.0, 0.0, 1.0, 5, 4)?;
+        g.data.fill(10.0);
+        // fila 1 desde el norte, columna 3: 20; fila 2, columna 1: 2
+        g.data[5 + 3] = 20.0;
+        g.data[2 * 5 + 1] = 2.0;
+        let region = Region {
+            name: "r".into(),
+            shape: crate::vector::Shape2::Polygon(crate::vector::Polygon::new(vec![vec![[0.0, 0.0], [0.0, 4.0], [5.0, 4.0], [5.0, 0.0]]])),
+            attrs: vec![],
+        };
+        let l = zonal_layer_with(&g, &[region], "", true)?;
+        let get = |k: &str| l.features[0].attrs.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap();
+        // la celda (col 3, fila 1) tiene su centro en x = 3,5 e y = 4 − 1,5 = 2,5
+        assert_eq!((get("max_x"), get("max_y")), ("3.5".to_string(), "2.5".to_string()));
+        assert_eq!((get("min_x"), get("min_y")), ("1.5".to_string(), "1.5".to_string()));
+        // sin la opción no se añaden
+        let n = zonal_layer(&g, &[Region { name: "r".into(), shape: crate::vector::Shape2::Polygon(crate::vector::Polygon::new(vec![vec![[0.0, 0.0], [0.0, 4.0], [5.0, 4.0], [5.0, 0.0]]])), attrs: vec![] }], "")?;
+        assert!(n.features[0].attrs.iter().all(|(k, _)| k != "max_x"));
         Ok(())
     }
 

@@ -263,7 +263,7 @@ impl App {
             .filter(|r| match &r.kind {
                 RefKind::Raster { .. } => true,
                 RefKind::Vector(v) => matches!(v.kind, hipso_core::view::GeomKind::Polygon),
-                RefKind::Image(_) => false,
+                RefKind::Image(_) | RefKind::Splat(_) => false,
             })
             .map(|r| (r.name.clone(), r.path.clone()))
             .collect();
@@ -431,7 +431,7 @@ impl App {
                         });
                         ui.checkbox(&mut t.calc_nearest, "Es un ráster de clases (las vistas reducidas no promedian)");
                         ui.checkbox(&mut t.calc_align, "Si las celdas de los rásteres difieren, poner los demás sobre las del primero");
-                        ui.label(egui::RichText::new("Funciones: abs sqrt ln log10 exp pow min max floor ceil round sin cos tan atan2 clamp if isnan. Comparaciones, and, or, not, %, ^. Una celda vacía da vacío, salvo dentro de isnan().").color(weak).size(11.0));
+                        ui.label(egui::RichText::new("Funciones: abs sqrt ln log10 exp pow min max floor ceil round sin cos tan atan2 clamp if isnan. Pila de rásteres: sum mean median range std percentile(p, A, B, …) count; con nan delante (nanmedian…) omiten las celdas vacías. Comparaciones, and, or, not, %, ^. Una celda vacía da vacío, salvo dentro de isnan() y de las funciones con nan.").color(weak).size(11.0));
                         problem = t.calc_problem();
                     }
                     Op::Reclass => {

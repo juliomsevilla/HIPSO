@@ -15,6 +15,7 @@ tiff.workspace = true
 ruzstd = "0.9"
 rayon.workspace = true
 thiserror = "2"
+ureq.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

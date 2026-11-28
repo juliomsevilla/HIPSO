@@ -319,3 +319,80 @@ pub fn cloud(input: &Path, output: &Path, filter: &Filter, dtm: Option<&Path>) -
     w.finish()?;
     Ok(done)
 }
+
+/// Los puntos conservados de una nube con su color, para convertirlos en una escena.
+fn collect_for_splats(
+    input: &Path,
+    filter: &Filter,
+    dtm: Option<&Path>,
+) -> Result<(Exported, Vec<[f64; 3]>, Option<Vec<[u8; 3]>>)> {
+    crate::progress::begin_if_idle(points_in(&[input.to_path_buf()]));
+    let r = Reader::open(input)?;
+    let ground = dtm.map(Grid::read).transpose()?;
+    let rgb_offset = rgb_at(r.header.format);
+    let mut xyz: Vec<[f64; 3]> = Vec::new();
+    let mut colour: Vec<[u16; 3]> = Vec::new();
+    let done = each(&r, filter, ground.as_ref(), |p, rec| {
+        if xyz.len() >= crate::splat::MAX_POINTS {
+            return Err(Error::Param(format!(
+                "la escena admite {} gaussianas como mucho: usa «uno de cada n puntos» o recorta una zona",
+                crate::splat::MAX_POINTS
+            )));
+        }
+        xyz.push([p.x, p.y, p.z]);
+        if let Some(o) = rgb_offset {
+            colour.push([u16_at(rec, o), u16_at(rec, o + 2), u16_at(rec, o + 4)]);
+        }
+        Ok(())
+    })?;
+    // el color de LAS son 16 bits, aunque muchos archivos solo llenan los 8 de abajo
+    let rgb = if colour.is_empty() {
+        None
+    } else {
+        let wide = colour.iter().any(|c| c.iter().any(|v| *v > 255));
+        Some(
+            colour
+                .iter()
+                .map(|c| c.map(|v| if wide { (v >> 8) as u8 } else { v as u8 }))
+                .collect(),
+        )
+    };
+    Ok((done, xyz, rgb))
+}
+
+/// Escribe los puntos conservados como escena de Gaussian Splatting (`.splat`), con los mismos
+/// filtros que las demás salidas y, con `dtm`, a su altura sobre el suelo. Cada punto pasa a ser una
+/// gaussiana redonda con el color que trae (o una rampa de elevación si no tiene color); véase
+/// [`crate::splat::write_points`]. La nube se guarda entera en memoria mientras se convierte.
+pub fn splat_scene(
+    input: &Path,
+    output: &Path,
+    filter: &Filter,
+    dtm: Option<&Path>,
+) -> Result<Exported> {
+    let (done, xyz, rgb) = collect_for_splats(input, filter, dtm)?;
+    if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    crate::splat::write_points(output, &xyz, rgb.as_deref())?;
+    Ok(done)
+}
+
+/// Lo más que se convierte de una nube para mirarla de golpe en el visor de escenas: por encima,
+/// se toma un punto de cada tantos, con lo que la escena sigue moviéndose con soltura.
+pub const VIEW_POINTS: u64 = 6_000_000;
+
+/// Convierte una nube en una escena para el visor, sin escribir ningún archivo. Sin ruido ni
+/// puntos retenidos, y con uno de cada tantos puntos si la nube pasa de [`VIEW_POINTS`]; devuelve la
+/// escena y cuántos puntos se tomaron de cuántos hay.
+pub fn splat_cloud(input: &Path) -> Result<(crate::splat::SplatCloud, u64, u64)> {
+    let total = Reader::open(input)?.header.count;
+    let filter = Filter {
+        decimate: total.div_ceil(VIEW_POINTS).max(1),
+        skip_noise: true,
+        ..Filter::default()
+    };
+    let (done, xyz, rgb) = collect_for_splats(input, &filter, None)?;
+    let cloud = crate::splat::from_points(&xyz, rgb.as_deref())?;
+    Ok((cloud, done.points, total))
+}

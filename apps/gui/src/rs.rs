@@ -90,6 +90,17 @@ pub struct ImageLayer {
     pub warp: Option<Arc<hipso_core::reproject::Transformer>>,
 }
 
+impl ImageLayer {
+    /// Cambia el paso de la imagen al sistema de la vista (`None`: está en él) y descarta lo que ya
+    /// tenía leído, que estaba en el sistema anterior.
+    pub fn set_warp(&mut self, warp: Option<Arc<hipso_core::reproject::Transformer>>) {
+        self.warp = warp;
+        self.view = None;
+        self.job = None;
+        self.last_plan = (0.0, 0.0, 0.0);
+    }
+}
+
 /// Una imagen abierta: su pirámide, la imagen entera reducida y la reducción.
 type Opened = Result<(Arc<Pyramid>, BandImage, usize), String>;
 
@@ -768,7 +779,7 @@ impl App {
                         Color32::from_white_alpha((r.opacity.clamp(0.0, 1.0) * 255.0) as u8),
                     );
                 }
-                RefKind::Vector(_) => {}
+                RefKind::Vector(_) | RefKind::Splat(_) => {}
             }
         }
     }
