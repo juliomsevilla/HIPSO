@@ -105,14 +105,14 @@ Da a las nubes sin sistema de coordenadas el de otra nube o un código EPSG
 
 ### hipso export
 
-Extrae puntos de LAS/LAZ a LAS/LAZ, a columnas ASCII o a un shapefile de puntos 3D
+Extrae puntos de LAS/LAZ a LAS/LAZ, a columnas ASCII, a un shapefile de puntos 3D o a una escena de Gaussian Splatting
 
 **En la interfaz:** LiDAR → Preparar → Exportar puntos. El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ que exportar. **Obligatoria.** Se puede repetir. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Archivo (o, con varias entradas, una carpeta). .laz y .las escriben una nube, .shp un shapefile PointZ y cualquier otro, texto. **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Archivo (o, con varias entradas, una carpeta). .laz y .las escriben una nube, .shp un shapefile PointZ, .splat una escena de Gaussian Splatting (una gaussiana redonda por punto, con su color) y cualquier otro, texto. **Obligatoria.** |
 | `--normalize` | casilla | desactivada | Exporta alturas sobre el suelo: cada nube menos su MDT. |
 | `--dtm` | archivo o carpeta | ninguno | MDT con el que normalizar (una entrada); por defecto: el MDT más reciente hecho con cada nube Con varias nubes puede repetirse, un MDT por hoja: se emparejan por el nombre. Se puede repetir. |
 | `--items` | texto | `x` | Columnas en orden: x,y,z,intensity,return,returns,class,source,red,green,blue. Se puede repetir. |
@@ -1001,7 +1001,7 @@ Lleva una nube (LAS/LAZ), un ráster o una capa vectorial (shp, geojson, gpkg, k
 
 ### hipso calc
 
-Calculadora ráster: una expresión sobre rásteres con nombres, celda a celda. Funciones: abs sqrt ln log10 exp pow min max floor ceil round sin cos tan atan2 clamp if isnan; comparaciones, `and`, `or`, `not`, `%`, `^`. `A.2` es la banda 2 de A. Ejemplo: `hipso calc "if(A>0, A, 0)" A=chm.tif -o out.tif`
+Calculadora ráster: una expresión sobre rásteres con nombres, celda a celda. Funciones: abs sqrt ln log10 exp pow min max floor ceil round sin cos tan atan2 clamp if isnan; estadísticos de una pila de rásteres: sum mean median range std percentile(p, ...) y count (con `nan` delante, p. ej. `nanmedian(A,B,C)`, omiten las celdas vacías); comparaciones, `and`, `or`, `not`, `%`, `^`. `A.2` es la banda 2 de A. Ejemplo: `hipso calc "if(A>0, A, 0)" A=chm.tif -o out.tif`
 
 **En la interfaz:** Raster → Geoprocesos → Calculadora. El método se explica en el apartado 8.2.
 
@@ -1186,19 +1186,40 @@ Análisis de terreno de un MDT (GeoTIFF): pendiente, orientación, sombreado, cu
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | El MDT (un GeoTIFF en un sistema proyectado, celda en metros) **Obligatoria.** |
-| `--product` | una de las opciones | ninguno | Producto que se calcula: pendiente, orientación, sombreado, curvaturas, rugosidad, TRI, TPI, depresiones, flujo, TWI, cauces, subcuencas o cuenca visual. **Obligatoria.** Valores: `slope`: Pendiente, en grados o en porcentaje (--percent); `aspect`: Orientación de la ladera, en grados desde el norte; `hillshade`: Sombreado de 0 a 255 con la luz de --azimuth y --altitude; `plan-curvature`: Curvatura en planta (1/m); `profile-curvature`: Curvatura de perfil (1/m); `curvature`: Curvatura total (1/m); `roughness`: Rugosidad: la celda más alta menos la más baja de la ventana de 3×3; `tri`: Índice de rugosidad del terreno: media de las diferencias con las ocho vecinas; `tpi`: Posición topográfica: altura menos la media del entorno de radio --radius; `fill-depth`: Profundidad de depresiones: lo que hay que rellenar para que el agua salga; `flow-accumulation`: Acumulación de flujo (D8): superficie que vierte a cada celda, en m²; `twi`: Índice topográfico de humedad ln(a / tan β); `streams`: Red de drenaje: las celdas que drenan al menos --threshold m²; `subbasins`: Subcuencas: la cuenca de cada tramo de la red de drenaje; `viewshed`: Cuenca visual de un observador (--observer). |
+| `--product` | una de las opciones | ninguno | Producto que se calcula: pendiente, orientación, sombreado, curvaturas, rugosidad, TRI, TPI, depresiones, flujo, TWI, cauces, subcuencas, MDT sin depresiones, altura sobre el cauce, apertura positiva y negativa, factor de visión del cielo o cuenca visual. **Obligatoria.** Valores: `slope`: Pendiente, en grados o en porcentaje (--percent); `aspect`: Orientación de la ladera, en grados desde el norte; `hillshade`: Sombreado de 0 a 255 con la luz de --azimuth y --altitude; `plan-curvature`: Curvatura en planta (1/m); `profile-curvature`: Curvatura de perfil (1/m); `curvature`: Curvatura total (1/m); `roughness`: Rugosidad: la celda más alta menos la más baja de la ventana de 3×3; `tri`: Índice de rugosidad del terreno: media de las diferencias con las ocho vecinas; `tpi`: Posición topográfica: altura menos la media del entorno de radio --radius; `fill-depth`: Profundidad de depresiones: lo que hay que rellenar para que el agua salga; `flow-accumulation`: Acumulación de flujo (D8, o multidireccional con --multidirectional): superficie que vierte a cada celda, en m²; `twi`: Índice topográfico de humedad ln(a / tan β); `streams`: Red de drenaje: las celdas que drenan al menos --threshold m²; `subbasins`: Subcuencas: la cuenca de cada tramo de la red de drenaje; `breached`: MDT sin depresiones: desbastadas las que tienen salida cerca y rellenadas las demás; `hand`: Altura sobre el cauce (HAND): lo que sube cada celda sobre el cauce al que drena; `openness-positive`: Apertura positiva: cuánto cielo ve la celda, hasta --radius (alta en cumbres); `openness-negative`: Apertura negativa: cuánto terreno la rodea por encima, hasta --radius (alta en vaguadas); `sky-view`: Factor de visión del cielo, de 0 a 1, hasta --radius; `viewshed`: Cuenca visual de un observador (--observer). |
 | `-o`, `--output` | archivo o carpeta | ninguno | GeoTIFF; por defecto: <resultados>/<entrada>_<producto>.tif. |
 | `--percent` | casilla | desactivada | Pendiente en porcentaje en lugar de grados. |
-| `--edges` | texto | `nodata` | Ventanas sobre el borde del ráster o una celda vacía (productos 3x3): `nodata` (por defecto, sin valor), `repeat` (repite las celdas del borde; sin valor alrededor de los huecos) o `center` (los vecinos que faltan toman la altura del centro) |
+| `--edges` | texto | `nodata` | Ventanas sobre el borde del ráster o una celda vacía (productos 3x3 y TPI): `nodata` (por defecto, sin valor), `repeat` (repite las celdas del borde; sin valor alrededor de los huecos) o `center` (los vecinos que faltan toman la altura del centro). El TPI, con `repeat` o `center`, promedia las celdas que existen. |
 | `--z-factor` | número | `1` | Multiplica las alturas cuando no están en las unidades de la celda. |
 | `--azimuth` | número | `315` | Sombreado: dirección de la luz en grados en el sentido de las agujas del reloj desde el norte. |
 | `--altitude` | número | `45` | Sombreado: altura de la luz sobre el horizonte en grados. |
-| `--radius` | número | `10` | TPI: radio del entorno (unidades del mapa) |
-| `--threshold` | número | `10000` | Cauces y subcuencas: superficie drenada (m²) que forma un cauce. |
+| `--radius` | número | `10` | TPI, apertura y factor de visión del cielo: radio del entorno (unidades del mapa) |
+| `--threshold` | número | `10000` | Cauces, subcuencas y altura sobre el cauce: superficie drenada (m²) que forma un cauce. |
+| `--multidirectional` | casilla | desactivada | Acumulación de flujo y TWI: reparte el agua entre todas las vecinas más bajas, en proporción a la pendiente (Freeman, 1991), en lugar de dársela a una sola (D8) |
+| `--exponent` | número | `1.1` | Con --multidirectional: exponente de la pendiente en el reparto (1,1 es el de Freeman) |
+| `--breach` | casilla | desactivada | Productos de drenaje: desbasta las depresiones que tienen salida cerca (un canal mínimo hasta la primera celda más baja) antes de rellenar las demás. |
+| `--breach-depth` | número | `5` | Desbaste: lo más que se rebaja una celda, en las unidades de la altura. |
+| `--breach-length` | número | `100` | Desbaste: lo más lejos que se busca la salida de una depresión (unidades del mapa) |
+| `--directions` | número | `8` | Apertura y factor de visión del cielo: direcciones que se miran (de 4 a 64) |
 | `--observer` | texto o número | ninguno | Cuenca visual: la X y la Y del observador. Se puede repetir. |
 | `--eye` | número | `1.7` | Cuenca visual: altura del ojo sobre el suelo (m) |
 | `--target` | número | `0` | Cuenca visual: altura sobre el suelo que debe verse (m) |
 | `--max-distance` | número | `1000` | Cuenca visual: hasta dónde mira el observador (unidades del mapa) |
+
+### hipso hypsometry
+
+Curva hipsométrica de un MDT, de todo él o de cada polígono de una capa: qué fracción del área queda por encima de cada altura, y la integral hipsométrica
+
+**En la interfaz:** Raster → Análisis del terreno → Forma del terreno → Curva hipsométrica. El método se explica en el apartado 8.3.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | El MDT (un GeoTIFF) **Obligatoria.** |
+| `--zones` | archivo o carpeta | ninguno | Capa de polígonos (rodales, cuencas, fincas): una curva por polígono, con su nombre del campo `--name-field` o su número. |
+| `--name-field` | texto o número | ninguno | Campo de la capa que da nombre a cada zona. |
+| `--bins` | número | `100` | Intervalos de altura de la curva (de 10 a 1 000) |
+| `--z-factor` | número | `1` | Multiplica las alturas cuando no están en metros. |
+| `-o`, `--output` | archivo o carpeta | ninguno | CSV; por defecto: <resultados>/<entrada>_hipsometria.csv. |
 
 ### hipso ridges
 
@@ -1316,6 +1337,155 @@ Volúmenes de acopios: el material sobre una superficie base dentro del contorno
 | `--base-raster` | casilla | desactivada | Escribe también un ráster con la superficie base. |
 | `--height-raster` | casilla | desactivada | Escribe también un ráster con la altura sobre la base. |
 
+## Vectorial · Capa y conversión
+
+### hipso grid
+
+Crea una malla de rectángulos o de hexágonos que cubre una capa, un ráster o una extensión, con el centro de cada celda en su tabla; opcionalmente solo donde hay unos polígonos
+
+**En la interfaz:** Vectorial → Capa → Crear malla. El método se explica en el apartado 9.1.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa o ráster cuya extensión cubre la malla (o `--extent`) |
+| `--extent` | texto o número | ninguno | La extensión a mano: X mínima, Y mínima, X máxima, Y máxima. Se puede repetir. |
+| `--cell` | texto o número | ninguno | Lado del rectángulo, o distancia entre los centros de hexágonos vecinos (unidades del mapa) **Obligatoria.** |
+| `--cell-y` | texto o número | ninguno | Altura del rectángulo, si no es igual al lado; no cuenta en los hexágonos. |
+| `--hexagons` | casilla | desactivada | Celdas hexagonales en lugar de rectangulares (con una punta hacia el norte) |
+| `--flat-top` | casilla | desactivada | Hexágonos con el lado plano hacia el norte, como los de QGIS (implica --hexagons); --cell es su altura. |
+| `--clip` | archivo o carpeta | ninguno | Capa de polígonos: solo las celdas cuyo centro cae dentro de alguno. |
+| `--touch` | casilla | desactivada | Con --clip: conservar las celdas que tocan los polígonos, no solo las de centro dentro. |
+| `--epsg` | texto o número | ninguno | Código EPSG de la malla, si la entrada no lo declara. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_malla.shp (con --extent, obligatorio) |
+
+### hipso table-to-points
+
+Convierte una tabla (CSV, texto o Excel) con columnas de coordenadas en una capa de puntos, con todas las columnas como atributos
+
+**En la interfaz:** Vectorial → Capa → Tabla a puntos. El método se explica en el apartado 9.1.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La tabla (.csv, .tsv, .txt o .xlsx) **Obligatoria.** |
+| `--x` | texto o número | ninguno | Columna de la X (por omisión se busca entre x, este, lon…) |
+| `--y` | texto o número | ninguno | Columna de la Y (por omisión se busca entre y, norte, lat…) |
+| `--epsg` | texto o número | ninguno | Código EPSG de las coordenadas (la tabla no lo dice) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_puntos.shp. |
+
+### hipso random-points
+
+Puntos aleatorios: dentro de los polígonos, a lo largo de las líneas o en la caja de unos puntos; con semilla, así que se repiten
+
+**En la interfaz:** Vectorial → Capa → Puntos aleatorios. El método se explica en el apartado 9.1.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa que da dónde caen (polígonos, líneas o puntos) **Obligatoria.** |
+| `--count` | texto o número | ninguno | Número de puntos: en total, repartidos según el área o la longitud de cada elemento (o por elemento con --per-feature) **Obligatoria.** |
+| `--per-feature` | casilla | desactivada | Pone --count puntos en cada elemento en lugar de repartirlos. |
+| `--min-distance` | número | `0` | Distancia mínima entre puntos (0: ninguna) |
+| `--seed` | número | `1` | Semilla del generador. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_aleatorios.<ext>. |
+
+### hipso regular-points
+
+Puntos regulares: una cuadrícula dentro de los polígonos, un punto cada cierta distancia a lo largo de las líneas o la cuadrícula en la caja de unos puntos
+
+**En la interfaz:** Vectorial → Capa → Puntos regulares. El método se explica en el apartado 9.1.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa que da dónde caen (polígonos, líneas o puntos) **Obligatoria.** |
+| `--spacing` | texto o número | ninguno | Separación entre puntos en las unidades de la capa. **Obligatoria.** |
+| `--spacing-y` | texto o número | ninguno | Separación en Y, si es otra que --spacing. |
+| `--centered` | casilla | desactivada | Desplaza medio paso: los puntos quedan en el centro de las celdas. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_regulares.<ext>. |
+
+### hipso polygons-to-lines
+
+Los contornos de una capa de polígonos como líneas: una por anillo, con los atributos del polígono y un campo HUECO
+
+**En la interfaz:** Vectorial → Conversión → Polígonos a líneas. El método se explica en el apartado 9.7.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos. **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de líneas; por defecto: <resultados>/<entrada>_lineas.shp. |
+
+### hipso lines-to-polygons
+
+Los polígonos que forman las líneas de una capa: se parten en sus cruces, se quitan los cabos sueltos y cada recinto cerrado es un polígono
+
+**En la interfaz:** Vectorial → Conversión → Líneas a polígonos. El método se explica en el apartado 9.7.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa de líneas. **Obligatoria.** |
+| `--tolerance` | texto o número | ninguno | Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_poligonos.shp. |
+
+### hipso vertices
+
+Los vértices de una capa de líneas o de polígonos como puntos, con los atributos del elemento y los campos PARTE y ORDEN
+
+**En la interfaz:** Vectorial → Conversión → Vértices a puntos. El método se explica en el apartado 9.7.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa de líneas o de polígonos. **Obligatoria.** |
+| `--ends-only` | casilla | desactivada | Solo el primer y el último vértice de cada línea. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de puntos; por defecto: <resultados>/<entrada>_vertices.shp. |
+
+### hipso cells-to-points
+
+Celdas de un ráster a puntos: uno en el centro de cada celda con valor, con el valor, la columna y la fila como atributos
+
+**En la interfaz:** Vectorial → Conversión → Celdas a puntos. El método se explica en el apartado 9.7.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | El ráster (un GeoTIFF) **Obligatoria.** |
+| `--min` | texto o número | ninguno | Solo las celdas con un valor de al menos este. |
+| `--max` | texto o número | ninguno | Solo las celdas con un valor de como mucho este. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_puntos.shp. |
+
+### hipso cells-to-polygons
+
+Celdas de un ráster a polígonos: un cuadrado por cada celda con valor, con el valor, la columna y la fila como atributos (para agrupar las celdas por clase, `vectorize`)
+
+**En la interfaz:** Vectorial → Conversión → Celdas a polígonos. El método se explica en el apartado 9.7.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | El ráster (un GeoTIFF) **Obligatoria.** |
+| `--min` | texto o número | ninguno | Solo las celdas con un valor de al menos este. |
+| `--max` | texto o número | ninguno | Solo las celdas con un valor de como mucho este. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_celdas.shp. |
+
+### hipso web-layers
+
+Lista lo que ofrece un servicio web WMS, WMTS o WFS (capas, sistemas de coordenadas y formatos)
+
+**En la interfaz:** Vectorial → Capa → Servicio web (lista las capas de un servicio). El método se explica en el apartado 9.1.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `URL` | texto o número | ninguno | La dirección del servicio (con o sin la petición GetCapabilities) **Obligatoria.** |
+
+### hipso wfs-download
+
+Descarga elementos de un servicio WFS como una capa GeoJSON (en longitud y latitud, o GML convertido)
+
+**En la interfaz:** Vectorial → Capa → Servicio web (descarga los elementos de un WFS). El método se explica en el apartado 9.1.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `URL` | texto o número | ninguno | La dirección del servicio WFS. **Obligatoria.** |
+| `--layer` | texto o número | ninguno | El tipo de elemento (nombre que da web-layers) **Obligatoria.** |
+| `--bbox` | texto o número | ninguno | Solo lo que cae en este cuadro de longitud y latitud: oeste,sur,este,norte. Se puede repetir. |
+| `--max` | texto o número | ninguno | Como máximo este número de elementos. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida (.geojson); por defecto: <resultados>/<tipo>.geojson junto al directorio actual. |
+
 ## Vectorial · Geometría y tabla
 
 ### hipso is-valid
@@ -1404,6 +1574,151 @@ Recorta una capa de puntos, líneas o polígonos con los polígonos de otra (con
 | `--erase` | casilla | desactivada | Borra lo que cubren los polígonos en lugar de conservarlo. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_recortada.<ext> (o _borrada) |
 
+### hipso bounding
+
+La envolvente mínima de una capa: convexa, rectángulo girado, círculo o caja, de toda la capa o de cada elemento
+
+**En la interfaz:** Vectorial → Geometría → Envolvente mínima. El método se explica en el apartado 9.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa de puntos, líneas o polígonos. **Obligatoria.** |
+| `--shape` | una de las opciones | `hull` | Qué envolvente se calcula. Valores: `hull`: El polígono convexo más pequeño que contiene los puntos; `rectangle`: El rectángulo girado de menor área; `circle`: El círculo más pequeño; `envelope`: El rectángulo alineado con los ejes (la caja). |
+| `--by-feature` | casilla | desactivada | Una envolvente por elemento, con sus atributos, en lugar de una para toda la capa. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_envolvente.shp. |
+
+### hipso split-polygons
+
+Divide los polígonos de una capa por donde los cruzan las líneas de otra; cada trozo conserva los atributos del polígono y gana un campo PARTE
+
+**En la interfaz:** Vectorial → Geometría → Dividir polígonos con líneas. El método se explica en el apartado 9.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos que se divide. **Obligatoria.** |
+| `--lines` | archivo o carpeta | ninguno | Capa de líneas con las que se divide. **Obligatoria.** |
+| `--tolerance` | texto o número | ninguno | Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_dividida.shp. |
+
+### hipso remove-holes
+
+Quita los huecos de los polígonos: todos o, con --max-area, solo los pequeños
+
+**En la interfaz:** Vectorial → Geometría → Quitar huecos. El método se explica en el apartado 9.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos. **Obligatoria.** |
+| `--max-area` | número | `0` | Quita solo los huecos de esta área (unidades del mapa al cuadrado) o menos; 0 los quita todos. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_sin_huecos.shp. |
+
+### hipso smooth
+
+Suaviza líneas y contornos de polígonos cortando esquinas (Chaikin): cada pasada casi duplica los vértices; las líneas conservan sus extremos
+
+**En la interfaz:** Vectorial → Geometría → Suavizar líneas. El método se explica en el apartado 9.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa de líneas o de polígonos. **Obligatoria.** |
+| `--iterations` | número | `2` | Pasadas de suavizado, de 1 a 8. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_suavizada.shp. |
+
+### hipso shape-metrics
+
+Añade a cada polígono de una capa sus índices de forma: área, perímetro, compacidad, dimensión fractal, ejes del rectángulo mínimo, elongación y radio de giro
+
+**En la interfaz:** Vectorial → Geometría → Métricas de forma. El método se explica en el apartado 9.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos (.shp, .geojson, .gpkg) **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<entrada>_forma.shp. |
+
+### hipso drape
+
+Pone altura a una capa: cada vértice toma el valor de un ráster (un MDT) en su posición, interpolado entre las cuatro celdas más próximas, y la capa se escribe como shapefile 3D
+
+**En la interfaz:** Vectorial → Geometría → Poner altura. El método se explica en el apartado 9.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa (puntos, líneas o polígonos), en el sistema del ráster. **Obligatoria.** |
+| `--raster` | archivo o carpeta | ninguno | El ráster del que sale la altura (un MDT, un MDS o cualquier otro) **Obligatoria.** |
+| `--offset` | número | `0` | Se suma a la altura de cada vértice (por ejemplo, la altura de un cable sobre el suelo) |
+| `--nearest` | casilla | desactivada | Toma el valor de la celda que contiene el vértice en lugar de interpolar entre las cuatro más próximas (como hace `Set Z value from raster` de QGIS) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile 3D; por defecto: <resultados>/<capa>_3d.shp. |
+
+### hipso concave-hull
+
+Casco cóncavo de los vértices de una capa: el contorno de su triangulación de Delaunay sin los triángulos de borde de lados largos. Sirve para la huella real de una nube de puntos de árboles, de una copa o de una parcela, donde el casco convexo sobrestima
+
+**En la interfaz:** Vectorial → Geometría → Casco cóncavo. El método se explica en el apartado 9.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa cuyos vértices se envuelven (puntos, líneas o polígonos) **Obligatoria.** |
+| `--ratio` | número | `0.3` | De 0 a 1: con 1 es el casco convexo y cuanto menor, más se ciñe a los puntos. Es la fracción de la diferencia entre el lado más largo y el más corto de la triangulación que se admite en el contorno. |
+| `--by` | texto o número | ninguno | Un casco por cada valor distinto de este campo. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_casco.<ext>. |
+
+### hipso explode
+
+Parte los elementos de varias partes en un elemento por parte, con los mismos atributos
+
+**En la interfaz:** panel lateral → Edición → Separar partes (sobre la selección); sobre una capa entera, la línea de comandos y el constructor de flujos. El método se explica en el apartado 9.3.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa (líneas o polígonos) **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_partes.<ext>. |
+
+### hipso transform-features
+
+Mueve, gira y escala los elementos de una capa (todos, o los que cumplen una expresión) alrededor del centro de ese conjunto
+
+**En la interfaz:** panel lateral → Edición → Transformar selección. El método se explica en el apartado 9.3.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa. **Obligatoria.** |
+| `--dx` | número | `0` | Desplazamiento en X, en las unidades de la capa. |
+| `--dy` | número | `0` | Desplazamiento en Y. |
+| `--angle` | número | `0` | Giro en grados, antihorario, alrededor del centro del conjunto. |
+| `--scale` | número | `1` | Factor de escala alrededor del centro del conjunto. |
+| `--where` | texto o número | ninguno | Solo se transforman los elementos que cumplen esta expresión. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_transformada.<ext>. |
+
+### hipso field-calc
+
+Calculadora de campos: añade (o rellena) un campo de una capa con el resultado de una expresión ($area, $length, overlay_*, rel_*, parent…); el resto de capas están a la vista de la expresión
+
+**En la interfaz:** panel lateral → Edición → Calculadora de campos. El método se explica en el apartado 9.3.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa a la que se añade el campo. **Obligatoria.** |
+| `--field` | texto o número | ninguno | El nombre del campo (si existe, se sobrescribe) **Obligatoria.** |
+| `--expression` | texto o número | ninguno | La expresión, por ejemplo: round($area / 10000, 2) **Obligatoria.** |
+| `--where` | texto o número | ninguno | Solo se calculan los elementos que cumplen esta otra expresión; el resto queda vacío. |
+| `--layer` | archivo o carpeta | ninguno | Otras capas que la expresión puede consultar. Se puede repetir. |
+| `--relation` | texto o número | ninguno | Una relación de uno a muchos, como NOMBRE=PADRE.campo>HIJA.campo. Se puede repetir. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_calculada.<ext>. |
+
+### hipso select-expression
+
+Selecciona por expresión: escribe solo los elementos de una capa para los que la expresión es verdadera
+
+**En la interfaz:** panel lateral → Edición → Seleccionar por expresión. El método se explica en el apartado 9.3.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa. **Obligatoria.** |
+| `--expression` | texto o número | ninguno | La expresión, por ejemplo: "altura" > 20 AND overlay_intersects('zonas') **Obligatoria.** |
+| `--layer` | archivo o carpeta | ninguno | Otras capas que la expresión puede consultar. Se puede repetir. |
+| `--relation` | texto o número | ninguno | Una relación de uno a muchos, como NOMBRE=PADRE.campo>HIJA.campo. Se puede repetir. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_seleccion.<ext>. |
+
 ### hipso extract
 
 Extrae los valores de uno o varios rásteres a una capa: un campo nuevo por banda con el valor bajo cada elemento (en el punto o en un punto interior de la línea o del polígono)
@@ -1473,6 +1788,7 @@ Estadísticas de un ráster (un CHM, un índice, un MDT) dentro de cada polígon
 | `--regions` | archivo o carpeta | ninguno | Los polígonos (.shp, .geojson, .gpkg), en el sistema del ráster. **Obligatoria.** |
 | `--prefix` | texto | ninguno | Prefijo de los campos nuevos (un campo de shapefile tiene como mucho 10 caracteres: `chm_` deja 6 para el estadístico, así que caben `stddev` y `median`) |
 | `--split-parts` | casilla | desactivada | Divide los elementos de varias partes en un polígono por parte. |
+| `--positions` | casilla | desactivada | Añade las coordenadas de la celda más baja y de la más alta de cada polígono (min_x, min_y, max_x, max_y), por ejemplo la posición de la cima de cada copa. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<ráster>_zonal.shp. |
 
 ### hipso buffer
@@ -1526,6 +1842,83 @@ Intersección de dos capas de polígonos: solo las piezas que están en las dos 
 | `SECOND` | archivo o carpeta | ninguno | La segunda capa de polígonos. **Obligatoria.** |
 | `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<primera>_interseccion.shp. |
+
+### hipso difference
+
+Diferencia de dos capas de polígonos: lo de la primera que no cubre la segunda (atributos de la primera)
+
+**En la interfaz:** Vectorial → Geoprocesos → Diferencia. El método se explica en el apartado 9.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `FIRST` | archivo o carpeta | ninguno | La primera capa de polígonos. **Obligatoria.** |
+| `SECOND` | archivo o carpeta | ninguno | La segunda capa de polígonos, la que se quita. **Obligatoria.** |
+| `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<primera>_diferencia.shp. |
+
+### hipso sym-difference
+
+Diferencia simétrica de dos capas de polígonos: lo que está en una y no en la otra
+
+**En la interfaz:** Vectorial → Geoprocesos → Diferencia simétrica. El método se explica en el apartado 9.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `FIRST` | archivo o carpeta | ninguno | La primera capa de polígonos. **Obligatoria.** |
+| `SECOND` | archivo o carpeta | ninguno | La segunda capa de polígonos. **Obligatoria.** |
+| `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<primera>_difsimetrica.shp. |
+
+### hipso centroids
+
+Un punto por elemento en su centroide (con todos los atributos)
+
+**En la interfaz:** Vectorial → Geoprocesos → Centroides. El método se explica en el apartado 9.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa (puntos, líneas o polígonos) **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_centroides.<ext>. |
+
+### hipso surface-points
+
+Un punto por elemento que siempre cae dentro de él (para polígonos cóncavos, donde el centroide puede quedar fuera)
+
+**En la interfaz:** Vectorial → Geoprocesos → Puntos en superficie. El método se explica en el apartado 9.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa (puntos, líneas o polígonos) **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_puntos_sup.<ext>. |
+
+### hipso spatial-join
+
+Une a los elementos de una capa los atributos de los de otra que cumplen una relación espacial
+
+**En la interfaz:** Vectorial → Geoprocesos → Unir por localización. El método se explica en el apartado 9.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `FIRST` | archivo o carpeta | ninguno | La capa a la que se unen los atributos. **Obligatoria.** |
+| `SECOND` | archivo o carpeta | ninguno | La capa de la que salen los atributos. **Obligatoria.** |
+| `--relation` | una de las opciones | `intersects` | Relación del elemento de la primera con los de la segunda. Valores: `intersects`: Intersecta con alguno; `within`: Está dentro de alguno; `contains`: Contiene a alguno; `touches`: Toca (solo el borde) a alguno; `crosses`: Cruza a alguno; `disjoint`: No toca a ninguno. |
+| `--mode` | una de las opciones | `first` | Qué campos se pasan. Valores: `first`: Los del primer elemento coincidente; `summary`: La suma y la media de los campos numéricos de todos los coincidentes. |
+| `--prefix` | texto | `b_` | Prefijo de los campos nuevos. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<primera>_unido.<ext>. |
+
+### hipso select-by-location
+
+Extrae de una capa los elementos que cumplen una relación espacial con los de otra
+
+**En la interfaz:** sin botón propio (la línea de comandos y el constructor de flujos). El método se explica en el apartado 9.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `FIRST` | archivo o carpeta | ninguno | La capa de la que se extrae. **Obligatoria.** |
+| `SECOND` | archivo o carpeta | ninguno | La capa con la que se compara. **Obligatoria.** |
+| `--relation` | una de las opciones | `intersects` | Relación del elemento de la primera con los de la segunda. Valores: `intersects`: Intersecta con alguno; `within`: Está dentro de alguno; `contains`: Contiene a alguno; `touches`: Toca (solo el borde) a alguno; `crosses`: Cruza a alguno; `disjoint`: No toca a ninguno. |
+| `--invert` | casilla | desactivada | Se quedan los que NO la cumplen. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<primera>_extraido.<ext>. |
 
 ### hipso voronoi
 
@@ -1589,6 +1982,50 @@ Convierte una capa vectorial entre shapefile y GeoJSON (según la extensión de 
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Un .shp (da un .geojson) o un .geojson (da un .shp) **Obligatoria.** |
 | `-o`, `--output` | archivo o carpeta | ninguno | Salida; por defecto: <resultados>/<entrada>.geojson o .shp (nunca un archivo existente) |
+
+## Vectorial · Consultas
+
+### hipso query
+
+Consulta SQL (SELECT con JOIN, WHERE, GROUP BY, ORDER BY y LIMIT) sobre una o varias capas
+
+**En la interfaz:** Vectorial → Consultas → Consulta SQL. El método se explica en el apartado 9.8.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `SQL` | texto o número | ninguno | La consulta, por ejemplo: SELECT p.nombre, count(*) AS n FROM parcelas p JOIN arboles a ON p.id = a.parcela GROUP BY p.nombre. **Obligatoria.** |
+| `--layer` | archivo o carpeta | ninguno | Las capas que se consultan (.shp, .gpkg, .geojson…); cada una se llama como su archivo, sin la extensión. **Obligatoria.** Se puede repetir. |
+| `--relation` | texto o número | ninguno | Una relación de uno a muchos para las funciones rel_* y parent, como NOMBRE=PADRE.campo>HIJA.campo. Se puede repetir. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Salida: un .csv o, si la consulta pide la geometría (SELECT *, …), una capa (.shp, .gpkg o .geojson); por defecto: <resultados>/consulta.csv. |
+
+### hipso group-stats
+
+Estadísticas por grupos de una capa: número, suma, media, mínimo, máximo… de campos numéricos
+
+**En la interfaz:** Vectorial → Consultas → Estadísticas por grupos. El método se explica en el apartado 9.8.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa (.shp, .gpkg o .geojson) **Obligatoria.** |
+| `--by` | texto o número | ninguno | Campos por los que agrupar (uno por cada valor distinto o combinación) Se puede repetir. |
+| `--values` | texto o número | ninguno | Campos numéricos que se resumen. **Obligatoria.** Se puede repetir. |
+| `--stats` | texto | `count,sum,avg,min,max` | Estadísticas: count, sum, avg, min, max, stddev, median, variance. Se puede repetir. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Tabla de salida (.csv); por defecto: <resultados>/<capa>_estadisticas.csv. |
+
+### hipso pivot
+
+Tabla dinámica de una capa: filas por unos campos, columnas por los valores de otro y un agregado en cada celda
+
+**En la interfaz:** Vectorial → Consultas → Tabla dinámica. El método se explica en el apartado 9.8.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa (.shp, .gpkg o .geojson) **Obligatoria.** |
+| `--rows` | texto o número | ninguno | Campos de las filas. **Obligatoria.** Se puede repetir. |
+| `--cols` | texto o número | ninguno | Campo cuyos valores forman las columnas. **Obligatoria.** |
+| `--value` | texto o número | ninguno | Campo que se agrega en cada celda (sin él, se cuentan los elementos) |
+| `--agg` | texto | `count` | Agregado: count, sum, avg, min, max, median, stddev. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Tabla de salida (.csv); por defecto: <resultados>/<capa>_dinamica.csv. |
 
 ## Datos, formatos y entregas
 
@@ -1670,6 +2107,18 @@ Dibuja una nube (planta, 3D o perfil) en un PNG, como hace el visor
 | `--shade` | texto o número | ninguno | Planta: TIN sombreado bajo los puntos, a partir de las clases dadas (p. ej. 2; vacío: todas) |
 | `--contours` | texto o número | ninguno | Planta: curvas de nivel cada tanto. |
 | `--class` | texto o número | ninguno | Clases que se dibujan: 2,5 o ~7,18. |
+
+### hipso grids
+
+Qué rejillas necesita pasar de un sistema de coordenadas a otro y dónde están; con --fetch, las descarga de la CDN de PROJ
+
+**En la interfaz:** Archivo → Ajustes → Rejillas de transformación (y la línea de comandos). El método se explica en el apartado 8.2.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `--from` | texto o número | ninguno | Sistema de origen (código EPSG o definición); sin él se listan los directorios de rejillas. |
+| `--to` | texto o número | ninguno | Sistema de destino (código EPSG o definición) |
+| `--fetch` | casilla | desactivada | Descarga las rejillas que faltan de la CDN de PROJ a la caché (hace falta red) |
 
 ## Flujos de trabajo
 

@@ -59,7 +59,7 @@ Las herramientas de la pestaña *LiDAR* que trabajan con nubes comparten la form
 
 #### Abrir (Ctrl+O)
 
-Es el primer icono de la cabecera (una carpeta). Abre nubes de puntos (LAS y LAZ, también COPC, PLY y E57), rásteres, imágenes y capas vectoriales, y los añade a lo que ya está abierto. También se pueden arrastrar a la ventana, y un proyecto `.hipso` arrastrado se abre como proyecto.
+Es el primer icono de la cabecera (una carpeta). Abre nubes de puntos (LAS y LAZ, también COPC, PLY y E57), escenas de Gaussian Splatting (PLY de 3DGS y `.splat`), rásteres, imágenes y capas vectoriales, y los añade a lo que ya está abierto. También se pueden arrastrar a la ventana, y un proyecto `.hipso` arrastrado se abre como proyecto.
 
 #### Guardar vista PNG
 
@@ -169,11 +169,15 @@ Al colorear por clasificación o por retorno, la planta y la vista 3D muestran u
 
 ##### Puntos (− y +)
 
-Los dos botones agrandan o encogen el punto en la planta y en la vista 3D. Los atajos son las teclas + y −, que cambian el tamaño del perfil si el cursor está sobre él.
+Los dos botones agrandan o encogen el punto en la planta y en la vista 3D, un quinto cada vez, y a su derecha se lee el tamaño respecto al que da el programa (100 %, entre 20 % y 800 %). El factor se aplica sobre el tamaño ya calculado con el espaciado de los puntos y con el tope de *Punto máx.*, y por eso cada pulsación se nota aunque el espaciado, y no un mínimo, sea lo que fije el tamaño; los tamaños son píxeles enteros, de modo que un punto de un píxel no baja de ahí. En la planta de una nube aérea, que cierra sola los huecos entre puntos, estos se funden y el tamaño apenas se aprecia. El valor se guarda en el proyecto. Los atajos son las teclas + y −, que cambian el tamaño del perfil si el cursor está sobre él.
 
 ##### Máx. puntos
 
 Debajo de *Puntos*, fija el máximo de millones de puntos que se cargan en pantalla, entre 0,5 y 200. Se escribe el valor y con Intro se recargan las nubes. Una nube mayor se decima de forma uniforme, y la decimación en uso (1 de cada *n*) aparece en la barra de estado. Al acercar, el programa lee a más detalle lo que cabe en la ventana (apartado 4.10).
+
+##### Visor de splats
+
+Debajo de *Máx. puntos*, abre o cierra la ventana donde se mira una escena de Gaussian Splatting. Con una escena seleccionada en *Contenido* abre esa; con varias abiertas y ninguna seleccionada, la primera; y sin ninguna pide el archivo (PLY de 3DGS, `.splat` o una nube LAS o LAZ, que se convierte al abrirla). La ventana es aparte, pero del mismo programa: sigue su tema y se cierra con él. Para convertir una nube que ya está cargada basta el botón derecho sobre ella en *Contenido* (*Ver en el visor de splats*). Se explica en el apartado *Visor de escenas de Gaussian Splatting* del capítulo 5.
 
 #### Vista → Navegación
 
@@ -236,6 +240,8 @@ Atajo T. Dibuja un TIN sombreado de las nubes en la planta; mientras está activ
 Dibuja curvas de nivel sobre el TIN, con la equidistancia fijada en el engranaje.
 
 #### Vista → Vista 3D
+
+La primera vez que se elige la vista *3D* en una sesión (desde cualquier otra ventana, no con *2D + perfil + 3D*), el programa activa los ajustes que dan a la nube el aspecto de un visor web: *Relieve* (a 0,4, si estaba apagado), *Cuadrados* con un *Punto máx.* de 4 y *Detalle por vista* con 12 millones de puntos. Este último solo empieza a leer cuando la copia COPC de la que lee está lista, y con una nube sin ella no hace nada. Después los ajustes son del usuario: se pueden quitar uno a uno, y volver a elegir el 3D no los toca.
 
 ##### Exageración
 
@@ -377,11 +383,11 @@ Se escribe una copia nueva (`…_crs`) y los puntos no cambian: solo cambia la c
 
 ##### Exportar puntos
 
-Saca los puntos a otro formato: LAZ (por defecto), LAS, texto con las columnas que se elijan o shapefile 3D, con filtro por clases, uno de cada *n* puntos y, si se marca *Normalizar*, alturas sobre el suelo. Con puntos seleccionados, exporta solo la selección. Método: apartado 7.1, *Exportar puntos*.
+Saca los puntos a otro formato: LAZ (por defecto), LAS, texto con las columnas que se elijan, shapefile 3D, COPC o escena de Gaussian Splatting, con filtro por clases, uno de cada *n* puntos y, si se marca *Normalizar*, alturas sobre el suelo. Con puntos seleccionados, exporta solo la selección. Método: apartado 7.1, *Exportar puntos*.
 
 | Control | Qué hace |
 |---|---|
-| Formato | *LAZ*, *LAS*, *Texto (ASCII)*, *Shapefile 3D* o *COPC*. |
+| Formato | *LAZ*, *LAS*, *Texto (ASCII)*, *Shapefile 3D*, *COPC* o *Gaussian Splatting* (apartado *Convertir una nube de puntos en escena*, capítulo 5). |
 | Salida | Nombre del archivo (o carpeta, con varias nubes); vacío, junto a cada nube. |
 | Normalizar | Exporta alturas sobre el suelo: a la cota de cada punto se le resta la del MDT de su nube. Sin MDT elegido, se usa el último calculado para cada nube, y los puntos fuera del MDT no se exportan. |
 | Columnas | En el texto, qué columnas se escriben y en qué orden (x, y, z, intensidad, retorno, número de retornos, clase, fuente, rojo, verde y azul). |
@@ -391,7 +397,7 @@ Saca los puntos a otro formato: LAZ (por defecto), LAS, texto con las columnas q
 | Un punto de cada | Conserva un punto de cada tantos. |
 | Clases | Qué clases se exportan (2,5 o ~7,18); vacío, todas. La ventana no ofrece filtro por retorno ni por cota: están en la orden `hipso export` (`--returns`, `--zmin`, `--zmax`). |
 
-La orden es `hipso export` (y `hipso copc` para el formato COPC).
+La orden es `hipso export` (y `hipso copc` para el formato COPC); con la extensión `.splat` en la salida escribe una escena de Gaussian Splatting.
 
 ##### Recortar con polígonos
 
@@ -936,7 +942,7 @@ Las opciones que la ventana no muestra (clases de cable y de poste, longitud y n
 
 ### 4.6 Pestaña Vectorial
 
-La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON y KML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene cuatro grupos: *Capa* (crear una capa y abrir su tabla), *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos, trazar paralelas y recortar), *Tabla* (lo que añade, une, divide, quita o renombra campos) y *Geoprocesos* (los procesos puros entre capas: zonal, búfer, disolver, unión y demás). Todas las herramientas de los grupos *Geometría*, *Tabla* y *Geoprocesos* abren su ventana, trabajan sobre capas ya cargadas o sobre archivos, y escriben una capa nueva sin modificar las originales. Las estadísticas de una capa o de un ráster (recuento, media, cuartiles, por grupos) ya no tienen botón en la cinta, sino que están en el **EDA** (*Archivo → Análisis → EDA*, capítulo 5); sus órdenes de la línea de comandos, `hipso summary` y `hipso rstats`, siguen igual.
+La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene seis grupos: *Capa* (crear una capa, una malla o una capa de puntos a partir de una tabla con coordenadas, añadir un servicio web y abrir su tabla), *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas y quitar huecos), *Conversión* (pasar polígonos a líneas, líneas a polígonos y vértices a puntos), *Consultas* (SQL, estadísticas por grupos, tablas dinámicas y relaciones entre tablas), *Tabla* (lo que añade, une, divide, quita o renombra campos) y *Geoprocesos* (los procesos puros entre capas: zonal, búfer, disolver, unión y demás). Todas las herramientas de los grupos *Geometría*, *Tabla* y *Geoprocesos* abren su ventana, trabajan sobre capas ya cargadas o sobre archivos, y escriben una capa nueva sin modificar las originales. Las estadísticas de una capa o de un ráster (recuento, media, cuartiles, por grupos) ya no tienen botón en la cinta, sino que están en el **EDA** (*Archivo → Análisis → EDA*, capítulo 5); sus órdenes de la línea de comandos, `hipso summary` y `hipso rstats`, siguen igual.
 
 Varias de estas ventanas se generan a partir de la orden de la línea de comandos y siguen la forma común descrita en el apartado 4.1. Su tabla de opciones da, en la primera columna, el rótulo que se lee en la ventana y, en la segunda, el nombre de la opción en la terminal y en los flujos.
 
@@ -957,6 +963,74 @@ La capa se crea vacía y se rellena con *Digitalizar* en el panel *Edición*. Lo
 ##### Tabla de atributos
 
 Abre la tabla de atributos de la capa vectorial elegida, acoplada bajo las vistas. Permite seleccionar, filtrar, ordenar y editar los elementos, y añadir, renombrar o eliminar campos. Método: apartado 9.2.
+
+##### Crear malla
+
+Crea una malla de rectángulos o de hexágonos que cubre una capa, un ráster o una extensión escrita, con el centro de cada celda en su tabla. Sirve para unidades de muestreo, teselas de trabajo y mapas de densidad. Método: apartado 9.1, *Crear malla*.
+
+Opciones de la ventana (orden `hipso grid`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa o ráster que cubre | `INPUT` | archivo | ninguno | Su extensión es la que cubre la malla; sin él hay que dar la extensión a mano. |
+| O una extensión | `--extent` | cuatro números | ninguno | X mínima, Y mínima, X máxima e Y máxima. |
+| Lado de la celda | `--cell` | número | ninguno | Lado del rectángulo o distancia entre los centros de hexágonos vecinos, en unidades del mapa. **Obligatoria.** |
+| Altura (si no es igual al lado) | `--cell-y` | número | el lado | Altura del rectángulo; no cuenta en los hexágonos. |
+| Celdas hexagonales | `--hexagons` | casilla | desactivada | Hexágonos con una punta al norte, sin huecos entre ellos. |
+| Hexágonos con el lado plano arriba | `--flat-top` | casilla | desactivada | Hexágonos con el lado plano al norte, como los de QGIS (implica hexágonos): `--cell` es su altura, las columnas impares bajan media celda y la malla da las mismas celdas que `Create grid` de QGIS. |
+| Solo donde hay estos polígonos | `--clip` | archivo | ninguno | Se queda con las celdas cuyo centro cae dentro de algún polígono. |
+| Conservar las que tocan los polígonos | `--touch` | casilla | desactivada | Con el recorte, también las celdas que solo tocan un polígono. |
+| Código EPSG | `--epsg` | número | el de la entrada | El sistema de coordenadas de la malla, si la entrada no lo declara. |
+
+##### Tabla a puntos
+
+Convierte una tabla (CSV, texto o Excel) con columnas de coordenadas en una capa de puntos, con todas las columnas como atributos. Sirve para cargar el GPS de campo o un inventario con coordenadas. Método: apartado 9.1, *Tabla a puntos*.
+
+Opciones de la ventana (orden `hipso table-to-points`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Tabla | `INPUT` | archivo | ninguno | La tabla. **Obligatoria.** |
+| Columna X | `--x` | columna | se busca | La columna de la X; por omisión, la primera entre `x`, `este`, `lon`… |
+| Columna Y | `--y` | columna | se busca | La columna de la Y; por omisión, la primera entre `y`, `norte`, `lat`… |
+| Código EPSG de las coordenadas | `--epsg` | número | ninguno | La tabla no dice su sistema de coordenadas: sin este código, la capa queda sin él. |
+
+##### Puntos aleatorios
+
+Reparte puntos al azar a partir de una capa: dentro de sus polígonos, a lo largo de sus líneas o en la caja de sus puntos. Método: apartado 9.1, *Puntos aleatorios*.
+
+Opciones de la ventana (orden `hipso random-points`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo | ninguno | La capa que da dónde caen los puntos. **Obligatoria.** |
+| Número de puntos | `--count` | número | ninguno | Los puntos que se reparten, en total (según el área o la longitud de cada elemento) o por elemento. **Obligatorio.** |
+| Por elemento | `--per-feature` | casilla | no | Pone `--count` puntos en cada elemento en lugar de repartirlos. |
+| Distancia mínima | `--min-distance` | número | 0 | Dos puntos nunca quedan más cerca que esto. |
+| Semilla | `--seed` | número | 1 | Con la misma semilla salen los mismos puntos. |
+
+##### Puntos regulares
+
+Reparte puntos a intervalos regulares: una cuadrícula dentro de los polígonos, un punto cada cierta distancia a lo largo de las líneas o la cuadrícula en la caja de unos puntos. Método: apartado 9.1, *Puntos regulares*.
+
+Opciones de la ventana (orden `hipso regular-points`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo | ninguno | La capa que da dónde caen los puntos. **Obligatoria.** |
+| Separación | `--spacing` | número | ninguno | Distancia entre puntos, en las unidades de la capa. **Obligatoria.** |
+| Separación en Y | `--spacing-y` | número | la misma | Otra separación en el eje Y. |
+| Centrar | `--centered` | casilla | no | Medio paso más allá: los puntos quedan en el centro de las celdas. |
+
+##### Servicio web
+
+Abre la ventana de servicios web (véase *Servicios web* en el apartado 4.10): añade al mapa una capa WMS, WMTS o de teselas XYZ, o descarga elementos de un WFS como capa vectorial.
+
+##### Sistema de la vista
+
+Cambia el sistema de coordenadas en el que se ve el mapa, que hasta entonces lo fijaba la primera nube o, sin nubes, la primera capa que se abría. También se abre con un clic en *Sistema:* de la barra de estado. En la ventana se escribe un código EPSG o se elige uno de los de las capas abiertas o de los habituales, y *Cambiar la vista* pasa al sistema nuevo todas las capas vectoriales, remuestrea los ráster y cambia la conversión de las imágenes; lo que se abra después se convierte a él. Los archivos no se modifican, y el sistema se guarda en el proyecto. Los ráster se remuestrean sobre la vista que ya se dibuja, así que no conviene encadenar muchos cambios; para un ráster nítido, ábrelo de nuevo.
+
+Con nubes abiertas se dibujan en sus propias coordenadas, así que para verlo todo en otro sistema hay que escribir una copia de cada una en él. El botón pasa a *Reproyectar las nubes…* y antes de escribir nada abre un aviso que lista cada nube con su sistema de origen y el nombre del archivo nuevo, y dice cuántos archivos LAZ se van a crear y cuánto ocuparán más o menos. Solo al aceptar se reproyectan; las copias sustituyen a las originales en la vista y en el proyecto, y las capas y los ráster abiertos se cargan de nuevo en el sistema nuevo. Los originales no se tocan. Solo se pasan nubes LAS y LAZ que declaran su sistema, y el destino ha de ser un sistema proyectado (en metros). Los puntos fuera del dominio del sistema nuevo se descartan y las alturas no cambian; para cambiar también las alturas usa *LiDAR → Reproyectar*. Las ediciones y las marcas hechas sobre las nubes abiertas no pasan a las copias, así que conviene guardarlas antes.
 
 #### Vectorial → Geometría
 
@@ -1001,6 +1075,64 @@ Opciones de la ventana (orden `hipso simplify`):
 
 El resultado es una capa nueva (`…_simplificada`). Las esquinas donde se juntan tres o más polígonos no se mueven.
 
+##### Envolvente mínima
+
+Calcula la envolvente mínima de una capa de puntos, líneas o polígonos: el polígono convexo que contiene todos los vértices, el rectángulo girado de menor área, el círculo más pequeño o la caja alineada con los ejes. Método: apartado 9.4, *Envolvente mínima*.
+
+Opciones de la ventana (orden `hipso bounding`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo | ninguno | La capa. **Obligatoria.** |
+| Envolvente | `--shape` | una de las opciones | `hull` | `hull` (convexa), `rectangle` (rectángulo girado), `circle` (círculo) o `envelope` (caja). |
+| Una por elemento | `--by-feature` | casilla | desactivada | Una envolvente por elemento, con sus atributos, en lugar de una para toda la capa. |
+
+##### Dividir polígonos con líneas
+
+Divide los polígonos de una capa por donde los cruzan las líneas de otra; cada trozo conserva los atributos del polígono y gana un campo `PARTE`. Método: apartado 9.4, *Dividir polígonos con líneas*.
+
+Opciones de la ventana (orden `hipso split-polygons`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Polígonos | `INPUT` | archivo | ninguno | La capa de polígonos que se divide. **Obligatoria.** |
+| Líneas con las que dividir | `--lines` | archivo | ninguno | La capa de líneas. **Obligatoria.** |
+| Tolerancia | `--tolerance` | número | 1 mm | Dos puntos, o un punto y una línea, a menos de esta distancia son lo mismo (0,001 en un sistema métrico, 0,00000001° en uno geográfico). |
+
+##### Quitar huecos
+
+Quita los huecos de los polígonos: todos o solo los pequeños. Método: apartado 9.4, *Quitar huecos*.
+
+Opciones de la ventana (orden `hipso remove-holes`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa de polígonos | `INPUT` | archivo | ninguno | La capa. **Obligatoria.** |
+| Área máxima del hueco (0: todos) | `--max-area` | número | `0` | Quita los huecos de esta área, en unidades del mapa al cuadrado, o menos; 0 los quita todos. |
+
+##### Suavizar líneas
+
+Suaviza líneas y contornos de polígonos cortando esquinas. Método: apartado 9.4, *Suavizar líneas*.
+
+Opciones de la ventana (orden `hipso smooth`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo | ninguno | La capa de líneas o de polígonos. **Obligatoria.** |
+| Pasadas | `--iterations` | número | `2` | De 1 a 8; cada pasada casi duplica los vértices. |
+
+##### Métricas de forma
+
+Añade a cada polígono de una capa sus índices de forma (área, perímetro, perímetro entre área, compacidad, dimensión fractal, ejes del rectángulo mínimo, elongación y radio de giro), con los que se comparan rodales, manchas de vegetación o parcelas. Método: apartado 9.4, *Métricas de forma*.
+
+Opciones de la ventana (orden `hipso shape-metrics`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa de polígonos | `INPUT` | archivo | ninguno | La capa de polígonos. **Obligatoria.** |
+
+El resultado es una capa nueva (`…_forma`) con los atributos de siempre y los diez campos nuevos.
+
 ##### Paralela
 
 Traza la paralela de cada línea a una distancia: positiva, a su izquierda según se recorre, y negativa, a su derecha. Método: apartado 9.4, *Paralela*.
@@ -1026,6 +1158,131 @@ Opciones de la ventana (orden `hipso clip-vector`):
 | Entrada | `INPUT` | archivo o carpeta | ninguno | La capa que recortar. **Obligatoria.** |
 | Polígonos | `--mask` | archivo o carpeta | ninguno | Los polígonos con los que recortar. **Obligatoria.** |
 | Borrar lo que cubren | `--erase` | casilla | desactivada | Borra lo que cubren los polígonos en lugar de conservarlo. |
+
+##### Poner altura
+
+Da a cada vértice de una capa de puntos, líneas o polígonos la altura de un ráster (un MDT, por ejemplo) y la escribe como shapefile 3D. Sirve para llevar a 3D tendidos, troncos o parcelas. Método: apartado 9.4, *Poner altura*.
+
+Opciones de la ventana (orden `hipso drape`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo | ninguno | La capa, en el sistema del ráster. **Obligatoria.** |
+| Ráster | `--raster` | archivo | ninguno | El ráster del que sale la altura. **Obligatorio.** |
+| Sumar a la altura | `--offset` | número | `0` | Se suma a la altura de cada vértice (la de un cable sobre el suelo, por ejemplo); admite valores negativos. |
+| Celda que contiene el vértice | `--nearest` | casilla | desactivada | Toma el valor de la celda en lugar de interpolar entre las cuatro más próximas; es lo que hace *Set Z value from raster* de QGIS. |
+
+##### Casco cóncavo
+
+Calcula el contorno de los vértices de una capa metiéndose en las entrantes, a diferencia del casco convexo (*Envolvente mínima*). Da la huella real de una nube de árboles, de una copa o de una parcela. Método: apartado 9.4, *Casco cóncavo*.
+
+Opciones de la ventana (orden `hipso concave-hull`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo | ninguno | Puntos, líneas o polígonos: se usan sus vértices. **Obligatoria.** |
+| Razón | `--ratio` | número | `0,3` | De 0 a 1: con 1 sale el casco convexo y cuanto menor, más se ciñe a los puntos. |
+| Un casco por cada valor de | `--by` | campo | ninguno | Con un campo, un casco para cada valor distinto. |
+
+El resultado es una capa de polígonos con el valor del campo, el área (`area`) y los vértices usados (`points`).
+
+#### Vectorial → Conversión
+
+##### Polígonos a líneas
+
+Convierte los contornos de una capa de polígonos en líneas: cada anillo es una línea cerrada con los atributos de su polígono y un campo `HUECO`. Método: apartado 9.7, *Polígonos a líneas*.
+
+Opciones de la ventana (orden `hipso polygons-to-lines`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa de polígonos | `INPUT` | archivo | ninguno | La capa. **Obligatoria.** |
+
+##### Líneas a polígonos
+
+Forma polígonos con las líneas de una capa. Método: apartado 9.7, *Líneas a polígonos*.
+
+Opciones de la ventana (orden `hipso lines-to-polygons`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa de líneas | `INPUT` | archivo | ninguno | La capa. **Obligatoria.** |
+| Tolerancia | `--tolerance` | número | 1 mm | Dos puntos, o un punto y una línea, a menos de esta distancia son lo mismo (0,001 en un sistema métrico, 0,00000001° en uno geográfico). |
+
+##### Vértices a puntos
+
+Convierte los vértices de una capa de líneas o de polígonos en puntos. Método: apartado 9.7, *Vértices a puntos*.
+
+Opciones de la ventana (orden `hipso vertices`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo | ninguno | La capa de líneas o de polígonos. **Obligatoria.** |
+| Solo los extremos | `--ends-only` | casilla | desactivada | Solo el primer y el último vértice de cada línea. |
+
+##### Celdas a puntos
+
+Convierte las celdas de un ráster en puntos: uno en el centro de cada celda con valor. Cada punto lleva el valor (`value`) y la columna y la fila de su celda (`col` y `row`, desde la esquina superior izquierda y empezando en 0). Sirve para muestrear en parcelas o llevar un ráster a otro programa. Método: apartado 9.7, *Celdas a puntos y a polígonos*.
+
+Opciones de la ventana (orden `hipso cells-to-points`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Ráster | `INPUT` | archivo | ninguno | El ráster (banda 1). **Obligatorio.** |
+| Valor mínimo | `--min` | número | ninguno | Solo las celdas con este valor o más. |
+| Valor máximo | `--max` | número | ninguno | Solo las celdas con este valor o menos. |
+
+##### Celdas a polígonos
+
+Convierte las celdas de un ráster en polígonos: un cuadrado por cada celda con valor, con los mismos campos que *Celdas a puntos*. Para juntar las celdas contiguas de una misma clase en un solo polígono, *Vectorizar*. Método: apartado 9.7, *Celdas a puntos y a polígonos*.
+
+Opciones de la ventana (orden `hipso cells-to-polygons`): las mismas que *Celdas a puntos*.
+
+#### Vectorial → Consultas
+
+Las cuatro herramientas son pestañas de una misma ventana, *Consultas y tablas*, que trabaja sobre las capas vectoriales abiertas (con sus ediciones sin guardar) y devuelve una tabla. La tabla se guarda como CSV y, si trae geometría, se añade al mapa como capa. Método: apartado 9.8.
+
+##### Consulta SQL
+
+Ejecuta un `SELECT` sobre las capas abiertas. A la derecha de la consulta están las capas con sus campos: un clic en un nombre lo escribe en la consulta. Se ejecuta con *Ejecutar* o con Ctrl + Intro.
+
+| Control | Qué hace |
+|---|---|
+| Consulta | El texto SQL: `SELECT … FROM "capa" [JOIN … ON a.x = b.y] [WHERE …] [GROUP BY …] [HAVING …] [ORDER BY …] [LIMIT n]`. |
+| *Guardar CSV…* | Guarda el resultado completo como CSV. |
+| *Añadir al mapa* | Con `*` o `geometry` en la consulta, el resultado lleva la geometría de la primera tabla y se añade como capa nueva. |
+
+##### Estadísticas por grupos
+
+Resume campos numéricos para cada valor, o combinación de valores, de otros campos: número, suma, media, mínimo, máximo, desviación típica, mediana y varianza. Escribe la consulta equivalente en la pestaña *Consulta SQL*, para que se pueda retocar.
+
+| Control | Qué hace |
+|---|---|
+| Capa | La capa que se resume. |
+| Agrupar por | Los campos que definen cada grupo. Sin ninguno, se resume la capa entera. |
+| Resumir | Los campos numéricos que se resumen. |
+| Estadísticas | Las que se calculan para cada campo. |
+
+##### Tabla dinámica
+
+Cruza dos campos: una fila por cada valor de los campos de las filas, una columna por cada valor distinto del campo de columnas, y en cada celda un agregado de un campo numérico (o el número de elementos). Añade una columna *Total* por fila. Un campo de columnas con más de 200 valores distintos se rechaza.
+
+| Control | Qué hace |
+|---|---|
+| Filas | Uno o más campos; cada combinación de valores es una fila. |
+| Columnas | El campo cuyos valores forman las columnas. |
+| Valor de cada celda | *Contar elementos* o un campo numérico, con su agregado: número, suma, media, mínimo, máximo, mediana o desviación típica. |
+
+##### Relaciones
+
+Una relación de uno a muchos une cada elemento de una capa, el padre, con las filas de otra, los hijos, que tienen su mismo valor en un campo (las parcelas y los árboles medidos en ellas, por ejemplo). Los valores se comparan sin distinguir mayúsculas y los números como números, de modo que `1` y `1.0` coinciden. Se guardan en el proyecto.
+
+| Control | Qué hace |
+|---|---|
+| Lista de relaciones | Nombre, campo del padre y campo de los hijos. *Explorar* muestra las filas hijas de un elemento padre, que se elige por su número; ✕ quita la relación. |
+| Nueva relación | Capa y campo del padre, capa y campo de los hijos y un nombre. |
+
+Una relación se usa en las expresiones de la calculadora de campos, en la selección por expresión, en las etiquetas y en las consultas, con las funciones `rel_count`, `rel_sum`, `rel_mean`, `rel_min`, `rel_max`, `rel_concat`, `parent` y `lookup` (apartado 9.3).
 
 #### Vectorial → Tabla
 
@@ -1093,8 +1350,9 @@ Para cada polígono resume las celdas de un ráster cuyo centro cae dentro de é
 | Ráster | El ráster cuyas celdas se resumen, de un archivo o de las capas cargadas. |
 | Capa | La capa de polígonos. |
 | Prefijo de los campos nuevos | Por ejemplo, `chm_` da `chm_mean`; un campo de shapefile tiene 10 caracteres como máximo. |
+| Añadir dónde están la celda más baja y la más alta | Cuatro campos más con las coordenadas del centro de cada una (`min_x`, `min_y`, `max_x`, `max_y`): la posición de la cima de cada copa, por ejemplo. |
 
-El resultado es una capa nueva con los campos originales y un campo más por estadístico (`count`, `min`, `max`, `mean`, `sum`, `stddev` y `median`). La orden es `hipso zonal`.
+El resultado es una capa nueva con los campos originales y un campo más por estadístico (`count`, `min`, `max`, `mean`, `sum`, `stddev` y `median`). La orden es `hipso zonal` (`--positions` añade las posiciones).
 
 ##### Búfer
 
@@ -1150,7 +1408,7 @@ A la primera capa le quita lo que cubre la segunda. Método: apartado 9.6, *Dife
 | Primera capa, Segunda capa | Las dos capas de polígonos. |
 | Reparar antes los polígonos no válidos | Corrige los polígonos inválidos antes de operar. |
 
-A la primera capa le quita lo que cubre la segunda; cada pieza que queda conserva los campos de la primera, y los polígonos cubiertos del todo desaparecen. Esta operación no tiene orden de la línea de comandos.
+A la primera capa le quita lo que cubre la segunda; cada pieza que queda conserva los campos de la primera, y los polígonos cubiertos del todo desaparecen. La orden es `hipso difference`.
 
 ##### Diferencia simétrica
 
@@ -1161,19 +1419,19 @@ Se queda con lo que está solo en una de las dos capas. Método: apartado 9.6, *
 | Primera capa, Segunda capa | Las dos capas de polígonos. |
 | Reparar antes los polígonos no válidos | Corrige los polígonos inválidos antes de operar. |
 
-Se queda con lo que está solo en una de las dos capas: lo de la primera con sus campos y lo de la segunda con los suyos precedidos por `b_`. Lo que está en las dos se descarta. No tiene orden de la línea de comandos.
+Se queda con lo que está solo en una de las dos capas: lo de la primera con sus campos y lo de la segunda con los suyos precedidos por `b_`. Lo que está en las dos se descarta. La orden es `hipso sym-difference`.
 
 ##### Centroides
 
 Una capa de puntos con el centroide de cada elemento. Método: apartado 9.6, *Centroides*.
 
-Elige la capa (de polígonos o de líneas) y escribe una capa de puntos con el centroide de cada elemento y sus mismos atributos. En un polígono cóncavo o con huecos el centroide puede caer fuera de él: para eso están los *Puntos en superficie*. No tiene orden de la línea de comandos.
+Elige la capa (de polígonos o de líneas) y escribe una capa de puntos con el centroide de cada elemento y sus mismos atributos. En un polígono cóncavo o con huecos el centroide puede caer fuera de él: para eso están los *Puntos en superficie*. La orden es `hipso centroids`.
 
 ##### Puntos en superficie
 
 Una capa de puntos con un punto que cae siempre dentro de cada polígono, a diferencia del centroide, que puede caer fuera en formas cóncavas. Método: apartado 9.6, *Puntos en superficie*.
 
-Elige la capa y escribe una capa de puntos con un punto que cae siempre dentro de cada polígono (o sobre cada línea), aunque sea cóncavo o tenga huecos, con los mismos atributos. Sirve para etiquetar o para extraer valores de un ráster. No tiene orden de la línea de comandos.
+Elige la capa y escribe una capa de puntos con un punto que cae siempre dentro de cada polígono (o sobre cada línea), aunque sea cóncavo o tenga huecos, con los mismos atributos. Sirve para etiquetar o para extraer valores de un ráster. La orden es `hipso surface-points`.
 
 ##### Unir por localización
 
@@ -1186,7 +1444,7 @@ Copia a cada elemento de la primera capa los atributos del elemento de la segund
 | Campos | *Los del primer coincidente* o *Suma y media de los numéricos* de todos los que coinciden. |
 | Prefijo de los campos nuevos | Prefijo con el que se copian los campos de la segunda capa. |
 
-Añade siempre `n_coinc` con cuántos elementos coinciden. No tiene orden de la línea de comandos.
+Añade siempre `n_coinc` con cuántos elementos coinciden. La orden es `hipso spatial-join`.
 
 ##### Voronoi
 
@@ -1315,7 +1573,7 @@ Pasa nubes y rásteres a otro sistema de coordenadas y, si se pide, cambia tambi
 | Aceptar aproximaciones | Sin ajuste de datum, o con la altura sin corregir donde no hay geoide. |
 | Aceptar una transformación menos precisa si falta la mejor | Por ejemplo, si falta una rejilla. Sin marcar, una transformación imprecisa se rechaza con un error. |
 
-Las rejillas de geoide y de datum se buscan en `HIPSO_GRID_DIR`, `PROJ_DATA` y `PROJ_LIB`; las de España vienen incluidas. Cada resultado se guarda junto al original como `<nombre>_epsg<código>`. La orden es `hipso reproject`.
+Las rejillas de geoide y de datum se buscan en `HIPSO_GRID_DIR`, `PROJ_DATA` y `PROJ_LIB`, en la carpeta de PROJ del usuario, en la caché de descargas y en los datos de PROJ de otros programas instalados (QGIS, Homebrew, los paquetes del sistema), que HIPSO encuentra solo; las de España vienen incluidas. Con `HIPSO_NETWORK=ON` (o en *Ajustes → Rejillas de transformación*), la que falta se descarga de la CDN de PROJ a la caché la primera vez que hace falta. `hipso grids --from 27700 --to 4326` dice qué transformaciones se consideran para el par, qué rejillas necesita cada una y cuáles faltan, y con `--fetch` descarga las que faltan; sin argumentos lista las carpetas de rejillas. Cada resultado se guarda junto al original como `<nombre>_epsg<código>`. La orden es `hipso reproject`.
 
 ##### Calculadora
 
@@ -1324,7 +1582,7 @@ Calcula una expresión celda a celda con varios rásteres (`A`, `B`, `C`… o la
 | Control | Qué hace |
 |---|---|
 | Rásteres | Lista de rásteres, que se llaman A, B, C… en el orden de la lista; una banda concreta es `A.2`. |
-| Expresión | Operaciones, comparaciones, funciones y condiciones, por ejemplo `if(A > 0, A - B, 0)`. Funciones: abs, sqrt, ln, log10, exp, pow, min, max, floor, ceil, round, sin, cos, tan, atan2, clamp, if e isnan; comparaciones, and, or, not, % y ^. Una celda vacía da vacío, salvo dentro de isnan(). |
+| Expresión | Operaciones, comparaciones, funciones y condiciones, por ejemplo `if(A > 0, A - B, 0)`. Funciones: abs, sqrt, ln, log10, exp, pow, min, max, floor, ceil, round, sin, cos, tan, atan2, clamp, if e isnan; para una pila de rásteres, sum, mean, median, range, std, percentile y count (apartado 8.2); comparaciones, and, or, not, % y ^. Una celda vacía da vacío, salvo dentro de isnan() y de las funciones con `nan`. |
 | Ejemplos | Carga una expresión de muestra: diferencia, máscara, quitar negativos, reescalar a 0–255, rellenar vacíos o NDVI de una imagen de cuatro bandas. |
 | Resultado | *Decimales*, *Enteros 0-255* o *Enteros 0-65535*. |
 | Es un ráster de clases | Las vistas reducidas no promedian. |
@@ -1460,8 +1718,11 @@ Los menús de *Análisis del terreno* abren una ventana con los mismos controles
 |---|---|---|
 | Grados, Porcentaje | Pendiente | Unidad de la pendiente. |
 | Dirección de la luz, Altura de la luz | Sombreado | Azimut en grados desde el norte en sentido horario (315 por defecto) y altura sobre el horizonte (45). |
-| Radio | Posición topográfica (TPI) | Radio del entorno en unidades del mapa (10). |
-| Superficie mínima que vierte | Red de drenaje, Subcuencas | Superficie drenada (m²) que forma un cauce (10 000). |
+| Radio | Posición topográfica (TPI), Apertura positiva, Apertura negativa, Factor de visión del cielo | Radio del entorno en unidades del mapa (10 en el TPI y 50 en el horizonte). |
+| Direcciones | Apertura positiva, Apertura negativa, Factor de visión del cielo | En cuántas direcciones mira cada celda: 8 (por defecto), 16 o 32. |
+| Superficie mínima que vierte | Red de drenaje, Subcuencas, Altura sobre el cauce | Superficie drenada (m²) que forma un cauce (10 000). |
+| Flujo multidireccional (Freeman), Exponente | Acumulación de flujo, Índice de humedad (TWI) | Reparte el agua de cada celda entre todas las vecinas más bajas, en proporción a la pendiente elevada al exponente (1,1 por defecto), en lugar de dársela toda a una (D8). |
+| Desbastar las depresiones con salida cerca, Profundidad máxima, Longitud máxima | Acumulación de flujo, TWI, Red de drenaje, Subcuencas, Altura sobre el cauce, MDT sin depresiones | Antes de rellenar, cada depresión de una celda se une con un canal mínimo a la primera celda más baja que encuentre a menos de la longitud máxima (100 m) sin rebajar nada más que la profundidad máxima (5 m). En *MDT sin depresiones (desbaste)* va siempre activado. |
 | Observador X / Y, Altura de los ojos, Altura a ver, Alcance | Cuenca visual | Posición del observador en coordenadas del mapa, altura del ojo (1,7 m), altura sobre el suelo que debe verse (0 m) y hasta dónde mira (1000). |
 | Bordes y huecos | Productos de ventana 3×3 | *Sin dato* (por defecto), *Repetir el borde* (da valor a las del borde) o *Rellenar con la celda central* (también a las vecinas de un hueco, aplanando la superficie ahí). |
 | Factor Z | Todos | Multiplica las alturas cuando no están en las unidades de la celda; 1 si están en metros. |
@@ -1470,11 +1731,11 @@ La orden es `hipso terrain`, con `--product` para elegir el producto.
 
 ##### Relieve
 
-Menú con *Pendiente* (inclinación en grados o porcentaje), *Orientación* (hacia dónde mira la ladera, en grados desde el norte) y *Sombreado* (iluminación con la dirección y la altura de luz que se elijan). Método: apartado 8.3, *Relieve*.
+Menú con *Pendiente* (inclinación en grados o porcentaje), *Orientación* (hacia dónde mira la ladera, en grados desde el norte), *Sombreado* (iluminación con la dirección y la altura de luz que se elijan), *Apertura positiva* (cuánto cielo ve cada celda, alta en cumbres), *Apertura negativa* (cuánto terreno la rodea por encima, alta en vaguadas) y *Factor de visión del cielo* (la fracción de cielo visible, de 0 a 1). Método: apartado 8.3, *Relieve*.
 
 ##### Forma del terreno
 
-Menú con *Curvatura en planta*, *Curvatura de perfil* y *Curvatura total* (positivas en cumbres y lomas, negativas en vaguadas), *Rugosidad* (diferencia entre la celda más alta y la más baja de la ventana de 3×3), *Índice de rugosidad (TRI)* (media de las diferencias con las ocho vecinas), *Posición topográfica (TPI)* (altura menos la media del círculo de radio dado) y *Crestas y drenaje* (traza las líneas de cresta o de drenaje). Método: apartado 8.3, *Forma del terreno*.
+Menú con *Curvatura en planta*, *Curvatura de perfil* y *Curvatura total* (positivas en cumbres y lomas, negativas en vaguadas), *Rugosidad* (diferencia entre la celda más alta y la más baja de la ventana de 3×3), *Índice de rugosidad (TRI)* (media de las diferencias con las ocho vecinas), *Posición topográfica (TPI)* (altura menos la media del círculo de radio dado), *Crestas y drenaje* (traza las líneas de cresta o de drenaje) y *Curva hipsométrica* (qué fracción del área queda por encima de cada altura, de todo el MDT o de cada polígono). Método: apartado 8.3, *Forma del terreno*.
 
 ###### Crestas y drenaje
 
@@ -1489,7 +1750,7 @@ Traza líneas 3D con el orden de Strahler (las cabeceras son 1; dos tramos del m
 
 ##### Hidrología
 
-Menú con *Profundidad de depresiones* (cuánto hay que rellenar cada depresión para que el agua salga), *Acumulación de flujo* (superficie que vierte a cada celda), *Índice de humedad (TWI)*, *Red de drenaje* (celdas por las que vierte al menos la superficie mínima indicada), *Subcuencas*, *Zonas encharcadas* (cada charco con su área, profundidad, volumen y cota de desborde) e *Inundación* (simula el agua de uno o varios niveles sobre el modelo). Método: apartado 8.3, *Hidrología*.
+Menú con *Profundidad de depresiones* (cuánto hay que rellenar cada depresión para que el agua salga), *Acumulación de flujo* (superficie que vierte a cada celda), *Índice de humedad (TWI)*, *Red de drenaje* (celdas por las que vierte al menos la superficie mínima indicada), *Subcuencas*, *MDT sin depresiones (desbaste)* (el modelo con las depresiones desbastadas y rellenadas), *Altura sobre el cauce (HAND)* (lo que sube cada celda sobre el cauce al que drena), *Zonas encharcadas* (cada charco con su área, profundidad, volumen y cota de desborde) e *Inundación* (simula el agua de uno o varios niveles sobre el modelo). Método: apartado 8.3, *Hidrología*.
 
 ###### Zonas encharcadas
 
@@ -1600,7 +1861,7 @@ Guarda el flujo en su archivo, o pide uno si aún no lo tiene.
 
 ##### Ejemplos
 
-Botón con menú. Carga uno de los seis flujos que trae el programa: *MDT, CHM y árboles*, *MDT y derivados del terreno*, *Volumen de acopios*, *Inventario por área*, *Cambio entre dos fechas* y *Estadística por rodales*. Son el mejor punto de partida porque se ven funcionar enseguida; se explican en *Flujos de ejemplo*.
+Botón con menú. Carga uno de los diecisiete flujos que trae el programa. Los seis primeros son *MDT, CHM y árboles*, *MDT y derivados del terreno*, *Volumen de acopios*, *Inventario por área*, *Cambio entre dos fechas* y *Estadística por rodales*; los once siguientes, *Clasificar y modelos de superficie*, *Entrega de la nube*, *Control de calidad del MDT*, *Estructura del dosel*, *Huecos del dosel*, *Árboles en 3D*, *Rodalización por objetos*, *Afección sobre rodales*, *Aptitud por pendientes*, *Hidrología* y *Desmonte y terraplén*. Son el mejor punto de partida porque se ven funcionar enseguida; los de los dos primeros grupos están en `docs/recetas/flujos` y `docs/recetas/flujos-extra`.
 
 ##### Guardar flujo como…
 
@@ -1669,8 +1930,9 @@ Un clic selecciona la fila y un doble clic hace zoom a ella. Con el ratón encim
 | Capa vectorial | *Zoom a la capa*, *Tabla de atributos*, *Editar esta capa*, *Guardar*, *Guardar como…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Imagen | *Zoom a la capa*, *Bandas e índices…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Ráster de una banda | *Zoom a la capa*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
+| Escena de Gaussian Splatting | *Abrir el visor*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Grupo de nubes | *Subir en el orden de dibujo*, *Bajar en el orden de dibujo*, *Ver todas*, *Zoom a todas las nubes* y *Cerrar todas las nubes*. |
-| Una nube | *Zoom a esta tesela*, *Ver solo esta nube*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Cerrar esta nube*. |
+| Una nube | *Zoom a esta tesela*, *Ver solo esta nube*, *Ver en el visor de splats*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Cerrar esta nube*. |
 | Varias capas seleccionadas | *Mostrar*, *Ocultar*, *Zoom a las capas*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*, sobre todas a la vez. |
 
 Un aviso (⚠) delante del nombre indica que la capa o la nube está en otro sistema de coordenadas, y al dejar el ratón encima se dice cuál. Un lápiz (✎) marca la capa que se está editando.
@@ -1772,7 +2034,7 @@ Con una capa vectorial el panel tiene cuatro grupos.
 
 *Capa* tiene *Nueva capa*, *Guardar* (con un asterisco si hay cambios sin guardar) y *Guardar como…*.
 
-*Edición* tiene tres herramientas, *Digitalizar* (dibuja elementos nuevos; sobre una capa de polígonos, un trazo además los adosa o los corta), *Vértices* (se arrastra un vértice, el doble clic sobre un lado crea uno nuevo y el botón derecho sobre un vértice lo quita) y *Mover* (se arrastran los elementos seleccionados, o el que está bajo el cursor). Dos casillas controlan el ajuste del cursor: *Ajustar a vértices* y *Ajustar a bordes* (el punto salta al borde más cercano de cualquier capa visible, aunque no haya un vértice allí). *Reformar*, con *Digitalizar* sobre polígonos, sustituye el tramo más corto del contorno por un trazo que lo cruza dos o más veces (corta una esquina o añade un saliente). *Deshacer* y *Rehacer* recorren las ediciones de la capa.
+*Edición* tiene tres herramientas, *Digitalizar* (dibuja elementos nuevos; sobre una capa de polígonos, un trazo además los adosa o los corta), *Vértices* (se arrastra un vértice, el doble clic sobre un lado crea uno nuevo y el botón derecho sobre un vértice lo quita) y *Mover* (se arrastran los elementos seleccionados, o el que está bajo el cursor). El ajuste del cursor se controla con la casilla *Ajuste* y el desplegable *A qué se ajusta* (vértices, extremos de las líneas, intersecciones, puntos medios, centros y bordes, y a qué capas: todas las visibles, solo la activa o las que se marquen), y un marcador con el nombre de a qué se ajusta sigue al cursor. *Forma* cambia lo que se dibuja con *Digitalizar* en capas de líneas y de polígonos: libre, rectángulo, rectángulo girado o círculo. *Reformar*, con *Digitalizar* sobre polígonos, sustituye el tramo más corto del contorno por un trazo que lo cruza dos o más veces (corta una esquina o añade un saliente). *Deshacer* y *Rehacer* recorren las ediciones de la capa.
 
 *Selección* tiene *Seleccionar* (por rectángulo), *Seleccionar todo*, *Invertir selección*, *Limpiar selección*, *Seleccionar por localización* (los elementos que intersectan, están dentro de, contienen, tocan o cruzan a los de otra capa) y *Seleccionar por expresión* (una expresión sobre los campos).
 
@@ -1815,7 +2077,9 @@ Se selecciona los elementos para los que la expresión es verdadera. Usa los cam
 
 Se puede deshacer.
 
-###### Comprobar topología
+##**En la línea de comandos**, lo que hace la tabla y la selección tiene orden propia: `hipso field-calc` (calculadora de campos, con `--where` para limitarla a los elementos que cumplen una expresión y `--layer` para que la expresión vea otras capas), `hipso select-expression` (escribe solo los elementos que cumplen la expresión), `hipso select-by-location` (los que cumplen una relación espacial con los de otra capa, o los que no con `--invert`), `hipso explode` (un elemento por parte) y `hipso transform-features` (mover, girar y escalar alrededor del centro del conjunto, todo o `--where`).
+
+#### Comprobar topología
 
 | Control | Qué hace |
 |---|---|
@@ -1837,7 +2101,7 @@ La orden es `hipso fix-topology`, que escribe una capa nueva en lugar de cambiar
 
 #### Panel → Simbología
 
-Muestra cómo se dibuja la capa elegida en *Contenido*, con una pestaña distinta según su tipo.
+Muestra cómo se dibuja la capa elegida en *Contenido*, con una pestaña distinta según su tipo. Con una escena de Gaussian Splatting muestra los mismos controles que la barra de su ventana (eje vertical, tamaño y opacidad mínima) y el botón *Abrir el visor*.
 
 ##### Simbología de una capa vectorial
 
@@ -1859,7 +2123,8 @@ La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en 
 | Aspecto | Grosor (líneas y polígonos) | Grosor del trazo; en un polígono, 0 es sin borde. |
 | Aspecto | Relleno (polígonos) | Opacidad del relleno de los polígonos. |
 | Etiquetas | Campo | Campo cuyo valor se escribe sobre cada elemento; *Sin etiquetas* las quita. |
-| Etiquetas | Tamaño, color y Halo | Tamaño del texto, su color y un halo claro alrededor que lo hace legible sobre cualquier fondo. |
+| Etiquetas | Tamaño, color y Halo | Tamaño del texto, su color y un halo oscuro alrededor que lo hace legible sobre cualquier fondo. Con el tema oscuro el texto es blanco y no lleva halo. |
+| Etiquetas | Reglas | Una expresión que da el texto en lugar del campo; qué hacer cuando dos etiquetas se pisan (*Ocultar las que se pisan*, *Probar otras posiciones* o *Permitir que se pisen*); un campo que da la prioridad (se colocan antes y ganan los de mayor valor); los polígonos más grandes primero; solo si el texto cabe en el polígono; no repetir el mismo texto; y en líneas, seguir el trazo girando el texto. Las etiquetas de todas las capas comparten sitio: una capa no tapa las de otra que se dibujó antes. |
 
 ##### Simbología de una imagen
 
@@ -1956,6 +2221,25 @@ Se enciende y se apaga en el panel *Contenido*, con la casilla de la última fil
 Hay además dos mapas de **Sentinel-2 reciente**, de uso libre: *color natural* (bandas B04, B03 y B02) e *infrarrojo color* (B08, B04 y B03, donde la vegetación sana se ve roja). Son un mosaico de las escenas de los últimos 60 días con menos del 10 % de nubes, la más reciente encima, servido por el Microsoft Planetary Computer a partir de los datos abiertos de Copernicus Sentinel; no hace falta clave. El primer uso de cada sesión prepara el mosaico (el mapa dice «preparando el mosaico reciente de Sentinel-2…», y si falla lo reintenta a los 60 segundos), y la imagen llega hasta el nivel de zoom 15 (unos 5 m por píxel en el ecuador; los píxeles de Sentinel-2 son de 10 m), de modo que más cerca solo se amplía. La mención de Copernicus Sentinel se dibuja en el mapa.
 
 Las teselas se descargan en segundo plano de los servidores del proveedor (con el mapa apagado no se descarga nada), con el nombre del programa en la petición y como mucho dos descargas a la vez. Se guardan una semana en la carpeta de caché del sistema (en macOS, `~/Library/Caches/HIPSO/tiles`), por lo que se reutilizan sin conexión; *Inicio → Ajustes → Borrar caché* las elimina. El crédito del proveedor se dibuja en la esquina del mapa. Conviene respetar los términos de cada proveedor, y en particular OpenStreetMap no admite descargas masivas.
+
+#### Servicios web
+
+Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes de mapa pedidas por zona), WMTS (teselas ya hechas), WFS (elementos vectoriales) y teselas XYZ con una dirección propia. Se añaden con *Vectorial → Capa → Servicio web*, o con el botón *＋ Servicio web…* que hay bajo *Mapa base* en el panel *Contenido*. La ventana pide solo la dirección del servicio; HIPSO le pide sus capacidades (`GetCapabilities`), reconoce si es WMS, WMTS o WFS y lista lo que ofrece. Las normas que se siguen son el WMS 1.1.1 y 1.3.0 (OGC 06-042), el WMTS 1.0.0 (OGC 07-057r7) y el WFS 1.1.0 y 2.0 (OGC 09-025r2).
+
+| Control | Qué hace |
+|---|---|
+| *WMS · WMTS · WFS* | Dirección del servicio y botón *Conectar*. Una lista con las capas, que se filtra por nombre o título; al elegir una se ven su resumen y sus opciones. |
+| Estilo y formato | Los que ofrece la capa. El PNG se prefiere porque admite transparencia. |
+| Teselas (WMTS) | Los conjuntos de teselas en Web Mercator con teselas de 256 píxeles, que son los que se pueden dibujar en el mapa. |
+| *Añadir al mapa* | Añade la capa de teselas: aparece en *Contenido* con su casilla, su opacidad y flechas para subirla o bajarla, y se guarda en el proyecto. |
+| Máximo de elementos y *Solo lo que se ve* (WFS) | Cuántos elementos se piden y si se limitan a la zona de la vista. |
+| *Descargar como capa…* (WFS) | Pide los elementos, los guarda como un archivo GeoJSON y lo abre como una capa vectorial editable. |
+| *Teselas XYZ* | Un nombre y una dirección con `{z}`, `{x}` y `{y}`, o con `{bbox}` para un WMS que se arma a mano. |
+| *Mis servicios* | Lista de lo que se ha añadido, para reutilizarlo en otras sesiones. |
+
+Una capa WMS o WMTS se dibuja en Web Mercator (EPSG:3857) igual que el mapa base y se coloca en el sistema de la vista, por lo que este debe estar definido. Si un WMS no ofrece Web Mercator, la ventana lo dice y la capa no se puede añadir. Cada tesela de un WMS es una petición `GetMap` de 256 × 256 píxeles con la extensión de esa tesela. Las teselas se guardan una semana en la misma caché que las del mapa base, y solo una imagen entra en ella: si el servidor contesta con un aviso de error, este se muestra bajo la capa y no se guarda.
+
+Un WFS responde en GeoJSON cuando el servicio lo ofrece y, si no, en GML, que es lo único que dan la mayoría de los servicios oficiales (los de INSPIRE). HIPSO lee GML 2 y 3 (puntos, líneas y polígonos con huecos, y sus colecciones) y respeta el orden de los ejes: con un sistema nombrado como `urn:ogc:def:crs:EPSG::4258` las coordenadas geográficas vienen en latitud y longitud, y se ponen al derecho. Los atributos anidados se aplanan en un campo por hoja. Desde la terminal, `hipso web-layers` lista lo que ofrece un servicio y `hipso wfs-download` descarga elementos.
 
 #### Capas en otros sistemas de coordenadas
 
@@ -2170,6 +2454,46 @@ El **EDA** (*Archivo → Análisis → EDA*) es un dock acoplado bajo las vistas
 #### Guardar los gráficos
 
 Cada gráfico se guarda como imagen PNG con el botón derecho sobre él (*Guardar esta imagen…* o *Guardar los tres gráficos…*) o con el menú *Guardar imagen* de la barra. La imagen es la que se ve en pantalla, sin los bordes del dock.
+
+### Visor de escenas de Gaussian Splatting
+
+Una escena de Gaussian Splatting (Kerbl et al., 2023) representa un lugar con millones de gaussianas 3D, cada una con su posición, su forma (una escala y un giro, es decir, una elipsoide), su color y su opacidad. Programas de entrenamiento las obtienen a partir de fotografías. HIPSO no las entrena: las muestra. Lo que sigue explica cómo se abren, cómo se miran, qué ajustes tienen y cómo se obtiene una escena a partir de una nube de puntos.
+
+#### Abrir una escena
+
+Se abre con *Abrir* (Ctrl+O), con *Visor de splats* en *Vista → Visualización* o arrastrándola a la ventana. Se admiten el PLY de 3DGS, que es el que escriben los programas de entrenamiento, y el formato `.splat`, de 32 bytes por gaussiana. De un PLY solo se usa el color de grado cero de los armónicos esféricos, que es el color medio de la gaussiana, sin los reflejos que cambian con el punto de vista. La escena aparece como una capa más en *Contenido* (con su propio icono), se puede ocultar, quitar y guardar en el proyecto, y su ventana se abre sola al terminar de leerla. Un `.splat` de seis millones de gaussianas se lee en una décima de segundo en un Apple M4.
+
+El dibujo lo hace la tarjeta gráfica, de modo que necesita el renderizador wgpu, que es el de por defecto (apartado 4.11). Con OpenGL la escena no se abre y el registro lo dice. Cada gaussiana ocupa 76 bytes en la tarjeta (40 de sus datos, 4 de su lugar en el orden y 32 de su proyección), así que el límite lo pone la memoria de la tarjeta; el programa pide a esta el máximo tamaño de búfer que admite y avisa si la escena no cabe.
+
+#### Navegación
+
+La ventana usa los mismos gestos que la vista 3D: el botón izquierdo gira, el derecho y el central desplazan en el plano de la pantalla, la rueda acerca, Mayús con el izquierdo desplaza, Ctrl con el izquierdo acerca, las flechas y RePág y AvPág hacen lo mismo con el teclado, y un doble clic (o Inicio) encuadra la escena. El encuadre no usa la caja que envuelve a todas las gaussianas, porque las escenas entrenadas llevan gaussianas sueltas muy lejos que la harían enorme: usa la mediana de las posiciones y un percentil de su distancia a ella.
+
+#### Aspecto de la escena
+
+| Control | Qué hace |
+|---|---|
+| Eje vertical | Qué eje de la escena apunta hacia arriba: *−Y (la Y hacia abajo)*, que es lo que traen las escenas entrenadas con fotogrametría y el valor por defecto, *Y* o *Z*. El `.splat` que escribe HIPSO a partir de una nube ya viene con la Y hacia abajo. |
+| Tamaño | Escala de todas las gaussianas (de 0,1 a 4). 1 es el tamaño con que se entrenó la escena; menos deja ver el interior de lo difuso. |
+| Opacidad mínima | Las gaussianas menos opacas que este valor no se dibujan: limpia la niebla y las manchas sueltas. |
+| Tamaño máx. | Las gaussianas mayores que este porcentaje del radio de la escena no se dibujan (por omisión el 5 %; con 0, *sin límite*, se ve todo). Son las manchas enormes del cielo y los flotantes de las escenas entrenadas al aire libre, que desde una cámara cualquiera tapan lo demás: en la escena *train* (Tanks and Temples) el 1 % mayor pasa de 5,5 % del radio, y quitarlo basta para ver el tren, mientras que en *garden* y en las nubes convertidas apenas se pierde nada. El tamaño de una gaussiana es la raíz de la traza de su covarianza, que no baja de su desviación mayor. |
+| Encuadrar | Vuelve a la vista inicial. |
+
+La barra está arriba de la ventana y los mismos controles están en la pestaña *Simbología* de la capa. Ocultar la capa en *Contenido* vacía la ventana sin cerrarla. El proyecto guarda, además de la ruta, estos ajustes, la posición de la cámara y si la ventana estaba abierta.
+
+#### Convertir una nube de puntos en escena
+
+Para mirar una nube sin más, no hace falta escribir ningún archivo: *Ver en el visor de splats*, en el menú del botón derecho de una nube en *Contenido*, o *Visor de splats* eligiendo un LAS o un LAZ, la convierten en memoria y abren la ventana. Sin ruido ni puntos retenidos y, si la nube pasa de 6 millones de puntos, con uno de cada tantos (el registro dice cuántos), para que la escena se mueva con soltura. Para guardarla, con todos los puntos que se quieran:
+
+Una nube LiDAR o fotogramétrica no es una escena entrenada, pero se puede ver con el mismo visor: *Exportar puntos* en formato *Gaussian Splatting*, o `hipso export nube.laz -o escena.splat`, escribe cada punto como una gaussiana redonda y casi opaca. Su radio sigue a la distancia al vecino más cercano (0,9 de ella, acotada entre un cuarto y cinco veces la mediana), de manera que donde la nube es densa las gaussianas son pequeñas y donde es rala son grandes, y la superficie se ve continua. El color es el del punto, o una rampa de elevación si la nube no lo trae. Los filtros de *Exportar puntos* valen igual (clases, uno de cada *n* puntos, alturas sobre el suelo), y son la manera de reducir una nube grande: la escena admite 40 millones de gaussianas y la conversión guarda la nube entera en memoria, unos 70 bytes por punto. Las posiciones se escriben respecto al centro de la nube, porque una coordenada de mapa no cabe en un número de 32 bits sin perder los decímetros.
+
+El vecino más cercano se busca en una rejilla de celdas cuyo lado se ajusta para que haya entre 1,5 y 4 puntos por celda ocupada, y se miran las 27 celdas de alrededor. Es un cálculo aproximado, pensado para dar un radio razonable y no para medir el espaciado.
+
+#### Rendimiento
+
+El programa ordena las gaussianas por profundidad en un hilo aparte cada vez que gira la cámara (una escena de 5,8 millones se ordena en unos 10 ms), y mientras llega el orden nuevo sigue dibujando con el anterior. Un desplazamiento de la cámara no cambia el orden. Con la tarjeta, un primer paso proyecta cada gaussiana a su elipse en pantalla y un segundo las dibuja de atrás adelante, mezcladas con transparencia. Medido con `--splat-bench`, que gira la cámara sin parar durante ocho segundos, en una ventana de 1 100 × 720 puntos (2 200 × 1 440 píxeles) en un Apple M4: una escena de 1,0 millones de gaussianas (*train*) se dibuja a 60 fotogramas por segundo, el tope de la pantalla, y una de 5,8 millones (*garden*) a 13. Con la escena grande el coste está en el relleno y la mezcla de los fragmentos, no en la proyección ni en el orden, y por ahora no se reduce la resolución mientras se mueve la cámara.
+
+Las dos escenas de la medida son modelos públicos ya entrenados (las escenas *train*, de Tanks and Temples, y *garden*, de Mip-NeRF 360), que se usan solo para probar y no se distribuyen con el programa.
 
 ## 6. Edición de nubes de puntos
 
@@ -3124,7 +3448,9 @@ Calcula una expresión celda a celda sobre uno o varios rásteres, que se llaman
 
 La expresión admite números, las operaciones `+ - * / % ^`, las comparaciones (`< <= > >= == !=`), `and`, `or`, `not` y las funciones `abs`, `sqrt`, `ln`, `log10`, `exp`, `pow`, `min`, `max`, `floor`, `ceil`, `round`, `sin`, `cos`, `tan`, `atan2`, `clamp`, `if` e `isnan`. Verdadero vale 1, falso vale 0, y cualquier valor distinto de 0 cuenta como verdadero. La precedencia es la habitual: `-2^2` es `-(2^2)`, `2^3^2` es `2^(3^2)`, y `not` se une como el signo menos, de modo que `not A > 0` es `(not A) > 0`.
 
-Una celda vacía da un resultado vacío, salvo dentro de `isnan()`, y una división por cero también. La ventana trae un menú de *Ejemplos* (diferencia, máscara, quitar los valores negativos, reescalar a 0–255, rellenar los vacíos de A con B y NDVI).
+Una celda vacía da un resultado vacío, salvo dentro de `isnan()`, y una división por cero también.
+
+Para resumir una pila de rásteres (varios años de un MDT o un CHM, varias pasadas) hay funciones que toman los valores de la misma celda en cada ráster: `sum`, `mean`, `median`, `range` (máximo menos mínimo), `std` (desviación típica de población), `percentile(p, A, B, C…)` (el primer argumento es el percentil, de 0 a 100, y el cuantil se interpola entre los dos valores más próximos, como NumPy y R) y `count` (cuántos rásteres tienen valor en la celda). Como `min` y `max`, devuelven vacío si algún ráster tiene la celda vacía; con `nan` delante (`nanmean`, `nanmedian`, `nanrange`, `nanstd`, `nansum`, `nanpercentile`) omiten las vacías y calculan con las que tienen valor, y solo dan vacío si no queda ninguna. `count` siempre omite las vacías. Por ejemplo, la mediana de tres MDT ignorando los huecos es `nanmedian(A, B, C)`, y el rango de alturas de cinco fechas, `range(A, B, C, D, E)`. Se calculan por franjas, como el resto de la calculadora, así que la memoria no depende del tamaño de los rásteres. La ventana trae un menú de *Ejemplos* (diferencia, máscara, quitar los valores negativos, reescalar a 0–255, rellenar los vacíos de A con B y NDVI).
 
 Admite **cualquier número de rásteres a la vez** (se han probado cuatro, con huecos y con celdas distintas, contra numpy: una celda vacía en cualquiera de ellos vacía el resultado de las ramas que la leen). Los rásteres deben tener las mismas celdas. Si no las tienen, se rechaza, salvo que se marque ponerlos sobre las del primero (`--align`, con el remuestreo que se elija); si están en otro sistema de coordenadas, se reproyectan al del primero en el mismo paso (apartado 8.1, *Igualar rásteres*). El resultado es decimal de 32 bits o entero de 8 o de 16 bits (`--dtype f32|u8|u16`), y con un ráster de clases conviene marcar la casilla que evita que las vistas reducidas promedien (`--nearest`).
 
@@ -3207,10 +3533,15 @@ Pendiente, orientación y sombreado describen la inclinación del terreno y cóm
 | Pendiente | Inclinación en grados o porcentaje (Horn, 1981; ventana de 3×3). Base de casi todo lo demás: accesos, erosión, tipos de estación |
 | Orientación | Hacia dónde mira la ladera, en grados desde el norte; las celdas llanas quedan vacías. Solana y umbría |
 | Sombreado | Iluminación 0–255 con la dirección y la altura de la luz que se elijan (315° y 45° por defecto). Sirve para ver el MDT y detectar defectos |
+| Apertura positiva | Cuánto cielo ve la celda (Yokoyama et al., 2002): el promedio, en las direcciones, de 90° menos el ángulo del horizonte sobre la horizontal, hasta el radio. 90° en el llano, más en cumbres y lomas, menos en hondonadas. No depende de la luz, por lo que no deja zonas oscuras donde el sombreado las dejaría |
+| Apertura negativa | Lo mismo sobre el terreno invertido: 90° más el ángulo del horizonte más bajo. Alta en vaguadas, hoyos y zanjas, baja en cumbres; sirve para ver cauces, caminos hundidos y huellas del pasado en un MDT de LiDAR |
+| Factor de visión del cielo | La fracción de cielo visible (Zakšek et al., 2011): `1 − sen(ángulo del horizonte)` promediado en las direcciones, con el horizonte nunca por debajo de la horizontal. 1 con el cielo entero a la vista, hacia 0 en un barranco estrecho. En un bosque da, sobre el modelo de la superficie, una idea de la luz que llega al suelo |
+
+El horizonte de cada celda se busca en 8 direcciones (16 o 32 si se piden) hasta el radio, que se elige en metros y suele ser de 20 a 100 veces la celda: un radio mayor ve horizontes más lejanos, pero tarda más, porque el coste crece con el radio dividido entre la celda. Un rayo se corta al salir del ráster o al llegar a una celda sin dato, y una celda sin ninguna dirección con datos queda vacía. En un MDT de 4 millones de celdas (0,5 m) con radio de 50 m tardan menos de un segundo, y funcionan también por franjas con rásteres mayores que la memoria.
 
 #### Forma del terreno
 
-Las curvaturas y los índices de rugosidad describen la forma local, y *Crestas y drenaje* la convierte en líneas.
+Las curvaturas y los índices de rugosidad describen la forma local, *Crestas y drenaje* la convierte en líneas y la *Curva hipsométrica* resume cómo se reparte el área entre las cotas.
 
 | Producto | Qué es y cuándo sirve |
 |---|---|
@@ -3219,7 +3550,7 @@ Las curvaturas y los índices de rugosidad describen la forma local, y *Crestas 
 | Curvatura total | La curvatura de la superficie en conjunto, en 1/m |
 | Rugosidad | Diferencia entre la celda más alta y la más baja de la ventana de 3×3 |
 | Índice de rugosidad (TRI) | Media de las diferencias con las ocho vecinas (Wilson et al., 2007) |
-| Posición topográfica (TPI) | Altura menos la media del círculo de radio dado (Weiss, 2001): positivo en lomas, negativo en vaguadas. Se calcula con sumas acumuladas por fila, así que un radio grande apenas cuesta más. El resultado depende del radio: conviene probarlo a varias escalas |
+| Posición topográfica (TPI) | Altura menos la media del círculo de radio dado (Weiss, 2001): positivo en lomas, negativo en vaguadas. Se calcula con sumas acumuladas por fila, así que un radio grande apenas cuesta más. El radio no se redondea a celdas: una celda cuenta si su centro está a esa distancia o menos (con 1,5 celdas son las ocho vecinas, como el TPI de GDAL). En el borde del ráster y junto a los huecos la celda queda sin valor, como en `gdaldem TPI`; con `--edges repeat` o `--edges center` se promedian las celdas que hay. El resultado depende del radio: conviene probarlo a varias escalas |
 
 ##### Crestas y drenaje
 
@@ -3229,17 +3560,41 @@ La red se corta en tramos, de una cabecera o una confluencia a la siguiente, y c
 
 Se ajustan la superficie mínima que recoge, la longitud mínima de un tramo y el suavizado (pasadas de Chaikin; 0 sigue las celdas). En una cresta o un cauce perfectamente llano, con cotas iguales a lo largo de la línea, el flujo se reparte por el centro y la línea sale en dos mitades que se tocan allí. El resultado es `…_crestas.shp` o `…_drenaje.shp`. En la línea de comandos: `hipso ridges mdt.tif --drainage --min-area 1000`.
 
+##### Curva hipsométrica
+
+Resume cómo se reparte la superficie entre las cotas de un MDT, de todo él o de cada polígono de una capa (un rodal, una cuenca, una finca). Para cada zona da la fracción del área que queda a cada altura o por encima de ella, con el eje de alturas dividido en el número de intervalos que se pida (100 por defecto), y la *integral hipsométrica* (Strahler, 1952), el área bajo la curva con los dos ejes llevados a 0–1, que se calcula como `(media − mínima) / (máxima − mínima)` (Pike y Wilson, 1971). Cerca de 1, casi toda la superficie está alta (una meseta joven); cerca de 0, está baja (un relieve muy erosionado); alrededor de 0,5, el reparto es uniforme.
+
+| En la ventana | Opción | Qué hace |
+|---|---|---|
+| MDT | `INPUT` | El modelo del terreno. **Obligatorio.** |
+| Polígonos (opcional) | `--zones` | Una curva por polígono; sin capa, una del MDT entero. Una celda cuenta en una zona cuando su centro está dentro del polígono. |
+| Campo con el nombre de la zona | `--name-field` | Da nombre a cada zona; sin campo, su número. |
+| Intervalos de altura | `--bins` | De 10 a 1 000 (100). |
+| Factor Z | `--z-factor` | Multiplica las alturas cuando no están en metros. |
+
+El resultado es una tabla CSV (`…_hipsometria`) con una fila por zona y punto de la curva (`Zona`, `Altura`, `Altura_rel`, `Area_rel_sobre` y `Area`), y el registro da, de cada zona, el área, las alturas mínima, máxima y media y la integral. Una zona llana no tiene integral. La orden es `hipso hypsometry`.
+
 #### Hidrología
 
-Todo parte del modelo rellenado y de las direcciones de flujo D8.
+Todo parte del modelo rellenado y de las direcciones de flujo D8, y dos opciones cambian cómo: el reparto multidireccional del agua en *Acumulación de flujo* y el *Índice de humedad (TWI)*, y el desbaste de las depresiones antes de rellenar (apartado *Reparto del flujo y desbaste de depresiones*).
 
 | Producto | Qué es y cuándo sirve |
 |---|---|
 | Profundidad de depresiones | Cuánto hay que rellenar cada depresión para que el agua salga del modelo (Priority-Flood, Barnes et al., 2014); sirve también para detectar defectos del MDT |
-| Acumulación de flujo | Superficie (m²) que vierte a cada celda, con direcciones D8 (O'Callaghan y Mark, 1984) sobre el modelo ya rellenado |
+| Acumulación de flujo | Superficie (m²) que vierte a cada celda, con direcciones D8 (O'Callaghan y Mark, 1984) sobre el modelo ya rellenado, o con el reparto multidireccional de Freeman (1991) |
 | Índice de humedad (TWI) | `ln(a / tan β)` (Beven y Kirkby, 1979): alto donde el agua se acumula y la pendiente es baja |
 | Red de drenaje | Celdas por las que vierte al menos la superficie mínima indicada (en hectáreas) |
 | Subcuencas | Cuenca de cada tramo de la red (de una cabecera o confluencia a la siguiente confluencia), numeradas desde 1 |
+| MDT sin depresiones (desbaste) | El modelo con las depresiones de una celda desbastadas (Lindsay y Dhun, 2015; Lindsay, 2016) y las demás rellenadas: un MDT corregido para seguir el agua |
+| Altura sobre el cauce (HAND) | Lo que sube cada celda sobre el cauce al que drena (Nobre et al., 2011): 0 en el cauce y, en la ladera, la diferencia de cota con la primera celda de la red a la que llega el agua siguiendo D8. Sirve para delimitar zonas de riesgo de inundación y de suelos que se anegan, que no se ven con la pendiente |
+
+##### Reparto del flujo y desbaste de depresiones
+
+Con D8 toda el agua de una celda baja por la vecina de mayor descenso: las redes salen limpias, pero en una ladera llana o convexa el agua no se dispersa y se junta en líneas que no son reales. Con *Flujo multidireccional (Freeman)* el agua baja por todas las vecinas más bajas, en proporción a su pendiente elevada al exponente (1,1 en Freeman, 1991); en las laderas se dispersa y en los valles se reúne. La superficie drenada así es la de una celda y todas sus vecinas más altas repartidas, de modo que toda la que entra en el ráster sale por su borde (se comprueba en las pruebas del programa). En el TWI, la superficie por metro de curva de nivel sale de ese reparto y la pendiente es la media de las de las vecinas más bajas ponderada igual (Quinn et al., 1991, ponderan por la longitud de contorno; aquí se pondera por la pendiente). La *Red de drenaje*, las *Subcuencas* y la *Altura sobre el cauce* siguen siempre las direcciones D8, aunque se pida el reparto multidireccional.
+
+Rellenar todas las depresiones sube cada una hasta su borde, lo que cuelma un cauce que pasa bajo un puente, una alcantarilla o un terraplén mal clasificado en el LiDAR. Con *Desbastar las depresiones con salida cerca*, de cada depresión de una celda (rodeada de ocho celdas más altas) se busca el camino de menor coste hasta una celda más baja que ella o hasta el borde del mapa, donde el coste de pasar por una celda es lo que sube sobre la depresión, y se excava un canal por ese camino hasta la altura de la depresión (con un descenso mínimo para que el agua avance), sin subir ninguna celda. Es la idea de Lindsay y Dhun (2015) y de Lindsay (2016). Las depresiones que no tienen salida a menos de la *Longitud máxima*, o a las que solo se llega por terreno que habría que bajar más de la *Profundidad máxima*, se dejan y se rellenan después: por eso el resultado nunca tiene depresiones. Valores de partida: 5 m y 100 m, que conviene bajar en un MDT de ladera y subir en uno con terraplenes grandes.
+
+Dos limitaciones. Solo se desbastan las depresiones de una celda, que son las más frecuentes en un MDT de LiDAR; las de fondo llano, de varias celdas iguales, las rellena la inundación como siempre. Y el borde del ráster cuenta como salida sin mirar su cota: una depresión cuya única salida cercana está en el borde puede excavar un canal hacia él, que la profundidad máxima limita. En la línea de comandos: `hipso terrain mdt.tif --product flow-accumulation --multidirectional --breach`, y con `--product breached` se escribe el MDT corregido.
 
 ##### Zonas encharcadas
 
@@ -3337,6 +3692,24 @@ La simbología puede ser de color único, por categorías (cada valor tiene su b
 
 *Vectorial → Capa → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Digitalizar* (apartado 9.3), y se guarda como shapefile, GeoJSON o GeoPackage, según la extensión que se elija, con la proyección de la nube.
 
+#### Crear malla
+
+Una malla es una capa de polígonos que cubre una extensión con celdas iguales: rectángulos (cuadrados si no se da otra altura) o hexágonos. Cada celda trae `ID`, `COLUMNA` y `FILA` (contadas desde el noroeste) y las coordenadas `X`, `Y` de su centro. La extensión sale de una capa, de un ráster o de cuatro números, y la malla la cubre entera, de modo que la última fila y columna pueden sobresalir si la extensión no es múltiplo de la celda. Con una capa de polígonos de recorte solo quedan las celdas cuyo centro cae dentro de alguno (o, marcando *Conservar las que tocan los polígonos*, las que los tocan); se pide así para repartir unidades de muestreo solo por una finca o un rodal.
+
+Los hexágonos se disponen con una punta hacia el norte, las filas alternadas media celda (con `--flat-top`, con el lado plano hacia el norte y las columnas alternadas, como en QGIS), de modo que no dejan huecos ni se solapan; su tamaño es la distancia entre los centros de dos vecinos de una misma fila, y cada hexágono mide `(√3 / 2)·d²`. Frente a los cuadrados, todos los vecinos de un hexágono están a la misma distancia, lo que da un muestreo y unas estadísticas de vecindad más parejos (Birch et al., 2007). Una malla no puede pasar de 5 millones de celdas: con más, el programa pide celdas mayores o una extensión menor. La orden es `hipso grid`.
+
+#### Tabla a puntos
+
+Pasa una tabla con coordenadas a una capa de puntos: cada fila con su X y su Y es un punto, y todas las columnas, incluidas las de coordenadas, quedan como atributos. Las columnas se eligen en las listas de la ventana o, si no, se buscan entre los nombres habituales (`x`, `coord_x`, `este`, `easting`, `lon`, `longitude`…; `y`, `coord_y`, `norte`, `northing`, `lat`, `latitude`…). Admiten coma o punto decimal, y con las dos a la vez (`1.234,5`) la última es la decimal. Las filas sin las dos coordenadas se dejan fuera y se cuentan en el informe. La tabla no dice en qué sistema están las coordenadas: sin el *Código EPSG* la capa queda sin sistema, y las herramientas que combinan capas lo avisarán al compararla con otras. La orden es `hipso table-to-points`.
+
+#### Puntos aleatorios
+
+*Puntos aleatorios* (`hipso random-points`) reparte puntos al azar. En una capa de polígonos caen dentro de ellos; el total se reparte entre los polígonos en proporción a su área (el método del mayor resto, de modo que suman exactamente el total), o se pone el mismo número en cada uno con *Por elemento*. En una capa de líneas se reparten a lo largo de ellas, en proporción a su longitud; en una de puntos caen en su caja. Una distancia mínima descarta los puntos que quedarían demasiado cerca de otro ya puesto. Cada punto lleva su número (`id`) y el del elemento en el que cae (`orig`). El generador es propio y se inicia con una semilla, de modo que la misma orden da siempre los mismos puntos. Si el espacio no da para tantos puntos con esa distancia, se escriben los que caben.
+
+#### Puntos regulares
+
+*Puntos regulares* (`hipso regular-points`) pone puntos en una cuadrícula regular dentro de los polígonos (los que quedan sobre el borde no cuentan), uno cada separación a lo largo de las líneas, o la cuadrícula completa sobre la caja de una capa de puntos. La cuadrícula parte de la esquina inferior izquierda de la caja de la capa; QGIS la parte de la superior izquierda, así que los puntos coinciden en X y se desplazan en Y cuando la altura de la caja no es múltiplo de la separación. Con *Centrar* los puntos quedan en el centro de las celdas. Cada punto lleva su número (`id`) y el del elemento en el que cae (`orig`).
+
 #### Tipos de campo
 
 Cada campo de una capa vectorial tiene un tipo, que se elige al crear la capa (*Nueva capa*) o el campo (*Añadir campo* en la tabla de atributos) y se muestra al pasar el ratón por el encabezado de la columna. Los tipos son:
@@ -3369,6 +3742,14 @@ Al dejar de editar una capa con cambios, la ventana *Cambios en la capa* ofrece 
 #### Capas grandes
 
 Una capa con muchos objetos (más de 4 000, o más de 150 000 vértices) se dibuja como una sola imagen en lugar de un dibujo por objeto, y por ello el coste depende del tamaño de la pantalla y no del número de vértices. Mientras se mueve la vista se desplaza y escala la última imagen, y se redibuja cuando la vista lleva un instante quieta. Un shapefile de 41 mil objetos pasó de 4,5 GB de memoria a 233 MB y dejó de colgar el equipo. Para seleccionar y consultar, las capas usan un índice espacial R-tree en memoria.
+
+#### Servicio web
+
+Un servicio WMS devuelve una imagen del mapa para la extensión que se le pide. HIPSO lo usa como el mapa base: pide a la vista las teselas de Web Mercator de 256 píxeles que la cubren y, para cada una, hace una petición `GetMap` en EPSG:3857 con su extensión, de modo que las teselas encajan y se reutilizan de la caché. Un WMTS ya sirve teselas hechas: se pide cada una por su nivel, columna y fila, por parámetros o por la ruta que da el servicio, y solo valen los conjuntos de teselas en Web Mercator cuyos niveles son los zooms de siempre (cada uno con la mitad de escala que el anterior). Un WFS devuelve elementos: se piden en GeoJSON, en longitud y latitud, si el servicio lo ofrece y, si no, en GML, en el sistema propio de la capa (véase *GML* en el capítulo 10); el cuadro de la zona se manda con el orden de ejes que corresponde a cada formato. La ventana de servicios web está descrita en el apartado 4.10.
+
+#### Etiquetas y reglas de solape
+
+Las etiquetas de una capa se colocan una a una, en un orden: el de la capa o, si se elige un campo de prioridad, de mayor a menor valor (y en polígonos, los más grandes primero si se pide). Cada etiqueta busca su sitio y la regla de solape dice qué pasa cuando ese sitio ya lo ocupa otra, de esta o de cualquier capa dibujada antes: *Ocultar las que se pisan* deja fuera la que llega después; *Probar otras posiciones* busca otro sitio (alrededor de un punto, a lo largo de una línea, algo más arriba o abajo en un polígono) y solo la deja fuera si no hay ninguno libre; *Permitir que se pisen* las dibuja todas. Hay además tres filtros: no repetir el mismo texto, etiquetar un polígono solo si el texto cabe en su ancho y, en líneas, escribir el texto girado siguiendo el trazo (siempre legible, de izquierda a derecha). El texto sale de un campo o de una expresión de la calculadora de campos, con sus variables y funciones.
 
 ### 9.2 Tabla de atributos
 
@@ -3433,9 +3814,24 @@ Dibujar, seleccionar y retocar elementos se hace sobre la capa abierta, desde el
 
 La edición de elementos está en el panel lateral, pestaña *Edición*, con la capa vectorial elegida en *Contenido*. *Digitalizar* dibuja elementos nuevos en la capa activa, un clic por vértice, con ajuste a los vértices de las capas visibles; Intro termina el elemento, Retroceso quita el último vértice y Esc cancela el trazo. *Vértices* permite arrastrar un vértice, crear uno nuevo con un doble clic sobre un lado y quitarlo con el botón derecho. Ctrl+Z deshace y Ctrl+Y rehace. Los controles del panel se listan en el apartado 4.9.
 
-#### Ajustar a bordes
+#### Ajuste del cursor
 
-*Ajustar a bordes* es una casilla junto a *Ajustar a vértices*: al digitalizar o mover vértices, el punto salta a la posición más cercana de un borde de cualquier capa visible, aunque en ese lugar no haya un vértice. Si hay un vértice a tiro, manda sobre el borde.
+Al digitalizar y al mover vértices, el cursor salta a un punto de las capas visibles cuando está a menos de diez píxeles de él. El desplegable *A qué se ajusta* del panel *Edición* elige las clases de punto:
+
+| Clase | Marcador | A qué salta |
+|---|---|---|
+| Vértice | Cuadrado | Cualquier vértice de una línea o un polígono. |
+| Extremo | Cuadrado con un punto | El primer y el último punto de cada línea. |
+| Intersección | Aspa | Donde se cruzan dos segmentos, aunque no haya un vértice allí; también un lazo de un mismo elemento. |
+| Punto medio | Triángulo | El punto medio de cada segmento. |
+| Centro | Círculo con un punto | El centroide de un polígono y el punto de media longitud de una línea. |
+| Borde | Rombo | Cualquier punto de un segmento, solo cuando no hay ningún otro punto a tiro. |
+
+Entre varios puntos a tiro gana el más cercano; si empatan, el de la clase que da más precisión (intersección, vértice, extremo, punto medio, centro). Más abajo, el desplegable elige a qué capas: *Todas las visibles*, *Solo la capa activa* o una a una. El elemento que se está moviendo no cuenta para sí mismo. Por defecto están activos los vértices, los extremos y las intersecciones.
+
+#### Rectángulo, rectángulo girado y círculo
+
+El desplegable *Forma* de *Edición* cambia lo que hace *Digitalizar* en capas de líneas y de polígonos (en una de puntos, cada clic es un punto). El rectángulo se dibuja con dos clics en esquinas opuestas, el rectángulo girado con tres (los dos extremos de un lado y un punto que da el ancho, a uno u otro lado de ese lado) y el círculo con dos (el centro y un punto de la circunferencia). Mientras se dibuja se ve la forma con el cursor; un doble clic en el mismo punto no cuenta, y el botón derecho o Esc la cancelan. El círculo es un polígono de 96 lados con sus vértices sobre la circunferencia, y sus clics se ajustan como cualquier otro punto.
 
 #### Adosar y cortar polígonos
 
@@ -3469,6 +3865,8 @@ En el panel *Edición* con una capa vectorial elegida, *Unir seleccionados* une 
 
 *Calculadora de campos…* rellena un campo (que se crea si no existe) con una expresión, en todos los elementos o solo en los seleccionados. La expresión admite números, textos entre comillas simples, campos (`"especie"`, o el nombre a secas), las variables `$area`, `$perimeter`, `$length`, `$x`, `$y`, `$id` y `$npoints`, las operaciones `+ - * / % ^`, `||` para unir textos, comparaciones, `and`, `or` y `not`, los valores `true` y `false`, y las funciones `round`, `floor`, `ceil`, `abs`, `sqrt`, `ln`, `log10`, `pow`, `min`, `max`, `upper`, `lower`, `trim`, `len`, `concat`, `left`, `right`, `substr`, `replace`, `if` y `coalesce`, y para las fechas `date('2025-03-31')`, `today()`, `year`, `month` y `day`. Cada campo se lee **según su tipo**: los números como números, las fechas como fechas (se comparan por día, también con un texto que se lea como fecha, `fecha > '2025-01-01'`; una fecha más o menos días es una fecha, y la resta de dos fechas da días), los campos sí/no como verdadero o falso, y los de texto y los hipervínculos como texto (`"codigo" = 7` no selecciona un código `007`, y `'10'` va antes que `'7'`). Un valor vacío sigue vacío sea cual sea el tipo. Si el campo ya existe se respeta su tipo y cada valor se comprueba contra él (un texto en un campo numérico, o un decimal en un campo entero, da un error con el número de fila y no cambia nada; `round()` lo resuelve); si el campo se crea, toma el tipo de los valores (fecha, sí/no, entero, decimal o texto). Por ejemplo, `$area / 10000` da la superficie en hectáreas en un sistema proyectado. Las superficies y longitudes están en las unidades de la capa. *Probar* muestra el resultado en las tres primeras filas sin cambiar nada, y si la expresión falla en alguna fila no se modifica ninguna.
 
+Las expresiones, la selección por expresión, las etiquetas y las consultas SQL ven también las demás capas abiertas y las relaciones. **Funciones espaciales**, que miran lo que hay en otra capa (se nombra entre comillas): `overlay_intersects('capa')`, `overlay_within`, `overlay_contains`, `overlay_touches`, `overlay_crosses` y `overlay_disjoint` dan sí o no; con un campo como segundo argumento, `overlay_intersects('capa', campo)` da el valor de ese campo en el primer elemento que cumple. `overlay_count`, `overlay_sum`, `overlay_mean`, `overlay_min`, `overlay_max` y `overlay_concat` agregan un campo de los elementos que intersectan; `overlay_nearest('capa', campo)` da el campo del elemento más cercano y `distance_to('capa')` la distancia al más cercano; `area_overlap('capa')` es la superficie compartida con una capa de polígonos y `length_inside('capa')` la longitud de una línea que cae dentro de ellos. **Funciones de relación**, desde el padre: `rel_count('relación')`, `rel_sum('relación', campo)`, `rel_mean`, `rel_min`, `rel_max`, `rel_concat('relación', campo, separador)` y `rel_first`; desde un hijo, `parent('relación', campo)` da el campo del padre; y `lookup('capa', campo_clave, valor, campo)` busca un valor en otra capa. **Variables** nuevas: `$xmin`, `$xmax`, `$ymin`, `$ymax` y `$num_parts`. Los nombres de campo admiten `tabla.campo`. **Agregados** de un grupo de filas, para las consultas: `count`, `sum`, `avg`, `min`, `max`, `stddev`, `variance`, `median` y `group_concat`.
+
 #### Comprobar topología
 
 *Comprobar topología* abre una ventana que revisa la capa activa. En polígonos busca los **solapes** (superficie común a dos polígonos), los **huecos** (zonas rodeadas de polígonos que ninguno cubre) y las **autointersecciones** (contornos que se cruzan consigo mismos); en líneas, los **cabos sueltos**, es decir, extremos que no tocan ningún otro extremo ni línea. La tolerancia fija la superficie mínima que cuenta como solape o hueco y, en líneas, la distancia a la que dos extremos se tienen por unidos. Pulsar un incumplimiento de la lista selecciona los elementos implicados y acerca el mapa. En la línea de comandos, `hipso topology capa.shp` escribe el informe en un CSV (regla, elementos, coordenadas y superficie).
@@ -3490,6 +3888,49 @@ El grupo *Geometría* comprueba y modifica la forma de los elementos. Cada herra
 *Reparar topología* (*Vectorial → Geometría*, el panel *Edición* sobre la capa activa y `hipso fix-topology`) corrige los defectos en lugar de listarlos. En **polígonos** hace, por este orden: reparar los no válidos; unir los vértices de polígonos vecinos que están a menos de la *distancia de ajuste* (se agrupan y todos van a su centro) y apoyar en el borde del vecino los que quedan cerca de él, de modo que los bordes comunes coincidan; quitar los solapes según la regla elegida (se queda el polígono mayor, el menor, el primero de la tabla o no se tocan); y rellenar los huecos de superficie igual o menor que *Rellenar huecos hasta* con el vecino con el que comparten más borde. Tras cada operación los vértices que quedan casi iguales se vuelven a unir, y el relleno de huecos se repite hasta que no quede ninguno que se pueda rellenar, porque un hueco rellenado puede dejar otro pequeño a su lado. Al final se vuelve a quitar los solapes que hayan salido. Lo que no se toca queda dicho: los huecos mayores que el máximo (pueden ser un claro real) se cuentan y se dejan, y las superficies diminutas de ruido numérico no se cuentan como defecto. En **líneas**, cada extremo que queda a menos de la distancia de ajuste de otra línea se lleva a su vértice más cercano, o a un vértice nuevo sobre el segmento si está más cerca. Los atributos se conservan, y los elementos que se queden sin geometría se descartan y se cuentan. Conviene empezar con distancias pequeñas, comprobar con *Comprobar topología* qué queda y subirlas si hace falta: una distancia grande mueve vértices que no debían moverse.
 
 Desde el panel *Edición* se abre una ventana sobre la capa activa con la distancia de ajuste, el tamaño máximo de los huecos que se rellenan y la regla de los solapes. Al terminar dice cuántos vértices movió o insertó, cuántos polígonos reparó, en cuántos quitó solapes y cuántos huecos rellenó, y todo se deshace de una vez.
+
+#### Envolvente mínima
+
+De todos los vértices de la capa (o de los de cada elemento) se calcula una de cuatro envolventes. La *convexa* es el polígono convexo más pequeño que los contiene (la cadena monótona de Andrew, 1979). El *rectángulo* es el girado de menor área, que siempre tiene un lado sobre uno de la envolvente convexa (calibres rotatorios, Toussaint, 1983). El *círculo* es el más pequeño que los contiene, que se encuentra con el algoritmo incremental de Welzl (1991) y se dibuja con 128 vértices. La *caja* es el rectángulo alineado con los ejes. Para toda la capa, la capa nueva tiene un polígono con los campos `N` (elementos) y `AREA_M2`; por elemento, un polígono con los atributos de cada uno. Un elemento sin envolvente (un punto suelto, o tres puntos alineados en la convexa y el rectángulo) se deja fuera y se cuenta. La orden es `hipso bounding`.
+
+#### Dividir polígonos con líneas
+
+Cada polígono se parte por las líneas que lo cruzan de lado a lado, una a una y cada una sobre todos los trozos que ya hay: el contorno del trozo y la línea se parten en todos sus cruces y contactos, se quitan los cabos sueltos y cada recinto cerrado cuyo punto interior está en el trozo es un trozo nuevo (y los que caen en un hueco no). Así, dos líneas que solo juntas encerrarían un recinto no lo parten. Una línea que entra y no sale no divide, un polígono que ninguna línea cruza se queda entero y los huecos siguen siéndolo. Cada trozo es un elemento con los atributos del polígono y el campo `PARTE`. Dos puntos, o un punto y una línea, a menos de la tolerancia (1 mm por defecto) son lo mismo, lo que absorbe los redondeos de líneas que debían tocarse y no lo hacen del todo, como los bordes que comparten dos parcelas vecinas dibujadas por separado; una tolerancia mayor une cruces cercanos, y una menor deja sin cerrar lo que quedó a una distancia mayor. La orden es `hipso split-polygons`.
+
+#### Quitar huecos
+
+Un hueco es un anillo contenido en otro, sea cual sea el sentido en que se dibujó. Sin área máxima se quitan todos; con ella, solo los de esa área o menos, que es lo que hace falta para limpiar los huecos pequeños que deja una clasificación, un recorte o una vectorización sin tocar los claros ni los lagos grandes. Los atributos no cambian. La orden es `hipso remove-holes`.
+
+#### Suavizar líneas
+
+Cada pasada sustituye cada segmento por los dos puntos que están a un cuarto y a tres cuartos de su longitud (Chaikin, 1974): los vértices casi se duplican y el trazo converge a una curva suave, de pendiente continua, que queda dentro de la quebrada original. Las líneas conservan sus dos extremos, y los segmentos de los extremos aportan solo el punto del lado del interior (el de tres cuartos), de modo que el trazo no se acorta, como lo suavizan QGIS y otros programas; los anillos de un polígono se suavizan cerrados, y el polígono encoge un poco en cada esquina. Los bordes que comparten dos polígonos solo siguen coincidiendo donde ambos tienen los mismos vértices: en un punto donde se juntan tres vecinos, cada uno corta la esquina a su manera y se abre un hueco; para un mosaico de polígonos conviene simplificar o suavizar antes de formarlo. Pasadas de 1 a 8. La orden es `hipso smooth`.
+
+#### Métricas de forma
+
+Añade a cada polígono diez campos que miden su forma, calculados con su contorno tal cual, sin generalizarlo: una línea muy quebrada tiene más perímetro que la misma forma suavizada, y los índices que lo usan cambian con la escala del dibujo.
+
+| Campo | Qué es |
+|---|---|
+| `AREA_M2` | Área, sin los huecos |
+| `PERIM_M` | Perímetro: el contorno exterior más el de los huecos |
+| `PERIM_AREA` | Perímetro entre área (1/m): crece cuanto más borde por unidad de superficie |
+| `GRAVELIUS` | Coeficiente de compacidad de Gravelius, `P / (2·√(π·A))`: 1 en un círculo, más cuanto más irregular |
+| `POLSBY` | Compacidad de Polsby y Popper (1991), `4·π·A / P²`: 1 en un círculo, hacia 0 cuanto más alargado o con más borde |
+| `FRACTAL` | Dimensión fractal del borde, `2·ln(P/4) / ln(A)` (McGarigal y Marks, 1995): 1 en una forma simple, hacia 2 en una compleja; vacío si el área no pasa de 1 m² |
+| `EJE_LARGO`, `EJE_CORTO` | Los lados del rectángulo mínimo girado que envuelve al polígono (m) |
+| `ELONGAC` | Elongación, `1 − eje corto / eje largo`: 0 en un cuadrado, hacia 1 en una forma lineal |
+| `R_GIRO` | Radio de giro: la raíz del momento polar de inercia del área respecto a su centroide entre el área (m); `r/√2` en un círculo de radio `r` |
+
+El rectángulo mínimo se busca con los calibres rotatorios sobre la envolvente convexa, de modo que uno de sus lados va sobre un lado de la envolvente; un polígono múltiple se mide como un conjunto (la suma de sus áreas y perímetros, y un solo rectángulo para todas las partes). Los polígonos sin área reciben los campos vacíos, y un campo del mismo nombre que ya estuviera se sustituye. Un shapefile corta los nombres a 10 caracteres, y todos los de la tabla caben. La orden es `hipso shape-metrics`.
+
+
+#### Poner altura
+
+Cada vértice toma el valor del ráster en su posición, interpolado entre los cuatro centros de celda más próximos (bilineal), más el desplazamiento que se pida; con `--nearest`, el de la celda que lo contiene, que es lo que hace QGIS y da escalones en un ráster de celda grande. Un vértice fuera del ráster o sobre una celda vacía queda sin dato (`-10³⁸`, el valor de «sin dato» del formato). La capa se escribe como shapefile 3D (`PointZ`, `PolyLineZ` o `PolygonZ`) con los mismos atributos; en otros formatos no se guardan alturas por vértice. La capa y el ráster han de estar en el mismo sistema de coordenadas.
+
+#### Casco cóncavo
+
+Se triangula con Delaunay el conjunto de vértices y se quitan, desde fuera, los triángulos de borde cuyo lado más largo supera un umbral, empezando por los de lado más largo. El umbral es `mínimo + razón × (máximo − mínimo)` entre los lados de la triangulación: con razón 1 no se quita nada y sale el casco convexo. Un triángulo solo se quita si el contorno sigue siendo un anillo sin tocarse, de modo que no se abren huecos ni se pellizca el casco; por eso el resultado son anillos exteriores sin huecos, y puede haber más de uno si el conjunto tiene piezas sueltas. No hay un único casco cóncavo: la razón se ajusta a la escala de los datos, y conviene probar varias.
 
 #### Simplificar
 
@@ -3529,7 +3970,7 @@ El grupo *Geoprocesos* reúne los procesos entre capas. Todos escriben una capa 
 
 #### Estadística zonal
 
-Para cada polígono, resume las celdas de un ráster cuyo centro cae dentro de él (el CHM medio de cada rodal, por ejemplo): número de celdas, mínimo, máximo, media, suma, desviación típica (de población, dividida entre el número de celdas) y mediana. El resultado es una capa de polígonos, no una tabla aparte: conserva la geometría y todos los campos de la original, y añade un campo por estadístico (`count`, `min`, `max`, `mean`, `sum`, `stddev` y `median`), con un prefijo opcional (`chm_` da `chm_mean`) que además evita pisar campos ya existentes, como exige el límite de 10 caracteres de un shapefile. Un polígono sin celdas queda con recuento 0 y los demás valores vacíos. Ráster y polígonos deben estar en el mismo sistema, y si no, el programa lo avisa. La orden es `hipso zonal chm.tif --regions rodales.shp --prefix chm_`.
+Para cada polígono, resume las celdas de un ráster cuyo centro cae dentro de él (el CHM medio de cada rodal, por ejemplo): número de celdas, mínimo, máximo, media, suma, desviación típica (de población, dividida entre el número de celdas) y mediana. El resultado es una capa de polígonos, no una tabla aparte: conserva la geometría y todos los campos de la original, y añade un campo por estadístico (`count`, `min`, `max`, `mean`, `sum`, `stddev` y `median`), con un prefijo opcional (`chm_` da `chm_mean`) que además evita pisar campos ya existentes, como exige el límite de 10 caracteres de un shapefile. Un polígono sin celdas queda con recuento 0 y los demás valores vacíos. Con `--positions` se añaden `min_x`, `min_y`, `max_x` y `max_y`, las coordenadas del centro de la celda más baja y de la más alta (la primera, de norte a sur y de oeste a este, si hay empate), que dan la posición de la cima de una copa o del punto más bajo de una parcela. Ráster y polígonos deben estar en el mismo sistema, y si no, el programa lo avisa. La orden es `hipso zonal chm.tif --regions rodales.shp --prefix chm_`.
 
 #### Búfer
 
@@ -3549,23 +3990,23 @@ El *búfer* amplía cada polígono la distancia indicada, o lo reduce si es nega
 
 #### Diferencia
 
-*Diferencia* quita de la primera capa lo que cubre la segunda (las piezas conservan los campos de la primera). Exige polígonos válidos. Esta operación no tiene orden en la línea de comandos.
+*Diferencia* quita de la primera capa lo que cubre la segunda (las piezas conservan los campos de la primera). Exige polígonos válidos. La orden es `hipso difference`.
 
 #### Diferencia simétrica
 
-*Diferencia simétrica* deja lo que está solo en una de las dos (lo de la segunda con sus campos precedidos por `b_`). Exige polígonos válidos. Esta operación no tiene orden en la línea de comandos.
+*Diferencia simétrica* deja lo que está solo en una de las dos (lo de la segunda con sus campos precedidos por `b_`). Exige polígonos válidos. La orden es `hipso sym-difference`.
 
 #### Centroides
 
-*Centroides* da una capa de puntos con el centroide de cada elemento (polígono o línea) y sus mismos atributos. En un polígono cóncavo o con huecos el centroide puede caer fuera de él, y para eso están los *Puntos en superficie*. Esta operación no tiene orden en la línea de comandos.
+*Centroides* da una capa de puntos con el centroide de cada elemento (polígono o línea) y sus mismos atributos. En un polígono cóncavo o con huecos el centroide puede caer fuera de él, y para eso están los *Puntos en superficie*. La orden es `hipso centroids`.
 
 #### Puntos en superficie
 
-*Puntos en superficie* da una capa de puntos con un punto que cae siempre dentro de cada polígono (o sobre cada línea), aunque sea cóncavo o tenga huecos, con los mismos atributos. Sirve para etiquetar o para extraer valores de un ráster. Esta operación no tiene orden en la línea de comandos.
+*Puntos en superficie* da una capa de puntos con un punto que cae siempre dentro de cada polígono (o sobre cada línea), aunque sea cóncavo o tenga huecos, con los mismos atributos. Sirve para etiquetar o para extraer valores de un ráster. La orden es `hipso surface-points`.
 
 #### Unir por localización
 
-*Unir por localización* copia a cada elemento de la primera capa los campos de los elementos de la segunda que intersectan, contiene, tocan o cruzan (el primer coincidente, o la suma y la media de los campos numéricos), con el campo `n_coinc` que cuenta cuántos coinciden. Esta operación no tiene orden en la línea de comandos.
+*Unir por localización* copia a cada elemento de la primera capa los campos de los elementos de la segunda que intersectan, contiene, tocan o cruzan (el primer coincidente, o la suma y la media de los campos numéricos), con el campo `n_coinc` que cuenta cuántos coinciden. La orden es `hipso spatial-join`.
 
 #### Voronoi
 
@@ -3583,6 +4024,50 @@ Con *Guardar también las aristas de Delaunay* (`--delaunay`) se escribe otra ca
 
 *Cercanía* añade la distancia al elemento más cercano de otra capa, su número de orden y, si se pide, uno de sus campos. La orden es `hipso near`. El resumen estadístico por grupos de un campo ya no tiene botón: está en la pestaña *Estadísticas* del EDA (capítulo 5), y la orden es `hipso summary`.
 
+### 9.7 Conversión
+
+Pasan una capa de un tipo de geometría a otro. Todas conservan los atributos que pueden y escriben una capa nueva.
+
+#### Polígonos a líneas
+
+Cada anillo de un polígono (el contorno exterior y el de cada hueco) pasa a ser una línea cerrada, con los atributos de su polígono y el campo `HUECO`: 0 el contorno exterior, 1 el de un hueco. Sirve para medir o dibujar solo el borde, y para trabajar después con las líneas. Los bordes que dos polígonos comparten salen dos veces, una por cada polígono. La orden es `hipso polygons-to-lines`.
+
+#### Líneas a polígonos
+
+Las líneas de la capa se parten en todos sus cruces y contactos (también cuando una acaba sobre otra, en una T), se quitan los cabos sueltos (las líneas que no cierran nada, de las que se van quitando los extremos mientras haya alguno suelto) y se recorren las caras del grafo plano que queda: cada recinto cerrado es un polígono. Si dentro de un recinto hay otro grupo de líneas sin tocarlo, su contorno exterior es un hueco del primero y su interior, un polígono aparte. Los atributos de las líneas no pasan a los polígonos, porque un recinto lo forman varias líneas: la capa nueva tiene `ID` y `AREA_M2`. Dos puntos, o un punto y una línea, a menos de la tolerancia (1 mm por defecto) son lo mismo: sin eso, los bordes que comparten dos parcelas vecinas dibujadas por separado, que suelen diferir en una fracción de milímetro, dejarían entre ellas cuñas finísimas con su propia fila en la tabla. En una prueba con cinco parcelas catastrales que comparten bordes, pasadas a líneas y devueltas a polígonos, dan las cinco con 1 mm de tolerancia salvo una cuña de 0,1 m² entre dos de ellas, cuyos bordes difieren hasta unos 4 mm a lo largo de 100 m: con 5 mm desaparece, y es lo que conviene subir en un catastro con ese defecto. Una red de 60 × 40 celdas (4 800 segmentos que se cruzan y se tocan en T) da sus 2 400 polígonos en unas milésimas de segundo. La orden es `hipso lines-to-polygons`.
+
+#### Vértices a puntos
+
+Cada vértice de una línea o de un polígono es un punto, con los atributos del elemento y los campos `PARTE` (el número de la parte, contado desde 1) y `ORDEN` (el del vértice dentro de la parte). En un polígono no se repite el vértice que cierra el anillo. Con *Solo los extremos* se obtienen únicamente el primero y el último de cada línea (en un polígono no tiene sentido y se rechaza). La orden es `hipso vertices`.
+
+#### Celdas a puntos y a polígonos
+
+Cada celda con valor es una entidad: el punto, en su centro, o el cuadrado de la celda. Los atributos son `value`, `col` y `row` (columna y fila desde la esquina superior izquierda, empezando en 0). Las celdas vacías no pasan, y `--min` y `--max` acotan los valores. Una entidad por celda es una capa enorme en un ráster grande: por encima de 20 millones de celdas la orden se niega y pide acotar los valores o recortar antes.
+
+### 9.8 Consultas y relaciones
+
+#### Consulta SQL
+
+Las consultas trabajan sobre las capas abiertas tal como están en memoria, con las ediciones sin guardar. Se entiende un subconjunto de `SELECT` que cubre lo que se hace con tablas de atributos: `SELECT [DISTINCT] columna [AS nombre], …`, `FROM "capa" [AS alias]`, cualquier número de `[INNER | LEFT] JOIN "otra" ON a.clave = b.clave`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY expresión [ASC | DESC]` y `LIMIT n`. Los nombres de capa con espacios o signos van entre comillas dobles; `*` y `alias.*` expanden los campos. Las columnas, las condiciones y los criterios de orden son expresiones de la calculadora de campos (apartado 9.3), con sus variables y sus funciones espaciales y de relación.
+
+El `JOIN` por igualdad (`a.x = b.y`) se resuelve con una tabla de claves, y es la forma de recorrer una relación de uno a muchos: cada fila de la tabla de la izquierda se repite por cada fila relacionada de la derecha, y con `LEFT JOIN` se conservan las que no tienen pareja, con las columnas de la derecha vacías. Las claves se comparan como en las relaciones: sin distinguir mayúsculas y los números como números. Con otra condición (`ON a.parcela = p.id AND a.altura > 10`) se prueban los pares, hasta dos millones, y solo con `INNER JOIN`. Los campos de una tabla se citan como `alias.campo` y, si el nombre no se repite, también a secas; el campo de otra tabla de igual nombre se ve solo con su alias.
+
+Una consulta con agregados (`count`, `sum`, `avg`, `min`, `max`, `stddev`, `variance`, `median`, `group_concat`) o con `GROUP BY` da una fila por grupo, en el orden en que aparecen los grupos; sin `GROUP BY`, una sola fila para toda la tabla, también cuando no queda ninguna fila (`count` da 0). Los agregados ignoran los valores vacíos, y `count(*)` cuenta filas. Un agregado puede ir dentro de una operación (`sum(altura) / count(*)`). `ORDER BY` admite el alias de una columna. La geometría de la primera tabla se lleva al resultado con `geometry` o `*`; con un `JOIN` por cada fila resultante se lleva la del padre, repetida.
+
+#### Estadísticas por grupos
+
+*Estadísticas por grupos* es una consulta que arma la ventana. Da `count(*)` (la columna `n`) y cada estadística de cada campo, agrupando por los campos elegidos y ordenando por ellos.
+
+#### Tabla dinámica
+
+La *tabla dinámica* es otra consulta armada por la ventana. Pide los valores distintos del campo de columnas y arma una columna por cada uno con `agregado(if(columna = valor, campo, ''))`, de modo que un agregado como la media solo cuenta las filas de esa columna; la columna *Total* agrega todas las filas del grupo. El texto de la consulta que sale se puede retocar en *Consulta SQL*.
+
+#### Relaciones
+
+Las relaciones de uno a muchos son una lista de nombres con su capa y su campo del padre y su capa y su campo de los hijos; se guardan en el proyecto. En la línea de comandos se dan con `--relation NOMBRE=PADRE.campo>HIJA.campo`. Desde una capa padre, `rel_*` agrega un campo de las filas hijas que comparten clave; desde una hija, `parent` lee un campo del padre. Un valor de clave vacío no empareja con nada.
+
+En la línea de comandos: `hipso query` (con `--layer` por cada capa, que se llama como su archivo sin la extensión), `hipso group-stats` y `hipso pivot` escriben un CSV o, si la consulta pide la geometría, una capa.
+
 ## 10. Rutas y formatos
 
 Este capítulo reúne las reglas de dónde se escribe cada resultado y qué formatos se leen y se escriben, porque de ambas cosas depende que un flujo de trabajo sea repetible.
@@ -3591,7 +4076,7 @@ Los resultados van a la misma carpeta que la entrada, con otro nombre, salvo que
 
 ### Formatos que se leen
 
-Las nubes admitidas son LAS/LAZ (incluido COPC, que además se lee solo en la parte que hace falta), PLY (ASCII o binario) y E57, el formato de intercambio de los escáneres terrestres y móviles. En E57 cada escaneo se coloca con su pose, las coordenadas esféricas se pasan a cartesianas, el color y la intensidad se guardan en 16 bits y cada punto lleva el número de su escaneo como ID de fuente. PLY y E57 se convierten a LAZ, con *Abrir* en el programa o con `hipso import`. También se leen ASCII `x y z` y, entre los vectores, shapefile y GeoJSON.
+Las nubes admitidas son LAS/LAZ (incluido COPC, que además se lee solo en la parte que hace falta), PLY (ASCII o binario) y E57, el formato de intercambio de los escáneres terrestres y móviles. En E57 cada escaneo se coloca con su pose, las coordenadas esféricas se pasan a cartesianas, el color y la intensidad se guardan en 16 bits y cada punto lleva el número de su escaneo como ID de fuente. PLY y E57 se convierten a LAZ, con *Abrir* en el programa o con `hipso import`. También se leen ASCII `x y z` y, entre los vectores, shapefile y GeoJSON. Un PLY con las propiedades de escala, giro, opacidad y color de grado cero (`scale_0`, `rot_0`, `opacity`, `f_dc_0`) no es una nube de puntos, sino una escena de Gaussian Splatting, y se abre en el visor de escenas en lugar de convertirse a LAZ; lo mismo ocurre con el formato `.splat` (32 bytes por gaussiana).
 
 Entre los rásteres, el GeoTIFF se lee también en sus variantes Cloud Optimized y BigTIFF, y el ASCII grid. El JPEG 2000 (`.jp2`, `.j2k`, `.j2c`) es la forma en que vienen las bandas de Sentinel-2, y se lee con código propio en Rust, sin librerías externas: se admiten la georreferencia GMLJP2 (la de Sentinel-2) y GeoJP2, las bandas de 8 a 16 bits y el color de las imágenes TCI. Solo se decodifican las teselas de la ventana pedida, y se usan las vistas reducidas que el propio archivo lleva (cada nivel divide el tamaño por dos), de modo que abrir una banda de 10 m es inmediato. Los valores salen tal cual vienen (en Sentinel-2, el número digital; el 0 es 'sin dato' pero no se enmascara).
 
@@ -3609,13 +4094,17 @@ La lectura de un `.gpkg` con varias tablas de objetos abre la ventana *Tablas de
 
 La escritura se produce al guardar una capa vectorial (o una capa nueva) con la extensión `.gpkg`. Se escribe un GeoPackage con la tabla de objetos, sus atributos, su geometría y su sistema de coordenadas (EPSG), y un índice espacial R-tree (`rtree_*`). El escritor es propio, en Rust puro, sin SQLite ni GDAL, y el resultado se ha validado abriéndolo con SQLite y con GDAL. Un archivo nuevo lleva una tabla, con el nombre del archivo; una capa leída de un GeoPackage se guarda sobre su propia tabla (véase *Guardar la edición*).
 
+### GML
+
+Se leen archivos GML 2 y GML 3 (3.1 y 3.2, el de INSPIRE) con colecciones de elementos (`featureMember`, `member`): puntos, líneas, polígonos con huecos, curvas y superficies de segmentos rectos y sus colecciones, con los atributos simples y los anidados, que se aplanan. El sistema de coordenadas sale del `srsName` de la geometría. Un `srsName` en forma de `urn:ogc:def:crs:EPSG::4258` o de dirección de `opengis.net` da las coordenadas geográficas en latitud y longitud, como fija EPSG, y se ponen en el orden de x e y; con el nombre corto `EPSG:4326` vienen en longitud y latitud. Un archivo con elementos de más de un tipo de geometría deja fuera los que no son del tipo del primero y los cuenta. Un GML de más de 1 GiB no se lee entero. Esta lectura es la que usan los servicios WFS.
+
 ### KML y KMZ
 
 Se leen y se escriben `.kml` y `.kmz` (un zip con un `doc.kml`). KML va siempre en longitud y latitud (WGS 84, EPSG:4326), así que al abrirlo se pasa al sistema de la nube como cualquier otra capa, y al guardar se pasan los vértices a longitud y latitud. Se leen los *Placemark* con puntos, líneas y polígonos (con huecos), también dentro de *MultiGeometry*; `name` y `description` pasan a campos con esos nombres, y los datos de `ExtendedData` (`Data` y `SimpleData`) a un campo cada uno. Como una capa tiene un solo tipo de geometría, se queda con el del primer elemento y cuenta los demás como omitidos. Las altitudes, los estilos, las carpetas, las superposiciones y los modelos 3D no se leen ni se escriben. Una capa sin sistema de coordenadas conocido y con coordenadas proyectadas no se puede guardar como KML: se guarda como shapefile o se le asigna antes un sistema.
 
 ### Formatos que se escriben
 
-Se escriben LAS/LAZ, COPC (*Exportar puntos* en formato COPC, o `hipso copc`), GeoTIFF y shapefile, GeoPackage (guardando una capa con extensión `.gpkg`), GeoJSON, KML/KMZ, CSV y PNG. Para el GeoTIFF, *Mosaico*, *Crear multibanda*, *Igualar rásteres* y `hipso cog` escriben Cloud Optimized GeoTIFF, con teselas de 512 y vistas reducidas con todos los directorios al principio del archivo, y `cog` acepta también imágenes de varias bandas, de cualquier tamaño. La compresión del COG es JPEG (imágenes de 8 bits y tres bandas) o deflate (todo lo demás). **No se admiten zstd ni LERC**: ambas exigirían una dependencia escrita en C, y HIPSO está escrito en Rust sin ellas para que se compile y se distribuya en cualquier sistema sin bibliotecas externas. Un COG con zstd o LERC se puede producir fuera de HIPSO a partir del GeoTIFF que escribe.
+Se escriben LAS/LAZ, COPC (*Exportar puntos* en formato COPC, o `hipso copc`), escenas de Gaussian Splatting en `.splat` (*Exportar puntos* en formato *Gaussian Splatting*), GeoTIFF y shapefile, GeoPackage (guardando una capa con extensión `.gpkg`), GeoJSON, KML/KMZ, CSV y PNG. Para el GeoTIFF, *Mosaico*, *Crear multibanda*, *Igualar rásteres* y `hipso cog` escriben Cloud Optimized GeoTIFF, con teselas de 512 y vistas reducidas con todos los directorios al principio del archivo, y `cog` acepta también imágenes de varias bandas, de cualquier tamaño. La compresión del COG es JPEG (imágenes de 8 bits y tres bandas) o deflate (todo lo demás). **No se admiten zstd ni LERC**: ambas exigirían una dependencia escrita en C, y HIPSO está escrito en Rust sin ellas para que se compile y se distribuya en cualquier sistema sin bibliotecas externas. Un COG con zstd o LERC se puede producir fuera de HIPSO a partir del GeoTIFF que escribe.
 
 El GeoJSON se obtiene guardando una capa con esa extensión, o con `hipso geojson` para convertir entre shapefile y GeoJSON, y lleva el sistema de coordenadas en el miembro `crs`.
 
@@ -3929,7 +4418,7 @@ Si el volumen de las copas sale absurdo (cientos de miles de m³) o las alturas 
 
 Si el informe de *Medición de troncos* avisa de muchos árboles `TRUNCADO`, el tronco se perdió antes de llegar al diámetro en punta, casi siempre por el hueco máximo sin medir (véase el apartado 7.6, donde se explica cómo subirlo y cómo estimar la altura libre de ramas). Si la nube no se ve completa, se sube *Máx.* en *Vista → Visualización* y se pulsa Intro. Si los diámetros de los árboles salen vacíos, hay que comprobar que la nube tenga suelo (o marcar que ya está normalizada) y que la franja de búsqueda esté dentro de la altura de los troncos. Si el mosaico de imágenes dice que los sistemas son distintos, se pasan los rásteres al mismo sistema con `hipso reproject` antes de unirlos. Un resultado a medias tras detener un proceso se borra solo, y si queda algún archivo, se borra a mano.
 
-Cuando la interfaz va lenta o a saltos, lo primero es saber qué usa para dibujar. Con una tarjeta gráfica moderna usa wgpu (DirectX 12, Vulkan o Metal). Con un controlador antiguo (por ejemplo una Intel HD de 2015, que no llega a DirectX 12), wgpu solo ofrece un adaptador por programa, que dibuja con el procesador y va muy lento, y el programa elige entonces OpenGL. Para ver lo que detecta se ejecuta `hipso-gui --gpu-info`. Para medir los fotogramas por segundo con una nube, `hipso-gui nube.laz --bench` (cuenta 8 s y sale). Para forzar uno, se usa la variable de entorno `HIPSO_RENDERER` con `glow` (OpenGL) o `wgpu`.
+Cuando la interfaz va lenta o a saltos, lo primero es saber qué usa para dibujar. Con una tarjeta gráfica moderna usa wgpu (DirectX 12, Vulkan o Metal). Con un controlador antiguo (por ejemplo una Intel HD de 2015, que no llega a DirectX 12), wgpu solo ofrece un adaptador por programa, que dibuja con el procesador y va muy lento, y el programa elige entonces OpenGL. Para ver lo que detecta se ejecuta `hipso-gui --gpu-info`. Para medir los fotogramas por segundo con una nube, `hipso-gui nube.laz --bench` (cuenta 8 s y sale). Con una escena de Gaussian Splatting, `hipso-gui escena.splat --splat-bench` gira la cámara del visor y hace lo mismo. Para forzar uno, se usa la variable de entorno `HIPSO_RENDERER` con `glow` (OpenGL) o `wgpu`.
 
 ## 17. Bibliografía
 
@@ -3978,6 +4467,11 @@ Referencias de los métodos descritos en este manual.
 - Schwarz, G. (1978). Estimating the dimension of a model. *Annals of Statistics*, 6(2), 461–464.
 - Shapiro, S. S. y Wilk, M. B. (1965). An analysis of variance test for normality (complete samples). *Biometrika*, 52(3–4), 591–611.
 
+### Escenas de Gaussian Splatting
+
+- Kerbl, B., Kopanas, G., Leimkühler, T. y Drettakis, G. (2023). 3D Gaussian Splatting for real-time radiance field rendering. *ACM Transactions on Graphics*, 42(4), 1–14.
+- Zwicker, M., Pfister, H., van Baar, J. y Gross, M. (2001). EWA volume splatting. *Proceedings Visualization 2001 (VIS '01)*, IEEE, 29–538.
+
 ### Estructura del dosel
 
 - MacArthur, R. H. y Horn, H. S. (1969). Foliage profile by vertical measurements. *Ecology*, 50(5), 802–804.
@@ -4020,11 +4514,30 @@ Referencias de los métodos descritos en este manual.
 
 - Barnes, R., Lehman, C. y Mulla, D. (2014). Priority-flood: an optimal depression-filling and watershed-labeling algorithm for digital elevation models. *Computers & Geosciences*, 62, 117–127.
 - Beven, K. J. y Kirkby, M. J. (1979). A physically based, variable contributing area model of basin hydrology. *Hydrological Sciences Bulletin*, 24(1), 43–69.
+- Freeman, T. G. (1991). Calculating catchment area with divergent flow based on a regular grid. *Computers & Geosciences*, 17(3), 413–422.
 - Horn, B. K. P. (1981). Hill shading and the reflectance map. *Proceedings of the IEEE*, 69(1), 14–47.
+- Lindsay, J. B. (2016). Efficient hybrid breaching-filling sink removal methods for flow path enforcement in digital elevation models. *Hydrological Processes*, 30(6), 846–857.
+- Lindsay, J. B. y Dhun, K. (2015). Modelling surface drainage patterns in altered landscapes using LiDAR. *International Journal of Geographical Information Science*, 29(3), 397–411.
+- Nobre, A. D., Cuartas, L. A., Hodnett, M., Rennó, C. D., Rodrigues, G., Silveira, A., Waterloo, M. y Saleska, S. (2011). Height Above the Nearest Drainage, a hydrologically relevant new terrain model. *Journal of Hydrology*, 404(1–2), 13–29.
 - O'Callaghan, J. F. y Mark, D. M. (1984). The extraction of drainage networks from digital elevation data. *Computer Vision, Graphics, and Image Processing*, 28(3), 323–344.
+- Pike, R. J. y Wilson, S. E. (1971). Elevation-relief ratio, hypsometric integral, and geomorphic area-altitude analysis. *Geological Society of America Bulletin*, 82(4), 1079–1084.
+- Quinn, P., Beven, K., Chevallier, P. y Planchon, O. (1991). The prediction of hillslope flow paths for distributed hydrological modelling using digital terrain models. *Hydrological Processes*, 5(1), 59–79.
+- Strahler, A. N. (1952). Hypsometric (area-altitude) analysis of erosional topography. *Geological Society of America Bulletin*, 63(11), 1117–1142.
 - Weiss, A. D. (2001). Topographic position and landforms analysis. Póster, *ESRI International User Conference*, San Diego.
 - Wilson, M. F. J., O'Connell, B., Brown, C., Guinan, J. C. y Grehan, A. J. (2007). Multiscale terrain analysis of multibeam bathymetry data for habitat mapping on the continental slope. *Marine Geodesy*, 30(1–2), 3–35.
+- Yokoyama, R., Shirasawa, M. y Pike, R. J. (2002). Visualizing topography by openness: a new application of image processing to digital elevation models. *Photogrammetric Engineering & Remote Sensing*, 68(3), 257–265.
+- Zakšek, K., Oštir, K. y Kokalj, Ž. (2011). Sky-view factor as a relief visualization technique. *Remote Sensing*, 3(2), 398–415.
 - Zevenbergen, L. W. y Thorne, C. R. (1987). Quantitative analysis of land surface topography. *Earth Surface Processes and Landforms*, 12(1), 47–56.
+
+### Forma de polígonos
+
+- Andrew, A. M. (1979). Another efficient algorithm for convex hulls in two dimensions. *Information Processing Letters*, 9(5), 216–219.
+- Birch, C. P. D., Oom, S. P. y Beecham, J. A. (2007). Rectangular and hexagonal grids used for observation, experiment and simulation in ecology. *Ecological Modelling*, 206(3–4), 347–359.
+- Chaikin, G. M. (1974). An algorithm for high-speed curve generation. *Computer Graphics and Image Processing*, 3(4), 346–349.
+- McGarigal, K. y Marks, B. J. (1995). *FRAGSTATS: spatial pattern analysis program for quantifying landscape structure*. USDA Forest Service, General Technical Report PNW-GTR-351.
+- Polsby, D. D. y Popper, R. D. (1991). The third criterion: compactness as a procedural safeguard against partisan gerrymandering. *Yale Law & Policy Review*, 9(2), 301–353.
+- Toussaint, G. T. (1983). Solving geometric problems with the rotating calipers. *Proceedings of IEEE MELECON '83*, Atenas.
+- Welzl, E. (1991). Smallest enclosing disks (balls and ellipsoids). En *New Results and New Trends in Computer Science*, Lecture Notes in Computer Science 555, 359–370.
 
 ### Exactitud del MDT
 

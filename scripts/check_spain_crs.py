@@ -17,7 +17,7 @@ os.environ["PROJ_DATA"] = grids
 AREAS = {
     "peninsula_w": (-9.3, -6.0, 36.0, 43.8), "peninsula_c": (-6.0, 0.0, 36.0, 43.8),
     "peninsula_e": (0.0, 3.4, 38.5, 42.9), "baleares": (1.2, 4.4, 38.6, 40.2),
-    "canarias": (-18.2, -13.3, 27.6, 29.5), "cataluna": (0.2, 3.3, 40.5, 42.9),
+    "canarias": (-18.2, -13.3, 27.6, 29.5), "irlanda_mar": (-16.0, -12.1, 48.5, 56.5), "cataluna": (0.2, 3.3, 40.5, 42.9),
 }
 PAIRS = [  # src, dst, areas
     ("EPSG:25830", "EPSG:25829", ["peninsula_w", "peninsula_c"]),
@@ -36,7 +36,7 @@ PAIRS = [  # src, dst, areas
     ("EPSG:25830", "EPSG:4326", ["peninsula_c"]), ("EPSG:25830", "EPSG:3857", ["peninsula_c"]),
     ("EPSG:4326", "EPSG:25828", ["canarias"]), ("EPSG:4083", "EPSG:25828", ["canarias"]),
     ("EPSG:4082", "EPSG:25828", ["canarias"]), ("EPSG:25828", "EPSG:4083", ["canarias"]),
-    ("EPSG:23028", "EPSG:25828", ["canarias"]),
+    ("EPSG:23028", "EPSG:25828", ["irlanda_mar"]),  # área de uso EPSG: Irlanda en el mar (no Canarias). HIPSO encadena ED50→ED87→ETRS89 (2 m) y PROJ usa la aproximación sin desplazamiento: diferencia de método conocida
     ("EPSG:25830", "EPSG:25830", ["peninsula_c"]),
     ("EPSG:3042", "EPSG:25830", ["peninsula_c"]), ("EPSG:2062", "EPSG:25830", ["peninsula_c"]),
     ("EPSG:4258", "EPSG:25830", ["peninsula_c"]), ("EPSG:4258", "EPSG:25829", ["peninsula_w"]),
