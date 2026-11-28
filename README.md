@@ -42,11 +42,15 @@ Y un programa que reúna las tres cosas debe estar al alcance de cualquier técn
   </tr>
   <tr>
     <td width="50%"><img src="assets/social/10-edicion-vectorial.jpg" alt="Edición vectorial de rodales sobre la nube"></td>
+    <td width="50%"><img src="assets/social/11-modelos-lineales.jpg" alt="Modelos lineales con diagnóstico de residuos"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/social/02-estadio-3d.jpg" alt="Un estadio y su entorno en 3D"></td>
     <td width="50%"><img src="assets/social/12-asistente-ia.jpg" alt="Asistente de IA junto a una nube clasificada"></td>
   </tr>
 </table>
 
-<sub>Datos del PNOA LiDAR (© Instituto Geográfico Nacional, CC BY 4.0), DALES, OpenGF y datos propios de campo y de escáner terrestre.</sub>
+<sub>Datos del PNOA LiDAR (© Instituto Geográfico Nacional, CC BY 4.0), DALES, OpenGF, el estadio de Autzen y datos propios de campo y de escáner terrestre.</sub>
 
 ---
 
