@@ -77,8 +77,8 @@ DONDE = {
     "proximity": ("Raster → Geoprocesos → Medir → Proximidad", "8.2"),
     "fill-nodata": ("Raster → Geoprocesos → Clases y limpieza → Rellenar huecos", "8.2"),
     "calc": ("Raster → Geoprocesos → Calculadora", "8.2"),
-    "vectorize": ("Raster → Geoprocesos → Ráster y capa → Vectorizar", "8.2"),
-    "rasterize": ("Raster → Geoprocesos → Ráster y capa → Rasterizar", "8.2"),
+    "vectorize": ("Raster → Geoprocesos → Convertir → Vectorizar", "8.2"),
+    "rasterize": ("Raster → Geoprocesos → Convertir → Rasterizar", "8.2"),
     "focal": ("Raster → Geoprocesos → Clases y limpieza → Filtro focal", "8.2"),
     "rstats": ("Archivo → Análisis → EDA → Estadísticas (con un ráster como fuente)", "5"),
     "tabulate": ("Raster → Geoprocesos → Medir → Tabular áreas", "8.2"),
@@ -153,9 +153,9 @@ DONDE = {
     "surface-points": ("Vectorial → Geoprocesos → Derivar → Puntos en superficie", "9.6"),
     "spatial-join": ("Vectorial → Geoprocesos → Combinar y unir → Unir por localización", "9.6"),
     "select-by-location": ("sin botón propio (la línea de comandos y el constructor de flujos)", "9.6"),
-    "query": ("Vectorial → Consultas → Consulta SQL", "9.8"),
-    "group-stats": ("Vectorial → Consultas → Estadísticas por grupos", "9.8"),
-    "pivot": ("Vectorial → Consultas → Consultas y tablas (pestaña Tabla dinámica)", "9.8"),
+    "query": ("Vectorial → Tabla → Consultas (pestaña Consulta SQL)", "9.8"),
+    "group-stats": ("Vectorial → Tabla → Consultas (pestaña Estadísticas por grupos)", "9.8"),
+    "pivot": ("Vectorial → Tabla → Consultas (pestaña Tabla dinámica)", "9.8"),
     "grids": ("Archivo → Ajustes → Rejillas de transformación (y la línea de comandos)", "8.2"),
 }
 

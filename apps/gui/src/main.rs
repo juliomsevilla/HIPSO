@@ -530,6 +530,8 @@ enum Action {
 struct App {
     ed: editing::Editing,
     ident: Vec<String>,
+    /// Las respuestas pendientes de los servicios web a «Consultar punto».
+    ident_web: Vec<std::sync::mpsc::Receiver<Vec<String>>>,
     plan_px: (usize, usize),
     snap_plan: Option<(f64, f64, f64)>,
     snap_orbit: Option<(f64, f64, f64)>,
@@ -767,6 +769,7 @@ impl Default for App {
         Self {
             ed: editing::Editing::default(),
             ident: Vec::new(),
+            ident_web: Vec::new(),
             plan_px: (800, 600),
             snap_plan: None,
             snap_orbit: None,
@@ -1839,14 +1842,6 @@ impl App {
                 columns: vec![],
             },
             Group {
-                caption: "Consultas",
-                icon: "@sql",
-                // una sola ventana con tres pestañas: SQL, estadísticas por grupos y tabla dinámica
-                big: vec![sql(sqlwin::Tab::Sql, "@sql", "Consultas\ny tablas", 0)],
-                menus: vec![],
-                columns: vec![],
-            },
-            Group {
                 caption: "Tabla",
                 icon: "@table",
                 big: vec![
@@ -1857,6 +1852,8 @@ impl App {
                         action: Action::LayerTable,
                     },
                     tool_big(1),
+                    // una ventana con tres pestañas: SQL, estadísticas por grupos y tabla dinámica
+                    sql(sqlwin::Tab::Sql, "@sql", "Consultas", 0),
                 ],
                 menus: vec![ribbon::Menu {
                     icon: "@fields",
@@ -2012,7 +2009,7 @@ impl App {
                         },
                         ribbon::Menu {
                             icon: "@vectorize",
-                            label: "Ráster y\ncapa",
+                            label: "Convertir",
                             items: vec![op(3), cli(7)],
                         },
                         ribbon::Menu {
@@ -3446,7 +3443,7 @@ impl App {
             ("Digitalizar: rectángulo", Action::DrawShape(1)),
             ("Digitalizar: rectángulo girado", Action::DrawShape(2)),
             ("Digitalizar: círculo", Action::DrawShape(3)),
-            ("Consultas y tablas: SQL, estadísticas por grupos y tabla dinámica", Action::Sql(0)),
+            ("Consultas: SQL, estadísticas por grupos y tabla dinámica", Action::Sql(0)),
             ("Estadísticas por grupos de una capa (número, suma, media…)", Action::Sql(1)),
             ("Tabla dinámica de una capa", Action::Sql(2)),
             ("Relaciones de uno a muchos entre tablas", Action::Sql(3)),
@@ -4709,6 +4706,7 @@ ui.menu_button("⚙", |ui| {
                     });
                     self.query_view = QueryView::Plan;
                     self.ident = self.identify(m.0, m.1, tol);
+                    self.query_web_layers(ctx, m, 1.0 / self.plan.scale);
                 }
             }
             Nav::Measure => {
@@ -5047,10 +5045,12 @@ ui.menu_button("⚙", |ui| {
             painter.rect_stroke(r, 0.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
             painter.rect_filled(r, 0.0, t.accent.gamma_multiply(0.15));
         }
+        self.poll_web_info();
         if let Some(b) = self.paint_ident(&painter, rect)
             && close_button(ui, &painter, b, "ident_card_x")
         {
             self.ident.clear();
+            self.ident_web.clear();
         }
         let hint = self.vec_tool_hint();
         if let Some(hint) = hint {

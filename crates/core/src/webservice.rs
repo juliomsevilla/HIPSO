@@ -650,6 +650,126 @@ pub fn wmts_source(c: &Capabilities, layer: &Layer, set: &str, style: &str, form
     })
 }
 
+/// Los formatos de respuesta que se prueban, por orden, al preguntar a un WMS qué hay en un punto.
+pub const INFO_FORMATS: [&str; 4] = ["text/plain", "application/json", "text/html", "application/vnd.ogc.gml"];
+
+/// La búsqueda de `clave=` sin distinguir mayúsculas; devuelve la posición del valor.
+fn param_at(url: &str, key: &str) -> Option<usize> {
+    let lower = url.to_ascii_lowercase();
+    let pat = format!("{}=", key.to_ascii_lowercase());
+    let mut from = 0;
+    while let Some(i) = lower[from..].find(&pat) {
+        let at = from + i;
+        if at == 0 || matches!(lower.as_bytes()[at - 1], b'?' | b'&') {
+            return Some(at + pat.len());
+        }
+        from = at + pat.len();
+    }
+    None
+}
+
+/// El valor de un parámetro de una dirección.
+fn param_value<'a>(url: &'a str, key: &str) -> Option<&'a str> {
+    let at = param_at(url, key)?;
+    Some(url[at..].split('&').next().unwrap_or(""))
+}
+
+/// La petición `GetFeatureInfo` que corresponde a una capa WMS dibujada con la plantilla
+/// `template` (la de `wms_source`): pregunta por el punto (`x`, `y`, en metros de Web Mercator) en
+/// una ventana de 256×256 píxeles de `metres_per_px` metros, con el punto en su centro, y pide la
+/// respuesta en `format`. `None` si la plantilla no es de un WMS.
+pub fn feature_info_url(template: &str, x: f64, y: f64, metres_per_px: f64, format: &str) -> Option<String> {
+    if !template.contains("{bbox}") || param_value(template, "request")?.to_ascii_lowercase() != "getmap" {
+        return None;
+    }
+    let layers = param_value(template, "layers")?.to_string();
+    let v13 = param_value(template, "version").is_some_and(|v| v.starts_with("1.3"));
+    let half = 128.0 * metres_per_px;
+    let bbox = format!("{:.6},{:.6},{:.6},{:.6}", x - half, y - half, x + half, y + half);
+    let at = param_at(template, "request")?;
+    let end = at + template[at..].find('&').unwrap_or(template.len() - at);
+    let mut url = format!("{}GetFeatureInfo{}", &template[..at], &template[end..]).replace("{bbox}", &bbox);
+    let pixel = if v13 { "I=128&J=128" } else { "X=128&Y=128" };
+    url.push_str(&format!("&QUERY_LAYERS={layers}&INFO_FORMAT={}&FEATURE_COUNT=5&{pixel}", encode(format)));
+    Some(url)
+}
+
+/// Las líneas de texto de la respuesta de un `GetFeatureInfo`: texto plano tal cual, y de HTML, GML o
+/// JSON lo que queda al quitar las etiquetas. Vacío si el servidor contestó con un error o sin
+/// elementos.
+pub fn feature_info_lines(body: &str) -> Vec<String> {
+    let t = body.trim();
+    if t.is_empty() || t.contains("ServiceException") || t.contains("ExceptionReport") {
+        return Vec::new();
+    }
+    let mut text = String::new();
+    if t.starts_with('{') || t.starts_with('[') {
+        // JSON: cada propiedad en su línea, sin la geometría
+        for part in t.replace(['{', '}', '[', ']'], "\n").split(['\n', ',']) {
+            let p = part.trim();
+            let low = p.to_ascii_lowercase();
+            if p.is_empty()
+                || low.starts_with("\"type\"")
+                || low.starts_with("\"geometry\"")
+                || low.starts_with("\"coordinates\"")
+                || low.starts_with("\"crs\"")
+                || low.starts_with("\"bbox\"")
+                || low.starts_with("\"features\"")
+                || low.starts_with("\"properties\"")
+                || low.starts_with("\"name\"")
+                || p.chars().next().is_some_and(|c| c.is_ascii_digit() || c == '-')
+            {
+                continue;
+            }
+            text.push_str(&p.replace('"', "").replacen(':', " = ", 1));
+            text.push('\n');
+        }
+    } else {
+        // marcado: se quitan las etiquetas, y los bloques de estilos y guiones con su contenido
+        let mut skip: Option<&str> = None;
+        let mut rest = t;
+        while let Some(i) = rest.find('<') {
+            if skip.is_none() {
+                text.push_str(&rest[..i]);
+            }
+            let Some(j) = rest[i..].find('>') else {
+                break;
+            };
+            let tag = rest[i + 1..i + j].trim().to_ascii_lowercase();
+            let name = tag.trim_start_matches('/').split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
+            match skip {
+                Some(s) if tag.starts_with('/') && name == s => skip = None,
+                None if matches!(name, "style" | "script") && !tag.starts_with('/') => {
+                    skip = Some(if name == "style" { "style" } else { "script" })
+                }
+                None if matches!(name, "br" | "p" | "tr" | "div" | "li" | "table" | "h1" | "h2" | "h3" | "td" | "th") => {
+                    text.push(if matches!(name, "td" | "th") { '\t' } else { '\n' })
+                }
+                // GML: cada etiqueta de campo con espacio de nombres abre línea nueva
+                None if !tag.starts_with('/') && tag.contains(':') => text.push('\n'),
+                _ => {}
+            }
+            rest = &rest[i + j + 1..];
+        }
+        if skip.is_none() {
+            text.push_str(rest);
+        }
+    }
+    let text = text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"");
+    let mut out: Vec<String> = Vec::new();
+    for l in text.lines() {
+        let l = l.split_whitespace().collect::<Vec<_>>().join(" ");
+        if l.is_empty() || out.last() == Some(&l) {
+            continue;
+        }
+        out.push(l.chars().take(160).collect());
+        if out.len() == 24 {
+            break;
+        }
+    }
+    out
+}
+
 /// Una fuente a partir de una dirección con `{z}`, `{x}` y `{y}` (XYZ), o con `{bbox}` (WMS ya
 /// armado por el usuario). Devuelve un error con lo que falta cuando no sirve.
 pub fn xyz_source(name: &str, template: &str) -> Result<Source> {
@@ -833,6 +953,29 @@ pub fn wfs_to_geojson(body: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_wms_tile_template_becomes_a_feature_info_request() {
+        let tpl = "https://w/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=a:b&STYLES=&FORMAT=image/png&TRANSPARENT=TRUE&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox}";
+        let u = feature_info_url(tpl, 1000.0, 2000.0, 2.0, "text/plain").unwrap();
+        assert!(u.contains("REQUEST=GetFeatureInfo&LAYERS=a:b"), "{u}");
+        assert!(u.contains("BBOX=744.000000,1744.000000,1256.000000,2256.000000"), "{u}");
+        assert!(u.contains("QUERY_LAYERS=a:b") && u.contains("I=128&J=128") && u.contains("INFO_FORMAT=text/plain"), "{u}");
+        let old = tpl.replace("1.3.0", "1.1.1").replace("CRS=", "SRS=");
+        assert!(feature_info_url(&old, 0.0, 0.0, 1.0, "text/html").unwrap().contains("X=128&Y=128"));
+        assert!(feature_info_url("https://t/{z}/{x}/{y}.png", 0.0, 0.0, 1.0, "text/plain").is_none());
+    }
+
+    #[test]
+    fn feature_info_answers_become_lines() {
+        assert_eq!(feature_info_lines("Results\n  parcela = 12\n  uso = olivar"), vec!["Results", "parcela = 12", "uso = olivar"]);
+        let html = "<html><style>p{}</style><body><table><tr><td>uso</td><td>olivar</td></tr></table></body></html>";
+        assert_eq!(feature_info_lines(html), vec!["uso olivar"]);
+        let json = r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]},"properties":{"uso":"olivar","area":12}}]}"#;
+        assert_eq!(feature_info_lines(json), vec!["uso = olivar", "area = 12"]);
+        assert!(feature_info_lines("<ServiceExceptionReport><ServiceException>x</ServiceException></ServiceExceptionReport>").is_empty());
+        assert!(feature_info_lines("  ").is_empty());
+    }
+
     use super::*;
 
     const WMS_130: &str = r#"<?xml version="1.0"?>

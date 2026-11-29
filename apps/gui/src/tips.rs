@@ -206,7 +206,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         }
         "Clasificar" => "Clasifica ruido, suelo, edificios, vegetación, cables y postes.",
         "Servicio web" => "Añade al mapa una capa WMS, WMTS o de teselas XYZ, o descarga elementos de un WFS.",
-        "Consultas y tablas" => "Una ventana con tres pestañas: consulta SQL, estadísticas por grupos y tabla dinámica sobre las capas vectoriales abiertas.",
+        "Consultas" => "Una ventana con tres pestañas: consulta SQL, estadísticas por grupos y tabla dinámica sobre las capas vectoriales abiertas.",
         "Consulta SQL" => "Ejecuta un SELECT sobre las capas abiertas (JOIN, WHERE, GROUP BY, ORDER BY).",
         "Estadísticas por grupos" => "Número, suma, media, mínimo y máximo de campos numéricos para cada grupo.",
         "Tabla dinámica" => "Filas por un campo, columnas por los valores de otro y un agregado en cada celda.",

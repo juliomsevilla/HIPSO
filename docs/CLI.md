@@ -1094,7 +1094,7 @@ Rellena las celdas vacías a partir de las celdas con valor que las rodean (peso
 
 Vectoriza un ráster: las celdas que comparten una clase, caen en un rango o están entre dos cortes pasan a ser polígonos con el valor, el área y el número de celdas como atributos
 
-**En la interfaz:** Raster → Geoprocesos → Ráster y capa → Vectorizar. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Convertir → Vectorizar. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1111,7 +1111,7 @@ Vectoriza un ráster: las celdas que comparten una clase, caen en un rango o est
 
 Rasteriza una capa: cada celda recibe el valor de un campo del último elemento que la cubre (o 1)
 
-**En la interfaz:** Raster → Geoprocesos → Ráster y capa → Rasterizar. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Convertir → Rasterizar. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -2059,7 +2059,7 @@ Convierte una capa vectorial entre shapefile y GeoJSON (según la extensión de 
 
 Consulta SQL (SELECT con JOIN, WHERE, GROUP BY, ORDER BY y LIMIT) sobre una o varias capas
 
-**En la interfaz:** Vectorial → Consultas → Consulta SQL. El método se explica en el apartado 9.8.
+**En la interfaz:** Vectorial → Tabla → Consultas (pestaña Consulta SQL). El método se explica en el apartado 9.8.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -2072,7 +2072,7 @@ Consulta SQL (SELECT con JOIN, WHERE, GROUP BY, ORDER BY y LIMIT) sobre una o va
 
 Estadísticas por grupos de una capa: número, suma, media, mínimo, máximo… de campos numéricos
 
-**En la interfaz:** Vectorial → Consultas → Estadísticas por grupos. El método se explica en el apartado 9.8.
+**En la interfaz:** Vectorial → Tabla → Consultas (pestaña Estadísticas por grupos). El método se explica en el apartado 9.8.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -2086,7 +2086,7 @@ Estadísticas por grupos de una capa: número, suma, media, mínimo, máximo… 
 
 Tabla dinámica de una capa: filas por unos campos, columnas por los valores de otro y un agregado en cada celda
 
-**En la interfaz:** Vectorial → Consultas → Consultas y tablas (pestaña Tabla dinámica). El método se explica en el apartado 9.8.
+**En la interfaz:** Vectorial → Tabla → Consultas (pestaña Tabla dinámica). El método se explica en el apartado 9.8.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|

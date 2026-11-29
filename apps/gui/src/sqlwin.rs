@@ -217,7 +217,7 @@ impl App {
         let mut remove_link: Option<usize> = None;
         let mut new_link: Option<Link> = None;
         let mut w = std::mem::take(&mut self.sqlwin);
-        let title = if w.tab == Tab::Links { "Relaciones" } else { "Consultas y tablas" };
+        let title = if w.tab == Tab::Links { "Relaciones" } else { "Consultas" };
         egui::Window::new(title)
             .open(&mut open)
             .default_size([760.0, 560.0])

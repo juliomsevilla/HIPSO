@@ -296,6 +296,30 @@ impl Basemap {
     }
 
     /// El error más reciente de una capa web, para mostrarlo bajo su fila.
+    /// Las peticiones `GetFeatureInfo` para saber qué hay en el punto `p` (en el sistema `project`) de
+    /// cada capa WMS encendida: el nombre de la capa y, por orden de preferencia, una dirección por
+    /// formato de respuesta. `per_px` son las unidades del proyecto que mide un píxel de la vista.
+    pub fn info_requests(&self, project: u16, p: (f64, f64), per_px: f64) -> Vec<(String, Vec<String>)> {
+        let Ok(to_web) = reproject::transformer(project, 3857) else {
+            return Vec::new();
+        };
+        let (Ok(a), Ok(b)) = (to_web.transform(p.0, p.1), to_web.transform(p.0 + per_px, p.1)) else {
+            return Vec::new();
+        };
+        let metres = (b.0 - a.0).hypot(b.1 - a.1).max(0.01);
+        self.web
+            .iter()
+            .filter(|l| l.on)
+            .filter_map(|l| {
+                let urls: Vec<String> = hipso_core::webservice::INFO_FORMATS
+                    .iter()
+                    .filter_map(|f| hipso_core::webservice::feature_info_url(&l.template, a.0, a.1, metres, f))
+                    .collect();
+                (!urls.is_empty()).then(|| (l.name.clone(), urls))
+            })
+            .collect()
+    }
+
     pub fn error_of(&self, layer: &WebLayer) -> Option<&str> {
         self.errors.get(&Self::id(&layer.template)).map(String::as_str)
     }

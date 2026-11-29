@@ -215,7 +215,7 @@ Atajo Z. La rueda acerca y aleja. Un clic acerca ×2, un clic derecho aleja y ar
 
 ##### Consultar
 
-Atajo Q. Un clic sobre un punto de la nube da sus atributos (coordenadas, clase, intensidad, retorno, pasada y, cuando la nube los tiene, ángulo de barrido, altura sobre el suelo, árbol y archivo de origen), y sobre una capa vectorial, la fila de su tabla (apartado 5). Funciona en la planta, en el perfil y en la vista 3D; en 3D elige el punto más cercano a la cámara entre los que caen bajo el cursor. El punto queda marcado con un aro en todas las vistas, y la tarjeta con los datos sale en la que se hizo el clic.
+Atajo Q. Un clic sobre un punto de la nube da sus atributos (coordenadas, clase, intensidad, retorno, pasada y, cuando la nube los tiene, ángulo de barrido, altura sobre el suelo, árbol y archivo de origen), y sobre una capa vectorial, la fila de su tabla (apartado 5). Funciona en la planta, en el perfil y en la vista 3D; en 3D elige el punto más cercano a la cámara entre los que caen bajo el cursor. El punto queda marcado con un aro en todas las vistas, y la tarjeta con los datos sale en la que se hizo el clic. En la planta, el clic también pregunta a cada capa WMS encendida qué hay en ese punto (petición `GetFeatureInfo` del WMS 1.1.1 y 1.3.0, OGC 06-042): prueba texto plano, JSON, HTML y GML por ese orden y añade a la ficha lo que el servidor contesta, o «sin datos en este punto». Las capas WMTS y de teselas XYZ no tienen esa petición, y un servidor que no la admite no contesta nada útil.
 
 ##### Limpiar marcas
 
@@ -970,7 +970,7 @@ Las opciones que la ventana no muestra (clases de cable y de poste, longitud y n
 
 ### 4.6 Pestaña Vectorial
 
-La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene cinco grupos: *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas, quitar huecos y crear mallas y puntos), *Conversión* (pasar polígonos a líneas y al revés, y celdas y vértices a puntos o polígonos), *Consultas* (SQL, estadísticas por grupos y tablas dinámicas), *Tabla* (abrir la tabla de atributos, unirle tablas, extraer valores, dividir o renombrar campos y relacionar tablas) y *Geoprocesos* (los procesos entre capas). Cada grupo deja a la vista las operaciones más habituales y reúne el resto en menús según lo que hacen. La creación de una capa y los servicios web están en la pestaña *Archivo* (grupo *Archivo*).
+La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene cuatro grupos: *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas, quitar huecos y crear mallas y puntos), *Conversión* (pasar polígonos a líneas y al revés, y celdas y vértices a puntos o polígonos), *Tabla* (abrir la tabla de atributos, unirle tablas, consultarla con SQL, estadísticas por grupos y tablas dinámicas, extraer valores, dividir o renombrar campos y relacionar tablas) y *Geoprocesos* (los procesos entre capas). Cada grupo deja a la vista las operaciones más habituales y reúne el resto en menús según lo que hacen. La creación de una capa y los servicios web están en la pestaña *Archivo* (grupo *Archivo*).
 
 Varias de estas ventanas se generan a partir de la orden de la línea de comandos y siguen la forma común descrita en el apartado 4.1. Su tabla de opciones da, en la primera columna, el rótulo que se lee en la ventana y, en la segunda, el nombre de la opción en la terminal y en los flujos.
 
@@ -1242,47 +1242,9 @@ Convierte las celdas de un ráster en polígonos: un cuadrado por cada celda con
 
 Opciones de la ventana (orden `hipso cells-to-polygons`): las mismas que *Celdas a puntos*.
 
-#### Vectorial → Consultas
-
-##### Consultas y tablas
-
-El grupo tiene un solo botón, *Consultas y tablas*, que abre una ventana con tres pestañas, *Consulta SQL*, *Estadísticas por grupos* y *Tabla dinámica*. Trabaja sobre las capas vectoriales abiertas (con sus ediciones sin guardar) y devuelve una tabla. La tabla se guarda como CSV y, si trae geometría, se añade al mapa como capa. Método: apartado 9.8.
-
-##### Consulta SQL
-
-Ejecuta un `SELECT` sobre las capas abiertas. A la derecha de la consulta están las capas con sus campos: un clic en un nombre lo escribe en la consulta. Se ejecuta con *Ejecutar* o con Ctrl + Intro.
-
-| Control | Qué hace |
-|---|---|
-| Consulta | El texto SQL: `SELECT … FROM "capa" [JOIN … ON a.x = b.y] [WHERE …] [GROUP BY …] [HAVING …] [ORDER BY …] [LIMIT n]`. |
-| *Guardar CSV…* | Guarda el resultado completo como CSV. |
-| *Añadir al mapa* | Con `*` o `geometry` en la consulta, el resultado lleva la geometría de la primera tabla y se añade como capa nueva. |
-
-##### Estadísticas por grupos
-
-Resume campos numéricos para cada valor, o combinación de valores, de otros campos: número, suma, media, mínimo, máximo, desviación típica, mediana y varianza. Escribe la consulta equivalente en la pestaña *Consulta SQL*, para que se pueda retocar.
-
-| Control | Qué hace |
-|---|---|
-| Capa | La capa que se resume. |
-| Agrupar por | Los campos que definen cada grupo. Sin ninguno, se resume la capa entera. |
-| Resumir | Los campos numéricos que se resumen. |
-| Estadísticas | Las que se calculan para cada campo. |
-
-##### Tabla dinámica
-
-Cruza dos campos: una fila por cada valor de los campos de las filas, una columna por cada valor distinto del campo de columnas, y en cada celda un cálculo de un campo (o el número de elementos). Añade una columna *Total* por fila. Un campo de columnas con más de 200 valores distintos se rechaza.
-
-| Control | Qué hace |
-|---|---|
-| Filas | Uno o más campos; cada combinación de valores es una fila. |
-| Columnas | El campo cuyos valores forman las columnas. |
-| Cálculo de cada celda | Número, suma, media, mínimo, máximo, mediana, desviación típica, varianza o lista de valores. |
-| Campo | El campo sobre el que se calcula. El número admite *Todos los elementos* o cualquier campo; la suma, la media, la mediana, la desviación y la varianza, solo campos numéricos; el mínimo, el máximo y la lista, cualquiera. |
-
 #### Vectorial → Tabla
 
-El grupo deja a la vista *Tabla de atributos* y *Unir tabla*, y el menú *Editar la tabla* reúne *Extraer valores*, *Dividir por campo*, *Quitar y renombrar campos* y *Relaciones*.
+El grupo deja a la vista *Tabla de atributos* y *Unir tabla*, y *Consultas*, y el menú *Editar la tabla* reúne *Extraer valores*, *Dividir por campo*, *Quitar y renombrar campos* y *Relaciones*.
 
 ##### Tabla de atributos
 
@@ -1351,6 +1313,42 @@ Una relación de uno a muchos une cada elemento de una capa, el padre, con las f
 | Nueva relación | Capa y campo del padre, capa y campo de los hijos y un nombre. |
 
 Una relación se usa en las expresiones de la calculadora de campos, en la selección por expresión, en las etiquetas y en las consultas, con las funciones `rel_count`, `rel_sum`, `rel_mean`, `rel_min`, `rel_max`, `rel_concat`, `parent` y `lookup` (apartado 9.3).
+
+##### Consultas
+
+El botón *Consultas* abre una ventana con tres pestañas, *Consulta SQL*, *Estadísticas por grupos* y *Tabla dinámica*. Trabaja sobre las capas vectoriales abiertas (con sus ediciones sin guardar) y devuelve una tabla. La tabla se guarda como CSV y, si trae geometría, se añade al mapa como capa. Método: apartado 9.8.
+
+##### Consulta SQL
+
+Ejecuta un `SELECT` sobre las capas abiertas. A la derecha de la consulta están las capas con sus campos: un clic en un nombre lo escribe en la consulta. Se ejecuta con *Ejecutar* o con Ctrl + Intro.
+
+| Control | Qué hace |
+|---|---|
+| Consulta | El texto SQL: `SELECT … FROM "capa" [JOIN … ON a.x = b.y] [WHERE …] [GROUP BY …] [HAVING …] [ORDER BY …] [LIMIT n]`. |
+| *Guardar CSV…* | Guarda el resultado completo como CSV. |
+| *Añadir al mapa* | Con `*` o `geometry` en la consulta, el resultado lleva la geometría de la primera tabla y se añade como capa nueva. |
+
+##### Estadísticas por grupos
+
+Resume campos numéricos para cada valor, o combinación de valores, de otros campos: número, suma, media, mínimo, máximo, desviación típica, mediana y varianza. Escribe la consulta equivalente en la pestaña *Consulta SQL*, para que se pueda retocar.
+
+| Control | Qué hace |
+|---|---|
+| Capa | La capa que se resume. |
+| Agrupar por | Los campos que definen cada grupo. Sin ninguno, se resume la capa entera. |
+| Resumir | Los campos numéricos que se resumen. |
+| Estadísticas | Las que se calculan para cada campo. |
+
+##### Tabla dinámica
+
+Cruza dos campos: una fila por cada valor de los campos de las filas, una columna por cada valor distinto del campo de columnas, y en cada celda un cálculo de un campo (o el número de elementos). Añade una columna *Total* por fila. Un campo de columnas con más de 200 valores distintos se rechaza.
+
+| Control | Qué hace |
+|---|---|
+| Filas | Uno o más campos; cada combinación de valores es una fila. |
+| Columnas | El campo cuyos valores forman las columnas. |
+| Cálculo de cada celda | Número, suma, media, mínimo, máximo, mediana, desviación típica, varianza o lista de valores. |
+| Campo | El campo sobre el que se calcula. El número admite *Todos los elementos* o cualquier campo; la suma, la media, la mediana, la desviación y la varianza, solo campos numéricos; el mínimo, el máximo y la lista, cualquiera. |
 
 #### Vectorial → Geoprocesos
 
@@ -1570,7 +1568,7 @@ Cada resultado se guarda junto al original como `<nombre>_alineado.tif`, sin pis
 
 #### Raster → Geoprocesos
 
-El grupo deja a la vista *Reproyectar*, *Calculadora* y *Cortar por máscara*, y reúne el resto en tres menús: *Clases y limpieza* (*Reclasificar*, *Tamizar*, *Rellenar huecos* y *Filtro focal*), *Ráster y capa* (*Vectorizar* y *Rasterizar*) y *Medir* (*Proximidad* y *Tabular áreas*).
+El grupo deja a la vista *Reproyectar*, *Calculadora* y *Cortar por máscara*, y reúne el resto en tres menús: *Clases y limpieza* (*Reclasificar*, *Tamizar*, *Rellenar huecos* y *Filtro focal*), *Convertir* (*Vectorizar* y *Rasterizar*) y *Medir* (*Proximidad* y *Tabular áreas*).
 
 ##### Reproyectar
 
@@ -2320,7 +2318,7 @@ Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes 
 | Máximo de elementos y *Solo lo que se ve* (WFS) | Cuántos elementos se piden y si se limitan a la zona de la vista. |
 | *Descargar como capa…* (WFS) | Pide los elementos, los guarda como un archivo GeoJSON y lo abre como una capa vectorial editable. |
 | *Teselas XYZ* | Un nombre y una dirección con `{z}`, `{x}` y `{y}`, o con `{bbox}` para un WMS que se arma a mano. |
-| *Mis servicios* | Lista de lo que se ha añadido, para reutilizarlo en otras sesiones. |
+| *Mis servicios* | Lista de lo que se ha añadido, para reutilizarlo en otras sesiones. Se pueden tener varios servicios a la vez en el mapa; *Añadir* vuelve a poner en el mapa uno de la lista. |
 
 Una capa WMS o WMTS se dibuja en Web Mercator (EPSG:3857) igual que el mapa base y se coloca en el sistema del mapa, por lo que este debe estar definido. Si un WMS no ofrece Web Mercator, la ventana lo dice y la capa no se puede añadir. Cada tesela de un WMS es una petición `GetMap` de 256 × 256 píxeles con la extensión de esa tesela. Las teselas se guardan una semana en la misma caché que las del mapa base, y solo una imagen entra en ella: si el servidor contesta con un aviso de error, este se muestra bajo la capa y no se guarda.
 
@@ -4163,9 +4161,9 @@ Cada celda con valor es el cuadrado de la celda, con los mismos atributos y los 
 
 ### 9.8 Consultas y relaciones
 
-#### Consultas y tablas
+#### Consultas
 
-La ventana *Consultas y tablas* reúne tres formas de preguntar a las capas abiertas, *Consulta SQL*, *Estadísticas por grupos* y *Tabla dinámica*; las dos últimas arman por ti una consulta que luego se puede retocar. Las *Relaciones* no son una consulta: se definen aparte (grupo *Tabla*) y se usan en las expresiones.
+La ventana *Consultas* reúne tres formas de preguntar a las capas abiertas, *Consulta SQL*, *Estadísticas por grupos* y *Tabla dinámica*; las dos últimas arman por ti una consulta que luego se puede retocar. Las *Relaciones* no son una consulta: se definen aparte (grupo *Tabla*) y se usan en las expresiones.
 
 #### Consulta SQL
 

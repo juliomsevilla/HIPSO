@@ -138,6 +138,60 @@ impl App {
         ctx.request_repaint();
     }
 
+    /// Pregunta a cada capa WMS encendida qué hay en el punto `p` del mapa. Las respuestas llegan
+    /// cuando el servidor contesta y se añaden a la ficha de «Consultar punto».
+    pub fn query_web_layers(&mut self, ctx: &egui::Context, p: (f64, f64), per_px: f64) {
+        self.ident_web.clear();
+        let Some(project) = self.project_crs() else {
+            return;
+        };
+        let Some(bm) = self.basemap.as_ref() else {
+            return;
+        };
+        for (name, urls) in bm.info_requests(project, p, per_px) {
+            let (tx, rx) = channel();
+            self.ident_web.push(rx);
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                // se prueba cada formato hasta que el servidor da algo
+                let mut error = String::new();
+                let mut lines = Vec::new();
+                for u in &urls {
+                    match ws::fetch_text(u) {
+                        Ok(t) => {
+                            lines = ws::feature_info_lines(&t);
+                            if !lines.is_empty() {
+                                break;
+                            }
+                        }
+                        Err(e) => error = e.to_string(),
+                    }
+                }
+                if lines.is_empty() {
+                    lines.push(if error.is_empty() { "sin datos en este punto".to_string() } else { format!("sin respuesta: {error}") });
+                }
+                let mut out = vec![format!("{name} (servicio web)")];
+                out.extend(lines.into_iter().map(|l| format!("   {l}")));
+                let _ = tx.send(out);
+                ctx.request_repaint();
+            });
+        }
+    }
+
+    /// Añade a la ficha de «Consultar punto» las respuestas de los servicios web que han llegado.
+    pub fn poll_web_info(&mut self) {
+        let mut got = Vec::new();
+        self.ident_web.retain(|rx| match rx.try_recv() {
+            Ok(lines) => {
+                got.extend(lines);
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            Err(_) => false,
+        });
+        self.ident.extend(got);
+    }
+
     fn connect_web(&mut self, ctx: &egui::Context) {
         let url = with_scheme(&self.webdlg.url);
         // sin saber de qué servicio se trata, se prueba con el que la dirección sugiere y, si no,
