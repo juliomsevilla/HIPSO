@@ -135,7 +135,7 @@ hipso run flujo.model.json
 
 - **Escáneres móviles y terrestres.** La clasificación automática se ha probado con vuelos aéreos y de dron, no con escáneres móviles ni terrestres.
 - **Coordenadas.** Las nubes se dibujan en sus propias coordenadas: para ver todo en otro sistema, la vista reproyecta las nubes a copias nuevas, con aviso previo, y solo a sistemas proyectados (no a grados). Fuera de España, las mallas de datum y los geoides se buscan en las carpetas de PROJ o se descargan si se permite la red (`HIPSO_NETWORK=ON`).
-- **Formatos.** ECW y MrSID no se leen (ECW es propietario): se convierten antes con QGIS, GeoLibre o RustGis.
+- **Formatos.** ECW y MrSID no se leen (ECW es propietario): se convierten antes con GeoLibre o RustGis.
 
 ## Licencia
 
@@ -147,4 +147,4 @@ Se agradecen las sugerencias y los fallos comunicados en [Issues](https://github
 
 ## Aviso
 
-HIPSO está construido en algunas partes con [Claude](https://www.anthropic.com/claude), un modelo de IA de Anthropic, bajo dirección y revisión humanas. Sus resultados se contrastan con otros programas libres como FUSION, lidR y GeoLibre, pero conviene comprobarlos antes de usarlos y avisar de cualquier cosa que parezca incorrecta.
+HIPSO está construido en algunas partes con [Claude](https://www.anthropic.com/claude), un modelo de IA de Anthropic, bajo dirección y revisión humanas. Sus resultados se contrastan con otros programas libres, entre ellos FUSION, lidR, GeoLibre y QGIS, que se usa como herramienta de validación, pero conviene comprobarlos antes de usarlos y avisar de cualquier cosa que parezca incorrecta.
