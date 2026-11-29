@@ -544,13 +544,18 @@ impl App {
                         if d.saved.is_empty() {
                             ui.label(egui::RichText::new("Aún no hay servicios guardados. Los que añadas al mapa aparecerán aquí para usarlos en otras sesiones.").weak());
                         }
+                        let in_map: Vec<String> = self.basemap.as_ref().map(|b| b.web.iter().map(|l| l.template.clone()).collect()).unwrap_or_default();
                         egui::ScrollArea::vertical().id_salt("web_saved").max_height(300.0).show(ui, |ui| {
                             for (k, l) in d.saved.iter().enumerate() {
                                 ui.horizontal(|ui| {
-                                    if ui.button("Añadir").clicked() {
+                                    let in_map = in_map.contains(&l.template);
+                                    if ui
+                                        .add_enabled(!in_map, egui::Button::new(if in_map { "En el mapa" } else { "Añadir" }))
+                                        .clicked()
+                                    {
                                         add = Some(l.clone());
                                     }
-                                    if ui.small_button("✕").on_hover_text("Quitar de la lista").clicked() {
+                                    if ui.small_button("×").on_hover_text("Quitar de la lista").clicked() {
                                         remove_saved = Some(k);
                                     }
                                     ui.label(&l.name).on_hover_text(&l.template);

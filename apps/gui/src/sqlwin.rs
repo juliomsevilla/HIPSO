@@ -413,7 +413,7 @@ impl App {
                                     if ui.small_button("Explorar").clicked() {
                                         w.explore = Some((k, 0));
                                     }
-                                    if ui.small_button("✕").on_hover_text("Quitar la relación").clicked() {
+                                    if ui.small_button("×").on_hover_text("Quitar la relación").clicked() {
                                         remove_link = Some(k);
                                     }
                                 });

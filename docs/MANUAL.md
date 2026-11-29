@@ -2318,7 +2318,7 @@ Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes 
 | Máximo de elementos y *Solo lo que se ve* (WFS) | Cuántos elementos se piden y si se limitan a la zona de la vista. |
 | *Descargar como capa…* (WFS) | Pide los elementos, los guarda como un archivo GeoJSON y lo abre como una capa vectorial editable. |
 | *Teselas XYZ* | Un nombre y una dirección con `{z}`, `{x}` y `{y}`, o con `{bbox}` para un WMS que se arma a mano. |
-| *Mis servicios* | Lista de lo que se ha añadido, para reutilizarlo en otras sesiones. Se pueden tener varios servicios a la vez en el mapa; *Añadir* vuelve a poner en el mapa uno de la lista. |
+| *Mis servicios* | Lista de lo que se ha añadido, para reutilizarlo en otras sesiones. Se pueden tener varios servicios a la vez en el mapa; *Añadir* vuelve a poner en el mapa uno de la lista (ya puesto, el botón dice *En el mapa*) y × lo quita de la lista, sin tocar el mapa. |
 
 Una capa WMS o WMTS se dibuja en Web Mercator (EPSG:3857) igual que el mapa base y se coloca en el sistema del mapa, por lo que este debe estar definido. Si un WMS no ofrece Web Mercator, la ventana lo dice y la capa no se puede añadir. Cada tesela de un WMS es una petición `GetMap` de 256 × 256 píxeles con la extensión de esa tesela. Las teselas se guardan una semana en la misma caché que las del mapa base, y solo una imagen entra en ella: si el servidor contesta con un aviso de error, este se muestra bajo la capa y no se guarda.
 
