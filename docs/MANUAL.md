@@ -83,7 +83,7 @@ El botón naranja abre una vista a pantalla completa con cinco páginas. La pág
 
 ### 4.3 Pestaña Archivo
 
-La pestaña *Archivo* tiene tres grupos: *Archivo*, que gestiona qué está abierto, *Análisis*, que abre la exploración de datos, e *Interfaz*, que gobierna el aspecto.
+La pestaña *Archivo* tiene cuatro grupos: *Archivo*, que gestiona qué está abierto, *Mapa*, que define el mapa en el que se trabaja, *Análisis*, que abre la exploración de datos, e *Interfaz*, que gobierna el aspecto.
 
 #### Archivo → Archivo
 
@@ -106,6 +106,34 @@ Menú con los diez últimos archivos abiertos. Pulsar uno lo vuelve a abrir, y *
 ##### Cerrar todo
 
 Cierra todas las nubes y capas y deja la ventana vacía.
+
+#### Archivo → Mapa
+
+El grupo reúne lo que define el mapa antes de cargar nada o mientras se trabaja: crear una capa vacía, añadir servicios web y fijar el sistema de coordenadas de la vista. Son los tres botones grandes del grupo.
+
+##### Nueva capa
+
+Crea una capa vacía de puntos, líneas o polígonos, con los campos y los tipos que se le den (texto, entero, decimal, sí/no, fecha o hipervínculo). Se rellena después con *Digitalizar* en el panel *Edición*. Método: apartado 9.1, *Nueva capa*.
+
+| Control | Qué hace |
+|---|---|
+| Nombre | Nombre de la capa y del archivo. |
+| Tipo | *Puntos*, *Líneas* o *Polígonos*. |
+| Campos de la tabla | Lista de campos con su nombre y su tipo (texto, entero, decimal, sí/no, fecha o hipervínculo); se añaden y se quitan antes de crear la capa. |
+
+La capa se crea vacía y se rellena con *Digitalizar* en el panel *Edición*. Los tipos de campo se explican en el apartado 9.1, *Tipos de campo*.
+
+##### Servicio web
+
+Abre la ventana de servicios web (véase *Servicios web* en el apartado 4.10): añade al mapa una capa WMS, WMTS o de teselas XYZ, o descarga elementos de un WFS como capa vectorial.
+
+##### Sistema de la vista
+
+Cambia el sistema de coordenadas en el que se ve el mapa, que hasta entonces lo fijaba la primera nube o, sin nubes, la primera capa que se abría. También se abre con un clic en *Sistema:* de la barra de estado. En la ventana se escribe un código EPSG o se elige uno de los de las capas abiertas o de los habituales, y *Cambiar la vista* pasa al sistema nuevo todas las capas vectoriales, remuestrea los ráster y cambia la conversión de las imágenes; lo que se abra después se convierte a él. Los archivos no se modifican, y el sistema se guarda en el proyecto. Los ráster se remuestrean sobre la vista que ya se dibuja, así que no conviene encadenar muchos cambios; para un ráster nítido, ábrelo de nuevo.
+
+Con nubes abiertas se dibujan en sus propias coordenadas, así que para verlo todo en otro sistema hay que escribir una copia de cada una en él. El botón pasa a *Reproyectar las nubes…* y antes de escribir nada abre un aviso que lista cada nube con su sistema de origen y el nombre del archivo nuevo, y dice cuántos archivos LAZ se van a crear y cuánto ocuparán más o menos. Solo al aceptar se reproyectan; las copias sustituyen a las originales en la vista y en el proyecto, y las capas y los ráster abiertos se cargan de nuevo en el sistema nuevo. Los originales no se tocan. Solo se pasan nubes LAS y LAZ que declaran su sistema, y el destino ha de ser un sistema proyectado (en metros). Los puntos fuera del dominio del sistema nuevo se descartan y las alturas no cambian; para cambiar también las alturas usa *LiDAR → Reproyectar*. Las ediciones y las marcas hechas sobre las nubes abiertas no pasan a las copias, así que conviene guardarlas antes.
+
+También se abre con el botón derecho sobre *Mapa* en el panel *Contenido* (*Cambiar el sistema de coordenadas de la vista…*). Si el mapa base o un servicio web piden un sistema y la vista aún no tiene ninguno (porque lo cargado no declara el suyo), el programa abre la misma ventana de asignación que aparece al abrir una capa sin sistema, en lugar de un aviso que deje el mapa parado.
 
 #### Archivo → Análisis
 
@@ -302,6 +330,8 @@ El perfil lee de los archivos todos los puntos de su caja, hasta 6 millones, en 
 La pestaña *LiDAR* reúne lo que parte de una nube de puntos. Sus seis grupos siguen el orden natural de un proyecto: se *prepara* la nube (clasificarla, proyectarla, limpiarla), se comprueba su *calidad*, se derivan las *superficies*, se mide la vegetación en *ALS* (escáner aéreo) o en *TLS* (escáner terrestre) y se estudian las *infraestructuras*. Cada herramienta se explica con detalle en el apartado que se cita.
 
 #### LiDAR → Preparar
+
+El grupo deja a la vista *Clasificar* y *Asignar proyección*, y reparte el resto en tres menús: *Reducir y exportar* (*Recortar con polígonos*, *Adelgazar nube*, *Quitar duplicados* y *Exportar puntos*), *Alturas y clases* (*Alturas sobre suelo*, *Propagar clase* y *Editar con capas*) y *Color e intensidad* (*Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*).
 
 ##### Clasificar
 
@@ -530,6 +560,8 @@ Genera, por cada nube, un GeoTIFF en tonos de gris con la intensidad media por c
 Se escribe un GeoTIFF por nube con la intensidad media por celda, en el sistema de la nube y como imagen de 8 bits. La intensidad se corrige antes por el ángulo de escaneo (la señal cae con el cuadrado de la distancia al sensor, de modo que los bordes de pasada salen oscuros), y una sola escala de tonos (del percentil 2 al 98) sirve a todas las hojas, de modo que se unen sin saltos. La imagen se recorta a los datos y los huecos mayores quedan transparentes.
 
 #### LiDAR → Calidad
+
+El grupo deja a la vista *Comparar nubes* y *Ajustar nubes*, y reparte el resto en dos menús: *Pasadas y cobertura* (*Entre pasadas*, *Líneas de vuelo* y *Densidad de Voronoi*) y *Unir y validar* (*Unir nubes* y *Validar MDT*).
 
 ##### Comparar nubes
 
@@ -942,27 +974,13 @@ Las opciones que la ventana no muestra (clases de cable y de poste, longitud y n
 
 ### 4.6 Pestaña Vectorial
 
-La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene seis grupos: *Capa* (crear una capa, una malla o una capa de puntos a partir de una tabla con coordenadas, añadir un servicio web y abrir su tabla), *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas y quitar huecos), *Conversión* (pasar polígonos a líneas, líneas a polígonos y vértices a puntos), *Consultas* (SQL, estadísticas por grupos, tablas dinámicas y relaciones entre tablas), *Tabla* (lo que añade, une, divide, quita o renombra campos) y *Geoprocesos* (los procesos puros entre capas: zonal, búfer, disolver, unión y demás). Todas las herramientas de los grupos *Geometría*, *Tabla* y *Geoprocesos* abren su ventana, trabajan sobre capas ya cargadas o sobre archivos, y escriben una capa nueva sin modificar las originales. Las estadísticas de una capa o de un ráster (recuento, media, cuartiles, por grupos) ya no tienen botón en la cinta, sino que están en el **EDA** (*Archivo → Análisis → EDA*, capítulo 5); sus órdenes de la línea de comandos, `hipso summary` y `hipso rstats`, siguen igual.
+La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene cinco grupos: *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas, quitar huecos y crear mallas y puntos), *Conversión* (pasar polígonos a líneas y al revés, y celdas y vértices a puntos o polígonos), *Consultas* (SQL, estadísticas por grupos, tablas dinámicas y relaciones), *Tabla* (abrir la tabla de atributos, unirle tablas, extraer valores y dividir o renombrar campos) y *Geoprocesos* (los procesos entre capas). Cada grupo deja a la vista las operaciones más habituales y reúne el resto en menús según lo que hacen. La creación de una capa y los servicios web están en la pestaña *Archivo* (grupo *Mapa*).
 
 Varias de estas ventanas se generan a partir de la orden de la línea de comandos y siguen la forma común descrita en el apartado 4.1. Su tabla de opciones da, en la primera columna, el rótulo que se lee en la ventana y, en la segunda, el nombre de la opción en la terminal y en los flujos.
 
-#### Vectorial → Capa
+#### Vectorial → Geometría
 
-##### Nueva capa
-
-Crea una capa vacía de puntos, líneas o polígonos, con los campos y los tipos que se le den (texto, entero, decimal, sí/no, fecha o hipervínculo). Se rellena después con *Digitalizar* en el panel *Edición*. Método: apartado 9.1, *Nueva capa*.
-
-| Control | Qué hace |
-|---|---|
-| Nombre | Nombre de la capa y del archivo. |
-| Tipo | *Puntos*, *Líneas* o *Polígonos*. |
-| Campos de la tabla | Lista de campos con su nombre y su tipo (texto, entero, decimal, sí/no, fecha o hipervínculo); se añaden y se quitan antes de crear la capa. |
-
-La capa se crea vacía y se rellena con *Digitalizar* en el panel *Edición*. Los tipos de campo se explican en el apartado 9.1, *Tipos de campo*.
-
-##### Tabla de atributos
-
-Abre la tabla de atributos de la capa vectorial elegida, acoplada bajo las vistas. Permite seleccionar, filtrar, ordenar y editar los elementos, y añadir, renombrar o eliminar campos. Método: apartado 9.2.
+El grupo deja a la vista *Reparar geometrías* y *Simplificar*, que son lo más habitual, y reparte el resto en cuatro menús según lo que hacen: *Comprobar y reparar* (*Comprobar validez* y *Reparar topología*), *Modificar la forma* (*Suavizar líneas*, *Paralela*, *Quitar huecos*, *Dividir polígonos con líneas*, *Recortar capa* y *Poner altura*), *Medir y envolver* (*Métricas de forma*, *Envolvente mínima* y *Casco cóncavo*) y *Crear elementos* (*Crear malla*, *Tabla a puntos*, *Puntos aleatorios* y *Puntos regulares*).
 
 ##### Crear malla
 
@@ -1021,18 +1039,6 @@ Opciones de la ventana (orden `hipso regular-points`):
 | Separación | `--spacing` | número | ninguno | Distancia entre puntos, en las unidades de la capa. **Obligatoria.** |
 | Separación en Y | `--spacing-y` | número | la misma | Otra separación en el eje Y. |
 | Centrar | `--centered` | casilla | no | Medio paso más allá: los puntos quedan en el centro de las celdas. |
-
-##### Servicio web
-
-Abre la ventana de servicios web (véase *Servicios web* en el apartado 4.10): añade al mapa una capa WMS, WMTS o de teselas XYZ, o descarga elementos de un WFS como capa vectorial.
-
-##### Sistema de la vista
-
-Cambia el sistema de coordenadas en el que se ve el mapa, que hasta entonces lo fijaba la primera nube o, sin nubes, la primera capa que se abría. También se abre con un clic en *Sistema:* de la barra de estado. En la ventana se escribe un código EPSG o se elige uno de los de las capas abiertas o de los habituales, y *Cambiar la vista* pasa al sistema nuevo todas las capas vectoriales, remuestrea los ráster y cambia la conversión de las imágenes; lo que se abra después se convierte a él. Los archivos no se modifican, y el sistema se guarda en el proyecto. Los ráster se remuestrean sobre la vista que ya se dibuja, así que no conviene encadenar muchos cambios; para un ráster nítido, ábrelo de nuevo.
-
-Con nubes abiertas se dibujan en sus propias coordenadas, así que para verlo todo en otro sistema hay que escribir una copia de cada una en él. El botón pasa a *Reproyectar las nubes…* y antes de escribir nada abre un aviso que lista cada nube con su sistema de origen y el nombre del archivo nuevo, y dice cuántos archivos LAZ se van a crear y cuánto ocuparán más o menos. Solo al aceptar se reproyectan; las copias sustituyen a las originales en la vista y en el proyecto, y las capas y los ráster abiertos se cargan de nuevo en el sistema nuevo. Los originales no se tocan. Solo se pasan nubes LAS y LAZ que declaran su sistema, y el destino ha de ser un sistema proyectado (en metros). Los puntos fuera del dominio del sistema nuevo se descartan y las alturas no cambian; para cambiar también las alturas usa *LiDAR → Reproyectar*. Las ediciones y las marcas hechas sobre las nubes abiertas no pasan a las copias, así que conviene guardarlas antes.
-
-#### Vectorial → Geometría
 
 ##### Comprobar validez
 
@@ -1188,6 +1194,8 @@ El resultado es una capa de polígonos con el valor del campo, el área (`area`)
 
 #### Vectorial → Conversión
 
+El grupo deja a la vista *Polígonos a líneas* y *Líneas a polígonos*, y el menú *A puntos y polígonos* reúne *Vértices a puntos*, *Celdas a puntos* y *Celdas a polígonos*.
+
 ##### Polígonos a líneas
 
 Convierte los contornos de una capa de polígonos en líneas: cada anillo es una línea cerrada con los atributos de su polígono y un campo `HUECO`. Método: apartado 9.7, *Polígonos a líneas*.
@@ -1222,7 +1230,7 @@ Opciones de la ventana (orden `hipso vertices`):
 
 ##### Celdas a puntos
 
-Convierte las celdas de un ráster en puntos: uno en el centro de cada celda con valor. Cada punto lleva el valor (`value`) y la columna y la fila de su celda (`col` y `row`, desde la esquina superior izquierda y empezando en 0). Sirve para muestrear en parcelas o llevar un ráster a otro programa. Método: apartado 9.7, *Celdas a puntos y a polígonos*.
+Convierte las celdas de un ráster en puntos: uno en el centro de cada celda con valor. Cada punto lleva el valor (`value`) y la columna y la fila de su celda (`col` y `row`, desde la esquina superior izquierda y empezando en 0). Sirve para muestrear en parcelas o llevar un ráster a otro programa. Método: apartado 9.7, *Celdas a puntos*.
 
 Opciones de la ventana (orden `hipso cells-to-points`):
 
@@ -1234,13 +1242,13 @@ Opciones de la ventana (orden `hipso cells-to-points`):
 
 ##### Celdas a polígonos
 
-Convierte las celdas de un ráster en polígonos: un cuadrado por cada celda con valor, con los mismos campos que *Celdas a puntos*. Para juntar las celdas contiguas de una misma clase en un solo polígono, *Vectorizar*. Método: apartado 9.7, *Celdas a puntos y a polígonos*.
+Convierte las celdas de un ráster en polígonos: un cuadrado por cada celda con valor, con los mismos campos que *Celdas a puntos*. Para juntar las celdas contiguas de una misma clase en un solo polígono, *Vectorizar*. Método: apartado 9.7, *Celdas a polígonos*.
 
 Opciones de la ventana (orden `hipso cells-to-polygons`): las mismas que *Celdas a puntos*.
 
 #### Vectorial → Consultas
 
-Las cuatro herramientas son pestañas de una misma ventana, *Consultas y tablas*, que trabaja sobre las capas vectoriales abiertas (con sus ediciones sin guardar) y devuelve una tabla. La tabla se guarda como CSV y, si trae geometría, se añade al mapa como capa. Método: apartado 9.8.
+El grupo deja a la vista *Consulta SQL* y *Estadísticas por grupos*, y el menú *Más consultas* abre *Tabla dinámica* y *Relaciones*. Las cuatro herramientas son pestañas de una misma ventana, *Consultas y tablas*, que trabaja sobre las capas vectoriales abiertas (con sus ediciones sin guardar) y devuelve una tabla. La tabla se guarda como CSV y, si trae geometría, se añade al mapa como capa. Método: apartado 9.8.
 
 ##### Consulta SQL
 
@@ -1285,6 +1293,12 @@ Una relación de uno a muchos une cada elemento de una capa, el padre, con las f
 Una relación se usa en las expresiones de la calculadora de campos, en la selección por expresión, en las etiquetas y en las consultas, con las funciones `rel_count`, `rel_sum`, `rel_mean`, `rel_min`, `rel_max`, `rel_concat`, `parent` y `lookup` (apartado 9.3).
 
 #### Vectorial → Tabla
+
+El grupo deja a la vista *Tabla de atributos* y *Unir tabla*, y el menú *Editar la tabla* reúne *Extraer valores*, *Dividir por campo* y *Quitar y renombrar campos*.
+
+##### Tabla de atributos
+
+Abre la tabla de atributos de la capa vectorial elegida, acoplada bajo las vistas. Permite seleccionar, filtrar, ordenar y editar los elementos, y añadir, renombrar o eliminar campos. Método: apartado 9.2.
 
 ##### Extraer valores
 
@@ -1340,6 +1354,8 @@ Opciones de la ventana (orden `hipso fields`):
 Un mismo campo no puede quitarse y renombrarse a la vez, y el nombre nuevo no puede repetir el de otro campo. El resultado es una capa nueva (`…_campos`). Sobre la capa abierta, lo mismo se hace desde el menú de la cabecera de cada columna de la tabla de atributos.
 
 #### Vectorial → Geoprocesos
+
+El grupo deja a la vista *Búfer* y *Estadística zonal*, y reparte el resto en tres menús: *Superponer* (*Unión*, *Intersección*, *Diferencia* y *Diferencia simétrica*), *Combinar y unir* (*Disolver*, *Combinar capas*, *Unir por localización* y *Cercanía*) y *Derivar* (*Centroides*, *Puntos en superficie* y *Voronoi*).
 
 ##### Estadística zonal
 
@@ -1555,6 +1571,8 @@ Cada resultado se guarda junto al original como `<nombre>_alineado.tif`, sin pis
 
 #### Raster → Geoprocesos
 
+El grupo deja a la vista *Reproyectar*, *Calculadora* y *Cortar por máscara*, y reúne el resto en tres menús: *Clases y limpieza* (*Reclasificar*, *Tamizar*, *Rellenar huecos* y *Filtro focal*), *Ráster y capa* (*Vectorizar* y *Rasterizar*) y *Medir* (*Proximidad* y *Tabular áreas*).
+
 ##### Reproyectar
 
 Pasa nubes y rásteres a otro sistema de coordenadas y, si se pide, cambia también la referencia vertical de las alturas. Método: apartado 8.2, *Reproyectar*.
@@ -1710,7 +1728,7 @@ Opciones de la ventana (orden `hipso tabulate`):
 
 #### Raster → Análisis del terreno
 
-Cinco menús reparten los productos que se derivan de un MDT (o de cualquier ráster de alturas en metros). Todos funcionan igual: se elige el MDT (un archivo o una capa cargada) y la salida, un GeoTIFF del mismo tamaño, y las celdas sin dato siguen sin dato.  La posición del ráster se toma de su cabecera, incluidos los GeoTIFF de tipo punto (aquellos cuyo anclaje es el centro del primer píxel y no su esquina), que de otro modo quedarían desplazados media celda.
+Seis menús reparten los productos que se derivan de un MDT (o de cualquier ráster de alturas en metros). Todos funcionan igual: se elige el MDT (un archivo o una capa cargada) y la salida, un GeoTIFF del mismo tamaño, y las celdas sin dato siguen sin dato.  La posición del ráster se toma de su cabecera, incluidos los GeoTIFF de tipo punto (aquellos cuyo anclaje es el centro del primer píxel y no su esquina), que de otro modo quedarían desplazados media celda.
 
 Los menús de *Análisis del terreno* abren una ventana con los mismos controles de fondo. Cada ventana pide un MDT (archivo o capa cargada), la carpeta de resultados y los siguientes ajustes, según el producto.
 
@@ -1799,6 +1817,74 @@ Menú con *Cuenca visual* (qué celdas ve un observador a una altura y con un al
 | Guardar también el ráster de coste acumulado desde el origen | Escribe el coste de llegar a cada celda. |
 
 Se mueve por las ocho celdas vecinas, de modo que la ruta puede ser hasta un 8 % más larga que la recta. Da una línea 3D con su longitud, pendientes, subida y bajada. La orden es `hipso leastcost`.
+
+##### Sol y viento
+
+Menú con *Radiación solar* (la energía que recibe cada celda de un MDT o de un modelo de superficie en un periodo, con las sombras del relieve y de lo que lo rodea), *Tejados solares* (los planos de los tejados de una nube clasificada y la energía solar de cada uno) y *Exposición al viento* (el índice de barlovento de Winstral). Método: apartado 8.3, *Sol y viento*.
+
+###### Radiación solar
+
+Calcula la irradiación de cada celda en kWh/m² con cielo despejado: la directa, la difusa, la reflejada o la suma de las tres, las horas de sol directo y, sin sombras, el índice de carga de calor de McCune y Keon. La latitud y la longitud salen del sistema de coordenadas del ráster (que ha de ser métrico), y el periodo se da en días del año.
+
+Opciones de la ventana (orden `hipso solar`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| MDT o MDS | `INPUT` | archivo | ninguno | El modelo de alturas, en un sistema proyectado. Con un MDS las sombras incluyen edificios y árboles. **Obligatorio.** |
+| Producto | `--product` | `total`, `direct`, `diffuse`, `reflected`, `hours`, `heat-load` | `total` | Qué se calcula: irradiación total, directa, difusa o reflejada (kWh/m²), horas de sol directo o índice de carga de calor. |
+| Primer día del periodo (1–365) | `--from` | 1 a 365 | `1` | El 1 de enero es el 1 y el 21 de junio el 172. |
+| Último día del periodo (1–365) | `--to` | 1 a 365 | `365` | Si es menor que el primero, el periodo cruza el fin de año. |
+| Un día calculado de cada (días) | `--day-step` | 1 a 366 | `10` | Cada día calculado representa a los de su intervalo. |
+| Paso del día (minutos) | `--step-min` | 1 a 240 | `30` | Separación de los instantes de cada día. |
+| Latitud (°, vacío: la del ráster) | `--latitude` | grados | la del centro | Positiva al norte. |
+| Longitud (°, vacío: la del ráster) | `--longitude` | grados | la del centro | Positiva al este. |
+| Turbidez de Linke | `--linke` | 1 a 10 | `3` | 3 es un cielo limpio de zona templada; 5 o más, una atmósfera cargada. |
+| Cielo despejado medio (0–1) | `--clear` | 0 a 1 | `1` | Multiplica la irradiancia: es la nubosidad media del periodo. |
+| Albedo del entorno (0–1) | `--albedo` | 0 a 1 | `0,2` | Solo para la irradiación reflejada y el total. |
+| Alcance de la sombra (m) | `--radius` | metros | `1000` | Hasta dónde se busca lo que da sombra. |
+| Direcciones del horizonte | `--directions` | 8 a 180 | `36` | En cuántas direcciones se mide el horizonte de cada celda. |
+| Factor Z | `--z-factor` | número positivo | `1` | Multiplica las alturas cuando no están en metros. |
+
+El resultado es un GeoTIFF (`…_solar.tif` para el total) del tamaño de la entrada. Una celda vacía sigue vacía.
+
+###### Tejados solares
+
+Busca los planos de los tejados de una nube con los edificios clasificados (clase 6) y calcula, para cada uno, su pendiente, su orientación, su superficie real y la energía solar que recibe, con las sombras de los edificios y de los árboles de la propia nube. Es un estudio previo de potencial fotovoltaico.
+
+Opciones de la ventana (orden `hipso solar-roofs`; las del Sol son las de *Radiación solar*):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Nube con edificios clasificados | `INPUT` | archivo | ninguno | LAS, LAZ o COPC. **Obligatoria.** |
+| Clase de edificio | `--class` | 0 a 255 | `6` | Clase de los puntos que forman los tejados. |
+| Entorno de la normal (m) | `--neighbourhood` | metros | `1` | Radio con el que se estima la normal de cada punto. |
+| Giro máximo de la normal (°) | `--angle` | 0 a 45 | `10` | Lo que puede girar la normal de un punto respecto de la del plano para unirse a él. |
+| Distancia máxima al plano (m) | `--distance` | metros | `0,12` | Lo que puede alejarse un punto del plano. |
+| Puntos mínimos por plano | `--min-points` | entero | `30` | Menos puntos que estos no forman un plano. |
+| Superficie mínima del plano (m²) | `--min-area` | m² | `4` | Los planos menores se descartan. |
+| Celda del modelo de superficie (m) | `--cell` | metros | `0,5` | Celda del modelo sobre el que se calcula la sombra. |
+| Irradiación mínima útil (kWh/m²) | `--min-kwh` | número | `1000` | Una celda es útil si llega a esta irradiación en el periodo. |
+| Rendimiento del panel (0–1) | `--efficiency` | 0 a 1 | `0,20` | Para la energía eléctrica estimada. |
+| Pérdidas del sistema (0–1) | `--losses` | 0 a menos de 1 | `0,14` | Cables, inversor y suciedad. |
+| Alcance de la sombra (m) | `--radius` | metros | `150` | Hasta dónde se busca lo que da sombra. |
+
+Escribe un shapefile con un polígono por plano (`area_m2`, `pend_gr`, `orient_gr`, `puntos`, `kwh_m2`, `util_m2` y `kwh_pv`) y, junto a él, `…_kwh.tif` con la irradiación de las celdas de tejado.
+
+###### Exposición al viento
+
+Calcula el índice de pendiente de barlovento de Winstral para un viento que sopla de una dirección: positivo donde algo más alto protege del viento, y negativo donde todo lo que hay a barlovento es más bajo.
+
+Opciones de la ventana (orden `hipso wind-exposure`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| MDT o MDS | `INPUT` | archivo | ninguno | **Obligatorio.** |
+| De dónde sopla (° desde el norte) | `--direction` | grados | `270` | 270 es un viento del oeste. |
+| Medio ancho del sector (°) | `--window` | 0 a 45 | `15` | Se promedian rayos repartidos a cada lado de la dirección. |
+| Distancia de búsqueda (m) | `--radius` | metros | `300` | Hasta dónde se busca a barlovento. |
+| Factor Z | `--z-factor` | número positivo | `1` | Multiplica las alturas cuando no están en metros. |
+
+El resultado es un GeoTIFF (`…_viento.tif`) con el índice en grados.
 
 ##### Volúmenes
 
@@ -1919,7 +2005,7 @@ Los dos botones de la cabecera del panel. *Abrir* añade archivos, y *Mostrar to
 
 ##### El árbol
 
-El árbol tiene tres raíces: *Mapa* (su casilla muestra u oculta todo), las capas (vectoriales, rásteres e imágenes) y el grupo *Nubes de puntos*. El grupo de nubes se comporta como un elemento más y se sube o se baja entero por encima o por debajo de las capas, arrastrándolo o con el botón derecho. Dentro del grupo, cada nube se arrastra a otro puesto: donde dos nubes se solapan se ve la que está más arriba, y los proyectos guardan ese orden. Los rásteres e imágenes nuevos se colocan bajo las nubes, y las capas vectoriales sobre ellas. La última fila es *Mapa base* (apartado 4.10). Cada fila tiene su flecha de despliegue (las capas con simbología por valores muestran sus clases debajo), su casilla de visibilidad, su símbolo y su nombre. Una casilla a medias en un grupo indica que solo algunos de sus elementos se ven.
+El árbol tiene tres raíces: *Mapa* (su casilla muestra u oculta todo), las capas (vectoriales, rásteres e imágenes) y el grupo *Nubes de puntos*. El grupo de nubes se comporta como un elemento más y se sube o se baja entero por encima o por debajo de las capas, arrastrándolo o con el botón derecho. Dentro del grupo, cada nube se arrastra a otro puesto: donde dos nubes se solapan se ve la que está más arriba, y los proyectos guardan ese orden. Los rásteres e imágenes nuevos se colocan bajo las nubes, y las capas vectoriales sobre ellas. Las capas de servicios web y, la última, el mapa base, si se ha cargado, van al final del árbol (apartado 4.10). Cada fila tiene su flecha de despliegue (las capas con simbología por valores muestran sus clases debajo), su casilla de visibilidad, su símbolo y su nombre. Una casilla a medias en un grupo indica que solo algunos de sus elementos se ven.
 
 ##### Acciones de una fila
 
@@ -2198,7 +2284,7 @@ Las líneas de vuelo dejan puntos muy juntos a lo largo de la pasada y muy separ
 
 #### Mapa base
 
-Se enciende y se apaga en el panel *Contenido*, con la casilla de la última fila (*Mapa base*). Es un mapa de fondo que queda siempre bajo todas las capas, colocado en el sistema de coordenadas de la vista, por lo que este debe estar definido: lo declara alguno de los archivos cargados o se escribe en la ventana *Sistema de coordenadas*. Las fuentes son OpenStreetMap (mundial), la ortofoto PNOA y el mapa base del IGN (ambos de España) o bien otro servidor de teselas con una dirección del tipo `https://…/{z}/{x}/{y}.png`. A continuación se listan otros ejemplos:
+Se carga desde la primera pestaña, *Mapas base*, de la ventana de servicios web (*Archivo → Mapa → Servicio web*, o el botón *＋ Servicio web o mapa base…* del final del panel *Contenido*): cada fuente tiene su botón *Cargar*, y la elegida sustituye a la anterior. Pasa a ser la última fila del panel *Contenido*, con su casilla para encenderlo y apagarlo y un botón para quitarlo. Es un mapa de fondo que queda siempre bajo todas las capas, colocado en el sistema de coordenadas de la vista, por lo que este debe estar definido: lo declara alguno de los archivos cargados o se escribe en la ventana *Sistema de coordenadas*. Las fuentes que trae el programa son OpenStreetMap (mundial), la ortofoto PNOA y el mapa base del IGN (ambos de España) y las composiciones recientes de Sentinel-2 en color natural y en infrarrojo color (mundiales); para otro servidor de teselas con una dirección del tipo `https://…/{z}/{x}/{y}.png` sirve la pestaña *Teselas XYZ*, que lo añade como capa de servicio web. A continuación se listan otros ejemplos:
 
 1. OpenStreetMap
 • Estándar: http://a.tile.openstreetmap.org/{z}/{x}/{y}.png
@@ -2224,7 +2310,7 @@ Las teselas se descargan en segundo plano de los servidores del proveedor (con e
 
 #### Servicios web
 
-Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes de mapa pedidas por zona), WMTS (teselas ya hechas), WFS (elementos vectoriales) y teselas XYZ con una dirección propia. Se añaden con *Vectorial → Capa → Servicio web*, o con el botón *＋ Servicio web…* que hay bajo *Mapa base* en el panel *Contenido*. La ventana pide solo la dirección del servicio; HIPSO le pide sus capacidades (`GetCapabilities`), reconoce si es WMS, WMTS o WFS y lista lo que ofrece. Las normas que se siguen son el WMS 1.1.1 y 1.3.0 (OGC 06-042), el WMTS 1.0.0 (OGC 07-057r7) y el WFS 1.1.0 y 2.0 (OGC 09-025r2).
+Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes de mapa pedidas por zona), WMTS (teselas ya hechas), WFS (elementos vectoriales) y teselas XYZ con una dirección propia. Se añaden con *Archivo → Mapa → Servicio web*, o con el botón *＋ Servicio web o mapa base…* del final del panel *Contenido*. La ventana pide solo la dirección del servicio; HIPSO le pide sus capacidades (`GetCapabilities`), reconoce si es WMS, WMTS o WFS y lista lo que ofrece. Las normas que se siguen son el WMS 1.1.1 y 1.3.0 (OGC 06-042), el WMTS 1.0.0 (OGC 07-057r7) y el WFS 1.1.0 y 2.0 (OGC 09-025r2).
 
 | Control | Qué hace |
 |---|---|
@@ -3512,9 +3598,9 @@ La orden es `hipso tabulate`. Las estadísticas de un ráster (recuento, mínimo
 
 ### 8.3 Análisis del terreno
 
-En el grupo *Análisis del terreno* de la pestaña *Raster* cada producto tiene su botón y su ventana, con sus propios valores y su ayuda. Los botones se reparten en cinco menús: *Relieve* (pendiente, orientación y sombreado), *Forma del terreno* (curvaturas, rugosidad, TRI, TPI y *Crestas y drenaje*), *Hidrología* (profundidad de depresiones, acumulación de flujo, TWI, red de drenaje, subcuencas, *Zonas encharcadas* e *Inundación*), *Visibilidad y rutas* (cuenca visual y *Ruta de menor coste*) y *Volúmenes* (*Volumen sobre MDT*, *Cubicación de pilas* y *Desmonte y terraplén*).
+En el grupo *Análisis del terreno* de la pestaña *Raster* cada producto tiene su botón y su ventana, con sus propios valores y su ayuda. Los botones se reparten en seis menús: *Relieve* (pendiente, orientación y sombreado), *Forma del terreno* (curvaturas, rugosidad, TRI, TPI y *Crestas y drenaje*), *Hidrología* (profundidad de depresiones, acumulación de flujo, TWI, red de drenaje, subcuencas, *Zonas encharcadas* e *Inundación*), *Visibilidad y rutas* (cuenca visual y *Ruta de menor coste*), *Sol y viento* (*Radiación solar*, *Tejados solares* y *Exposición al viento*) y *Volúmenes* (*Volumen sobre MDT*, *Cubicación de pilas* y *Desmonte y terraplén*).
 
-Todas las superficies se escriben como GeoTIFF, y las herramientas que miden (zonas encharcadas, inundación, volúmenes) escriben además capas y tablas. Los cinco apartados siguientes son los cinco menús.
+Todas las superficies se escriben como GeoTIFF, y las herramientas que miden (zonas encharcadas, inundación, volúmenes) escriben además capas y tablas. Los seis apartados siguientes son los seis menús.
 
 #### Lo común a los productos derivados
 
@@ -3638,6 +3724,34 @@ Se puede fijar una pendiente máxima que no se cruza, una capa de polígonos de 
 
 La ruta es una línea 3D (`…_ruta.shp`) con `ID`, `LONG_2D`, `LONG_3D` (sobre el terreno), `COSTE`, `PEND_MED`, `PEND_MAX`, `ASCENSO` y `DESCENSO`, y con Tobler el informe da el tiempo en horas y minutos. *Guardar también el ráster de coste acumulado desde el origen* escribe `…_ruta_coste.tif`. En la línea de comandos: `hipso leastcost mdt.tif --from 500000,4500000 --to 501000,4501000 --model tobler`.
 
+#### Sol y viento
+
+Tres herramientas que derivan del relieve y de lo que hay sobre él: la energía solar de cada celda, la de cada plano de tejado y la exposición al viento. Las dos primeras comparten el mismo modelo del Sol y de la atmósfera.
+
+##### Radiación solar
+
+La irradiación de una celda en un periodo es la suma, instante a instante, de tres partes. Para fijar los instantes se toma, de cada intervalo de `--day-step` días, un día, y de cada día los instantes separados `--step-min` minutos entre las 0 y las 24 horas solares del lugar (que se cuentan desde el mediodía solar, con lo que la longitud no mueve las horas del día); solo cuentan los instantes con el Sol sobre el horizonte. La posición del Sol sale del algoritmo del Almanaque Astronómico en la forma de Michalsky (1988), y la distancia a la Tierra, de la anomalía media.
+
+La irradiancia directa normal de cielo despejado sigue la formulación del Atlas Europeo de Radiación Solar de Rigollier, Bauer y Wald (2000): `Bn = I₀ · E₀ · exp(−0,8662 · T_L · m · δ_R(m))`, con la constante solar `I₀ = 1367 W/m²`, el factor de excentricidad `E₀`, la turbidez de Linke `T_L`, la masa óptica relativa del aire `m` de Kasten y Young (1989) con la altura solar corregida de refracción y llevada a la presión de la altura de la celda (escala de 8434,5 m), y el espesor óptico de Rayleigh `δ_R` de Kasten (1996). La directa que recibe la celda es `Bn · cos θ`, con `θ` el ángulo entre el Sol y la normal de Horn (1981) de la celda, y solo se suma si `cos θ` es positivo y el Sol está sobre el horizonte de la celda en su azimut. Ese horizonte sale de la mayor pendiente hacia lo que rodea a la celda, medida en `--directions` direcciones hasta `--radius`, con los rayos espaciados al alejarse (cada celda hasta las 16 primeras y, después, saltos del 6 % de la distancia, porque un obstáculo lejano tapa un ángulo menor), e interpolada entre las dos direcciones que rodean al azimut del Sol.
+
+La difusa horizontal de cielo despejado es la de Rigollier et al. (2000), `G_d = I₀ · E₀ · T_n(T_L) · F_d(h)`, y se reparte de forma isótropa: se multiplica por el factor de visión del cielo de la celda, la media de `cos²` del ángulo del horizonte en las direcciones (con el horizonte nunca bajo la horizontal), que ya incluye la inclinación de la propia celda al salir del modelo. La reflejada, que solo entra en el total y en su propio producto, es el albedo por la global horizontal y por la fracción de suelo que ve una superficie inclinada, `(1 − cos β) / 2`, sin interreflexiones. `--clear` multiplica la suma entera: es una nubosidad media uniforme, sin datos de tiempo reales.
+
+El índice de carga de calor es el de la ecuación 3 de McCune y Keon (2002), `0,339 + 0,808 · cos L · cos S − 0,196 · sen L · sen S − 0,482 · cos A′ · sen S`, con `L` la latitud, `S` la pendiente y `A′` la orientación plegada, `|180° − |orientación − 225°||`, de modo que el máximo mira al suroeste y el mínimo al noreste. No lleva sombras, y en el hemisferio sur se pliega sobre 315° y se toma la latitud en valor absoluto, que es una adaptación y no una fórmula del artículo.
+
+Qué tiene de fiable y qué no. La posición del Sol coincide con la del algoritmo NREL SPA (pvlib) hasta 0,01° en altura y 0,03° en azimut en 240 instantes de cuatro latitudes. La irradiancia global horizontal de cielo despejado difiere del modelo de Ineichen (pvlib, sin la corrección de Perez) entre +1 y +5 % a nivel del mar y entre 0 y −10 % a 2 500 m con el Sol a 30° o más, y más a alturas solares bajas, que pesan poco en el total. La directa sobre un relieve sintético de 80 × 80 celdas coincide con una implementación independiente (otra marcha de rayos, de media celda de paso) en un 0,03 % de media (0,28 % en valor absoluto por celda, correlación 0,9995), y las horas de sol difieren un 1,5 %. No se ha contrastado con una herramienta de radiación sobre un relieve real. El modelo es de cielo despejado: con cielo real el error del total anual de una celda al aire libre es del orden del 5 al 10 %, y mayor en periodos cortos. El ráster se trabaja por franjas con el margen del alcance de la sombra, con un resultado idéntico al de leerlo entero. En un MDT de 1 m de un millón de celdas, con un año (un día de cada diez, cada 30 minutos: 889 instantes), 36 direcciones y 1000 m de alcance, tarda 1,2 s en un equipo de 10 núcleos y ocupa 45 MB. La orden es `hipso solar`.
+
+##### Tejados solares
+
+El método tiene tres pasos. Primero se estima, de cada punto de edificio, la normal y la variación de superficie (el menor autovalor de la covarianza de sus vecinos a menos de `--neighbourhood`, entre la suma de los tres). Después se segmenta por crecimiento de regiones con restricción de suavidad (Rabbani, van den Heuvel y Vosselman, 2006): se siembra por los puntos más lisos (los de menor variación, y solo aquellos cuyo entorno cabe en la banda de tolerancia `--distance`, de modo que la arista de una cubierta a dos aguas no siembra nada) y la región crece a los vecinos cuya normal gira menos de `--angle` y que están a menos de `--distance` del plano, que se reajusta cada vez que la región dobla su tamaño. Los planos de más de 75° de pendiente se descartan por ser paredes. Por último, la energía se calcula con el mismo modelo que *Radiación solar* sobre el modelo de superficie de la propia nube (el punto más alto de cada celda), pero con la normal del plano en las celdas que ocupa, y no la que saldría de escalonar el tejado con celdas grandes.
+
+La superficie real de un plano es el número de celdas del modelo que tocan sus puntos, por la celda al cuadrado, dividido entre el coseno de la pendiente. La superficie útil es la de las celdas que llegan a `--min-kwh`, y la energía eléctrica estimada es la superficie útil por la irradiación media de esas celdas, por el rendimiento y por uno menos las pérdidas. El contorno que se dibuja es el casco convexo de los puntos del plano.
+
+Es un estudio previo, no un proyecto. No coloca paneles, ni calcula conexiones, temperatura o nieve, y la calidad de los planos depende de la densidad: conviene una nube de 10 puntos/m² o más. Sobre una cubierta a dos aguas sintética recupera las dos vertientes con 30,0° de pendiente y las orientaciones exactas, y la vertiente al sur recibe más de 1,3 veces la energía de la del norte a 40° de latitud; pierde una franja de unos 0,5 m junto a la cumbrera, donde el entorno de un punto abarca las dos vertientes, lo que baja la superficie de cada plano alrededor de un 10 %. La orden es `hipso solar-roofs`.
+
+##### Exposición al viento
+
+El índice de Winstral, Elder y Davis (2002) para una dirección de la que sopla el viento es la mayor pendiente, como arcotangente de `(altura − altura de la celda) / distancia`, hacia los puntos de un rayo que sale de la celda hacia el barlovento hasta `--radius`. Es positivo cuando algo más alto la resguarda y negativo cuando todo lo que tiene a barlovento es más bajo. El valor de una dirección es el promedio de los rayos de un sector de `--window` grados a cada lado, uno cada 5°, como en el artículo, y los rayos se espacian al alejarse como en la radiación solar. Sobre un muro de 10 m el índice a sotavento es el de la arcotangente de 10 entre la distancia, y en la cima de un cono es negativo en cualquier dirección (las dos cosas se comprueban en las pruebas del programa). El ráster se trabaja por franjas con el margen de la distancia máxima, con un resultado idéntico al de leerlo entero. La orden es `hipso wind-exposure`.
+
 #### Volúmenes
 
 Las tres herramientas miden volúmenes, y se distinguen por la superficie con la que comparan.
@@ -3690,7 +3804,7 @@ La simbología puede ser de color único, por categorías (cada valor tiene su b
 
 #### Nueva capa
 
-*Vectorial → Capa → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Digitalizar* (apartado 9.3), y se guarda como shapefile, GeoJSON o GeoPackage, según la extensión que se elija, con la proyección de la nube.
+*Archivo → Mapa → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Digitalizar* (apartado 9.3), y se guarda como shapefile, GeoJSON o GeoPackage, según la extensión que se elija, con la proyección de la nube.
 
 #### Crear malla
 
@@ -3755,7 +3869,7 @@ Las etiquetas de una capa se colocan una a una, en un orden: el de la capa o, si
 
 La tabla de atributos es la otra cara de una capa vectorial: cada fila es un elemento del mapa y cada columna un campo. Se abre **acoplada bajo las vistas**, a la derecha del panel lateral, de modo que la tabla y el mapa se ven a la vez y comparten la selección. Lo que se marca en cualquiera de los dos queda marcado en ambos.
 
-Se abre de cuatro maneras: con *Vectorial → Capa → Tabla de atributos*, con el icono de la tabla que aparece al pasar el ratón sobre la capa en *Contenido*, con el botón derecho sobre ella (*Tabla de atributos*) y con el buscador de comandos (Ctrl+K). El borde superior se arrastra para cambiar la altura, y la × de la derecha la cierra. Al pie se lee cuántos elementos hay seleccionados, cuántos campos tiene la capa y si quedan cambios sin guardar.
+Se abre de cuatro maneras: con *Vectorial → Tabla → Tabla de atributos*, con el icono de la tabla que aparece al pasar el ratón sobre la capa en *Contenido*, con el botón derecho sobre ella (*Tabla de atributos*) y con el buscador de comandos (Ctrl+K). El borde superior se arrastra para cambiar la altura, y la × de la derecha la cierra. Al pie se lee cuántos elementos hay seleccionados, cuántos campos tiene la capa y si quedan cambios sin guardar.
 
 #### La barra de herramientas
 
@@ -4040,9 +4154,13 @@ Las líneas de la capa se parten en todos sus cruces y contactos (también cuand
 
 Cada vértice de una línea o de un polígono es un punto, con los atributos del elemento y los campos `PARTE` (el número de la parte, contado desde 1) y `ORDEN` (el del vértice dentro de la parte). En un polígono no se repite el vértice que cierra el anillo. Con *Solo los extremos* se obtienen únicamente el primero y el último de cada línea (en un polígono no tiene sentido y se rechaza). La orden es `hipso vertices`.
 
-#### Celdas a puntos y a polígonos
+#### Celdas a puntos
 
-Cada celda con valor es una entidad: el punto, en su centro, o el cuadrado de la celda. Los atributos son `value`, `col` y `row` (columna y fila desde la esquina superior izquierda, empezando en 0). Las celdas vacías no pasan, y `--min` y `--max` acotan los valores. Una entidad por celda es una capa enorme en un ráster grande: por encima de 20 millones de celdas la orden se niega y pide acotar los valores o recortar antes.
+Cada celda con valor es un punto, en su centro (*Celdas a polígonos*, en cambio, escribe el cuadrado de la celda). Los atributos son `value`, `col` y `row` (columna y fila desde la esquina superior izquierda, empezando en 0). Las celdas vacías no pasan, y `--min` y `--max` acotan los valores. Una entidad por celda es una capa enorme en un ráster grande: por encima de 20 millones de celdas la orden se niega y pide acotar los valores o recortar antes.
+
+#### Celdas a polígonos
+
+Cada celda con valor es el cuadrado de la celda, con los mismos atributos y los mismos límites que *Celdas a puntos* (`value`, `col` y `row`, `--min` y `--max`, y la negativa por encima de 20 millones de celdas). Las celdas contiguas de una misma clase se juntan en un solo polígono con *Vectorizar*. La orden es `hipso cells-to-polygons`.
 
 ### 9.8 Consultas y relaciones
 
@@ -4587,6 +4705,16 @@ Referencias de los métodos descritos en este manual.
 - Woebbecke, D. M., Meyer, G. E., Von Bargen, K. y Mortensen, D. A. (1995). Color indices for weed identification under various soil, residue, and lighting conditions. *Transactions of the ASAE*, 38(1), 259–269.
 
 Las comparaciones con otros programas (FUSION, MCC-LIDAR, lidR) están en `docs/REFERENCIA.md`.
+
+### Radiación solar, tejados y viento
+
+- Kasten, F. (1996). The Linke turbidity factor based on improved values of the integral Rayleigh optical thickness. *Solar Energy*, 56(3), 239–244.
+- Kasten, F. y Young, A. T. (1989). Revised optical air mass tables and approximation formula. *Applied Optics*, 28(22), 4735–4738.
+- McCune, B. y Keon, D. (2002). Equations for potential annual direct incident radiation and heat load. *Journal of Vegetation Science*, 13(4), 603–606.
+- Michalsky, J. J. (1988). The Astronomical Almanac's algorithm for approximate solar position (1950–2050). *Solar Energy*, 40(3), 227–235.
+- Rabbani, T., van den Heuvel, F. y Vosselman, G. (2006). Segmentation of point clouds using smoothness constraint. *International Archives of Photogrammetry, Remote Sensing and Spatial Information Sciences*, 36(5), 248–253.
+- Rigollier, C., Bauer, O. y Wald, L. (2000). On the clear sky model of the ESRA (European Solar Radiation Atlas) with respect to the Heliosat method. *Solar Energy*, 68(1), 33–48.
+- Winstral, A., Elder, K. y Davis, R. E. (2002). Spatial snow modeling of wind-redistributed snow using terrain-based parameters. *Journal of Hydrometeorology*, 3(5), 524–538.
 
 ## 18. Acerca de
 

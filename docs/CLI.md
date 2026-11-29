@@ -107,7 +107,7 @@ Da a las nubes sin sistema de coordenadas el de otra nube o un código EPSG
 
 Extrae puntos de LAS/LAZ a LAS/LAZ, a columnas ASCII, a un shapefile de puntos 3D o a una escena de Gaussian Splatting
 
-**En la interfaz:** LiDAR → Preparar → Exportar puntos. El método se explica en el apartado 7.1.
+**En la interfaz:** LiDAR → Preparar → Reducir y exportar → Exportar puntos. El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -129,7 +129,7 @@ Extrae puntos de LAS/LAZ a LAS/LAZ, a columnas ASCII, a un shapefile de puntos 3
 
 Une, filtra, normaliza o convierte nubes en una pasada (LAS o LAZ según la extensión de la salida)
 
-**En la interfaz:** LiDAR → Preparar → Exportar puntos (con normalizar). El método se explica en el apartado 7.1.
+**En la interfaz:** LiDAR → Preparar → Reducir y exportar → Exportar puntos (con normalizar). El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -147,7 +147,7 @@ Une, filtra, normaliza o convierte nubes en una pasada (LAS o LAZ según la exte
 
 Adelgaza (diezma) una nube: por celda, por celda 3D, un punto de cada n, al azar o hasta una densidad. Cada entrada tiene su propio archivo adelgazado salvo que se dé -o (entonces se unen)
 
-**En la interfaz:** LiDAR → Preparar → Adelgazar nube. El método se explica en el apartado 7.1.
+**En la interfaz:** LiDAR → Preparar → Reducir y exportar → Adelgazar nube. El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -171,7 +171,7 @@ Adelgaza (diezma) una nube: por celda, por celda 3D, un punto de cada n, al azar
 
 Altura de cada punto sobre el suelo, a partir de los puntos de suelo que ya tiene la nube (un TIN con ellos): se escribe como el atributo adicional HeightAboveGround o, con --replace-z, en lugar de la elevación
 
-**En la interfaz:** LiDAR → Preparar → Alturas sobre suelo. El método se explica en el apartado 7.1.
+**En la interfaz:** LiDAR → Preparar → Alturas y clases → Alturas sobre suelo. El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -185,7 +185,7 @@ Altura de cada punto sobre el suelo, a partir de los puntos de suelo que ya tien
 
 Quita los puntos duplicados (mismas x, y, z y los atributos pedidos)
 
-**En la interfaz:** LiDAR → Preparar → Quitar duplicados. El método se explica en el apartado 7.1.
+**En la interfaz:** LiDAR → Preparar → Reducir y exportar → Quitar duplicados. El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -198,7 +198,7 @@ Quita los puntos duplicados (mismas x, y, z y los atributos pedidos)
 
 Colorea los puntos a partir de una imagen del mismo lugar (una ortofoto): cada punto toma el rojo, el verde y el azul de su píxel. Los formatos sin color se escriben como formato 7
 
-**En la interfaz:** LiDAR → Preparar → Colorear con imagen. El método se explica en el apartado 7.1.
+**En la interfaz:** LiDAR → Preparar → Color e intensidad → Colorear con imagen. El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -213,7 +213,7 @@ Colorea los puntos a partir de una imagen del mismo lugar (una ortofoto): cada p
 
 Normaliza la intensidad por la distancia al escáner, I · (R / R_ref)^a, a partir de la trayectoria (tiempo GPS, x, y, z) o de la altitud de vuelo y el ángulo de barrido
 
-**En la interfaz:** LiDAR → Preparar → Normalizar intensidad. El método se explica en el apartado 7.1.
+**En la interfaz:** LiDAR → Preparar → Color e intensidad → Normalizar intensidad. El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -228,7 +228,7 @@ Normaliza la intensidad por la distancia al escáner, I · (R / R_ref)^a, a part
 
 Rejilla de una estadística de los puntos (densidad, recuento, elevación, intensidad) como GeoTIFF
 
-**En la interfaz:** LiDAR → Preparar → Imagen de intensidad (la rejilla de intensidad media). El método se explica en el apartado 7.1.
+**En la interfaz:** LiDAR → Preparar → Color e intensidad → Imagen de intensidad (la rejilla de intensidad media). El método se explica en el apartado 7.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -331,7 +331,7 @@ Lleva una nube sobre una nube de referencia (punto más cercano iterativo) y esc
 
 Diferencia de altura entre pasadas como GeoTIFF, con las cifras del solape
 
-**En la interfaz:** LiDAR → Calidad → Entre pasadas. El método se explica en el apartado 7.3.
+**En la interfaz:** LiDAR → Calidad → Pasadas y cobertura → Entre pasadas. El método se explica en el apartado 7.3.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -346,7 +346,7 @@ Diferencia de altura entre pasadas como GeoTIFF, con las cifras del solape
 
 Pasadas de una nube aérea halladas a partir de los saltos del tiempo GPS: cuántas hay, cuándo, cuántos puntos tienen y dónde. Con --assign, copias de las nubes que llevan el número de pasada
 
-**En la interfaz:** LiDAR → Calidad → Líneas de vuelo. El método se explica en el apartado 7.3.
+**En la interfaz:** LiDAR → Calidad → Pasadas y cobertura → Líneas de vuelo. El método se explica en el apartado 7.3.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -363,7 +363,7 @@ Pasadas de una nube aérea halladas a partir de los saltos del tiempo GPS: cuán
 
 Densidad de puntos por celdas de Voronoi, para comprobar una nube: n / suma de las áreas de las celdas de los puntos de cada celda ráster, con la proporción de celdas que alcanzan un umbral
 
-**En la interfaz:** LiDAR → Calidad → Densidad de Voronoi. El método se explica en el apartado 7.3.
+**En la interfaz:** LiDAR → Calidad → Pasadas y cobertura → Densidad de Voronoi. El método se explica en el apartado 7.3.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -383,7 +383,7 @@ Densidad de puntos por celdas de Voronoi, para comprobar una nube: n / suma de l
 
 Une dos o más nubes en una y decide qué hacer con los puntos duplicados
 
-**En la interfaz:** LiDAR → Calidad → Unir nubes. El método se explica en el apartado 7.3.
+**En la interfaz:** LiDAR → Calidad → Unir y validar → Unir nubes. El método se explica en el apartado 7.3.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -396,7 +396,7 @@ Une dos o más nubes en una y decide qué hacer con los puntos duplicados
 
 Exactitud de un MDT frente a puntos de control del suelo (los de suelo de una nube, una capa de puntos con un campo de cota o una tabla con X, Y y Z): sesgo, MAE, RMSE, desviación y los estadísticos robustos NMAD y LE95, más la tabla de errores punto a punto
 
-**En la interfaz:** LiDAR → Calidad → Validar MDT. El método se explica en el apartado 7.3.
+**En la interfaz:** LiDAR → Calidad → Unir y validar → Validar MDT. El método se explica en el apartado 7.3.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1035,7 +1035,7 @@ Recorta un ráster con una capa de polígonos u otro ráster: lo que queda fuera
 
 Reclasifica un ráster: cada valor o rango de valores pasa a ser otro. Las reglas son texto, una por línea o separadas por `;`: `10 = 1`, `0..5 = 2`, `< 0 = nodata`, `>= 100 = 4`, `nodata = 0`; decide la primera regla que coincide con una celda
 
-**En la interfaz:** Raster → Geoprocesos → Reclasificar. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Clases y limpieza → Reclasificar. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1054,7 +1054,7 @@ Reclasifica un ráster: cada valor o rango de valores pasa a ser otro. Las regla
 
 Quita las manchas pequeñas de un ráster de clases: las celdas conectadas de un valor con menos celdas que --threshold toman el valor de su mancha vecina mayor
 
-**En la interfaz:** Raster → Geoprocesos → Tamizar. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Clases y limpieza → Tamizar. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1067,7 +1067,7 @@ Quita las manchas pequeñas de un ráster de clases: las celdas conectadas de un
 
 Distancia de cada celda a la celda más cercana de algunas clases (euclídea, exacta)
 
-**En la interfaz:** Raster → Geoprocesos → Proximidad. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Medir → Proximidad. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1081,7 +1081,7 @@ Distancia de cada celda a la celda más cercana de algunas clases (euclídea, ex
 
 Rellena las celdas vacías a partir de las celdas con valor que las rodean (pesos por el inverso de la distancia en ocho direcciones)
 
-**En la interfaz:** Raster → Geoprocesos → Rellenar huecos. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Clases y limpieza → Rellenar huecos. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1094,7 +1094,7 @@ Rellena las celdas vacías a partir de las celdas con valor que las rodean (peso
 
 Vectoriza un ráster: las celdas que comparten una clase, caen en un rango o están entre dos cortes pasan a ser polígonos con el valor, el área y el número de celdas como atributos
 
-**En la interfaz:** Raster → Geoprocesos → Vectorizar. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Ráster y capa → Vectorizar. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1111,7 +1111,7 @@ Vectoriza un ráster: las celdas que comparten una clase, caen en un rango o est
 
 Rasteriza una capa: cada celda recibe el valor de un campo del último elemento que la cubre (o 1)
 
-**En la interfaz:** Raster → Geoprocesos → Rasterizar. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Ráster y capa → Rasterizar. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1125,7 +1125,7 @@ Rasteriza una capa: cada celda recibe el valor de un campo del último elemento 
 
 Filtro focal de un ráster: media, mediana, mínimo, máximo, suma, rango, desviación o mayoría sobre una ventana
 
-**En la interfaz:** Raster → Geoprocesos → Filtro focal. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Clases y limpieza → Filtro focal. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1141,7 +1141,7 @@ Filtro focal de un ráster: media, mediana, mínimo, máximo, suma, rango, desvi
 
 Área de cada clase de un ráster dentro de cada zona de otro (tabular área), como CSV
 
-**En la interfaz:** Raster → Geoprocesos → Tabular áreas. El método se explica en el apartado 8.2.
+**En la interfaz:** Raster → Geoprocesos → Medir → Tabular áreas. El método se explica en el apartado 8.2.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1181,7 +1181,7 @@ Reescribe un ráster como Cloud Optimized GeoTIFF (teselas y vistas reducidas, c
 
 Análisis de terreno de un MDT (GeoTIFF): pendiente, orientación, sombreado, curvaturas, rugosidad, TRI, TPI, depresiones, flujo acumulado, índice de humedad, cauces, subcuencas, cuenca visual
 
-**En la interfaz:** Raster → Análisis del terreno (menús Relieve, Forma del terreno, Hidrología y Visibilidad y rutas). El método se explica en el apartado 8.3.
+**En la interfaz:** Raster → Análisis del terreno (menús Relieve, Forma del terreno, Hidrología, Visibilidad y rutas y Sol y viento). El método se explica en el apartado 8.3.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1337,13 +1337,83 @@ Volúmenes de acopios: el material sobre una superficie base dentro del contorno
 | `--base-raster` | casilla | desactivada | Escribe también un ráster con la superficie base. |
 | `--height-raster` | casilla | desactivada | Escribe también un ráster con la altura sobre la base. |
 
-## Vectorial · Capa y conversión
+### hipso solar
+
+Radiación solar de un MDT o un modelo de superficie: la energía que recibe cada celda en un periodo (kWh/m²) en cielo despejado, con las sombras del relieve y de lo que lo rodea
+
+**En la interfaz:** Raster → Análisis del terreno → Sol y viento → Radiación solar. El método se explica en el apartado 8.3.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | El MDT o el MDS (un GeoTIFF en un sistema proyectado, celda en metros) **Obligatoria.** |
+| `--product` | una de las opciones | `total` | Qué se calcula: total (por defecto), directa, difusa, reflejada, horas de sol o índice de carga de calor. Valores: `total`: Irradiación total (directa, difusa y reflejada), en kWh/m²; `direct`: Solo la irradiación directa, en kWh/m²; `diffuse`: Solo la irradiación difusa, en kWh/m²; `reflected`: Solo la irradiación reflejada por el entorno, en kWh/m²; `hours`: Horas de sol directo en el periodo; `heat-load`: Índice de carga de calor de McCune y Keon (de 0 a 1), sin sombras. |
+| `--from` | número | `1` | Primer día del periodo, del 1 al 365 (1 de enero = 1; 172 = 21 de junio) |
+| `--to` | número | `365` | Último día del periodo; si es menor que el primero, el periodo cruza el fin de año. |
+| `--day-step` | número | `10` | Cada cuántos días se calcula un día: el resto del intervalo lo representa (1 los calcula todos) |
+| `--step-min` | número | `30` | Minutos entre dos instantes del día. |
+| `--latitude` | texto o número | ninguno | Latitud en grados; por defecto la del centro del ráster por su sistema de coordenadas. |
+| `--longitude` | texto o número | ninguno | Longitud en grados; por defecto la del centro del ráster. |
+| `--linke` | número | `3` | Turbidez de Linke (de 1 a 10; 3 es un cielo limpio de zona templada, 5 o más una atmósfera cargada) |
+| `--clear` | número | `1` | Cielo despejado medio, de 0 a 1: multiplica la irradiancia (1 es un cielo sin nubes) |
+| `--albedo` | número | `0.2` | Albedo del entorno, de 0 a 1, para la irradiación reflejada. |
+| `--radius` | número | `1000` | Hasta dónde se busca la sombra, en unidades del mapa. |
+| `--directions` | número | `36` | Direcciones del horizonte (de 8 a 180) |
+| `--z-factor` | número | `1` | Multiplica las alturas cuando no están en metros (0.3048 para pies) |
+| `-o`, `--output` | archivo o carpeta | ninguno | GeoTIFF; por defecto: <resultados>/<entrada>_<producto>.tif. |
+
+### hipso solar-roofs
+
+Tejados solares: segmenta los planos de los tejados de una nube clasificada (edificios en la clase 6) y calcula la energía solar de cada uno, como estudio previo de potencial fotovoltaico
+
+**En la interfaz:** Raster → Análisis del terreno → Sol y viento → Tejados solares. El método se explica en el apartado 8.3.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La nube (LAS, LAZ o COPC) con los edificios clasificados. **Obligatoria.** |
+| `--class` | número | `6` | Clase de los puntos de edificio. |
+| `--from` | número | `1` | Primer día del periodo, del 1 al 365 (1 de enero = 1) |
+| `--to` | número | `365` | Último día del periodo; si es menor que el primero, el periodo cruza el fin de año. |
+| `--day-step` | número | `10` | Cada cuántos días se calcula un día. |
+| `--step-min` | número | `30` | Minutos entre dos instantes del día. |
+| `--latitude` | texto o número | ninguno | Latitud en grados; por defecto la del centro de los tejados por el sistema de la nube. |
+| `--longitude` | texto o número | ninguno | Longitud en grados; por defecto la del centro de los tejados. |
+| `--linke` | número | `3` | Turbidez de Linke (de 1 a 10) |
+| `--clear` | número | `1` | Cielo despejado medio, de 0 a 1: multiplica la irradiancia. |
+| `--albedo` | número | `0.2` | Albedo del entorno, de 0 a 1. |
+| `--radius` | número | `150` | Hasta dónde se busca la sombra de edificios y árboles, en metros. |
+| `--neighbourhood` | número | `1` | Radio del entorno con el que se estima la normal de cada punto, en metros. |
+| `--angle` | número | `10` | Lo más que puede girar la normal de un punto respecto de la del plano, en grados. |
+| `--distance` | número | `0.12` | Lo más que un punto puede alejarse del plano, en metros. |
+| `--min-points` | número | `30` | Menos puntos que estos no son un plano. |
+| `--min-area` | número | `4` | Menor superficie real de un plano, en m². |
+| `--cell` | número | `0.5` | Celda del modelo de superficie sobre el que se calcula la sombra, en metros. |
+| `--min-kwh` | número | `1000` | Irradiación (kWh/m² del periodo) desde la que una celda es útil. |
+| `--efficiency` | número | `0.2` | Rendimiento del panel, de 0 a 1. |
+| `--losses` | número | `0.14` | Pérdidas del sistema (cables, inversor, suciedad), de 0 a menos de 1. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile de planos; por defecto: <resultados>/<nube>_tejados.shp (con <nombre>_kwh.tif al lado) |
+
+### hipso wind-exposure
+
+Exposición al viento de un MDT o un MDS: el índice de pendiente de barlovento de Winstral, positivo donde algo más alto protege del viento y negativo donde todo a barlovento es más bajo
+
+**En la interfaz:** Raster → Análisis del terreno → Sol y viento → Exposición al viento. El método se explica en el apartado 8.3.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | El MDT o el MDS (un GeoTIFF en un sistema proyectado, celda en metros) **Obligatoria.** |
+| `--direction` | número | `270` | De dónde sopla el viento, en grados desde el norte (270 es del oeste) |
+| `--window` | número | `15` | Medio ancho del sector que se promedia a cada lado de la dirección, en grados (de 0 a 45) |
+| `--radius` | número | `300` | Hasta dónde se busca a barlovento, en unidades del mapa. |
+| `--z-factor` | número | `1` | Multiplica las alturas cuando no están en las unidades del mapa. |
+| `-o`, `--output` | archivo o carpeta | ninguno | GeoTIFF; por defecto: <resultados>/<entrada>_viento.tif. |
+
+## Vectorial · Conversión y creación
 
 ### hipso grid
 
 Crea una malla de rectángulos o de hexágonos que cubre una capa, un ráster o una extensión, con el centro de cada celda en su tabla; opcionalmente solo donde hay unos polígonos
 
-**En la interfaz:** Vectorial → Capa → Crear malla. El método se explica en el apartado 9.1.
+**En la interfaz:** Vectorial → Geometría → Crear elementos → Crear malla. El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1362,7 +1432,7 @@ Crea una malla de rectángulos o de hexágonos que cubre una capa, un ráster o 
 
 Convierte una tabla (CSV, texto o Excel) con columnas de coordenadas en una capa de puntos, con todas las columnas como atributos
 
-**En la interfaz:** Vectorial → Capa → Tabla a puntos. El método se explica en el apartado 9.1.
+**En la interfaz:** Vectorial → Geometría → Crear elementos → Tabla a puntos. El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1376,7 +1446,7 @@ Convierte una tabla (CSV, texto o Excel) con columnas de coordenadas en una capa
 
 Puntos aleatorios: dentro de los polígonos, a lo largo de las líneas o en la caja de unos puntos; con semilla, así que se repiten
 
-**En la interfaz:** Vectorial → Capa → Puntos aleatorios. El método se explica en el apartado 9.1.
+**En la interfaz:** Vectorial → Geometría → Crear elementos → Puntos aleatorios. El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1391,7 +1461,7 @@ Puntos aleatorios: dentro de los polígonos, a lo largo de las líneas o en la c
 
 Puntos regulares: una cuadrícula dentro de los polígonos, un punto cada cierta distancia a lo largo de las líneas o la cuadrícula en la caja de unos puntos
 
-**En la interfaz:** Vectorial → Capa → Puntos regulares. El método se explica en el apartado 9.1.
+**En la interfaz:** Vectorial → Geometría → Crear elementos → Puntos regulares. El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1428,7 +1498,7 @@ Los polígonos que forman las líneas de una capa: se parten en sus cruces, se q
 
 Los vértices de una capa de líneas o de polígonos como puntos, con los atributos del elemento y los campos PARTE y ORDEN
 
-**En la interfaz:** Vectorial → Conversión → Vértices a puntos. El método se explica en el apartado 9.7.
+**En la interfaz:** Vectorial → Conversión → A puntos y polígonos → Vértices a puntos. El método se explica en el apartado 9.7.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1440,7 +1510,7 @@ Los vértices de una capa de líneas o de polígonos como puntos, con los atribu
 
 Celdas de un ráster a puntos: uno en el centro de cada celda con valor, con el valor, la columna y la fila como atributos
 
-**En la interfaz:** Vectorial → Conversión → Celdas a puntos. El método se explica en el apartado 9.7.
+**En la interfaz:** Vectorial → Conversión → A puntos y polígonos → Celdas a puntos. El método se explica en el apartado 9.7.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1453,7 +1523,7 @@ Celdas de un ráster a puntos: uno en el centro de cada celda con valor, con el 
 
 Celdas de un ráster a polígonos: un cuadrado por cada celda con valor, con el valor, la columna y la fila como atributos (para agrupar las celdas por clase, `vectorize`)
 
-**En la interfaz:** Vectorial → Conversión → Celdas a polígonos. El método se explica en el apartado 9.7.
+**En la interfaz:** Vectorial → Conversión → A puntos y polígonos → Celdas a polígonos. El método se explica en el apartado 9.7.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1466,7 +1536,7 @@ Celdas de un ráster a polígonos: un cuadrado por cada celda con valor, con el 
 
 Lista lo que ofrece un servicio web WMS, WMTS o WFS (capas, sistemas de coordenadas y formatos)
 
-**En la interfaz:** Vectorial → Capa → Servicio web (lista las capas de un servicio). El método se explica en el apartado 9.1.
+**En la interfaz:** Archivo → Mapa → Servicio web (lista las capas de un servicio). El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1476,7 +1546,7 @@ Lista lo que ofrece un servicio web WMS, WMTS o WFS (capas, sistemas de coordena
 
 Descarga elementos de un servicio WFS como una capa GeoJSON (en longitud y latitud, o GML convertido)
 
-**En la interfaz:** Vectorial → Capa → Servicio web (descarga los elementos de un WFS). El método se explica en el apartado 9.1.
+**En la interfaz:** Archivo → Mapa → Servicio web (descarga los elementos de un WFS). El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1492,7 +1562,7 @@ Descarga elementos de un servicio WFS como una capa GeoJSON (en longitud y latit
 
 Comprueba que los polígonos de una capa son válidos (anillos cerrados, sin autointersecciones, huecos dentro, sin solapes entre partes) y lista los que no lo son
 
-**En la interfaz:** Vectorial → Geometría → Comprobar validez. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Comprobar y reparar → Comprobar validez. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1552,7 +1622,7 @@ Quita vértices de las líneas y de los contornos de una capa (Douglas y Peucker
 
 Traza la paralela de cada línea a una distancia: positiva a su izquierda según se recorre, negativa a su derecha. Las esquinas exteriores llevan inglete y los lazos de las interiores se recortan
 
-**En la interfaz:** Vectorial → Geometría → Paralela. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Modificar la forma → Paralela. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1565,7 +1635,7 @@ Traza la paralela de cada línea a una distancia: positiva a su izquierda según
 
 Recorta una capa de puntos, líneas o polígonos con los polígonos de otra (con --erase, borra lo que cubren)
 
-**En la interfaz:** Vectorial → Geometría → Recortar capa. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Modificar la forma → Recortar capa. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1578,7 +1648,7 @@ Recorta una capa de puntos, líneas o polígonos con los polígonos de otra (con
 
 La envolvente mínima de una capa: convexa, rectángulo girado, círculo o caja, de toda la capa o de cada elemento
 
-**En la interfaz:** Vectorial → Geometría → Envolvente mínima. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Medir y envolver → Envolvente mínima. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1591,7 +1661,7 @@ La envolvente mínima de una capa: convexa, rectángulo girado, círculo o caja,
 
 Divide los polígonos de una capa por donde los cruzan las líneas de otra; cada trozo conserva los atributos del polígono y gana un campo PARTE
 
-**En la interfaz:** Vectorial → Geometría → Dividir polígonos con líneas. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Modificar la forma → Dividir polígonos con líneas. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1604,7 +1674,7 @@ Divide los polígonos de una capa por donde los cruzan las líneas de otra; cada
 
 Quita los huecos de los polígonos: todos o, con --max-area, solo los pequeños
 
-**En la interfaz:** Vectorial → Geometría → Quitar huecos. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Modificar la forma → Quitar huecos. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1616,7 +1686,7 @@ Quita los huecos de los polígonos: todos o, con --max-area, solo los pequeños
 
 Suaviza líneas y contornos de polígonos cortando esquinas (Chaikin): cada pasada casi duplica los vértices; las líneas conservan sus extremos
 
-**En la interfaz:** Vectorial → Geometría → Suavizar líneas. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Modificar la forma → Suavizar líneas. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1628,7 +1698,7 @@ Suaviza líneas y contornos de polígonos cortando esquinas (Chaikin): cada pasa
 
 Añade a cada polígono de una capa sus índices de forma: área, perímetro, compacidad, dimensión fractal, ejes del rectángulo mínimo, elongación y radio de giro
 
-**En la interfaz:** Vectorial → Geometría → Métricas de forma. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Medir y envolver → Métricas de forma. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1639,7 +1709,7 @@ Añade a cada polígono de una capa sus índices de forma: área, perímetro, co
 
 Pone altura a una capa: cada vértice toma el valor de un ráster (un MDT) en su posición, interpolado entre las cuatro celdas más próximas, y la capa se escribe como shapefile 3D
 
-**En la interfaz:** Vectorial → Geometría → Poner altura. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Modificar la forma → Poner altura. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1653,7 +1723,7 @@ Pone altura a una capa: cada vértice toma el valor de un ráster (un MDT) en su
 
 Casco cóncavo de los vértices de una capa: el contorno de su triangulación de Delaunay sin los triángulos de borde de lados largos. Sirve para la huella real de una nube de puntos de árboles, de una copa o de una parcela, donde el casco convexo sobrestima
 
-**En la interfaz:** Vectorial → Geometría → Casco cóncavo. El método se explica en el apartado 9.4.
+**En la interfaz:** Vectorial → Geometría → Medir y envolver → Casco cóncavo. El método se explica en el apartado 9.4.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1723,7 +1793,7 @@ Selecciona por expresión: escribe solo los elementos de una capa para los que l
 
 Extrae los valores de uno o varios rásteres a una capa: un campo nuevo por banda con el valor bajo cada elemento (en el punto o en un punto interior de la línea o del polígono)
 
-**En la interfaz:** Vectorial → Tabla → Extraer valores. El método se explica en el apartado 9.5.
+**En la interfaz:** Vectorial → Tabla → Editar la tabla → Extraer valores. El método se explica en el apartado 9.5.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1753,7 +1823,7 @@ Une a una capa las columnas de una tabla (csv, texto o xlsx) por un campo clave
 
 Divide una capa en una por cada valor distinto de un campo (un archivo por rodal, por especie...)
 
-**En la interfaz:** Vectorial → Tabla → Dividir por campo. El método se explica en el apartado 9.5.
+**En la interfaz:** Vectorial → Tabla → Editar la tabla → Dividir por campo. El método se explica en el apartado 9.5.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1765,7 +1835,7 @@ Divide una capa en una por cada valor distinto de un campo (un archivo por rodal
 
 Quita y renombra campos de la tabla de una capa, conservando los demás con sus tipos
 
-**En la interfaz:** Vectorial → Tabla → Quitar y renombrar campos (y menú de la cabecera de la tabla de atributos). El método se explica en el apartado 9.5.
+**En la interfaz:** Vectorial → Tabla → Editar la tabla → Quitar y renombrar campos (y menú de la cabecera de la tabla de atributos). El método se explica en el apartado 9.5.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1808,7 +1878,7 @@ Amplía (o, si es negativa, reduce) cada polígono una distancia en unidades del
 
 Une polígonos: los que comparten el valor de un campo pasan a ser un solo elemento (con el número de unidos en `n`); sin campo, toda la capa pasa a ser uno
 
-**En la interfaz:** Vectorial → Geoprocesos → Disolver. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Combinar y unir → Disolver. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1821,7 +1891,7 @@ Une polígonos: los que comparten el valor de un campo pasan a ser un solo eleme
 
 Unión de dos capas de polígonos como superposición: las piezas que están en las dos (atributos de ambas, los de la segunda con el prefijo `b_`), solo en la primera y solo en la segunda
 
-**En la interfaz:** Vectorial → Geoprocesos → Unión. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Superponer → Unión. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1834,7 +1904,7 @@ Unión de dos capas de polígonos como superposición: las piezas que están en 
 
 Intersección de dos capas de polígonos: solo las piezas que están en las dos (atributos de ambas, los de la segunda con el prefijo `b_`)
 
-**En la interfaz:** Vectorial → Geoprocesos → Intersección. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Superponer → Intersección. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1847,7 +1917,7 @@ Intersección de dos capas de polígonos: solo las piezas que están en las dos 
 
 Diferencia de dos capas de polígonos: lo de la primera que no cubre la segunda (atributos de la primera)
 
-**En la interfaz:** Vectorial → Geoprocesos → Diferencia. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Superponer → Diferencia. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1860,7 +1930,7 @@ Diferencia de dos capas de polígonos: lo de la primera que no cubre la segunda 
 
 Diferencia simétrica de dos capas de polígonos: lo que está en una y no en la otra
 
-**En la interfaz:** Vectorial → Geoprocesos → Diferencia simétrica. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Superponer → Diferencia simétrica. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1873,7 +1943,7 @@ Diferencia simétrica de dos capas de polígonos: lo que está en una y no en la
 
 Un punto por elemento en su centroide (con todos los atributos)
 
-**En la interfaz:** Vectorial → Geoprocesos → Centroides. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Derivar → Centroides. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1884,7 +1954,7 @@ Un punto por elemento en su centroide (con todos los atributos)
 
 Un punto por elemento que siempre cae dentro de él (para polígonos cóncavos, donde el centroide puede quedar fuera)
 
-**En la interfaz:** Vectorial → Geoprocesos → Puntos en superficie. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Derivar → Puntos en superficie. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1895,7 +1965,7 @@ Un punto por elemento que siempre cae dentro de él (para polígonos cóncavos, 
 
 Une a los elementos de una capa los atributos de los de otra que cumplen una relación espacial
 
-**En la interfaz:** Vectorial → Geoprocesos → Unir por localización. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Combinar y unir → Unir por localización. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1924,7 +1994,7 @@ Extrae de una capa los elementos que cumplen una relación espacial con los de o
 
 Polígonos de Voronoi (y, con --delaunay, las aristas de Delaunay) de una capa de puntos, con los atributos de cada punto
 
-**En la interfaz:** Vectorial → Geoprocesos → Voronoi. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Derivar → Voronoi. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1937,7 +2007,7 @@ Polígonos de Voronoi (y, con --delaunay, las aristas de Delaunay) de una capa d
 
 Combina capas del mismo tipo de geometría en una (los campos son la unión de los de todas)
 
-**En la interfaz:** Vectorial → Geoprocesos → Combinar capas. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Combinar y unir → Combinar capas. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1949,7 +2019,7 @@ Combina capas del mismo tipo de geometría en una (los campos son la unión de l
 
 Distancia de cada elemento al elemento más cercano de otra capa, con su número de orden y, si se pide, uno de sus campos
 
-**En la interfaz:** Vectorial → Geoprocesos → Cercanía. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Combinar y unir → Cercanía. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -2016,7 +2086,7 @@ Estadísticas por grupos de una capa: número, suma, media, mínimo, máximo… 
 
 Tabla dinámica de una capa: filas por unos campos, columnas por los valores de otro y un agregado en cada celda
 
-**En la interfaz:** Vectorial → Consultas → Tabla dinámica. El método se explica en el apartado 9.8.
+**En la interfaz:** Vectorial → Consultas → Más consultas → Tabla dinámica. El método se explica en el apartado 9.8.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
