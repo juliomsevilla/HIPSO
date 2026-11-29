@@ -1083,7 +1083,7 @@ impl App {
     fn set_theme(&mut self, ctx: &egui::Context, dark: bool) {
         self.dark = dark;
         theme::apply(ctx, &self.tokens());
-        self.style.background = if dark { [18, 21, 26] } else { [221, 225, 231] };
+        self.style.background = if dark { [18, 21, 26] } else { [230, 232, 235] };
         self.colors_rev += 1;
     }
 
@@ -1469,7 +1469,7 @@ impl App {
         self.style.background = if self.dark {
             [18, 21, 26]
         } else {
-            [221, 225, 231]
+            [230, 232, 235]
         };
         prefs::opened(&files);
         for f in files {
