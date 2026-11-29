@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  Rápido, ligero con nubes enormes y cómodo de editar. Windows, macOS y Linux.
+  Rápido con nubes de cientos de millones de puntos, cómodo de editar y gratuito. Windows, macOS y Linux.
 </p>
 
 <p align="center">
@@ -17,13 +17,15 @@
 
 ---
 
-HIPSO es un programa gratuito para trabajar con **nubes de puntos LiDAR, rásteres y capas vectoriales** en un mismo lugar. Se abren, se clasifican, se corrigen a mano, se convierten en modelos del terreno y de la vegetación, se miden árboles y parcelas, y todo lo que se hace una vez se repite después sobre cualquier otra zona, con un flujo de trabajo o desde la línea de comandos.
+HIPSO es un programa gratuito que reúne en una sola ventana lo que de ordinario se reparte entre varias herramientas: **nubes de puntos LiDAR, rásteres y capas vectoriales**. Una nube se abre, se clasifica, se corrige a mano, se convierte en modelos del terreno y de la vegetación y se miden árboles y parcelas. El resultado se cruza con capas, se consulta con SQL o se exporta sin cambiar de programa. Lo que se hace una vez se guarda como flujo y se repite sobre otra zona desde la línea de comandos.
 
-Está pensado para nubes de cientos de millones de puntos, con tres prioridades por este orden:
+Tres cosas se han cuidado por encima de las demás, y en este orden.
 
-1. **Rapidez.** Cada implementación nueva se mide frente a otros programas libres antes de darla por buena.
-2. **Eficiencia con nubes enormes.** Los procesos leen la nube como un flujo y trabajan por teselas en paralelo, de modo que la memoria depende del área y de la celda, no del número de puntos.
-3. **Edición cómoda.** Seleccionar, reclasificar y borrar exige pocos clics, se puede deshacer y rehacer, y el resultado se ve al instante en planta, en perfil y en 3D.
+La **rapidez**. Cada implementación nueva se mide frente a otros programas libres antes de darla por buena. Las tablas de rendimiento de más abajo recogen esas mediciones.
+
+Las **nubes enormes**. Los procesos leen la nube como un flujo y trabajan por teselas en paralelo, de modo que la memoria depende del área y de la celda, no del número de puntos. La prueba de referencia son 598 teselas del PNOA, con 6.865 millones de puntos, procesadas en un Mac de 16 GB.
+
+La **edición**. Seleccionar, reclasificar y borrar exige pocos clics, se deshace y se rehace, y el resultado se ve al instante en planta, en perfil y en 3D. Los rásteres también se ven como superficie en esa misma vista. Son funciones que muchos programas reservan para licencias caras.
 
 Y un programa que reúna las tres cosas debe estar al alcance de cualquier técnico del sector **sin licencias desorbitadas**.
 
@@ -67,6 +69,8 @@ En la página de **[Releases](https://github.com/juliomsevilla/HIPSO/releases/la
 ---
 
 ## Qué se puede hacer
+
+HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. Las agrupan las pestañas de la cinta: LiDAR, Vectorial, Raster y Flujos.
 
 **Ver y editar nubes.** Las vistas 2D, perfil y 3D se combinan en la misma ventana. Los puntos se seleccionan con rectángulo, círculo, polígono, lazo o varita mágica, en planta, en perfil o en 3D, y se reclasifican o se borran con deshacer y rehacer. Se colorean por elevación, clase, intensidad, retorno, pasada o árbol, y los rásteres también se ven como superficie en 3D. Para las nubes más densas, la vista lee de una copia COPC solo el detalle que enfoca la cámara.
 

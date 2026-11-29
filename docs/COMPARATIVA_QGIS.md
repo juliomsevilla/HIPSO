@@ -1,6 +1,6 @@
 # HIPSO frente a QGIS: qué algoritmos hay y cuáles no
 
-Este documento compara los 330 algoritmos de proceso que QGIS 3.44 trae de serie (los de su proveedor nativo y los de su proveedor `qgis`) con lo que HIPSO hace. Se dejan fuera los de GDAL, GRASS y PDAL, que son envoltorios de otros programas, y los de modelos y scripts de cada usuario.
+Este documento indica, para cada función de QGIS 3.44 que trae de serie, si HIPSO ofrece una función equivalente. Se cubren los 330 algoritmos de sus proveedores nativo y `qgis`; quedan fuera los de GDAL, GRASS y PDAL, que son envoltorios de otros programas, y los de modelos y scripts de cada usuario. El nombre de cada función de QGIS aparece solo para localizarla, y las funciones de HIPSO se describen a partir de sus propios métodos y de la bibliografía publicada.
 
 El resultado: **90 están, 52 están en parte, 154 no están y 34 no tienen sentido en HIPSO** (metadatos, mallas, teselas 3D, bases de datos, GPS).
 
