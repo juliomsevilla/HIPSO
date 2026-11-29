@@ -679,7 +679,7 @@ fn param_value<'a>(url: &'a str, key: &str) -> Option<&'a str> {
 /// una ventana de 256×256 píxeles de `metres_per_px` metros, con el punto en su centro, y pide la
 /// respuesta en `format`. `None` si la plantilla no es de un WMS.
 pub fn feature_info_url(template: &str, x: f64, y: f64, metres_per_px: f64, format: &str) -> Option<String> {
-    if !template.contains("{bbox}") || param_value(template, "request")?.to_ascii_lowercase() != "getmap" {
+    if !template.contains("{bbox}") || !param_value(template, "request")?.eq_ignore_ascii_case("getmap") {
         return None;
     }
     let layers = param_value(template, "layers")?.to_string();
