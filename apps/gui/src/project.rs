@@ -110,7 +110,7 @@ impl App {
             })
             .collect();
         let basemap = format!("{basemap},\n\"links\":[{}]", links.join(","));
-        // el sistema de la vista cuando lo fija el trabajo y no una nube
+        // el sistema del mapa cuando lo fija el trabajo y no una nube
         let view = match (self.clouds.is_empty(), self.work_crs) {
             (true, Some(c)) => format!(",\n\"view_crs\":{c}"),
             _ => String::new(),
@@ -249,7 +249,7 @@ impl App {
             }
         }
         let mut missing = Vec::new();
-        // el sistema de la vista de un proyecto sin nubes, antes de abrir las capas para que se
+        // el sistema del mapa de un proyecto sin nubes, antes de abrir las capas para que se
         // conviertan a él
         if let Some(c) = j.get("view_crs").and_then(Json::as_f64)
             && j.get("clouds").and_then(Json::as_array).is_none_or(|a| a.is_empty())

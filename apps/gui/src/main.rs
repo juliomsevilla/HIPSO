@@ -1841,18 +1841,9 @@ impl App {
             Group {
                 caption: "Consultas",
                 icon: "@sql",
-                big: vec![
-                    sql(sqlwin::Tab::Sql, "@sql", "Consulta\nSQL", 0),
-                    sql(sqlwin::Tab::Stats, "@groupstats", "Estadísticas\npor grupos", 1),
-                ],
-                menus: vec![ribbon::Menu {
-                    icon: "@pivot",
-                    label: "Más\nconsultas",
-                    items: vec![
-                        sql(sqlwin::Tab::Pivot, "@pivot", "Tabla dinámica", 2),
-                        sql(sqlwin::Tab::Links, "@links", "Relaciones", 3),
-                    ],
-                }],
+                // una sola ventana con tres pestañas: SQL, estadísticas por grupos y tabla dinámica
+                big: vec![sql(sqlwin::Tab::Sql, "@sql", "Consultas\ny tablas", 0)],
+                menus: vec![],
                 columns: vec![],
             },
             Group {
@@ -1872,7 +1863,12 @@ impl App {
                     label: "Editar\nla tabla",
                     // extraer valores de un ráster, dividir por un campo y quitar o renombrar
                     // campos (0, 3 y 14)
-                    items: cli_items(&[0, 3, 14]),
+                    items: {
+                        let mut items = cli_items(&[0, 3, 14]);
+                        // las relaciones de uno a muchos sirven en las expresiones de la tabla
+                        items.push(sql(sqlwin::Tab::Links, "@links", "Relaciones", 3));
+                        items
+                    },
                 }],
                 columns: vec![],
             },
@@ -3444,13 +3440,13 @@ impl App {
             ("EDA: análisis exploratorio de datos (histograma, dispersión, cajas y estadísticas)", Action::ToggleCharts),
             ("Visor de splats: escena de Gaussian Splatting en una ventana aparte", Action::ToggleSplat),
             ("Servicio web: añadir una capa WMS, WMTS, WFS o de teselas XYZ", Action::WebServices),
-            ("Sistema de la vista: cambiar el sistema de coordenadas del mapa", Action::ViewCrs),
+            ("Sistema del mapa: cambiar el sistema de coordenadas del mapa", Action::ViewCrs),
             ("Ajuste del cursor: activar o desactivar", Action::ToggleSnap),
             ("Digitalizar: forma libre", Action::DrawShape(0)),
             ("Digitalizar: rectángulo", Action::DrawShape(1)),
             ("Digitalizar: rectángulo girado", Action::DrawShape(2)),
             ("Digitalizar: círculo", Action::DrawShape(3)),
-            ("Consulta SQL sobre las capas abiertas", Action::Sql(0)),
+            ("Consultas y tablas: SQL, estadísticas por grupos y tabla dinámica", Action::Sql(0)),
             ("Estadísticas por grupos de una capa (número, suma, media…)", Action::Sql(1)),
             ("Tabla dinámica de una capa", Action::Sql(2)),
             ("Relaciones de uno a muchos entre tablas", Action::Sql(3)),
@@ -3576,7 +3572,16 @@ impl App {
                                     {
                                         self.act(ctx, Action::Open);
                                     }
+                                    if ribbon::big_button(ui, &t, "@newlayer", "Nueva\ncapa", false).clicked() {
+                                        self.act(ctx, Action::NewLayer);
+                                    }
+                                    if ribbon::big_button(ui, &t, "@basemap", "Servicio\nweb", self.webdlg.open).clicked() {
+                                        self.act(ctx, Action::WebServices);
+                                    }
                                     ui.vertical(|ui| {
+                                        if ribbon::small_button(ui, &t, "@crs", "Sistema del mapa", self.view_crs.open).clicked() {
+                                            self.act(ctx, Action::ViewCrs);
+                                        }
                                         let recent = prefs::recent();
                                         let mut reopen = None;
                                         ribbon::small_menu(
@@ -3612,17 +3617,6 @@ impl App {
                                             self.act(ctx, Action::CloseAll);
                                         }
                                     });
-                                });
-                                ribbon::fold_group(ui, &t, "Mapa", "@newlayer", 5, |ui| {
-                                    if ribbon::big_button(ui, &t, "@newlayer", "Nueva\ncapa", false).clicked() {
-                                        self.act(ctx, Action::NewLayer);
-                                    }
-                                    if ribbon::big_button(ui, &t, "@basemap", "Servicio\nweb", self.webdlg.open).clicked() {
-                                        self.act(ctx, Action::WebServices);
-                                    }
-                                    if ribbon::big_button(ui, &t, "@crs", "Sistema de\nla vista", self.view_crs.open).clicked() {
-                                        self.act(ctx, Action::ViewCrs);
-                                    }
                                 });
                                 ribbon::fold_group(ui, &t, "Análisis", "@charts", 2, |ui| {
                                     if ribbon::big_button(ui, &t, "@charts", "EDA", self.ch.open).clicked() {
@@ -4195,7 +4189,7 @@ ui.menu_button("⚙", |ui| {
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens();
-        // el sistema de la vista: el del trabajo (lo demás se lleva a él)
+        // el sistema del mapa: el del trabajo (lo demás se lleva a él)
         let shown = !self.clouds.is_empty() || self.work_crs.is_some();
         let system = shown.then(|| match self.project_crs() {
             Some(code) => hipso_core::crs::name(code),

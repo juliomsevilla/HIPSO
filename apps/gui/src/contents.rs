@@ -1024,16 +1024,6 @@ impl App {
                 bm.loaded = false;
             }
         }
-        ui.horizontal(|ui| {
-            ui.add_space(INDENT + 6.0);
-            if ui
-                .small_button("＋ Servicio web o mapa base…")
-                .on_hover_text("Añadir un mapa base, una capa WMS, WMTS, WFS o de teselas XYZ")
-                .clicked()
-            {
-                self.open_web_dialog();
-            }
-        });
     }
     /// Las filas de las capas de servicios web: casilla, nombre, opacidad y quitar, y un botón para
     /// añadir otra.

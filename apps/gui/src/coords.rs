@@ -2,7 +2,7 @@
 //! anterior») e ir a unas coordenadas escritas (un botón de la barra de estado, junto a la
 //! escala).
 //!
-//! Las coordenadas se dan en el sistema de la vista (el de la primera nube); tanto la lista de
+//! Las coordenadas se dan en el sistema del mapa (el de la primera nube); tanto la lista de
 //! capturas como el destino admiten otro sistema por código EPSG, y se pasan con las mismas
 //! transformaciones que el resto del programa.
 
@@ -21,7 +21,7 @@ pub struct Goto {
 
 #[derive(Default)]
 pub struct Coords {
-    /// Lo que se ha pulsado con la herramienta, en el sistema de la vista.
+    /// Lo que se ha pulsado con la herramienta, en el sistema del mapa.
     pub list: Vec<[f64; 2]>,
     pub open: bool,
     /// Sistema en que se muestran las capturas; vacío, el de la vista.
@@ -126,7 +126,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label("Mostrar en EPSG");
                     ui.add(egui::TextEdit::singleline(&mut self.crd.show_epsg).desired_width(70.0).hint_text("la vista"))
-                        .on_hover_text("Vacío: el sistema de la vista. Con un código (4326, 25830…) las capturas se pasan a ese sistema, y también lo que se copia.");
+                        .on_hover_text("Vacío: el sistema del mapa. Con un código (4326, 25830…) las capturas se pasan a ese sistema, y también lo que se copia.");
                     ui.label(egui::RichText::new(system).color(weak).size(11.0));
                 });
                 if let Some(Err(e)) = rows.iter().find(|r| r.is_err()) {
@@ -177,7 +177,7 @@ impl App {
         }
     }
 
-    /// La ventana de «Ir a coordenadas»: escribe X e Y (en el sistema de la vista o en otro) y el
+    /// La ventana de «Ir a coordenadas»: escribe X e Y (en el sistema del mapa o en otro) y el
     /// mapa se centra ahí con la misma ampliación que tenía.
     pub fn goto_window(&mut self, ctx: &egui::Context) {
         let Some(mut g) = self.crd.goto.take() else { return };
@@ -191,7 +191,7 @@ impl App {
             .default_width(300.0)
             .show(ctx, |ui| {
                 let system = view_code.map_or("sin declarar".to_string(), hipso_core::crs::name);
-                ui.label(egui::RichText::new(format!("Sistema de la vista: {system}")).color(weak).size(11.0));
+                ui.label(egui::RichText::new(format!("Sistema del mapa: {system}")).color(weak).size(11.0));
                 let mut enter = false;
                 egui::Grid::new("goto_grid").num_columns(2).show(ui, |ui| {
                     ui.label("X (o longitud)");
@@ -246,7 +246,7 @@ impl App {
         let (x, y) = match (parse_code(&g.epsg), view) {
             (Some(from), Some(to)) if from != to => {
                 let t = hipso_core::reproject::transformer(from, to).map_err(|e| e.to_string())?;
-                t.transform(x, y).map_err(|e| format!("el punto no pasa al sistema de la vista: {e}"))?
+                t.transform(x, y).map_err(|e| format!("el punto no pasa al sistema del mapa: {e}"))?
             }
             (Some(_), None) => return Err("la vista no declara su sistema: no se puede pasar a él".into()),
             (None, _) if !g.epsg.trim().is_empty() => return Err("el código EPSG no es un número".into()),

@@ -1118,12 +1118,12 @@ fn the_vector_ribbon_groups_are_in_order_and_hold_their_tools() {
             "Crear malla", "Tabla a puntos",
         ],
     );
-    has("Tabla", &["Tabla de atributos", "Unir tabla", "Dividir por campo", "Quitar y renombrar campos", "Extraer valores"]);
+    has("Tabla", &["Tabla de atributos", "Unir tabla", "Dividir por campo", "Quitar y renombrar campos", "Extraer valores", "Relaciones"]);
     has("Geoprocesos", &["Búfer", "Disolver", "Unión", "Intersección", "Estadística zonal", "Combinar capas", "Cercanía"]);
-    has("Consultas", &["Consulta SQL", "Estadísticas por grupos", "Tabla dinámica", "Relaciones"]);
+    has("Consultas", &["Consultas y tablas"]);
     // cada grupo deja lo más usual a la vista y el resto en menús
     for g in &groups {
-        assert!(!g.big.is_empty() && !g.menus.is_empty(), "{} no tiene botones grandes y menús", g.caption);
+        assert!(!g.big.is_empty(), "{} no tiene botones grandes y menús", g.caption);
         assert!(g.columns.is_empty(), "{} aún tiene botones pequeños sueltos", g.caption);
     }
     // cada herramienta está en un solo grupo

@@ -129,8 +129,8 @@ DONDE = {
     "table-to-points": ("Vectorial → Geometría → Crear elementos → Tabla a puntos", "9.1"),
     "random-points": ("Vectorial → Geometría → Crear elementos → Puntos aleatorios", "9.1"),
     "regular-points": ("Vectorial → Geometría → Crear elementos → Puntos regulares", "9.1"),
-    "web-layers": ("Archivo → Mapa → Servicio web (lista las capas de un servicio)", "9.1"),
-    "wfs-download": ("Archivo → Mapa → Servicio web (descarga los elementos de un WFS)", "9.1"),
+    "web-layers": ("Archivo → Archivo → Servicio web (lista las capas de un servicio)", "9.1"),
+    "wfs-download": ("Archivo → Archivo → Servicio web (descarga los elementos de un WFS)", "9.1"),
     "polygons-to-lines": ("Vectorial → Conversión → Polígonos a líneas", "9.7"),
     "lines-to-polygons": ("Vectorial → Conversión → Líneas a polígonos", "9.7"),
     "vertices": ("Vectorial → Conversión → A puntos y polígonos → Vértices a puntos", "9.7"),
@@ -155,7 +155,7 @@ DONDE = {
     "select-by-location": ("sin botón propio (la línea de comandos y el constructor de flujos)", "9.6"),
     "query": ("Vectorial → Consultas → Consulta SQL", "9.8"),
     "group-stats": ("Vectorial → Consultas → Estadísticas por grupos", "9.8"),
-    "pivot": ("Vectorial → Consultas → Más consultas → Tabla dinámica", "9.8"),
+    "pivot": ("Vectorial → Consultas → Consultas y tablas (pestaña Tabla dinámica)", "9.8"),
     "grids": ("Archivo → Ajustes → Rejillas de transformación (y la línea de comandos)", "8.2"),
 }
 

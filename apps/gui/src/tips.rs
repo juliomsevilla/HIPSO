@@ -68,7 +68,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Celdas a polígonos" => "Un cuadrado por cada celda con valor de un ráster, con el valor como atributo.",
         "Tejados solares" => "Los planos de los tejados de una nube con edificios clasificados y la energía solar que recibe cada uno: pendiente, orientación, superficie real, irradiación y energía eléctrica estimada.",
         "Exposición al viento" => "Índice de barlovento de Winstral: positivo donde algo más alto resguarda del viento, negativo donde el terreno está expuesto.",
-        "Sistema de la vista" => "El sistema de coordenadas en el que se ve el mapa: las capas se reproyectan al vuelo y las nubes, a copias nuevas, tras confirmarlo.",
+        "Sistema del mapa" => "El sistema de coordenadas en el que se ve el mapa: las capas se reproyectan al vuelo y las nubes, a copias nuevas, tras confirmarlo.",
         "Radiación solar" => "La energía solar que recibe cada celda de un MDT o un MDS en un periodo, en kWh/m², con cielo despejado y con las sombras del relieve. También horas de sol e índice de carga de calor.",
         "Casco cóncavo" => "El contorno de los puntos de una capa metiéndose en las entrantes, a diferencia del casco convexo.",
         "Puntos aleatorios" => "Reparte puntos al azar dentro de polígonos, a lo largo de líneas o en la caja de unos puntos.",
@@ -174,7 +174,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Extensión completa" => "Encuadra todo lo cargado.",
         "Zoom anterior" => "Vuelve al encuadre anterior.",
         "Capturar coordenadas" => "Cada clic en el mapa anota el punto y copia sus coordenadas al portapapeles; la ventana las lista, las pasa a otro sistema (EPSG) y las copia todas juntas.",
-        "Ir a coordenadas" => "Centra el mapa en unas coordenadas escritas, en el sistema de la vista o en otro por su código EPSG, y marca el punto.",
+        "Ir a coordenadas" => "Centra el mapa en unas coordenadas escritas, en el sistema del mapa o en otro por su código EPSG, y marca el punto.",
         "Zoom a la selección" => {
             "Encuadra los puntos seleccionados o los elementos seleccionados de la capa vectorial activa."
         }
@@ -206,6 +206,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         }
         "Clasificar" => "Clasifica ruido, suelo, edificios, vegetación, cables y postes.",
         "Servicio web" => "Añade al mapa una capa WMS, WMTS o de teselas XYZ, o descarga elementos de un WFS.",
+        "Consultas y tablas" => "Una ventana con tres pestañas: consulta SQL, estadísticas por grupos y tabla dinámica sobre las capas vectoriales abiertas.",
         "Consulta SQL" => "Ejecuta un SELECT sobre las capas abiertas (JOIN, WHERE, GROUP BY, ORDER BY).",
         "Estadísticas por grupos" => "Número, suma, media, mínimo y máximo de campos numéricos para cada grupo.",
         "Tabla dinámica" => "Filas por un campo, columnas por los valores de otro y un agregado en cada celda.",

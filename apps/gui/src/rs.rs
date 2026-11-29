@@ -91,7 +91,7 @@ pub struct ImageLayer {
 }
 
 impl ImageLayer {
-    /// Cambia el paso de la imagen al sistema de la vista (`None`: está en él) y descarta lo que ya
+    /// Cambia el paso de la imagen al sistema del mapa (`None`: está en él) y descarta lo que ya
     /// tenía leído, que estaba en el sistema anterior.
     pub fn set_warp(&mut self, warp: Option<Arc<hipso_core::reproject::Transformer>>) {
         self.warp = warp;

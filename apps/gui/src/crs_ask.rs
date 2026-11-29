@@ -13,7 +13,7 @@ pub(crate) const COMMON: [u16; 10] = [
 pub struct CrsAsk {
     paths: Vec<PathBuf>,
     code: String,
-    /// Lo que se pregunta es el sistema de la vista, que pide el mapa base o un servicio web.
+    /// Lo que se pregunta es el sistema del mapa, que pide el mapa base o un servicio web.
     view: bool,
 }
 

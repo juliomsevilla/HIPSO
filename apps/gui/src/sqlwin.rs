@@ -73,7 +73,7 @@ impl Default for SqlWin {
 }
 
 /// Los agregados de la tabla dinámica.
-const AGGS: [(&str, &str); 7] = [
+const AGGS: [(&str, &str); 9] = [
     ("count", "Número"),
     ("sum", "Suma"),
     ("avg", "Media"),
@@ -81,7 +81,14 @@ const AGGS: [(&str, &str); 7] = [
     ("max", "Máximo"),
     ("median", "Mediana"),
     ("stddev", "Desviación típica"),
+    ("variance", "Varianza"),
+    ("group_concat", "Lista de valores"),
 ];
+
+/// Si el agregado `agg` de la tabla dinámica admite campos que no son numéricos.
+fn agg_takes_any_field(agg: usize) -> bool {
+    matches!(AGGS[agg].0, "count" | "min" | "max" | "group_concat")
+}
 
 /// Una capa vectorial del mapa que se puede consultar.
 struct Source {
@@ -210,18 +217,21 @@ impl App {
         let mut remove_link: Option<usize> = None;
         let mut new_link: Option<Link> = None;
         let mut w = std::mem::take(&mut self.sqlwin);
-        egui::Window::new("Consultas y tablas")
+        let title = if w.tab == Tab::Links { "Relaciones" } else { "Consultas y tablas" };
+        egui::Window::new(title)
             .open(&mut open)
             .default_size([760.0, 560.0])
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut w.tab, Tab::Sql, "Consulta SQL");
-                    ui.selectable_value(&mut w.tab, Tab::Stats, "Estadísticas por grupos");
-                    ui.selectable_value(&mut w.tab, Tab::Pivot, "Tabla dinámica");
-                    ui.selectable_value(&mut w.tab, Tab::Links, "Relaciones");
-                });
-                ui.separator();
+                // las relaciones tienen su propio botón en el grupo Tabla: no son una consulta
+                if w.tab != Tab::Links {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut w.tab, Tab::Sql, "Consulta SQL");
+                        ui.selectable_value(&mut w.tab, Tab::Stats, "Estadísticas por grupos");
+                        ui.selectable_value(&mut w.tab, Tab::Pivot, "Tabla dinámica");
+                    });
+                    ui.separator();
+                }
                 if sources.is_empty() {
                     ui.label("Abre una capa vectorial (shapefile, GeoPackage, GeoJSON…) para consultarla.");
                     return;
@@ -340,27 +350,41 @@ impl App {
                                     }
                                 });
                             cols[1].add_space(6.0);
-                            cols[1].label(egui::RichText::new("Valor de cada celda").strong());
+                            cols[1].label(egui::RichText::new("Cálculo de cada celda").strong());
+                            egui::ComboBox::from_id_salt("pv_agg").selected_text(AGGS[w.pv_agg].1).show_ui(&mut cols[1], |ui| {
+                                for (k, (_, name)) in AGGS.iter().enumerate() {
+                                    ui.selectable_value(&mut w.pv_agg, k, *name);
+                                }
+                            });
+                            // el campo debe valer para el cálculo elegido: el número admite «todos los
+                            // elementos» y cualquier campo; la suma y la media, solo campos numéricos
+                            let any = agg_takes_any_field(w.pv_agg);
+                            let counts = AGGS[w.pv_agg].0 == "count";
+                            let valid = |c: usize| (c == 0 && counts) || (c > 0 && (any || s.numeric[c - 1]));
+                            if !valid(w.pv_value) {
+                                w.pv_value = if counts { 0 } else { (0..s.fields.len()).find(|c| any || s.numeric[*c]).map_or(0, |c| c + 1) };
+                            }
+                            cols[1].add_space(4.0);
+                            cols[1].label(egui::RichText::new("Campo").strong());
                             egui::ComboBox::from_id_salt("pv_value")
-                                .selected_text(if w.pv_value == 0 { "Contar elementos".to_string() } else { s.fields[w.pv_value - 1].clone() })
+                                .selected_text(if w.pv_value == 0 { "Todos los elementos".to_string() } else { s.fields[w.pv_value - 1].clone() })
                                 .show_ui(&mut cols[1], |ui| {
-                                    ui.selectable_value(&mut w.pv_value, 0, "Contar elementos");
-                                    for (c, f) in s.fields.iter().enumerate().filter(|(c, _)| s.numeric[*c]) {
+                                    if counts {
+                                        ui.selectable_value(&mut w.pv_value, 0, "Todos los elementos");
+                                    }
+                                    for (c, f) in s.fields.iter().enumerate().filter(|(c, _)| any || s.numeric[*c]) {
                                         ui.selectable_value(&mut w.pv_value, c + 1, f);
                                     }
                                 });
-                            if w.pv_value > 0 {
-                                egui::ComboBox::from_id_salt("pv_agg").selected_text(AGGS[w.pv_agg].1).show_ui(&mut cols[1], |ui| {
-                                    for (k, (_, name)) in AGGS.iter().enumerate() {
-                                        ui.selectable_value(&mut w.pv_agg, k, *name);
-                                    }
-                                });
+                            if !counts && w.pv_value == 0 {
+                                cols[1].label(egui::RichText::new("Esta capa no tiene campos numéricos para ese cálculo.").color(t.weak).size(11.0));
                             }
                         });
-                        if ui.add_enabled(w.pv_rows.iter().any(|b| *b) && !s.fields.is_empty(), egui::Button::new("▶ Calcular")).clicked() {
+                        let ready = w.pv_rows.iter().any(|b| *b) && !s.fields.is_empty() && (w.pv_value > 0 || AGGS[w.pv_agg].0 == "count");
+                        if ui.add_enabled(ready, egui::Button::new("▶ Calcular")).clicked() {
                             let rows: Vec<String> = s.fields.iter().zip(&w.pv_rows).filter(|(_, b)| **b).map(|(f, _)| f.clone()).collect();
                             let value = (w.pv_value > 0).then(|| s.fields[w.pv_value - 1].clone());
-                            let agg = if w.pv_value > 0 { AGGS[w.pv_agg].0 } else { "count" };
+                            let agg = AGGS[w.pv_agg].0;
                             let built = self_data(&self.refs, s.at).map(|d| sqltable::pivot_sql(d, &s.name, &rows, &s.fields[w.pv_col], value.as_deref(), agg));
                             match built {
                                 Some(Ok(sql)) => {

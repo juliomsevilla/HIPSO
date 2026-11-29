@@ -1536,7 +1536,7 @@ Celdas de un ráster a polígonos: un cuadrado por cada celda con valor, con el 
 
 Lista lo que ofrece un servicio web WMS, WMTS o WFS (capas, sistemas de coordenadas y formatos)
 
-**En la interfaz:** Archivo → Mapa → Servicio web (lista las capas de un servicio). El método se explica en el apartado 9.1.
+**En la interfaz:** Archivo → Archivo → Servicio web (lista las capas de un servicio). El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1546,7 +1546,7 @@ Lista lo que ofrece un servicio web WMS, WMTS o WFS (capas, sistemas de coordena
 
 Descarga elementos de un servicio WFS como una capa GeoJSON (en longitud y latitud, o GML convertido)
 
-**En la interfaz:** Archivo → Mapa → Servicio web (descarga los elementos de un WFS). El método se explica en el apartado 9.1.
+**En la interfaz:** Archivo → Archivo → Servicio web (descarga los elementos de un WFS). El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -2086,7 +2086,7 @@ Estadísticas por grupos de una capa: número, suma, media, mínimo, máximo… 
 
 Tabla dinámica de una capa: filas por unos campos, columnas por los valores de otro y un agregado en cada celda
 
-**En la interfaz:** Vectorial → Consultas → Más consultas → Tabla dinámica. El método se explica en el apartado 9.8.
+**En la interfaz:** Vectorial → Consultas → Consultas y tablas (pestaña Tabla dinámica). El método se explica en el apartado 9.8.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|

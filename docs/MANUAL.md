@@ -99,18 +99,6 @@ Cierra lo que hubiera abierto y carga lo del proyecto elegido. Los proyectos `.e
 
 Añade archivos a lo abierto, igual que *Abrir* de la cabecera. Al cargar varios a la vez entran todos juntos, y lo que esté en otro sistema de coordenadas se pasa al de la vista, que es el de la nube o, sin nubes, el de la primera capa (apartado 4.10).
 
-##### Recientes
-
-Menú con los diez últimos archivos abiertos. Pulsar uno lo vuelve a abrir, y *Vaciar la lista* los olvida. Está desactivado mientras no se haya abierto ninguno.
-
-##### Cerrar todo
-
-Cierra todas las nubes y capas y deja la ventana vacía.
-
-#### Archivo → Mapa
-
-El grupo reúne lo que define el mapa antes de cargar nada o mientras se trabaja: crear una capa vacía, añadir servicios web y fijar el sistema de coordenadas de la vista. Son los tres botones grandes del grupo.
-
 ##### Nueva capa
 
 Crea una capa vacía de puntos, líneas o polígonos, con los campos y los tipos que se le den (texto, entero, decimal, sí/no, fecha o hipervínculo). Se rellena después con *Digitalizar* en el panel *Edición*. Método: apartado 9.1, *Nueva capa*.
@@ -127,13 +115,21 @@ La capa se crea vacía y se rellena con *Digitalizar* en el panel *Edición*. Lo
 
 Abre la ventana de servicios web (véase *Servicios web* en el apartado 4.10): añade al mapa una capa WMS, WMTS o de teselas XYZ, o descarga elementos de un WFS como capa vectorial.
 
-##### Sistema de la vista
+##### Sistema del mapa
 
 Cambia el sistema de coordenadas en el que se ve el mapa, que hasta entonces lo fijaba la primera nube o, sin nubes, la primera capa que se abría. También se abre con un clic en *Sistema:* de la barra de estado. En la ventana se escribe un código EPSG o se elige uno de los de las capas abiertas o de los habituales, y *Cambiar la vista* pasa al sistema nuevo todas las capas vectoriales, remuestrea los ráster y cambia la conversión de las imágenes; lo que se abra después se convierte a él. Los archivos no se modifican, y el sistema se guarda en el proyecto. Los ráster se remuestrean sobre la vista que ya se dibuja, así que no conviene encadenar muchos cambios; para un ráster nítido, ábrelo de nuevo.
 
 Con nubes abiertas se dibujan en sus propias coordenadas, así que para verlo todo en otro sistema hay que escribir una copia de cada una en él. El botón pasa a *Reproyectar las nubes…* y antes de escribir nada abre un aviso que lista cada nube con su sistema de origen y el nombre del archivo nuevo, y dice cuántos archivos LAZ se van a crear y cuánto ocuparán más o menos. Solo al aceptar se reproyectan; las copias sustituyen a las originales en la vista y en el proyecto, y las capas y los ráster abiertos se cargan de nuevo en el sistema nuevo. Los originales no se tocan. Solo se pasan nubes LAS y LAZ que declaran su sistema, y el destino ha de ser un sistema proyectado (en metros). Los puntos fuera del dominio del sistema nuevo se descartan y las alturas no cambian; para cambiar también las alturas usa *LiDAR → Reproyectar*. Las ediciones y las marcas hechas sobre las nubes abiertas no pasan a las copias, así que conviene guardarlas antes.
 
 También se abre con el botón derecho sobre *Mapa* en el panel *Contenido* (*Cambiar el sistema de coordenadas de la vista…*). Si el mapa base o un servicio web piden un sistema y la vista aún no tiene ninguno (porque lo cargado no declara el suyo), el programa abre la misma ventana de asignación que aparece al abrir una capa sin sistema, en lugar de un aviso que deje el mapa parado.
+
+##### Recientes
+
+Menú con los diez últimos archivos abiertos. Pulsar uno lo vuelve a abrir, y *Vaciar la lista* los olvida. Está desactivado mientras no se haya abierto ninguno.
+
+##### Cerrar todo
+
+Cierra todas las nubes y capas y deja la ventana vacía.
 
 #### Archivo → Análisis
 
@@ -974,7 +970,7 @@ Las opciones que la ventana no muestra (clases de cable y de poste, longitud y n
 
 ### 4.6 Pestaña Vectorial
 
-La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene cinco grupos: *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas, quitar huecos y crear mallas y puntos), *Conversión* (pasar polígonos a líneas y al revés, y celdas y vértices a puntos o polígonos), *Consultas* (SQL, estadísticas por grupos, tablas dinámicas y relaciones), *Tabla* (abrir la tabla de atributos, unirle tablas, extraer valores y dividir o renombrar campos) y *Geoprocesos* (los procesos entre capas). Cada grupo deja a la vista las operaciones más habituales y reúne el resto en menús según lo que hacen. La creación de una capa y los servicios web están en la pestaña *Archivo* (grupo *Mapa*).
+La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene cinco grupos: *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas, quitar huecos y crear mallas y puntos), *Conversión* (pasar polígonos a líneas y al revés, y celdas y vértices a puntos o polígonos), *Consultas* (SQL, estadísticas por grupos y tablas dinámicas), *Tabla* (abrir la tabla de atributos, unirle tablas, extraer valores, dividir o renombrar campos y relacionar tablas) y *Geoprocesos* (los procesos entre capas). Cada grupo deja a la vista las operaciones más habituales y reúne el resto en menús según lo que hacen. La creación de una capa y los servicios web están en la pestaña *Archivo* (grupo *Archivo*).
 
 Varias de estas ventanas se generan a partir de la orden de la línea de comandos y siguen la forma común descrita en el apartado 4.1. Su tabla de opciones da, en la primera columna, el rótulo que se lee en la ventana y, en la segunda, el nombre de la opción en la terminal y en los flujos.
 
@@ -1248,7 +1244,9 @@ Opciones de la ventana (orden `hipso cells-to-polygons`): las mismas que *Celdas
 
 #### Vectorial → Consultas
 
-El grupo deja a la vista *Consulta SQL* y *Estadísticas por grupos*, y el menú *Más consultas* abre *Tabla dinámica* y *Relaciones*. Las cuatro herramientas son pestañas de una misma ventana, *Consultas y tablas*, que trabaja sobre las capas vectoriales abiertas (con sus ediciones sin guardar) y devuelve una tabla. La tabla se guarda como CSV y, si trae geometría, se añade al mapa como capa. Método: apartado 9.8.
+##### Consultas y tablas
+
+El grupo tiene un solo botón, *Consultas y tablas*, que abre una ventana con tres pestañas, *Consulta SQL*, *Estadísticas por grupos* y *Tabla dinámica*. Trabaja sobre las capas vectoriales abiertas (con sus ediciones sin guardar) y devuelve una tabla. La tabla se guarda como CSV y, si trae geometría, se añade al mapa como capa. Método: apartado 9.8.
 
 ##### Consulta SQL
 
@@ -1273,28 +1271,18 @@ Resume campos numéricos para cada valor, o combinación de valores, de otros ca
 
 ##### Tabla dinámica
 
-Cruza dos campos: una fila por cada valor de los campos de las filas, una columna por cada valor distinto del campo de columnas, y en cada celda un agregado de un campo numérico (o el número de elementos). Añade una columna *Total* por fila. Un campo de columnas con más de 200 valores distintos se rechaza.
+Cruza dos campos: una fila por cada valor de los campos de las filas, una columna por cada valor distinto del campo de columnas, y en cada celda un cálculo de un campo (o el número de elementos). Añade una columna *Total* por fila. Un campo de columnas con más de 200 valores distintos se rechaza.
 
 | Control | Qué hace |
 |---|---|
 | Filas | Uno o más campos; cada combinación de valores es una fila. |
 | Columnas | El campo cuyos valores forman las columnas. |
-| Valor de cada celda | *Contar elementos* o un campo numérico, con su agregado: número, suma, media, mínimo, máximo, mediana o desviación típica. |
-
-##### Relaciones
-
-Una relación de uno a muchos une cada elemento de una capa, el padre, con las filas de otra, los hijos, que tienen su mismo valor en un campo (las parcelas y los árboles medidos en ellas, por ejemplo). Los valores se comparan sin distinguir mayúsculas y los números como números, de modo que `1` y `1.0` coinciden. Se guardan en el proyecto.
-
-| Control | Qué hace |
-|---|---|
-| Lista de relaciones | Nombre, campo del padre y campo de los hijos. *Explorar* muestra las filas hijas de un elemento padre, que se elige por su número; ✕ quita la relación. |
-| Nueva relación | Capa y campo del padre, capa y campo de los hijos y un nombre. |
-
-Una relación se usa en las expresiones de la calculadora de campos, en la selección por expresión, en las etiquetas y en las consultas, con las funciones `rel_count`, `rel_sum`, `rel_mean`, `rel_min`, `rel_max`, `rel_concat`, `parent` y `lookup` (apartado 9.3).
+| Cálculo de cada celda | Número, suma, media, mínimo, máximo, mediana, desviación típica, varianza o lista de valores. |
+| Campo | El campo sobre el que se calcula. El número admite *Todos los elementos* o cualquier campo; la suma, la media, la mediana, la desviación y la varianza, solo campos numéricos; el mínimo, el máximo y la lista, cualquiera. |
 
 #### Vectorial → Tabla
 
-El grupo deja a la vista *Tabla de atributos* y *Unir tabla*, y el menú *Editar la tabla* reúne *Extraer valores*, *Dividir por campo* y *Quitar y renombrar campos*.
+El grupo deja a la vista *Tabla de atributos* y *Unir tabla*, y el menú *Editar la tabla* reúne *Extraer valores*, *Dividir por campo*, *Quitar y renombrar campos* y *Relaciones*.
 
 ##### Tabla de atributos
 
@@ -1352,6 +1340,17 @@ Opciones de la ventana (orden `hipso fields`):
 | Renombrar | `--rename` | `viejo=nuevo` | ninguno | Por cada renombrado, el campo en una lista y el nombre nuevo escrito. Se puede repetir. |
 
 Un mismo campo no puede quitarse y renombrarse a la vez, y el nombre nuevo no puede repetir el de otro campo. El resultado es una capa nueva (`…_campos`). Sobre la capa abierta, lo mismo se hace desde el menú de la cabecera de cada columna de la tabla de atributos.
+
+##### Relaciones
+
+Una relación de uno a muchos une cada elemento de una capa, el padre, con las filas de otra, los hijos, que tienen su mismo valor en un campo (las parcelas y los árboles medidos en ellas, por ejemplo). Los valores se comparan sin distinguir mayúsculas y los números como números, de modo que `1` y `1.0` coinciden. Se guardan en el proyecto.
+
+| Control | Qué hace |
+|---|---|
+| Lista de relaciones | Nombre, campo del padre y campo de los hijos. *Explorar* muestra las filas hijas de un elemento padre, que se elige por su número; ✕ quita la relación. |
+| Nueva relación | Capa y campo del padre, capa y campo de los hijos y un nombre. |
+
+Una relación se usa en las expresiones de la calculadora de campos, en la selección por expresión, en las etiquetas y en las consultas, con las funciones `rel_count`, `rel_sum`, `rel_mean`, `rel_min`, `rel_max`, `rel_concat`, `parent` y `lookup` (apartado 9.3).
 
 #### Vectorial → Geoprocesos
 
@@ -2247,7 +2246,7 @@ La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en 
 
 Muestra, de izquierda a derecha, las coordenadas del cursor, el sistema de coordenadas de la vista (el de la nube o, sin nubes, el de la primera capa o el escrito en la ventana *Sistema de coordenadas*; con una nube que no tiene ninguno pone «sin declarar»), cuántos puntos hay en pantalla de los del archivo (con la decimación en uso), el rango de elevación, la herramienta activa, la escala con *Ir a coordenadas* a su lado y, cuando hay procesos en marcha, uno por herramienta con su avance, su tiempo y su botón ■.
 
-*Ir a coordenadas* abre un cuadro con *X (o longitud)*, *Y (o latitud)* y *EPSG* (vacío, el sistema de la vista; con 4326 se escriben longitud y latitud). Se admiten la coma y el punto decimales, y en X se pueden pegar las dos coordenadas separadas por un espacio o un punto y coma. *Ir* centra la planta en ese punto sin cambiar la ampliación y lo marca; *Quitar la marca* la borra. Es el camino contrario a *Capturar coordenadas* (apartado 4.2).
+*Ir a coordenadas* abre un cuadro con *X (o longitud)*, *Y (o latitud)* y *EPSG* (vacío, el sistema del mapa; con 4326 se escriben longitud y latitud). Se admiten la coma y el punto decimales, y en X se pueden pegar las dos coordenadas separadas por un espacio o un punto y coma. *Ir* centra la planta en ese punto sin cambiar la ampliación y lo marca; *Quitar la marca* la borra. Es el camino contrario a *Capturar coordenadas* (apartado 4.2).
 
 ### 4.10 Las vistas
 
@@ -2284,7 +2283,7 @@ Las líneas de vuelo dejan puntos muy juntos a lo largo de la pasada y muy separ
 
 #### Mapa base
 
-Se carga desde la primera pestaña, *Mapas base*, de la ventana de servicios web (*Archivo → Mapa → Servicio web*, o el botón *＋ Servicio web o mapa base…* del final del panel *Contenido*): cada fuente tiene su botón *Cargar*, y la elegida sustituye a la anterior. Pasa a ser la última fila del panel *Contenido*, con su casilla para encenderlo y apagarlo y un botón para quitarlo. Es un mapa de fondo que queda siempre bajo todas las capas, colocado en el sistema de coordenadas de la vista, por lo que este debe estar definido: lo declara alguno de los archivos cargados o se escribe en la ventana *Sistema de coordenadas*. Las fuentes que trae el programa son OpenStreetMap (mundial), la ortofoto PNOA y el mapa base del IGN (ambos de España) y las composiciones recientes de Sentinel-2 en color natural y en infrarrojo color (mundiales); para otro servidor de teselas con una dirección del tipo `https://…/{z}/{x}/{y}.png` sirve la pestaña *Teselas XYZ*, que lo añade como capa de servicio web. A continuación se listan otros ejemplos:
+Se carga desde la primera pestaña, *Mapas base*, de la ventana de servicios web (*Archivo → Archivo → Servicio web*): cada fuente tiene su botón *Cargar*, y la elegida sustituye a la anterior. Pasa a ser la última fila del panel *Contenido*, con su casilla para encenderlo y apagarlo y un botón para quitarlo. Es un mapa de fondo que queda siempre bajo todas las capas, colocado en el sistema de coordenadas de la vista, por lo que este debe estar definido: lo declara alguno de los archivos cargados o se escribe en la ventana *Sistema de coordenadas*. Las fuentes que trae el programa son OpenStreetMap (mundial), la ortofoto PNOA y el mapa base del IGN (ambos de España) y las composiciones recientes de Sentinel-2 en color natural y en infrarrojo color (mundiales); para otro servidor de teselas con una dirección del tipo `https://…/{z}/{x}/{y}.png` sirve la pestaña *Teselas XYZ*, que lo añade como capa de servicio web. A continuación se listan otros ejemplos:
 
 1. OpenStreetMap
 • Estándar: http://a.tile.openstreetmap.org/{z}/{x}/{y}.png
@@ -2310,7 +2309,7 @@ Las teselas se descargan en segundo plano de los servidores del proveedor (con e
 
 #### Servicios web
 
-Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes de mapa pedidas por zona), WMTS (teselas ya hechas), WFS (elementos vectoriales) y teselas XYZ con una dirección propia. Se añaden con *Archivo → Mapa → Servicio web*, o con el botón *＋ Servicio web o mapa base…* del final del panel *Contenido*. La ventana pide solo la dirección del servicio; HIPSO le pide sus capacidades (`GetCapabilities`), reconoce si es WMS, WMTS o WFS y lista lo que ofrece. Las normas que se siguen son el WMS 1.1.1 y 1.3.0 (OGC 06-042), el WMTS 1.0.0 (OGC 07-057r7) y el WFS 1.1.0 y 2.0 (OGC 09-025r2).
+Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes de mapa pedidas por zona), WMTS (teselas ya hechas), WFS (elementos vectoriales) y teselas XYZ con una dirección propia. Se añaden con *Archivo → Archivo → Servicio web*. La ventana pide solo la dirección del servicio; HIPSO le pide sus capacidades (`GetCapabilities`), reconoce si es WMS, WMTS o WFS y lista lo que ofrece. Las normas que se siguen son el WMS 1.1.1 y 1.3.0 (OGC 06-042), el WMTS 1.0.0 (OGC 07-057r7) y el WFS 1.1.0 y 2.0 (OGC 09-025r2).
 
 | Control | Qué hace |
 |---|---|
@@ -2323,7 +2322,7 @@ Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes 
 | *Teselas XYZ* | Un nombre y una dirección con `{z}`, `{x}` y `{y}`, o con `{bbox}` para un WMS que se arma a mano. |
 | *Mis servicios* | Lista de lo que se ha añadido, para reutilizarlo en otras sesiones. |
 
-Una capa WMS o WMTS se dibuja en Web Mercator (EPSG:3857) igual que el mapa base y se coloca en el sistema de la vista, por lo que este debe estar definido. Si un WMS no ofrece Web Mercator, la ventana lo dice y la capa no se puede añadir. Cada tesela de un WMS es una petición `GetMap` de 256 × 256 píxeles con la extensión de esa tesela. Las teselas se guardan una semana en la misma caché que las del mapa base, y solo una imagen entra en ella: si el servidor contesta con un aviso de error, este se muestra bajo la capa y no se guarda.
+Una capa WMS o WMTS se dibuja en Web Mercator (EPSG:3857) igual que el mapa base y se coloca en el sistema del mapa, por lo que este debe estar definido. Si un WMS no ofrece Web Mercator, la ventana lo dice y la capa no se puede añadir. Cada tesela de un WMS es una petición `GetMap` de 256 × 256 píxeles con la extensión de esa tesela. Las teselas se guardan una semana en la misma caché que las del mapa base, y solo una imagen entra en ella: si el servidor contesta con un aviso de error, este se muestra bajo la capa y no se guarda.
 
 Un WFS responde en GeoJSON cuando el servicio lo ofrece y, si no, en GML, que es lo único que dan la mayoría de los servicios oficiales (los de INSPIRE). HIPSO lee GML 2 y 3 (puntos, líneas y polígonos con huecos, y sus colecciones) y respeta el orden de los ejes: con un sistema nombrado como `urn:ogc:def:crs:EPSG::4258` las coordenadas geográficas vienen en latitud y longitud, y se ponen al derecho. Los atributos anidados se aplanan en un campo por hoja. Desde la terminal, `hipso web-layers` lista lo que ofrece un servicio y `hipso wfs-download` descarga elementos.
 
@@ -2343,8 +2342,8 @@ Aparece cuando se carga un archivo que no declara su sistema y la vista todavía
 |---|---|
 | EPSG | El código del sistema en que están los archivos. Debajo se escribe su nombre, y se avisa si el código no se reconoce. |
 | Habituales | Lista con las zonas UTM de ETRS89 y de WGS 84 de uso más frecuente en España, las geográficas de ambos y la de los mapas web (3857). |
-| Usar este sistema | Da ese sistema a los archivos mostrados y lo toma como sistema de la vista. Lo que se cargue después en otro se convierte a él. |
-| Seguir sin sistema | Deja los archivos como están. El primer archivo que se cargue después y declare un código fija el sistema de la vista. Cerrar la ventana hace lo mismo. |
+| Usar este sistema | Da ese sistema a los archivos mostrados y lo toma como sistema del mapa. Lo que se cargue después en otro se convierte a él. |
+| Seguir sin sistema | Deja los archivos como están. El primer archivo que se cargue después y declare un código fija el sistema del mapa. Cerrar la ventana hace lo mismo. |
 
 La respuesta vale para la sesión y se guarda en el proyecto, de modo que al reabrirlo no se vuelve a preguntar. Los archivos no se modifican: para escribir el sistema en una nube está *LiDAR → Asignar proyección* (apartado 7.1). Las capas vectoriales que se guarden desde el programa sí llevan ese sistema.
 
@@ -3804,7 +3803,7 @@ La simbología puede ser de color único, por categorías (cada valor tiene su b
 
 #### Nueva capa
 
-*Archivo → Mapa → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Digitalizar* (apartado 9.3), y se guarda como shapefile, GeoJSON o GeoPackage, según la extensión que se elija, con la proyección de la nube.
+*Archivo → Archivo → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Digitalizar* (apartado 9.3), y se guarda como shapefile, GeoJSON o GeoPackage, según la extensión que se elija, con la proyección de la nube.
 
 #### Crear malla
 
@@ -4163,6 +4162,10 @@ Cada celda con valor es un punto, en su centro (*Celdas a polígonos*, en cambio
 Cada celda con valor es el cuadrado de la celda, con los mismos atributos y los mismos límites que *Celdas a puntos* (`value`, `col` y `row`, `--min` y `--max`, y la negativa por encima de 20 millones de celdas). Las celdas contiguas de una misma clase se juntan en un solo polígono con *Vectorizar*. La orden es `hipso cells-to-polygons`.
 
 ### 9.8 Consultas y relaciones
+
+#### Consultas y tablas
+
+La ventana *Consultas y tablas* reúne tres formas de preguntar a las capas abiertas, *Consulta SQL*, *Estadísticas por grupos* y *Tabla dinámica*; las dos últimas arman por ti una consulta que luego se puede retocar. Las *Relaciones* no son una consulta: se definen aparte (grupo *Tabla*) y se usan en las expresiones.
 
 #### Consulta SQL
 

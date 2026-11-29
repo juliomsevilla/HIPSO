@@ -57,7 +57,7 @@ impl App {
         self.work_crs = Some(new);
         let Some(old) = old else {
             // sin sistema anterior no hay de dónde convertir: solo se fija
-            self.log(format!("Sistema de la vista: {}", hipso_core::crs::name(new)));
+            self.log(format!("Sistema del mapa: {}", hipso_core::crs::name(new)));
             return true;
         };
         let moved = hipso_core::crs::relation(old, new) == hipso_core::crs::Relation::Different;
@@ -111,7 +111,7 @@ impl App {
         }
         self.plan_fit = true;
         self.log(format!(
-            "Sistema de la vista: {} ({done} capas convertidas)",
+            "Sistema del mapa: {} ({done} capas convertidas)",
             hipso_core::crs::name(new)
         ));
         for f in failed {
@@ -223,7 +223,7 @@ impl App {
         }
     }
 
-    /// La ventana *Sistema de la vista*.
+    /// La ventana *Sistema del mapa*.
     pub fn view_crs_window(&mut self, ctx: &egui::Context) {
         self.cloud_swap_window(ctx);
         if !self.view_crs.open {
@@ -242,7 +242,7 @@ impl App {
         }
         let (mut open, mut apply) = (true, None);
         let mut code = std::mem::take(&mut self.view_crs.code);
-        egui::Window::new("Sistema de la vista")
+        egui::Window::new("Sistema del mapa")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
