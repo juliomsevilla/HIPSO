@@ -1089,36 +1089,45 @@ fn the_vector_ribbon_groups_are_in_order_and_hold_their_tools() {
     let app = App::default();
     let groups = app.vector_groups();
     let captions: Vec<&str> = groups.iter().map(|g| g.caption).collect();
-    assert_eq!(captions, vec!["Capa", "Geometría", "Conversión", "Consultas", "Tabla", "Geoprocesos"]);
-    let labels = |caption: &str| -> Vec<&'static str> {
+    assert_eq!(captions, vec!["Geometría", "Conversión", "Consultas", "Tabla", "Geoprocesos"]);
+    // los botones de un grupo: los grandes, los de sus menús y los pequeños
+    let labels = |caption: &str| -> Vec<String> {
         groups
             .iter()
             .find(|g| g.caption == caption)
-            .map(|g| g.columns.iter().flatten().map(|i| i.label).collect())
+            .map(|g| {
+                g.big
+                    .iter()
+                    .chain(g.menus.iter().flat_map(|m| m.items.iter()))
+                    .chain(g.columns.iter().flatten())
+                    .map(|i| i.label.replace('\n', " "))
+                    .collect()
+            })
             .unwrap_or_default()
     };
-    let geometry = labels("Geometría");
-    for want in ["Comprobar validez", "Reparar geometrías", "Reparar topología", "Simplificar", "Paralela", "Recortar capa"] {
-        assert!(geometry.contains(&want), "falta {want} en Geometría: {geometry:?}");
-    }
-    let table = labels("Tabla");
-    for want in ["Unir tabla", "Dividir por campo", "Quitar y renombrar campos", "Extraer valores"] {
-        assert!(table.contains(&want), "falta {want} en Tabla: {table:?}");
-    }
-    let geo = labels("Geoprocesos");
-    for want in ["Búfer", "Disolver", "Unión", "Intersección", "Estadística zonal", "Combinar capas", "Cercanía"] {
-        assert!(geo.contains(&want), "falta {want} en Geoprocesos: {geo:?}");
-    }
-    let queries = labels("Consultas");
-    for want in ["Consulta SQL", "Estadísticas por grupos", "Tabla dinámica", "Relaciones"] {
-        assert!(queries.contains(&want), "falta {want} en Consultas: {queries:?}");
-    }
-    assert!(
-        groups.iter().find(|g| g.caption == "Capa").is_some_and(|g| g.big.iter().any(|i| i.label == "Servicio\nweb")),
-        "falta el botón de servicios web en Capa"
+    let has = |caption: &str, want: &[&str]| {
+        let l = labels(caption);
+        for w in want {
+            assert!(l.iter().any(|x| x == w), "falta {w} en {caption}: {l:?}");
+        }
+    };
+    has(
+        "Geometría",
+        &[
+            "Comprobar validez", "Reparar geometrías", "Reparar topología", "Simplificar", "Paralela", "Recortar capa",
+            "Crear malla", "Tabla a puntos",
+        ],
     );
+    has("Tabla", &["Tabla de atributos", "Unir tabla", "Dividir por campo", "Quitar y renombrar campos", "Extraer valores"]);
+    has("Geoprocesos", &["Búfer", "Disolver", "Unión", "Intersección", "Estadística zonal", "Combinar capas", "Cercanía"]);
+    has("Consultas", &["Consulta SQL", "Estadísticas por grupos", "Tabla dinámica", "Relaciones"]);
+    // cada grupo deja lo más usual a la vista y el resto en menús
+    for g in &groups {
+        assert!(!g.big.is_empty() && !g.menus.is_empty(), "{} no tiene botones grandes y menús", g.caption);
+        assert!(g.columns.is_empty(), "{} aún tiene botones pequeños sueltos", g.caption);
+    }
     // cada herramienta está en un solo grupo
-    let all: Vec<&str> = ["Geometría", "Conversión", "Consultas", "Tabla", "Geoprocesos"].iter().flat_map(|c| labels(c)).collect();
+    let all: Vec<String> = ["Geometría", "Conversión", "Consultas", "Tabla", "Geoprocesos"].iter().flat_map(|c| labels(c)).collect();
     let mut unique = all.clone();
     unique.sort_unstable();
     unique.dedup();
@@ -1848,4 +1857,31 @@ fn clouds_can_be_moved_to_another_view_crs_after_a_confirmation() {
     assert_eq!(hipso_core::crs::epsg_of(&app.clouds[0]), Some(25829));
     assert!(cloud.exists());
     assert_eq!(app.project_crs(), Some(25829));
+}
+
+#[test]
+fn a_base_map_without_a_view_system_asks_for_one_instead_of_stopping() {
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    // sin nada que dibujar no se pregunta nada
+    assert!(!app.view_crs_needed());
+    let mut bm = basemap::Basemap::new(&ctx);
+    bm.loaded = true;
+    bm.on = true;
+    app.basemap = Some(bm);
+    // el mapa base pide un sistema y la vista no tiene ninguno: se pregunta
+    assert!(app.view_crs_needed());
+    // dicho que se siga sin él, no se insiste
+    app.crs_view_skipped = true;
+    assert!(!app.view_crs_needed());
+    // con un sistema definido tampoco hace falta
+    app.crs_view_skipped = false;
+    app.work_crs = Some(25830);
+    assert!(!app.view_crs_needed());
+    // un servicio web activo con el mapa base apagado también lo pide
+    app.work_crs = None;
+    let bm = app.basemap.as_mut().unwrap();
+    bm.on = false;
+    bm.web.push(basemap::WebLayer::new("capa", "https://x/{z}/{x}/{y}.png", "", 19));
+    assert!(app.view_crs_needed());
 }

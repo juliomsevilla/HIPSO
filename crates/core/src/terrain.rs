@@ -311,12 +311,28 @@ fn halo(job: &TerrainJob, cell: f64) -> Option<usize> {
     }
 }
 
-/// El producto de un ráster de cualquier tamaño, en franjas de filas con el margen que necesita el
-/// producto: solo hay una franja en memoria (con sus teselas decodificadas en todos los núcleos) y
-/// su resultado se escribe en cuanto se hace, de modo que un ráster de miles de millones de celdas
-/// ocupa la memoria de unos pocos millones. El resultado es el mismo que trabajando el ráster
-/// entero.
-fn run_streamed(job: &TerrainJob, pyr: &crate::pyramid::Pyramid, margin: usize) -> Result<String> {
+/// Lo que resumen las franjas de [`stream`] tras escribir el ráster.
+pub(crate) struct StreamStats {
+    /// Filas de cada franja.
+    pub step: usize,
+    /// Celdas con valor.
+    pub n: u64,
+    pub lo: f32,
+    pub hi: f32,
+    pub seconds: f64,
+}
+
+/// Trabaja un ráster de cualquier tamaño en franjas de filas con `margin` filas de margen: solo hay
+/// una franja en memoria (con sus teselas decodificadas en todos los núcleos) y su resultado se
+/// escribe en cuanto se hace. `f` recibe la franja con su margen y devuelve una rejilla del mismo
+/// tamaño; de ella se escriben solo las filas propias de la franja. Un ráster de miles de millones
+/// de celdas ocupa la memoria de unos pocos millones.
+pub(crate) fn stream(
+    pyr: &crate::pyramid::Pyramid,
+    output: &std::path::Path,
+    margin: usize,
+    f: &mut dyn FnMut(&Grid) -> Result<Grid>,
+) -> Result<StreamStats> {
     use crate::tiled::{Compression, Spec};
     let e = pyr.extent();
     let cell = pyr.cell;
@@ -333,7 +349,7 @@ fn run_streamed(job: &TerrainJob, pyr: &crate::pyramid::Pyramid, margin: usize) 
     // franjas, más largas
     let budget = crate::copc_cache::total_memory().map_or(24_000_000, |m| (m / 512).clamp(16_000_000, 256_000_000));
     let step = (budget as usize / cols.max(1)).clamp(64, 16_384).max(margin * 8);
-    crate::paths::ensure_parent(&job.output)?;
+    crate::paths::ensure_parent(output)?;
     let spec = Spec {
         cols,
         rows,
@@ -351,7 +367,7 @@ fn run_streamed(job: &TerrainJob, pyr: &crate::pyramid::Pyramid, margin: usize) 
     let (mut lo, mut hi, mut n) = (f32::INFINITY, f32::NEG_INFINITY, 0u64);
     let started = std::time::Instant::now();
     crate::progress::begin(rows as u64);
-    crate::tiled::write(&job.output, spec, step, |r0, r1| {
+    crate::tiled::write(output, spec, step, |r0, r1| {
         crate::progress::advance((r1 - r0) as u64);
         let (w0, w1) = (r0.saturating_sub(margin), (r1 + margin).min(rows));
         // un cuarto de celda dentro de la franja, para que los límites de píxel sean los correctos
@@ -386,7 +402,7 @@ fn run_streamed(job: &TerrainJob, pyr: &crate::pyramid::Pyramid, margin: usize) 
             rows: w1 - w0,
             data,
         };
-        let out = compute(&g, job)?;
+        let out = f(&g)?;
         let core = &out.data[(r0 - w0) * cols..(r1 - w0) * cols];
         for v in core.iter().filter(|v| !v.is_nan()) {
             lo = lo.min(*v);
@@ -395,13 +411,24 @@ fn run_streamed(job: &TerrainJob, pyr: &crate::pyramid::Pyramid, margin: usize) 
         }
         Ok(core.to_vec())
     })?;
-    Ok(if n == 0 {
+    Ok(StreamStats { step, n, lo, hi, seconds: started.elapsed().as_secs_f64() })
+}
+
+/// El producto de un ráster de cualquier tamaño, en franjas de filas con el margen que necesita el
+/// producto (véase [`stream`]). El resultado es el mismo que trabajando el ráster entero.
+fn run_streamed(job: &TerrainJob, pyr: &crate::pyramid::Pyramid, margin: usize) -> Result<String> {
+    let s = stream(pyr, &job.output, margin, &mut |g| compute(g, job))?;
+    Ok(if s.n == 0 {
         format!("{}: sin celdas con valor", job.product.name())
     } else {
         format!(
-            "{}: {n} celdas, de {lo:.4} a {hi:.4}, por franjas de {step} filas en {:.0} s -> {}",
+            "{}: {} celdas, de {:.4} a {:.4}, por franjas de {} filas en {:.0} s -> {}",
             job.product.name(),
-            started.elapsed().as_secs_f64(),
+            s.n,
+            s.lo,
+            s.hi,
+            s.step,
+            s.seconds,
             job.output.display()
         )
     })
@@ -420,6 +447,22 @@ pub fn set_stream_mode(forced: Option<bool>) {
     STREAM_MODE.store(v, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Si un ráster de `cells` celdas se trabaja en franjas: `HIPSO_STREAM=1` las fuerza y `=0` las
+/// prohíbe (para comparar las dos maneras); sin eso decide el tamaño.
+pub(crate) fn stream_wanted(cells: u64) -> bool {
+    let forced = std::env::var("HIPSO_STREAM").ok();
+    let by_mode = match STREAM_MODE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    };
+    by_mode.unwrap_or(match forced.as_deref() {
+        Some("0") => false,
+        Some(_) => true,
+        None => cells > STREAM_CELLS,
+    })
+}
+
 /// Lee la entrada, calcula el producto y lo escribe como GeoTIFF junto al sistema de la entrada.
 pub fn run(job: &TerrainJob) -> Result<String> {
     if let Ok(pyr) = crate::pyramid::Pyramid::open(&job.input)
@@ -428,18 +471,7 @@ pub fn run(job: &TerrainJob) -> Result<String> {
     {
         let e = pyr.extent();
         let cells = (((e[2] - e[0]) / pyr.cell) * ((e[3] - e[1]) / pyr.cell)) as u64;
-        // HIPSO_STREAM=1 fuerza las franjas, =0 las prohíbe (para comparar las dos maneras)
-        let forced = std::env::var("HIPSO_STREAM").ok();
-        let by_mode = match STREAM_MODE.load(std::sync::atomic::Ordering::Relaxed) {
-            1 => Some(true),
-            2 => Some(false),
-            _ => None,
-        };
-        if by_mode.unwrap_or(match forced.as_deref() {
-            Some("0") => false,
-            Some(_) => true,
-            None => cells > STREAM_CELLS,
-        }) {
+        if stream_wanted(cells) {
             return run_streamed(job, &pyr, margin);
         }
     }
@@ -494,7 +526,7 @@ pub fn run(job: &TerrainJob) -> Result<String> {
 /// La ventana 3x3 alrededor de `(c, r)`, fila a fila desde el norte: `[a b c / d e f / g h i]`.
 /// `None` si el centro está vacío o falta un vecino y `edges` no lo rellena.
 #[inline]
-fn window(g: &Grid, c: usize, r: usize, edges: Edges) -> Option<[f32; 9]> {
+pub(crate) fn window(g: &Grid, c: usize, r: usize, edges: Edges) -> Option<[f32; 9]> {
     let e = *g.data.get(r * g.cols + c)?;
     if e.is_nan() {
         return None;
@@ -544,7 +576,7 @@ fn map3(g: &Grid, edges: Edges, f: impl Fn(&[f32; 9]) -> f32 + Sync) -> Grid {
 
 /// Gradiente de Horn: (este, norte) de subida por unidad de distancia.
 #[inline]
-fn gradient(w: &[f32; 9], cell: f64, z: f64) -> (f64, f64) {
+pub(crate) fn gradient(w: &[f32; 9], cell: f64, z: f64) -> (f64, f64) {
     let v = |k: usize| f64::from(w[k]);
     let k = z / (8.0 * cell);
     (

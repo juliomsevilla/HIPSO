@@ -312,6 +312,15 @@ impl App {
                 if m.arrow || m.row.as_ref().is_some_and(|r| r.double_clicked()) {
                     set_flag(ui, map_id, !map_open);
                 }
+                // el sistema de coordenadas de la vista se cambia desde el propio «Mapa»
+                if let Some(r) = &m.row {
+                    r.context_menu(|ui| {
+                        if ui.button("Cambiar el sistema de coordenadas de la vista…").clicked() {
+                            self.act(ctx, Action::ViewCrs);
+                            ui.close();
+                        }
+                    });
+                }
                 if m.check {
                     let on = !all_vis;
                     self.show_points = on;
@@ -320,7 +329,8 @@ impl App {
                     }
                 }
                 if !map_open {
-                    // el mapa base no forma parte del grupo: se queda cuando el grupo se pliega
+                    // los servicios web y el mapa base no forman parte del grupo: se quedan cuando
+                    // este se pliega
                     ui.add_space(4.0);
                     self.basemap_row(ui, ctx, &t);
                     return;
@@ -903,7 +913,8 @@ impl App {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     }
                 }
-                // ---- el mapa base: la última fila, bajo todo lo que se dibuja encima
+                // ---- los servicios web y, la última fila, el mapa base, bajo todo lo que se dibuja
+                // encima
                 ui.add_space(4.0);
                 self.basemap_row(ui, ctx, &t);
             });
@@ -970,66 +981,58 @@ impl App {
 
     /// El mapa base como última fila de la lista: una casilla lo activa y desactiva, y mientras
     /// está activado su origen y opacidad se muestran debajo.
+    /// Las últimas filas del explorador: las capas de servicios web y, la última de todas, el mapa
+    /// base si se ha cargado (se elige en la primera pestaña de la ventana de servicios web), con
+    /// su casilla y un botón para quitarlo.
     fn basemap_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, t: &Tokens) {
-        let id = egui::Id::new("contents_basemap");
-        let open = memory_flag(ui, id, true);
-        let on = self.basemap.as_ref().is_some_and(|b| b.on);
-        let r = row(
-            ui,
-            t,
-            id.with("row"),
-            &RowSpec {
-                depth: 0,
-                arrow: on.then_some(open),
-                check: Some(if on { Check::On } else { Check::Off }),
-                icon: Some(("@basemap", t.accent)),
-                swatch: None,
-                label: "Mapa base".to_string(),
-                bold: false,
-                selected: false,
-                dim: !on,
-                actions: &[],
-            },
-        );
-        if r.check || r.row.as_ref().is_some_and(|x| x.double_clicked()) {
-            self.act(ctx, Action::ToggleBasemap);
-        }
-        if r.arrow {
-            set_flag(ui, id, !open);
-        }
-        // las capas de servicios web (WMS, WMTS, XYZ) van bajo el mapa base y se ven aunque este
-        // esté apagado
         self.web_rows(ui, t);
-        let Some(bm) = self.basemap.as_mut().filter(|b| b.on && open) else {
-            return;
-        };
-        ui.horizontal(|ui| {
-            ui.add_space(INDENT + 36.0);
-            ui.vertical(|ui| {
-                let current = basemap::PROVIDERS
-                    .get(bm.provider)
-                    .map_or("Otro (dirección propia)", |p| p.name);
-                egui::ComboBox::from_id_salt("basemap_provider")
-                    .selected_text(current)
-                    .width(ui.available_width().min(220.0))
-                    .show_ui(ui, |ui| {
-                        for (k, p) in basemap::PROVIDERS.iter().enumerate() {
-                            ui.selectable_value(&mut bm.provider, k, p.name);
-                        }
-                        ui.selectable_value(
-                            &mut bm.provider,
-                            basemap::CUSTOM,
-                            "Otro (dirección propia)",
-                        );
-                    });
-                if bm.provider == basemap::CUSTOM {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut bm.custom)
-                            .hint_text("https://…/{z}/{x}/{y}.png")
-                            .desired_width(ui.available_width().min(220.0)),
-                    );
-                }
+        let loaded = self.basemap.as_ref().is_some_and(|b| b.loaded);
+        if loaded {
+            let (on, name) = self.basemap.as_ref().map_or((false, String::new()), |b| {
+                (
+                    b.on,
+                    basemap::PROVIDERS
+                        .get(b.provider)
+                        .map_or("dirección propia", |p| p.name)
+                        .to_string(),
+                )
             });
+            let r = row(
+                ui,
+                t,
+                egui::Id::new("contents_basemap").with("row"),
+                &RowSpec {
+                    depth: 0,
+                    arrow: None,
+                    check: Some(if on { Check::On } else { Check::Off }),
+                    icon: Some(("@basemap", t.accent)),
+                    swatch: None,
+                    label: format!("Mapa base: {name}"),
+                    bold: false,
+                    selected: false,
+                    dim: !on,
+                    actions: &[("@close", "Quitar el mapa base")],
+                },
+            );
+            if r.check || r.row.as_ref().is_some_and(|x| x.double_clicked()) {
+                self.act(ctx, Action::ToggleBasemap);
+            }
+            if r.action == Some(0)
+                && let Some(bm) = self.basemap.as_mut()
+            {
+                bm.on = false;
+                bm.loaded = false;
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(INDENT + 6.0);
+            if ui
+                .small_button("＋ Servicio web o mapa base…")
+                .on_hover_text("Añadir un mapa base, una capa WMS, WMTS, WFS o de teselas XYZ")
+                .clicked()
+            {
+                self.open_web_dialog();
+            }
         });
     }
     /// Las filas de las capas de servicios web: casilla, nombre, opacidad y quitar, y un botón para
@@ -1046,7 +1049,7 @@ impl App {
                     t,
                     id,
                     &RowSpec {
-                        depth: 1,
+                        depth: 0,
                         arrow: None,
                         check: Some(if on { Check::On } else { Check::Off }),
                         icon: Some(("@basemap", t.accent)),
@@ -1091,12 +1094,6 @@ impl App {
                 bm.web.swap(k, k + 1);
             }
         }
-        ui.horizontal(|ui| {
-            ui.add_space(INDENT + 6.0);
-            if ui.small_button("＋ Servicio web…").on_hover_text("Añadir una capa WMS, WMTS, WFS o de teselas XYZ").clicked() {
-                self.open_web_dialog();
-            }
-        });
     }
 
 }

@@ -13,6 +13,8 @@ pub(crate) const COMMON: [u16; 10] = [
 pub struct CrsAsk {
     paths: Vec<PathBuf>,
     code: String,
+    /// Lo que se pregunta es el sistema de la vista, que pide el mapa base o un servicio web.
+    view: bool,
 }
 
 /// El código escrito, si es un sistema que se sabe transformar.
@@ -95,6 +97,18 @@ impl App {
         out
     }
 
+    /// El mapa base o un servicio web piden un sistema de coordenadas y la vista aún no tiene
+    /// ninguno (y no se ha dicho que se siga sin él).
+    pub(crate) fn view_crs_needed(&mut self) -> bool {
+        !self.crs_view_skipped
+            && self.loading.is_none()
+            && self.project_crs().is_none()
+            && self
+                .basemap
+                .as_ref()
+                .is_some_and(|b| b.on || b.web.iter().any(|l| l.on))
+    }
+
     /// La respuesta de la ventana: todos los elementos preguntados pasan a ese sistema.
     pub fn accept_crs(&mut self, paths: &[PathBuf], code: u16) {
         for p in paths {
@@ -111,15 +125,18 @@ impl App {
 
     pub fn crs_window(&mut self, ctx: &egui::Context) {
         let pending = self.settle_crs();
-        if pending.is_empty() {
+        let view = pending.is_empty() && self.view_crs_needed();
+        if pending.is_empty() && !view {
             self.crs_ask = None;
             return;
         }
         let mut ask = self.crs_ask.take().unwrap_or_else(|| CrsAsk {
             paths: Vec::new(),
             code: String::new(),
+            view: false,
         });
         ask.paths = pending;
+        ask.view = view;
         let (mut open, mut accept, mut skip) = (true, None, false);
         egui::Window::new("Sistema de coordenadas")
             .open(&mut open)
@@ -128,7 +145,11 @@ impl App {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.set_max_width(440.0);
-                ui.label("No declara su sistema de coordenadas, y todavía no hay ninguno definido:");
+                if ask.view {
+                    ui.label("El mapa base y los servicios web necesitan el sistema de coordenadas de la vista, y todavía no hay ninguno definido. Elige el de tus datos:");
+                } else {
+                    ui.label("No declara su sistema de coordenadas, y todavía no hay ninguno definido:");
+                }
                 for p in ask.paths.iter().take(6) {
                     let name = p
                         .file_name()
@@ -186,7 +207,15 @@ impl App {
                 });
             });
         match accept {
-            Some(code) => self.accept_crs(&ask.paths, code),
+            Some(code) => {
+                self.accept_crs(&ask.paths, code);
+                if ask.view {
+                    // la vista toma el sistema; las nubes que no declaran ninguno, también
+                    self.work_crs = Some(code);
+                    self.give_clouds_crs(code);
+                }
+            }
+            None if (skip || !open) && ask.view => self.crs_view_skipped = true,
             None if skip || !open => self.crs_skipped.extend(ask.paths),
             None => self.crs_ask = Some(ask),
         }

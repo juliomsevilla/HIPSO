@@ -233,6 +233,22 @@ pub fn gate(tool: &str, id: &str) -> Option<Gate> {
                 return Some(Gate::Set("field"));
             }
         }
+        "solar" => {
+            // el índice de carga de calor solo mira la latitud, la pendiente y la orientación
+            if matches!(id, "from" | "to" | "day_step" | "step_min" | "linke" | "clear") {
+                return Some(Gate::Is(
+                    "product",
+                    &["total", "direct", "diffuse", "reflected", "hours"],
+                    Some("total"),
+                ));
+            }
+            if matches!(id, "radius" | "directions") {
+                return Some(Gate::Is("product", &["total", "direct", "diffuse", "hours"], Some("total")));
+            }
+            if id == "albedo" {
+                return Some(Gate::Is("product", &["total", "reflected"], Some("total")));
+            }
+        }
         "grid" => {
             if id == "touch" {
                 return Some(Gate::Set("clip"));
@@ -509,6 +525,9 @@ pub const CATALOG: &[Entry] = &[
     e("tree-metrics", "Inventario", "Métricas de cada árbol", C, &[V, T], "csv"),
     e("terrain", "Terreno", "Análisis de terreno", R, &[R, V], "tif"),
     e("hypsometry", "Terreno", "Curva hipsométrica", R, &[T], "csv"),
+    e("solar", "Terreno", "Radiación solar", R, &[R], "tif"),
+    e("solar-roofs", "Terreno", "Tejados solares", C, &[V, R], "shp"),
+    e("wind-exposure", "Terreno", "Exposición al viento", R, &[R], "tif"),
     e("flood", "Terreno", "Inundación", R, &[R, T], "tif"),
     e("ridges", "Terreno", "Crestas y vaguadas", R, &[V], "shp"),
     e("leastcost", "Terreno", "Ruta de menor coste", R, &[V], "shp"),

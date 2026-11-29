@@ -196,6 +196,8 @@ impl WebLayer {
 
 pub struct Basemap {
     pub on: bool,
+    /// Hay un mapa base cargado (aunque esté apagado): sale como la última fila del explorador.
+    pub loaded: bool,
     pub provider: usize,
     pub custom: String,
     /// Las capas de servicios web, de abajo arriba, sobre el mapa base.
@@ -225,6 +227,7 @@ impl Basemap {
         }
         Self {
             on: false,
+            loaded: false,
             provider: 0,
             custom: String::new(),
             web: Vec::new(),
@@ -425,7 +428,7 @@ impl Basemap {
         self.frame += 1;
         let Some(project) = project else {
             return Some(
-                "Mapa base: la nube no declara su sistema de coordenadas (asígnalo con «Asignar proyección»)"
+                "Mapa base: la vista no tiene sistema de coordenadas. Elígelo con el botón derecho sobre «Mapa» (Cambiar el sistema de coordenadas de la vista)"
                     .into(),
             );
         };

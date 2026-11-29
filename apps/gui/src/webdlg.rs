@@ -16,6 +16,7 @@ use crate::basemap::{self, WebLayer};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
+    Base,
     Service,
     Xyz,
     Saved,
@@ -49,7 +50,7 @@ impl Default for WebDialog {
     fn default() -> Self {
         Self {
             open: false,
-            tab: Tab::Service,
+            tab: Tab::Base,
             url: String::new(),
             xyz_name: String::new(),
             xyz_url: String::new(),
@@ -262,6 +263,8 @@ impl App {
         let mut open = true;
         let mut connect = false;
         let mut add: Option<WebLayer> = None;
+        let mut base: Option<usize> = None;
+        let current_base = self.basemap.as_ref().filter(|b| b.loaded).map(|b| b.provider);
         let mut download: Option<Layer> = None;
         let mut remove_saved: Option<usize> = None;
         let busy = self.webdlg.fetching.is_some() || self.webdlg.downloading.is_some();
@@ -273,12 +276,35 @@ impl App {
             .show(ctx, |ui| {
                 let d = &mut self.webdlg;
                 ui.horizontal(|ui| {
+                    ui.selectable_value(&mut d.tab, Tab::Base, "Mapas base");
                     ui.selectable_value(&mut d.tab, Tab::Service, "WMS · WMTS · WFS");
                     ui.selectable_value(&mut d.tab, Tab::Xyz, "Teselas XYZ");
                     ui.selectable_value(&mut d.tab, Tab::Saved, "Mis servicios");
                 });
                 ui.separator();
                 match d.tab {
+                    Tab::Base => {
+                        ui.label("Mapas base que trae el programa. El elegido se carga como la última capa del explorador, bajo todas las demás, y sustituye al anterior.");
+                        ui.add_space(4.0);
+                        for (k, p) in basemap::PROVIDERS.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                let is_current = current_base == Some(k);
+                                if ui
+                                    .add_enabled(!is_current, egui::Button::new(if is_current { "Cargado" } else { "Cargar" }))
+                                    .clicked()
+                                {
+                                    base = Some(k);
+                                }
+                                ui.label(p.name).on_hover_text(p.credit);
+                            });
+                        }
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new("Las teselas se descargan de internet y se guardan una semana en la caché del sistema. Para una dirección propia de teselas, la pestaña «Teselas XYZ».")
+                                .weak()
+                                .size(11.0),
+                        );
+                    }
                     Tab::Service => {
                         ui.label("Dirección del servicio");
                         ui.horizontal(|ui| {
@@ -492,6 +518,19 @@ impl App {
                 d.saved.remove(k);
                 basemap::save_services(&d.saved);
             }
+        }
+        if let Some(k) = base {
+            let bm = self.basemap.get_or_insert_with(|| basemap::Basemap::new(ctx));
+            bm.provider = k;
+            bm.on = true;
+            bm.loaded = true;
+            let name = basemap::PROVIDERS.get(k).map_or("", |p| p.name);
+            let msg = match self.project_crs() {
+                Some(_) => format!("Mapa base «{name}» cargado como la última capa. Las teselas se descargan de internet y se guardan una semana en la caché del sistema."),
+                None => format!("Mapa base «{name}» cargado, pero hace falta un sistema de coordenadas para colocarlo: se pedirá al abrir una capa, o se elige con el botón derecho sobre «Mapa»."),
+            };
+            self.log(msg);
+            ctx.request_repaint();
         }
         if let Some(l) = add {
             self.add_web_layer(ctx, l);

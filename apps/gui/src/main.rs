@@ -729,6 +729,8 @@ struct App {
     crs_given: std::collections::HashMap<PathBuf, u16>,
     /// Lo que se ha dejado sin sistema a propósito, para no volver a preguntarlo.
     crs_skipped: std::collections::HashSet<PathBuf>,
+    /// Se ha dicho que no se quiere dar un sistema a la vista aunque el mapa base lo pida.
+    crs_view_skipped: bool,
     crs_ask: Option<crs_ask::CrsAsk>,
     /// El archivo COPC del que leer una ventana de cada nube (la propia nube o su copia en la
     /// caché); vacío hasta que cada nube tiene uno, y entonces se puede leer una ventana con todo
@@ -915,6 +917,7 @@ impl Default for App {
             work_crs: None,
             crs_given: std::collections::HashMap::new(),
             crs_skipped: std::collections::HashSet::new(),
+            crs_view_skipped: false,
             crs_ask: None,
             detail_src: Vec::new(),
             cache_job: None,
@@ -1284,6 +1287,8 @@ impl App {
                 "--table" => self.table_layer = Some(0),
                 "--ndvi" => self.rs.compute_at_start = true,
                 "--newlayer" => self.new_layer = Some(layers::NewLayerDlg::default()),
+                // abre la ventana de servicios web (para capturas y pruebas)
+                "--servicios-web" => self.open_web_dialog(),
                 "--tin" => self.tin_on = true,
                 "--basemap" => {
                     let k = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -1291,6 +1296,7 @@ impl App {
                         .basemap
                         .get_or_insert_with(|| basemap::Basemap::new(ctx));
                     bm.on = true;
+                    bm.loaded = true;
                     bm.provider = k;
                 }
                 "--run" => self.tools.autorun = true,
@@ -1590,53 +1596,74 @@ impl App {
             Group {
                 caption: "Preparar",
                 icon: "@classify",
-                big: vec![tool("@classify", "Clasificar", ToolId::Classify)],
-                menus: vec![],
-                columns: vec![
-                    vec![
-                        tool("@crs", "Asignar proyección", ToolId::Crs),
-                        tool("@export", "Exportar puntos", ToolId::Export),
-                        tool("@clip", "Recortar con polígonos", ToolId::ClipPoly),
-                    ],
-                    vec![
-                        tool("@thin", "Adelgazar nube", ToolId::Thin),
-                        tool("@hag", "Alturas sobre suelo", ToolId::Hag),
-                        tool("@dups", "Quitar duplicados", ToolId::Dups),
-                    ],
-                    vec![
-                        tool("@colorize", "Colorear con imagen", ToolId::Colorize),
-                        tool("@intensity", "Normalizar intensidad", ToolId::Intensity),
-                        tool("@density", "Imagen de intensidad", ToolId::IntensityImage),
-                    ],
-                    vec![
-                        tool("@propagate", "Propagar clase", ToolId::Propagate),
-                        tool("@editlines", "Editar con capas", ToolId::EditLayers),
-                    ],
+                big: vec![
+                    tool("@classify", "Clasificar", ToolId::Classify),
+                    tool("@crs", "Asignar\nproyección", ToolId::Crs),
                 ],
+                menus: vec![
+                    ribbon::Menu {
+                        icon: "@thin",
+                        label: "Reducir y\nexportar",
+                        items: vec![
+                            tool("@clip", "Recortar con polígonos", ToolId::ClipPoly),
+                            tool("@thin", "Adelgazar nube", ToolId::Thin),
+                            tool("@dups", "Quitar duplicados", ToolId::Dups),
+                            tool("@export", "Exportar puntos", ToolId::Export),
+                        ],
+                    },
+                    ribbon::Menu {
+                        icon: "@hag",
+                        label: "Alturas\ny clases",
+                        items: vec![
+                            tool("@hag", "Alturas sobre suelo", ToolId::Hag),
+                            tool("@propagate", "Propagar clase", ToolId::Propagate),
+                            tool("@editlines", "Editar con capas", ToolId::EditLayers),
+                        ],
+                    },
+                    ribbon::Menu {
+                        icon: "@intensity",
+                        label: "Color e\nintensidad",
+                        items: vec![
+                            tool("@colorize", "Colorear con imagen", ToolId::Colorize),
+                            tool("@intensity", "Normalizar intensidad", ToolId::Intensity),
+                            tool("@density", "Imagen de intensidad", ToolId::IntensityImage),
+                        ],
+                    },
+                ],
+                columns: vec![],
             },
             Group {
                 caption: "Calidad",
                 icon: "@compare",
-                big: vec![],
-                menus: vec![],
-                columns: vec![
-                    vec![
-                        tool("@compare", "Comparar nubes", ToolId::Compare),
-                        tool("@icp", "Ajustar nubes", ToolId::Fit),
-                        tool("@swath", "Entre pasadas", ToolId::Swath),
-                    ],
-                    vec![
-                        tool("@flightline", "Líneas de vuelo", ToolId::FlightLines),
-                        tool("@vdensity", "Densidad de Voronoi", ToolId::VDensity),
-                        tool("@merge", "Unir nubes", ToolId::Merge),
-                    ],
-                    vec![other(
-                        cli_tool_ui::TOOLS[15].1,
-                        cli_tool_ui::TOOLS[15].3,
-                        self.cli_tool_open(15),
-                        Action::CliTool(15),
-                    )],
+                big: vec![
+                    tool("@compare", "Comparar\nnubes", ToolId::Compare),
+                    tool("@icp", "Ajustar\nnubes", ToolId::Fit),
                 ],
+                menus: vec![
+                    ribbon::Menu {
+                        icon: "@flightline",
+                        label: "Pasadas y\ncobertura",
+                        items: vec![
+                            tool("@swath", "Entre pasadas", ToolId::Swath),
+                            tool("@flightline", "Líneas de vuelo", ToolId::FlightLines),
+                            tool("@vdensity", "Densidad de Voronoi", ToolId::VDensity),
+                        ],
+                    },
+                    ribbon::Menu {
+                        icon: "@merge",
+                        label: "Unir y\nvalidar",
+                        items: vec![
+                            tool("@merge", "Unir nubes", ToolId::Merge),
+                            other(
+                                cli_tool_ui::TOOLS[15].1,
+                                cli_tool_ui::TOOLS[15].3,
+                                self.cli_tool_open(15),
+                                Action::CliTool(15),
+                            ),
+                        ],
+                    },
+                ],
+                columns: vec![],
             },
             Group {
                 caption: "Superficies",
@@ -1725,33 +1752,10 @@ impl App {
         ]
     }
 
-    /// Los grupos de la pestaña Vectorial: la capa, las correcciones de la geometría y los
-    /// geoprocesos, cada uno de los cuales abre su propia ventana.
+    /// Los grupos de la pestaña Vectorial: la geometría, las conversiones, las consultas, la tabla
+    /// y los geoprocesos, cada herramienta con su propia ventana.
     fn vector_groups(&self) -> Vec<ribbon::Group<Action>> {
         use ribbon::{Group, Item};
-        let ops = |geometry: bool| -> Vec<Item<Action>> {
-            vector_ui::Op::ALL
-                .iter()
-                .enumerate()
-                .filter(|(_, op)| op.is_geometry() == geometry)
-                .map(|(k, op)| Item {
-                    icon: op.icon(),
-                    label: op.label(),
-                    on: self.vt.get(k).is_some_and(|t| t.open),
-                    action: Action::VectorOp(k as u8),
-                })
-                .collect()
-        };
-        let columns = |items: Vec<Item<Action>>| -> Vec<Vec<Item<Action>>> {
-            let mut cols: Vec<Vec<Item<Action>>> = Vec::new();
-            for i in items {
-                match cols.last_mut() {
-                    Some(c) if c.len() < 3 => c.push(i),
-                    _ => cols.push(vec![i]),
-                }
-            }
-            cols
-        };
         // los botones de las herramientas de la ventana genérica que se piden por su índice
         let cli_items = |list: &[usize]| -> Vec<Item<Action>> {
             list.iter()
@@ -1763,90 +1767,138 @@ impl App {
                 })
                 .collect()
         };
+        // un botón de una herramienta de la ventana genérica o de una operación entre capas
+        let tool = |k: usize| cli_items(&[k]).remove(0);
+        let op = |o: vector_ui::Op| {
+            let k = vector_ui::Op::ALL.iter().position(|x| *x == o).unwrap_or(0);
+            Item {
+                icon: o.icon(),
+                label: o.label(),
+                on: self.vt.get(k).is_some_and(|t| t.open),
+                action: Action::VectorOp(k as u8),
+            }
+        };
+        let sql = |tab: sqlwin::Tab, icon: &'static str, label: &'static str, n: u8| Item {
+            icon,
+            label,
+            on: self.sqlwin.open && self.sqlwin.tab == tab,
+            action: Action::Sql(n),
+        };
+        use vector_ui::Op;
+        // el botón grande lleva el rótulo de dos líneas, que ocupa menos ancho de cinta
+        let big = |mut i: Item<Action>, label: &'static str| {
+            i.label = label;
+            i
+        };
+        let tool_big = |k: usize| big(tool(k), cli_tool_ui::TOOLS[k].2);
+        // cada grupo deja como botones grandes lo más usual y reúne el resto en menús por lo que
+        // hacen
         vec![
             Group {
-                caption: "Capa",
-                icon: "@newlayer",
-                big: vec![
-                    Item {
-                        icon: "@newlayer",
-                        label: "Nueva\ncapa",
-                        on: false,
-                        action: Action::NewLayer,
+                caption: "Geometría",
+                icon: "@geometry",
+                big: vec![big(op(Op::Repair), "Reparar\ngeometrías"), tool_big(12)],
+                menus: vec![
+                    ribbon::Menu {
+                        icon: "@validate",
+                        label: "Comprobar\ny reparar",
+                        items: vec![op(Op::Validate), tool(11)],
                     },
+                    ribbon::Menu {
+                        icon: "@smooth",
+                        label: "Modificar\nla forma",
+                        // suavizar, paralela, quitar huecos, dividir polígonos con líneas, recortar
+                        // y poner altura (índices 30, 13, 29, 27, 4 y 33)
+                        items: cli_items(&[30, 13, 29, 27, 4, 33]),
+                    },
+                    ribbon::Menu {
+                        icon: "@bounding",
+                        label: "Medir y\nenvolver",
+                        // métricas de forma, envolvente mínima y casco cóncavo (21, 24 y 36)
+                        items: cli_items(&[21, 24, 36]),
+                    },
+                    ribbon::Menu {
+                        icon: "@grid",
+                        label: "Crear\nelementos",
+                        // malla, tabla a puntos, puntos aleatorios y regulares (22, 23, 31 y 32)
+                        items: cli_items(&[22, 23, 31, 32]),
+                    },
+                ],
+                columns: vec![],
+            },
+            Group {
+                caption: "Conversión",
+                icon: "@poly2line",
+                big: vec![tool_big(25), tool_big(26)],
+                menus: vec![ribbon::Menu {
+                    icon: "@vertices",
+                    label: "A puntos y\npolígonos",
+                    // vértices a puntos, celdas a puntos y celdas a polígonos (28, 34 y 35)
+                    items: cli_items(&[28, 34, 35]),
+                }],
+                columns: vec![],
+            },
+            Group {
+                caption: "Consultas",
+                icon: "@sql",
+                big: vec![
+                    sql(sqlwin::Tab::Sql, "@sql", "Consulta\nSQL", 0),
+                    sql(sqlwin::Tab::Stats, "@groupstats", "Estadísticas\npor grupos", 1),
+                ],
+                menus: vec![ribbon::Menu {
+                    icon: "@pivot",
+                    label: "Más\nconsultas",
+                    items: vec![
+                        sql(sqlwin::Tab::Pivot, "@pivot", "Tabla dinámica", 2),
+                        sql(sqlwin::Tab::Links, "@links", "Relaciones", 3),
+                    ],
+                }],
+                columns: vec![],
+            },
+            Group {
+                caption: "Tabla",
+                icon: "@table",
+                big: vec![
                     Item {
                         icon: "@table",
                         label: "Tabla de\natributos",
                         on: self.table_layer.is_some(),
                         action: Action::LayerTable,
                     },
-                    Item {
-                        icon: "@basemap",
-                        label: "Servicio\nweb",
-                        on: self.webdlg.open,
-                        action: Action::WebServices,
-                    },
-                    Item {
-                        icon: "@crs",
-                        label: "Sistema de\nla vista",
-                        on: self.view_crs.open,
-                        action: Action::ViewCrs,
-                    },
+                    tool_big(1),
                 ],
-                menus: vec![],
-                // crear una malla y pasar una tabla con coordenadas a puntos (índices 22 y 23)
-                columns: columns(cli_items(&[22, 23, 31, 32])),
-            },
-            Group {
-                caption: "Geometría",
-                icon: "@geometry",
-                big: vec![],
-                menus: vec![],
-                // validez, topología, simplificar, paralela, recortar, métricas de forma, envolvente
-                // mínima, dividir polígonos, quitar huecos y suavizar: lo que cambia, repara o mide la
-                // forma de los elementos (índices 11, 12, 13, 4, 21, 24, 27, 29 y 30 de la ventana
-                // genérica), poner altura a una capa y el casco cóncavo (índices 33 y 36)
-                columns: columns(ops(true).into_iter().chain(cli_items(&[11, 12, 13, 4, 21, 24, 27, 29, 30, 33, 36])).collect()),
-            },
-            Group {
-                caption: "Conversión",
-                icon: "@poly2line",
-                big: vec![],
-                menus: vec![],
-                // polígonos a líneas, líneas a polígonos, vértices a puntos y las celdas de un ráster a
-                // puntos o a polígonos (índices 25, 26, 28, 34 y 35)
-                columns: columns(cli_items(&[25, 26, 28, 34, 35])),
-            },
-            Group {
-                caption: "Consultas",
-                icon: "@sql",
-                big: vec![],
-                menus: vec![],
-                columns: vec![
-                    vec![
-                        Item { icon: "@sql", label: "Consulta SQL", on: self.sqlwin.open && self.sqlwin.tab == sqlwin::Tab::Sql, action: Action::Sql(0) },
-                        Item { icon: "@groupstats", label: "Estadísticas por grupos", on: self.sqlwin.open && self.sqlwin.tab == sqlwin::Tab::Stats, action: Action::Sql(1) },
-                        Item { icon: "@pivot", label: "Tabla dinámica", on: self.sqlwin.open && self.sqlwin.tab == sqlwin::Tab::Pivot, action: Action::Sql(2) },
-                    ],
-                    vec![Item { icon: "@links", label: "Relaciones", on: self.sqlwin.open && self.sqlwin.tab == sqlwin::Tab::Links, action: Action::Sql(3) }],
-                ],
-            },
-            Group {
-                caption: "Tabla",
-                icon: "@jointable",
-                big: vec![],
-                menus: vec![],
-                // extraer valores de un ráster, unir una tabla, dividir por un campo y quitar o renombrar
-                // campos (índices 0, 1, 3 y 14)
-                columns: columns(cli_items(&[0, 1, 3, 14])),
+                menus: vec![ribbon::Menu {
+                    icon: "@fields",
+                    label: "Editar\nla tabla",
+                    // extraer valores de un ráster, dividir por un campo y quitar o renombrar
+                    // campos (0, 3 y 14)
+                    items: cli_items(&[0, 3, 14]),
+                }],
+                columns: vec![],
             },
             Group {
                 caption: "Geoprocesos",
                 icon: "@zonal",
-                big: vec![],
-                menus: vec![],
-                // los procesos puros entre capas: los de polígonos, combinar capas y cercanía (índices 2 y 5)
-                columns: columns(ops(false).into_iter().chain(cli_items(&[2, 5])).collect()),
+                big: vec![op(Op::Buffer), big(op(Op::Zonal), "Estadística\nzonal")],
+                menus: vec![
+                    ribbon::Menu {
+                        icon: "@union",
+                        label: "Superponer",
+                        items: vec![op(Op::Union), op(Op::Intersect), op(Op::Difference), op(Op::SymDifference)],
+                    },
+                    ribbon::Menu {
+                        icon: "@merge",
+                        label: "Combinar y\nunir",
+                        // disolver, combinar capas, unir por localización y cercanía (2 y 5)
+                        items: vec![op(Op::Dissolve), tool(2), op(Op::SpatialJoin), tool(5)],
+                    },
+                    ribbon::Menu {
+                        icon: "@centroid",
+                        label: "Derivar",
+                        items: vec![op(Op::Centroids), op(Op::PointOnSurface), op(Op::Voronoi)],
+                    },
+                ],
+                columns: vec![],
             },
         ]
     }
@@ -1942,26 +1994,39 @@ impl App {
                     Item { icon: rasterops_ui::Op::Calc.icon(), label: "Calculadora", on: self.ro.get(4).is_some_and(|t| t.open), action: Action::RasterOp(4) },
                     Item { icon: rasterops_ui::Op::Clip.icon(), label: "Cortar por\nmáscara", on: self.ro.get(6).is_some_and(|t| t.open), action: Action::RasterOp(6) },
                 ],
-                menus: vec![],
-                // columnas de tres botones pequeños: edición de clases, conversión y análisis
-                columns: {
+                menus: {
                     let op = |k: usize| {
                         let o = rasterops_ui::Op::ALL[k];
                         Item { icon: o.icon(), label: o.label(), on: self.ro.get(k).is_some_and(|t| t.open), action: Action::RasterOp(k as u8) }
                     };
-                    // el botón pequeño es de una sola línea: se usa el nombre completo
                     let cli = |k: usize| Item {
                         icon: cli_tool_ui::TOOLS[k].1,
                         label: cli_tool_ui::TOOLS[k].3,
                         on: self.cli_tool_open(k),
                         action: Action::CliTool(k as u8),
                     };
+                    // reclasificar, tamizar, rellenar huecos y filtro focal: lo que edita los valores
+                    // o las clases; vectorizar y rasterizar: el paso entre ráster y capa; proximidad y
+                    // tabular áreas: lo que mide
                     vec![
-                        vec![op(5), op(0), op(1)],
-                        vec![op(2), op(3), cli(7)],
-                        vec![cli(8), cli(10)],
+                        ribbon::Menu {
+                            icon: "@reclass",
+                            label: "Clases y\nlimpieza",
+                            items: vec![op(5), op(0), op(2), cli(8)],
+                        },
+                        ribbon::Menu {
+                            icon: "@vectorize",
+                            label: "Ráster y\ncapa",
+                            items: vec![op(3), cli(7)],
+                        },
+                        ribbon::Menu {
+                            icon: "@proximity",
+                            label: "Medir",
+                            items: vec![op(1), cli(10)],
+                        },
                     ]
                 },
+                columns: vec![],
             },
             Group {
                 caption: "Análisis del terreno",
@@ -2032,6 +2097,19 @@ impl App {
                     }
                     ribbon::Menu { icon, label, items }
                 })
+                .chain(std::iter::once(ribbon::Menu {
+                    icon: "@terrain_sun",
+                    label: "Sol y\nviento",
+                    items: [37, 38, 39]
+                        .into_iter()
+                        .map(|k| Item {
+                            icon: cli_tool_ui::TOOLS[k].1,
+                            label: cli_tool_ui::TOOLS[k].3,
+                            on: self.cli_tool_open(k),
+                            action: Action::CliTool(k as u8),
+                        })
+                        .collect(),
+                }))
                 .chain(std::iter::once(ribbon::Menu {
                     icon: "@volume",
                     label: "Volúmenes",
@@ -2886,6 +2964,7 @@ impl App {
                 self.crs_cache.clear();
                 self.crs_given.clear();
                 self.crs_skipped.clear();
+                self.crs_view_skipped = false;
                 // una carga que sigue en marcha traería la nube de vuelta al terminar
                 self.loading = None;
                 self.info_run = None;
@@ -3038,6 +3117,7 @@ impl App {
                     .basemap
                     .get_or_insert_with(|| basemap::Basemap::new(ctx));
                 bm.on = !bm.on;
+                bm.loaded |= bm.on;
                 let on = bm.on;
                 if on {
                     match self.project_crs() {
@@ -3532,6 +3612,17 @@ impl App {
                                             self.act(ctx, Action::CloseAll);
                                         }
                                     });
+                                });
+                                ribbon::fold_group(ui, &t, "Mapa", "@newlayer", 5, |ui| {
+                                    if ribbon::big_button(ui, &t, "@newlayer", "Nueva\ncapa", false).clicked() {
+                                        self.act(ctx, Action::NewLayer);
+                                    }
+                                    if ribbon::big_button(ui, &t, "@basemap", "Servicio\nweb", self.webdlg.open).clicked() {
+                                        self.act(ctx, Action::WebServices);
+                                    }
+                                    if ribbon::big_button(ui, &t, "@crs", "Sistema de\nla vista", self.view_crs.open).clicked() {
+                                        self.act(ctx, Action::ViewCrs);
+                                    }
                                 });
                                 ribbon::fold_group(ui, &t, "Análisis", "@charts", 2, |ui| {
                                     if ribbon::big_button(ui, &t, "@charts", "EDA", self.ch.open).clicked() {
@@ -4775,7 +4866,7 @@ ui.menu_button("⚙", |ui| {
         }
         let slot = self.cloud_slot.min(self.refs.len());
         // el mapa base va bajo todo
-        let project = if self.basemap.as_ref().is_some_and(|b| b.on) {
+        let project = if self.basemap.as_ref().is_some_and(|b| b.on || b.web.iter().any(|l| l.on)) {
             self.project_crs()
         } else {
             None

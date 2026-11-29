@@ -180,6 +180,9 @@ impl App {
                 .basemap
                 .get_or_insert_with(|| crate::basemap::Basemap::new(ctx));
             bm.on = b.get("on") == Some(&Json::Bool(true));
+            // un proyecto con el mapa base apagado lo vuelve a tener cargado si guardó otro que el
+            // primero de la lista
+            bm.loaded = bm.on;
             bm.provider = b
                 .get("provider")
                 .and_then(Json::as_f64)

@@ -76,11 +76,6 @@ impl Op {
         }
     }
 
-    /// Correcciones de la geometría, frente a los geoprocesos que hacen capas nuevas.
-    pub fn is_geometry(self) -> bool {
-        matches!(self, Op::Validate | Op::Repair)
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Op::Zonal => "Estadística zonal (ráster por polígono)",

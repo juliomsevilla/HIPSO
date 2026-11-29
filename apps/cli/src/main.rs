@@ -254,6 +254,22 @@ enum OverlapArg {
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum SolarArg {
+    /// Irradiación total (directa, difusa y reflejada), en kWh/m²
+    Total,
+    /// Solo la irradiación directa, en kWh/m²
+    Direct,
+    /// Solo la irradiación difusa, en kWh/m²
+    Diffuse,
+    /// Solo la irradiación reflejada por el entorno, en kWh/m²
+    Reflected,
+    /// Horas de sol directo en el periodo
+    Hours,
+    /// Índice de carga de calor de McCune y Keon (de 0 a 1), sin sombras
+    HeatLoad,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum TerrainArg {
     /// Pendiente, en grados o en porcentaje (--percent)
     Slope,
@@ -3100,6 +3116,144 @@ enum Cmd {
         #[arg(long)]
         nearest: bool,
         /// Shapefile 3D; por defecto: <resultados>/<capa>_3d.shp
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Radiación solar de un MDT o un modelo de superficie: la energía que recibe cada celda en un
+    /// periodo (kWh/m²) en cielo despejado, con las sombras del relieve y de lo que lo rodea
+    Solar {
+        /// El MDT o el MDS (un GeoTIFF en un sistema proyectado, celda en metros)
+        input: PathBuf,
+        /// Qué se calcula: total (por defecto), directa, difusa, reflejada, horas de sol o índice de carga de calor
+        #[arg(long, value_enum, default_value = "total")]
+        product: SolarArg,
+        /// Primer día del periodo, del 1 al 365 (1 de enero = 1; 172 = 21 de junio)
+        #[arg(long, default_value_t = 1)]
+        from: u32,
+        /// Último día del periodo; si es menor que el primero, el periodo cruza el fin de año
+        #[arg(long, default_value_t = 365)]
+        to: u32,
+        /// Cada cuántos días se calcula un día: el resto del intervalo lo representa (1 los calcula todos)
+        #[arg(long, default_value_t = 10)]
+        day_step: u32,
+        /// Minutos entre dos instantes del día
+        #[arg(long, default_value_t = 30)]
+        step_min: u32,
+        /// Latitud en grados; por defecto la del centro del ráster por su sistema de coordenadas
+        #[arg(long, allow_negative_numbers = true)]
+        latitude: Option<f64>,
+        /// Longitud en grados; por defecto la del centro del ráster
+        #[arg(long, allow_negative_numbers = true)]
+        longitude: Option<f64>,
+        /// Turbidez de Linke (de 1 a 10; 3 es un cielo limpio de zona templada, 5 o más una atmósfera cargada)
+        #[arg(long, default_value_t = 3.0)]
+        linke: f64,
+        /// Cielo despejado medio, de 0 a 1: multiplica la irradiancia (1 es un cielo sin nubes)
+        #[arg(long, default_value_t = 1.0)]
+        clear: f64,
+        /// Albedo del entorno, de 0 a 1, para la irradiación reflejada
+        #[arg(long, default_value_t = 0.2)]
+        albedo: f64,
+        /// Hasta dónde se busca la sombra, en unidades del mapa
+        #[arg(long, default_value_t = 1000.0)]
+        radius: f64,
+        /// Direcciones del horizonte (de 8 a 180)
+        #[arg(long, default_value_t = 36)]
+        directions: usize,
+        /// Multiplica las alturas cuando no están en metros (0.3048 para pies)
+        #[arg(long, default_value_t = 1.0)]
+        z_factor: f64,
+        /// GeoTIFF; por defecto: <resultados>/<entrada>_<producto>.tif
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Exposición al viento de un MDT o un MDS: el índice de pendiente de barlovento de Winstral,
+    /// positivo donde algo más alto protege del viento y negativo donde todo a barlovento es más bajo
+    WindExposure {
+        /// El MDT o el MDS (un GeoTIFF en un sistema proyectado, celda en metros)
+        input: PathBuf,
+        /// De dónde sopla el viento, en grados desde el norte (270 es del oeste)
+        #[arg(long, default_value_t = 270.0)]
+        direction: f64,
+        /// Medio ancho del sector que se promedia a cada lado de la dirección, en grados (de 0 a 45)
+        #[arg(long, default_value_t = 15.0)]
+        window: f64,
+        /// Hasta dónde se busca a barlovento, en unidades del mapa
+        #[arg(long, default_value_t = 300.0)]
+        radius: f64,
+        /// Multiplica las alturas cuando no están en las unidades del mapa
+        #[arg(long, default_value_t = 1.0)]
+        z_factor: f64,
+        /// GeoTIFF; por defecto: <resultados>/<entrada>_viento.tif
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Tejados solares: segmenta los planos de los tejados de una nube clasificada (edificios en la
+    /// clase 6) y calcula la energía solar de cada uno, como estudio previo de potencial fotovoltaico
+    SolarRoofs {
+        /// La nube (LAS, LAZ o COPC) con los edificios clasificados
+        input: PathBuf,
+        /// Clase de los puntos de edificio
+        #[arg(long, default_value_t = 6)]
+        class: u8,
+        /// Primer día del periodo, del 1 al 365 (1 de enero = 1)
+        #[arg(long, default_value_t = 1)]
+        from: u32,
+        /// Último día del periodo; si es menor que el primero, el periodo cruza el fin de año
+        #[arg(long, default_value_t = 365)]
+        to: u32,
+        /// Cada cuántos días se calcula un día
+        #[arg(long, default_value_t = 10)]
+        day_step: u32,
+        /// Minutos entre dos instantes del día
+        #[arg(long, default_value_t = 30)]
+        step_min: u32,
+        /// Latitud en grados; por defecto la del centro de los tejados por el sistema de la nube
+        #[arg(long, allow_negative_numbers = true)]
+        latitude: Option<f64>,
+        /// Longitud en grados; por defecto la del centro de los tejados
+        #[arg(long, allow_negative_numbers = true)]
+        longitude: Option<f64>,
+        /// Turbidez de Linke (de 1 a 10)
+        #[arg(long, default_value_t = 3.0)]
+        linke: f64,
+        /// Cielo despejado medio, de 0 a 1: multiplica la irradiancia
+        #[arg(long, default_value_t = 1.0)]
+        clear: f64,
+        /// Albedo del entorno, de 0 a 1
+        #[arg(long, default_value_t = 0.2)]
+        albedo: f64,
+        /// Hasta dónde se busca la sombra de edificios y árboles, en metros
+        #[arg(long, default_value_t = 150.0)]
+        radius: f64,
+        /// Radio del entorno con el que se estima la normal de cada punto, en metros
+        #[arg(long, default_value_t = 1.0)]
+        neighbourhood: f64,
+        /// Lo más que puede girar la normal de un punto respecto de la del plano, en grados
+        #[arg(long, default_value_t = 10.0)]
+        angle: f64,
+        /// Lo más que un punto puede alejarse del plano, en metros
+        #[arg(long, default_value_t = 0.12)]
+        distance: f64,
+        /// Menos puntos que estos no son un plano
+        #[arg(long, default_value_t = 30)]
+        min_points: usize,
+        /// Menor superficie real de un plano, en m²
+        #[arg(long, default_value_t = 4.0)]
+        min_area: f64,
+        /// Celda del modelo de superficie sobre el que se calcula la sombra, en metros
+        #[arg(long, default_value_t = 0.5)]
+        cell: f64,
+        /// Irradiación (kWh/m² del periodo) desde la que una celda es útil
+        #[arg(long, default_value_t = 1000.0)]
+        min_kwh: f64,
+        /// Rendimiento del panel, de 0 a 1
+        #[arg(long, default_value_t = 0.20)]
+        efficiency: f64,
+        /// Pérdidas del sistema (cables, inversor, suciedad), de 0 a menos de 1
+        #[arg(long, default_value_t = 0.14)]
+        losses: f64,
+        /// Shapefile de planos; por defecto: <resultados>/<nube>_tejados.shp (con <nombre>_kwh.tif al lado)
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -7041,6 +7195,118 @@ fn run(cmd: Cmd) -> Result<()> {
                 String::new()
             };
             format!("{} vértices con altura{aviso} -> {}", r.vertices - r.without_value, out.display())
+        }
+        Cmd::Solar {
+            input,
+            product,
+            from,
+            to,
+            day_step,
+            step_min,
+            latitude,
+            longitude,
+            linke,
+            clear,
+            albedo,
+            radius,
+            directions,
+            z_factor,
+            output,
+        } => {
+            use hipso_core::solar::{SolarJob, SolarParams, SolarProduct};
+            let product = match product {
+                SolarArg::Total => SolarProduct::Total,
+                SolarArg::Direct => SolarProduct::Direct,
+                SolarArg::Diffuse => SolarProduct::Diffuse,
+                SolarArg::Reflected => SolarProduct::Reflected,
+                SolarArg::Hours => SolarProduct::Hours,
+                SolarArg::HeatLoad => SolarProduct::HeatLoad,
+            };
+            let out = out_path(output, &input, product.tag(), "tif");
+            let mut job = SolarJob::new(input, out, product);
+            job.latitude = latitude;
+            job.longitude = longitude;
+            job.params = SolarParams {
+                from_day: from,
+                to_day: to,
+                day_step,
+                step_min,
+                linke,
+                clear,
+                albedo,
+                radius,
+                directions,
+                z_factor,
+                ..SolarParams::default()
+            };
+            hipso_core::solar::run(&job)?
+        }
+        Cmd::WindExposure { input, direction, window, radius, z_factor, output } => {
+            let out = out_path(output, &input, "viento", "tif");
+            let job = hipso_core::wind::WindJob {
+                input,
+                output: out,
+                params: hipso_core::wind::WindParams { direction, window, radius, z_factor },
+            };
+            hipso_core::wind::run(&job)?
+        }
+        Cmd::SolarRoofs {
+            input,
+            class,
+            from,
+            to,
+            day_step,
+            step_min,
+            latitude,
+            longitude,
+            linke,
+            clear,
+            albedo,
+            radius,
+            neighbourhood,
+            angle,
+            distance,
+            min_points,
+            min_area,
+            cell,
+            min_kwh,
+            efficiency,
+            losses,
+            output,
+        } => {
+            use hipso_core::roofs::{RoofJob, RoofParams};
+            use hipso_core::solar::SolarParams;
+            let out = out_path(output, &input, "tejados", "shp");
+            let job = RoofJob {
+                input,
+                output: out,
+                latitude,
+                longitude,
+                sun: SolarParams {
+                    from_day: from,
+                    to_day: to,
+                    day_step,
+                    step_min,
+                    linke,
+                    clear,
+                    albedo,
+                    radius,
+                    ..SolarParams::default()
+                },
+                roofs: RoofParams {
+                    class,
+                    radius: neighbourhood,
+                    angle,
+                    distance,
+                    min_points,
+                    min_area,
+                    cell,
+                    min_kwh,
+                    efficiency,
+                    losses,
+                },
+            };
+            hipso_core::roofs::run(&job)?
         }
         Cmd::CellsToPoints { input, min, max, output } => {
             let out = out_path(output, &input, "puntos", "shp");
