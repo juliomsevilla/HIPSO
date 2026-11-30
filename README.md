@@ -17,17 +17,17 @@
 
 ---
 
-HIPSO es un programa gratuito que reúne en una sola ventana lo que de ordinario se reparte entre varias herramientas: **nubes de puntos LiDAR, rásteres y capas vectoriales**. Una nube se abre, se clasifica, se corrige a mano, se convierte en modelos del terreno y de la vegetación y se miden árboles y parcelas. El resultado se cruza con capas, se consulta con SQL o se exporta sin cambiar de programa. Lo que se hace una vez se guarda como flujo y se repite sobre otra zona desde la línea de comandos.
+HIPSO es un programa gratuito que reúne en un solo software lo que otros hacen de forma separada: **nubes de puntos LiDAR, rásteres y capas vectoriales**. 
 
 Tres cosas se han cuidado por encima de las demás, y en este orden.
 
 La **rapidez**. Cada implementación nueva se mide frente a otros programas libres antes de darla por buena. Las tablas de rendimiento de más abajo recogen esas mediciones.
 
-Las **nubes enormes**. Los procesos leen la nube como un flujo y trabajan por teselas en paralelo, de modo que la memoria depende del área y de la celda, no del número de puntos. La prueba de referencia son 598 teselas del PNOA, con 6.865 millones de puntos, procesadas en un Mac de 16 GB.
+El manejo de **nubes enormes**. Los procesos leen la nube como un flujo y trabajan por teselas en paralelo, de modo que la memoria depende del área y de la celda, no del número de puntos.
 
-La **edición**. Seleccionar, reclasificar y borrar exige pocos clics, se deshace y se rehace, y el resultado se ve al instante en planta, en perfil y en 3D. Los rásteres también se ven como superficie en esa misma vista. Son funciones que muchos programas reservan para licencias caras.
+La **edición**, especialmente la de nubes LiDAR. Seleccionar, reclasificar y borrar exige pocos clics, se deshace y se rehace, y el resultado se ve al instante en planta, en perfil y en 3D. Son funciones que muchos programas reservan para licencias caras e incluso algunas son novedosas, como la varita mágica.
 
-Y un programa que reúna las tres cosas debe estar al alcance de cualquier técnico del sector **sin licencias desorbitadas**.
+Y, por supuesto,  un programa que reúna las tres cosas debe estar al alcance de cualquier persona  **sin licencias desorbitadas**.
 
 <table>
   <tr>
@@ -70,9 +70,9 @@ En la página de **[Releases](https://github.com/juliomsevilla/HIPSO/releases/la
 
 ## Qué se puede hacer
 
-HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. Las agrupan las pestañas de la cinta: LiDAR, Vectorial, Ráster y Flujos.
+HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. Las herramientas se agrupan en las pestañas de la cinta, basadas en la tipología del producto sobre el que aplican: LiDAR, Vectorial, Ráster. Finalmente Flujos. permite encadenar las herramientas para crear productos finales sin tener que saltar entre las herramientas
 
-**Ver y editar nubes.** Las vistas 2D, perfil y 3D se combinan en la misma ventana. Los puntos se seleccionan con rectángulo, círculo, polígono, lazo o varita mágica, en planta, en perfil o en 3D, y se reclasifican o se borran con deshacer y rehacer. Se colorean por elevación, clase, intensidad, retorno, pasada o árbol, y los rásteres también se ven como superficie en 3D. Para las nubes más densas, la vista lee de una copia COPC solo el detalle que enfoca la cámara.
+**Ver y editar nubes.** Las vistas 2D, perfil y 3D se combinan en la misma ventana. Los puntos se seleccionan con rectángulo, círculo, polígono, lazo o varita mágica, en planta, en perfil o en 3D, y se reclasifican o se borran con deshacer y rehacer. Se colorean por elevación, clase, intensidad, retorno, pasada o árbol, y los rásteres también se ven como superficie en 3D o superpuestos en en la vista de perfil. Para las nubes más densas, la vista lee de una copia COPC solo el detalle que enfoca la cámara. Estas nubes más densas pueden ser visualizadas tambien con un visualizador intergrado con Gaussian Splatting
 
 **Clasificar.** La clasificación es una cadena de pasos que se activan por separado: solape entre pasadas, ruido, suelo (seis métodos), edificios, vegetación por estratos, cables, postes y torres, carreteras, agua y reglas propias. Se ejecuta por teselas en paralelo y se guarda como una **receta** de texto, que se aplica igual a una hoja que a un bloque entero (hay dos de ejemplo en [`docs/recetas`](docs/recetas)). El suelo se ha medido con las pruebas de ISPRS y OpenGF, y los edificios, los cables y los postes con las nubes de DALES; los límites están descritos en la [referencia técnica](https://juliomsevilla.github.io/HIPSO/referencia.html).
 
@@ -94,7 +94,7 @@ El manual completo explica cada una de las herramientas, y está en [la web del 
 
 ## Rendimiento
 
-Banco de pruebas: **598 teselas del PNOA** (6.865 millones de puntos, 41 GB de LAZ) en dos husos UTM, solapadas entre sí, en un Mac con M4 de 10 núcleos y 16 GB de memoria.
+Banco de pruebas: **598 teselas del PNOA** (6.865 millones de puntos, 41 GB de LAZ) en dos husos UTM, solapadas entre sí, en un Mac con M4 de 10 núcleos, 16 GB de memoria y disco duro SSD.
 
 | Tarea | Tiempo | Memoria máxima |
 |---|---|---|
@@ -133,9 +133,9 @@ hipso run flujo.model.json
 
 ## Limitaciones conocidas
 
-- **Escáneres móviles y terrestres.** La clasificación automática se ha probado con vuelos aéreos y de dron, no con escáneres móviles ni terrestres.
+
 - **Coordenadas.** Las nubes se dibujan en sus propias coordenadas: para ver todo en otro sistema, la vista reproyecta las nubes a copias nuevas, con aviso previo, y solo a sistemas proyectados (no a grados). Fuera de España, las mallas de datum y los geoides se buscan en las carpetas de PROJ o se descargan si se permite la red (`HIPSO_NETWORK=ON`).
-- **Formatos.** ECW y MrSID no se leen (ECW es propietario): se convierten antes con otro programa.
+- **Formatos.** ECW y MrSID no se leen (ECW es propietario) y deben ser ser convertidos  antes con otro programa.
 
 ## Licencia
 
