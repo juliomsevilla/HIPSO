@@ -853,6 +853,17 @@ impl App {
                 self.sel_layer = Some(k);
                 self.active = Some(k);
                 self.log(format!("Capa cargada: {} ({n} elementos)", p.display()));
+                let name = p.file_name().map_or(String::new(), |f| f.to_string_lossy().into_owned());
+                let system = layer_crs.map_or("sistema sin declarar".to_string(), hipso_core::crs::name);
+                self.toast(
+                    format!("Capa añadida: {name}"),
+                    format!("{n} {} · {system}", if n == 1 { "elemento" } else { "elementos" }),
+                    vec![
+                        ("Cambiar simbología", Action::ShowSide(Side::Symbology)),
+                        ("Abrir tabla", Action::LayerTable),
+                        ("Zoom a la capa", Action::ZoomLayer),
+                    ],
+                );
                 if self.store.is_none() {
                     self.plan_fit = true;
                 }

@@ -236,6 +236,15 @@ impl<A> Group<A> {
     }
 }
 
+/// Dibuja un botón; si `reason` dice por qué no se puede usar ahora, queda atenuado, no responde y
+/// su ayuda emergente explica el motivo en lugar de desaparecer.
+fn gated(ui: &mut Ui, reason: Option<&'static str>, add: impl FnOnce(&mut Ui) -> Response) -> Response {
+    match reason {
+        None => add(ui),
+        Some(why) => ui.add_enabled_ui(false, add).inner.on_disabled_hover_text(why),
+    }
+}
+
 /// Dibuja los grupos enteros cuando caben en el ancho de la cinta; cuando no, los grupos de la
 /// derecha se pliegan, cada uno en un botón grande con un menú de sus órdenes, de modo que toda
 /// orden queda a un clic sea cual sea el tamaño de la ventana.
@@ -243,6 +252,7 @@ pub fn adaptive_groups<A: Copy>(
     ui: &mut Ui,
     t: &Tokens,
     groups: &[Group<A>],
+    block: impl Fn(A) -> Option<&'static str>,
     mut act: impl FnMut(A),
 ) {
     let avail = ui.available_width() - 24.0;
@@ -267,8 +277,7 @@ pub fn adaptive_groups<A: Copy>(
                 let r = big_button_body(ui, t, g.icon, &label, any_on);
                 egui::Popup::menu(&r).show(|ui| {
                     for i in g.items() {
-                        if small_button(ui, t, i.icon, &i.label.replace('\n', " "), i.on).clicked()
-                        {
+                        if gated(ui, block(i.action), |ui| small_button(ui, t, i.icon, &i.label.replace('\n', " "), i.on)).clicked() {
                             act(i.action);
                         }
                     }
@@ -278,7 +287,7 @@ pub fn adaptive_groups<A: Copy>(
         }
         group(ui, t, g.caption, |ui| {
             for i in &g.big {
-                if big_button(ui, t, i.icon, i.label, i.on).clicked() {
+                if gated(ui, block(i.action), |ui| big_button(ui, t, i.icon, i.label, i.on)).clicked() {
                     act(i.action);
                 }
             }
@@ -287,8 +296,7 @@ pub fn adaptive_groups<A: Copy>(
                 let r = big_button_body(ui, t, m.icon, &format!("{} ▾", m.label), on);
                 egui::Popup::menu(&r).show(|ui| {
                     for i in &m.items {
-                        if small_button(ui, t, i.icon, &i.label.replace('\n', " "), i.on).clicked()
-                        {
+                        if gated(ui, block(i.action), |ui| small_button(ui, t, i.icon, &i.label.replace('\n', " "), i.on)).clicked() {
                             act(i.action);
                         }
                     }
@@ -297,7 +305,7 @@ pub fn adaptive_groups<A: Copy>(
             for col in &g.columns {
                 ui.vertical(|ui| {
                     for i in col {
-                        if small_button(ui, t, i.icon, i.label, i.on).clicked() {
+                        if gated(ui, block(i.action), |ui| small_button(ui, t, i.icon, i.label, i.on)).clicked() {
                             act(i.action);
                         }
                     }

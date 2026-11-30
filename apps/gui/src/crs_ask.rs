@@ -123,7 +123,10 @@ impl App {
         ));
     }
 
-    pub fn crs_window(&mut self, ctx: &egui::Context) {
+    /// El sistema de coordenadas que falta, como una franja bajo la cinta: no tapa el mapa ni
+    /// bloquea nada. Mientras no se responde, lo que no declara sistema se ve y se puede usar para
+    /// mirar, pero nunca se le asigna uno en silencio.
+    pub fn crs_banner(&mut self, ui: &mut egui::Ui) {
         let pending = self.settle_crs();
         let view = pending.is_empty() && self.view_crs_needed();
         if pending.is_empty() && !view {
@@ -137,43 +140,51 @@ impl App {
         });
         ask.paths = pending;
         ask.view = view;
-        let (mut open, mut accept, mut skip) = (true, None, false);
-        egui::Window::new("Sistema de coordenadas")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.set_max_width(440.0);
-                if ask.view {
-                    ui.label("El mapa base y los servicios web necesitan el sistema de coordenadas de la vista, y todavía no hay ninguno definido. Elige el de tus datos:");
-                } else {
-                    ui.label("No declara su sistema de coordenadas, y todavía no hay ninguno definido:");
-                }
-                for p in ask.paths.iter().take(6) {
-                    let name = p
-                        .file_name()
-                        .map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
-                    ui.strong(name);
-                }
-                if ask.paths.len() > 6 {
-                    ui.label(format!("… y {} más", ask.paths.len() - 6));
-                }
-                ui.add_space(6.0);
-                let typed = known(&ask.code);
-                ui.horizontal(|ui| {
+        let t = self.tokens();
+        let fill = if t.dark {
+            egui::Color32::from_rgb(70, 55, 20)
+        } else {
+            egui::Color32::from_rgb(255, 244, 214)
+        };
+        let (mut accept, mut skip) = (None, false);
+        egui::Panel::top("crs_banner")
+            .exact_size(36.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(fill)
+                    .inner_margin(egui::Margin::symmetric(10, 4))
+                    .stroke(Stroke::new(1.0, t.border)),
+            )
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    if ask.view {
+                        ui.label("El mapa base y los servicios web necesitan el sistema de coordenadas de la vista.");
+                    } else {
+                        if let Some(p) = ask.paths.first() {
+                            let name = p
+                                .file_name()
+                                .map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
+                            ui.strong(name);
+                        }
+                        if ask.paths.len() > 1 {
+                            ui.label(format!("y {} más", ask.paths.len() - 1));
+                        }
+                        ui.label("no declara su sistema de coordenadas.");
+                    }
+                    ui.separator();
+                    let typed = known(&ask.code);
                     ui.label("EPSG");
                     let field = ui.add(
                         egui::TextEdit::singleline(&mut ask.code)
                             .hint_text("25830")
-                            .desired_width(80.0),
+                            .desired_width(64.0),
                     );
                     if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         accept = typed;
                     }
                     egui::ComboBox::from_id_salt("crs_common")
                         .selected_text("Habituales")
-                        .width(250.0)
+                        .width(220.0)
                         .show_ui(ui, |ui| {
                             for c in COMMON {
                                 if ui
@@ -184,19 +195,11 @@ impl App {
                                 }
                             }
                         });
-                });
-                match known(&ask.code) {
-                    Some(c) => ui.label(hipso_core::crs::name(c)),
-                    None if ask.code.trim().is_empty() => ui.weak("Escribe un código o elige uno de la lista."),
-                    None => ui.weak("Ese código no se reconoce."),
-                };
-                ui.add_space(6.0);
-                ui.weak("Vale para esta sesión y para el proyecto. El archivo no se modifica: en una nube se escribe con LiDAR > Asignar proyección.");
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
                     let ready = known(&ask.code);
                     if ui
                         .add_enabled(ready.is_some(), egui::Button::new("Usar este sistema"))
+                        .on_hover_text("Vale para esta sesión y para el proyecto. El archivo no se modifica: en una nube se escribe con LiDAR > Asignar proyección.")
+                        .on_disabled_hover_text("Escribe un código EPSG conocido o elige uno de la lista.")
                         .clicked()
                     {
                         accept = ready;
@@ -215,8 +218,8 @@ impl App {
                     self.give_clouds_crs(code);
                 }
             }
-            None if (skip || !open) && ask.view => self.crs_view_skipped = true,
-            None if skip || !open => self.crs_skipped.extend(ask.paths),
+            None if skip && ask.view => self.crs_view_skipped = true,
+            None if skip => self.crs_skipped.extend(ask.paths),
             None => self.crs_ask = Some(ask),
         }
     }

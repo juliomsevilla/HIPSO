@@ -499,6 +499,8 @@ impl App {
             ui.label("Elige una capa vectorial, ráster o de imagen en «Contenido» para ver cómo se dibuja.");
             return;
         };
+        // el título dice siempre qué capa se está estilizando
+        ui.label(egui::RichText::new(format!("Simbología — {}", self.refs[k].name)).strong());
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             ribbon::panel_groups(ui, true);
             match &self.refs[k].kind {

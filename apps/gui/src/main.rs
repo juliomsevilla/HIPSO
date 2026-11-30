@@ -341,7 +341,7 @@ const FIRST_EXTRA: usize = 6;
 /// La pestaña del constructor de flujos.
 const FLOWS_TAB: usize = 5;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Side {
     Layers,
     Info,
@@ -444,7 +444,14 @@ enum Action {
     ZoomNext,
     ZoomSel,
     ZoomLayer,
+    /// Deshace lo último en el contexto activo (flujo, capa vectorial o nube editada).
+    Undo,
+    Redo,
+    /// Muestra una pestaña del panel lateral.
+    ShowSide(Side),
     SaveProject,
+    /// Guarda el proyecto pidiendo siempre el archivo.
+    SaveProjectAs,
     OpenProject,
     Relink3d,
     Nav(Nav),
@@ -527,6 +534,49 @@ enum Action {
     Manual,
 }
 
+/// El contexto del que depende que una orden de la cinta se pueda usar.
+#[derive(Clone, Copy)]
+struct Gate {
+    cloud: bool,
+    active_layer: bool,
+    vector: bool,
+    sel_layer: bool,
+    flow_undo: bool,
+    flow_redo: bool,
+}
+
+impl Gate {
+    /// Por qué una orden no se puede usar ahora, o `None` si se puede. La cinta atenúa esas órdenes
+    /// y muestra el motivo en su ayuda emergente, en vez de dejar que fallen al pulsarlas.
+    fn block(&self, a: Action) -> Option<&'static str> {
+        match a {
+            Action::ToggleTin | Action::ToggleContours | Action::Color(_) | Action::PointSize(_) | Action::Classes if !self.cloud => {
+                Some("Carga una nube de puntos para usar esta orden.")
+            }
+            Action::SaveLayer | Action::DrawShape(_) if !self.active_layer => {
+                Some("Activa una capa vectorial en Contenido para usar esta orden.")
+            }
+            Action::LayerTable if !self.vector => Some("Carga o crea una capa vectorial para ver su tabla."),
+            Action::ZoomLayer if !self.sel_layer => Some("Selecciona una capa en Contenido."),
+            Action::FlowUndo if !self.flow_undo => Some("No hay nada que deshacer."),
+            Action::FlowRedo if !self.flow_redo => Some("No hay nada que rehacer."),
+            _ => None,
+        }
+    }
+}
+
+/// Un aviso que no interrumpe: aparece en una esquina con lo que se puede hacer a continuación y
+/// se retira solo a los pocos segundos, salvo que el puntero esté encima.
+struct Toast {
+    title: String,
+    detail: String,
+    actions: Vec<(&'static str, Action)>,
+    since: Instant,
+}
+
+/// Cuánto dura un aviso en pantalla.
+const TOAST_SECS: f64 = 12.0;
+
 struct App {
     ed: editing::Editing,
     ident: Vec<String>,
@@ -556,6 +606,7 @@ struct App {
     hide_log: bool,
     /// Un mensaje que se queda en pantalla hasta que el usuario lo cierra.
     notice: Option<String>,
+    toast: Option<Toast>,
     clouds: Vec<PathBuf>,
     store: Option<Arc<PointStore>>,
     rev: u64,
@@ -689,6 +740,8 @@ struct App {
     /// sistema que tenía la vista.
     swap_clouds: Option<(Vec<PathBuf>, Option<u16>)>,
     log: Vec<String>,
+    /// El archivo del proyecto abierto o guardado: Ctrl+S lo vuelve a escribir sin preguntar.
+    project_file: Option<PathBuf>,
     palette: Option<String>,
     show_classes: bool,
     ctable: classtable::ClassTable,
@@ -785,6 +838,7 @@ impl Default for App {
             hide_log: false,
             show_log: false,
             notice: None,
+            toast: None,
             clouds: Vec::new(),
             store: None,
             rev: 0,
@@ -886,6 +940,7 @@ impl Default for App {
                 "{} listo. Abre una nube LAS/LAZ (Archivo → Abrir).",
                 brand::NAME
             )],
+            project_file: None,
             palette: None,
             show_classes: false,
             ctable: classtable::ClassTable::load(),
@@ -3021,7 +3076,11 @@ impl App {
                     self.zoom_to_layer(k);
                 }
             }
-            Action::SaveProject => self.save_project(),
+            Action::ShowSide(s) => self.side = s,
+            Action::Undo => self.undo_active(ctx, false),
+            Action::Redo => self.undo_active(ctx, true),
+            Action::SaveProject => self.save_project(false),
+            Action::SaveProjectAs => self.save_project(true),
             Action::OpenProject => self.open_project_dialog(ctx),
             Action::Relink3d => self.relink_3d(),
             Action::Nav(n) => {
@@ -3268,7 +3327,8 @@ impl App {
             ("Zoom anterior", Action::ZoomPrev),
             ("Zoom adelante", Action::ZoomNext),
             ("Zoom a la selección", Action::ZoomSel),
-            ("Guardar proyecto", Action::SaveProject),
+            ("Guardar proyecto (Ctrl+S)", Action::SaveProject),
+            ("Guardar proyecto como… (Ctrl+Mayús+S)", Action::SaveProjectAs),
             ("Abrir proyecto", Action::OpenProject),
             (
                 "Refrescar la vista 3D (vincular con la planta)",
@@ -3465,6 +3525,48 @@ impl App {
 
     // ----------------------------------------------------------------------------- chrome
 
+    /// Dónde actúa Deshacer ahora: el constructor de flujos si está a la vista, la capa vectorial
+    /// activa mientras se edita, o la nube editada; si no, la capa vectorial activa.
+    fn undo_state(&self) -> (bool, bool) {
+        if self.tab == FLOWS_TAB && !self.backstage {
+            return self.flow_can_undo();
+        }
+        let vec = self.active_vec().map_or((false, false), |v| (!v.undo.is_empty(), !v.redo.is_empty()));
+        let cloud = self.ed.session.as_ref().map_or((false, false), |s| (s.can_undo(), s.can_redo()));
+        if self.edit_layer_on() {
+            vec
+        } else {
+            (cloud.0 || vec.0, cloud.1 || vec.1)
+        }
+    }
+
+    /// Deshace o rehace en el contexto que dice `undo_state`.
+    fn undo_active(&mut self, ctx: &egui::Context, redo: bool) {
+        if self.tab == FLOWS_TAB && !self.backstage {
+            return self.flow_action(ctx, if redo { Action::FlowRedo } else { Action::FlowUndo });
+        }
+        let cloud = self.ed.session.as_ref().is_some_and(|s| if redo { s.can_redo() } else { s.can_undo() });
+        if !self.edit_layer_on() && cloud {
+            self.queue(if redo { editing::Cmd::Redo } else { editing::Cmd::Undo });
+        } else {
+            self.vec_undo(redo);
+        }
+    }
+
+    /// Lo que la cinta necesita saber del contexto para atenuar órdenes; se copia antes de dibujar
+    /// para no tener `self` prestado mientras los botones lo modifican.
+    fn gate(&self) -> Gate {
+        let (flow_undo, flow_redo) = self.flow_can_undo();
+        Gate {
+            cloud: self.store.is_some(),
+            active_layer: self.active.is_some(),
+            vector: self.refs.iter().any(|r| matches!(r.kind, RefKind::Vector(_))),
+            sel_layer: self.sel_layer.is_some(),
+            flow_undo,
+            flow_redo,
+        }
+    }
+
     fn header(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.tokens();
         egui::Panel::top("header")
@@ -3476,6 +3578,17 @@ impl App {
                     brand::paint(ui, brand::Art::Logo, t.dark, 24.0);
                     brand::paint(ui, brand::Art::Wordmark, t.dark, 14.0);
                     ui.add_space(8.0);
+                    let (can_undo, can_redo) = self.undo_state();
+                    for (icon, tip, a, on) in [
+                        ("@save", "Guardar proyecto (Ctrl+S)", Action::SaveProject, true),
+                        ("@undo", "Deshacer (Ctrl+Z)", Action::Undo, can_undo),
+                        ("@redo", "Rehacer (Ctrl+Y)", Action::Redo, can_redo),
+                    ] {
+                        if ui.add_enabled_ui(on, |ui| ribbon::icon_button(ui, &t, icon, tip)).inner.clicked() {
+                            self.act(ctx, a);
+                        }
+                    }
+                    ui.add_space(6.0);
                     for (icon, tip, a) in [
                         ("@open", "Abrir (Ctrl+O)", Action::Open),
                         ("🖼", "Guardar vista PNG", Action::SaveShot),
@@ -3523,7 +3636,7 @@ impl App {
                 if self.tab >= FIRST_EXTRA {
                     self.tab = 0;
                 }
-                let names = vec!["Archivo", "Vista", "LiDAR", "Vectorial", "Raster", "Flujos"];
+                let names = vec!["Archivo", "Vista", "LiDAR", "Vectorial", "Ráster", "Flujos"];
                 let mut tab = self.tab;
                 if ribbon::tab_strip(ui, &t, "Inicio", &names, FIRST_EXTRA, &mut tab) {
                     self.backstage = !self.backstage;
@@ -3648,29 +3761,29 @@ impl App {
                                 });
                             }
                             2 => {
-                                let groups = self.lidar_groups();
-                                ribbon::adaptive_groups(ui, &t, &groups, |a| self.act(ctx, a));
+                                let (groups, gate) = (self.lidar_groups(), self.gate());
+                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
                                 if busy {
                                     ui.spinner();
                                 }
                             }
                             3 => {
-                                let groups = self.vector_groups();
-                                ribbon::adaptive_groups(ui, &t, &groups, |a| self.act(ctx, a));
+                                let (groups, gate) = (self.vector_groups(), self.gate());
+                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
                                 if busy {
                                     ui.spinner();
                                 }
                             }
                             4 => {
-                                let groups = self.raster_groups();
-                                ribbon::adaptive_groups(ui, &t, &groups, |a| self.act(ctx, a));
+                                let (groups, gate) = (self.raster_groups(), self.gate());
+                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
                                 if busy {
                                     ui.spinner();
                                 }
                             }
                             FLOWS_TAB => {
-                                let groups = self.flow_groups();
-                                ribbon::adaptive_groups(ui, &t, &groups, |a| self.act(ctx, a));
+                                let (groups, gate) = (self.flow_groups(), self.gate());
+                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
                             }
                             1 => {
                                 ribbon::fold_group(ui, &t, "Visualización", "@intensity", 4, |ui| {
@@ -3723,7 +3836,7 @@ impl App {
                                         self.act(ctx, Action::Layout(k));
                                     }
                                     if let Some(c) =
-                                        colormodes::button(ui, ctx, &t, self.style.color_by)
+                                        colormodes::button(ui, ctx, &t, self.style.color_by, self.store.is_some())
                                     {
                                         self.act(ctx, Action::Color(c));
                                     }
@@ -3865,13 +3978,15 @@ impl App {
                                     });
                                     ui.vertical(|ui| {
                                         ui.horizontal(|ui| {
-                                        if ribbon::small_button(
+                                        if ribbon::small_button_on(
                                             ui,
                                             &t,
                                             "@tin",
                                             "TIN",
                                             self.tin_on,
+                                            self.store.is_some(),
                                         )
+                                        .on_disabled_hover_text("Carga una nube de puntos para usar esta orden.")
                                         .clicked()
                                         {
                                             self.act(ctx, Action::ToggleTin);
@@ -3912,13 +4027,15 @@ ui.menu_button("⚙", |ui| {
                                             .response
                                             .on_hover_text("Opciones del TIN y las curvas");
                                         });
-                                                                                    if ribbon::small_button(
+                                                                                    if ribbon::small_button_on(
                                                 ui,
                                                 &t,
                                                 "@contour",
                                                 "Curvas de nivel",
                                                 self.contours_on,
+                                                self.store.is_some(),
                                             )
+                                            .on_disabled_hover_text("Carga una nube de puntos para usar esta orden.")
                                             .clicked()
                                             {
                                                 self.act(ctx, Action::ToggleContours);
@@ -4602,7 +4719,8 @@ ui.menu_button("⚙", |ui| {
         // desplazar: arrastre con el botón central o el derecho, o la herramienta Desplazar
         let pan_drag = resp.dragged_by(egui::PointerButton::Middle)
             || resp.dragged_by(egui::PointerButton::Secondary)
-            || (self.nav == Nav::Pan && resp.dragged_by(egui::PointerButton::Primary));
+            || ((self.nav == Nav::Pan || ui.input(|i| i.key_down(Key::Space)))
+                && resp.dragged_by(egui::PointerButton::Primary));
         if pan_drag {
             let d = resp.drag_delta();
             self.plan.cx -= f64::from(d.x) / self.plan.scale;
@@ -6036,6 +6154,63 @@ ui.menu_button("⚙", |ui| {
         out
     }
 
+    /// Muestra un aviso breve con acciones a continuación.
+    fn toast(&mut self, title: impl Into<String>, detail: impl Into<String>, actions: Vec<(&'static str, Action)>) {
+        self.toast = Some(Toast { title: title.into(), detail: detail.into(), actions, since: Instant::now() });
+    }
+
+    /// Dibuja el aviso breve, si hay uno, encima de la barra de estado y a la derecha.
+    fn toast_area(&mut self, ctx: &egui::Context) {
+        let Some(t) = &self.toast else {
+            return;
+        };
+        let (title, detail, actions) = (t.title.clone(), t.detail.clone(), t.actions.clone());
+        let age = t.since.elapsed().as_secs_f64();
+        let (mut close, mut run, mut hovered) = (false, None, false);
+        let area = egui::Area::new(egui::Id::new("toast"))
+            .anchor(Align2::RIGHT_BOTTOM, [-14.0, -34.0])
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_max_width(380.0);
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(&title).strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button("×").on_hover_text("Cerrar").clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                    if !detail.is_empty() {
+                        ui.label(egui::RichText::new(&detail).weak());
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        for (label, a) in &actions {
+                            if ui.button(*label).clicked() {
+                                run = Some(*a);
+                            }
+                        }
+                    });
+                });
+            });
+        hovered |= area.response.hovered();
+        if hovered {
+            // con el puntero encima no caduca
+            if let Some(t) = &mut self.toast {
+                t.since = Instant::now() - Duration::from_secs_f64(age.min(TOAST_SECS - 4.0));
+            }
+        }
+        if age >= TOAST_SECS || close {
+            self.toast = None;
+        } else {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+        if let Some(a) = run {
+            self.toast = None;
+            self.act(ctx, a);
+        }
+    }
+
     fn palette_window(&mut self, ctx: &egui::Context) {
         let Some(q) = self.palette.clone() else {
             return;
@@ -6044,6 +6219,7 @@ ui.menu_button("⚙", |ui| {
         let mut chosen = None;
         let mut close = false;
         let entries = self.palette_entries();
+        let gate = self.gate();
         egui::Window::new("Comandos")
             .title_bar(false)
             .collapsible(false)
@@ -6068,12 +6244,21 @@ ui.menu_button("⚙", |ui| {
                     .take(14)
                     .collect();
                 for (n, a) in &list {
-                    if ui.selectable_label(false, n).clicked() {
-                        chosen = Some(*a);
+                    match gate.block(*a) {
+                        // una orden que ahora no se puede usar se ve atenuada y dice por qué
+                        Some(why) => {
+                            ui.add_enabled(false, egui::Button::selectable(false, n.as_str()))
+                                .on_disabled_hover_text(why);
+                        }
+                        None => {
+                            if ui.selectable_label(false, n).clicked() {
+                                chosen = Some(*a);
+                            }
+                        }
                     }
                 }
                 if ui.input(|i| i.key_pressed(Key::Enter)) {
-                    chosen = list.first().map(|l| l.1);
+                    chosen = list.first().map(|l| l.1).filter(|a| gate.block(*a).is_none());
                 }
                 if ui.input(|i| i.key_pressed(Key::Escape)) {
                     close = true;
@@ -6203,13 +6388,22 @@ ui.menu_button("⚙", |ui| {
         // el constructor de flujos tiene sus propias teclas; las del mapa no deben actuar debajo de
         // él
         let flows = self.tab == FLOWS_TAB && !self.backstage;
+        // Esc cancela primero el gesto en curso, luego la herramienta y por último la selección; se
+        // mira antes de que las teclas de edición limpien sus borradores
+        let esc_gesture = !self.dig_draft.is_empty()
+            || !self.profile_clicks.is_empty()
+            || !self.measure.is_empty()
+            || !self.ed.draft.is_empty()
+            || !self.ed.pdraft.is_empty()
+            || !self.ed.ops.is_empty();
         if !flows {
             self.edit_keys(ctx);
             self.vector_keys(ctx);
         }
-        let (ctrl, pressed): (bool, Vec<Key>) = ctx.input(|i| {
+        let (ctrl, shift, pressed): (bool, bool, Vec<Key>) = ctx.input(|i| {
             (
                 i.modifiers.command,
+                i.modifiers.shift,
                 [
                     Key::Q,
                     Key::W,
@@ -6220,6 +6414,7 @@ ui.menu_button("⚙", |ui| {
                     Key::F,
                     Key::N,
                     Key::O,
+                    Key::S,
                     Key::K,
                     Key::Plus,
                     Key::Equals,
@@ -6246,6 +6441,10 @@ ui.menu_button("⚙", |ui| {
             }
             match (k, ctrl) {
                 (Key::O, true) => self.act(ctx, Action::Open),
+                (Key::S, true) => {
+                    let a = if shift { Action::SaveProjectAs } else { Action::SaveProject };
+                    self.act(ctx, a)
+                }
                 (Key::K, true) => self.palette = Some(String::new()),
                 (Key::Q, false) => self.act(ctx, Action::Nav(Nav::Query)),
                 (Key::W, false) => self.act(ctx, Action::Nav(Nav::Measure)),
@@ -6276,6 +6475,13 @@ ui.menu_button("⚙", |ui| {
                     self.dig_draft.clear();
                     self.profile_clicks.clear();
                     self.measure.clear();
+                    if !esc_gesture && !flows {
+                        if self.nav != Nav::Zoom {
+                            self.act(ctx, Action::Nav(Nav::Zoom));
+                        } else if let Some(v) = self.active_vec_mut() {
+                            v.selected.clear();
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -6386,6 +6592,9 @@ impl eframe::App for App {
         self.header(ui, &ctx);
         self.ribbon(ui, &ctx);
         self.status_bar(ui);
+        if !self.backstage {
+            self.crs_banner(ui);
+        }
         if self.backstage {
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
                 self.backstage = false;
@@ -6465,19 +6674,23 @@ impl eframe::App for App {
             self.log(m);
             self.show_log = true;
         }
+        self.toast_area(&ctx);
         if let Some(msg) = self.notice.clone() {
+            // un error o una advertencia: no tapa el mapa ni bloquea nada y se queda hasta que se
+            // cierra
             let mut close = false;
-            egui::Window::new("Aviso")
-                .collapsible(false)
-                .resizable(false)
-                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-                .fixed_size([380.0, 0.0])
+            egui::Area::new(egui::Id::new("notice"))
+                .anchor(Align2::RIGHT_BOTTOM, [-14.0, -34.0])
+                .order(egui::Order::Foreground)
                 .show(&ctx, |ui| {
-                    ui.label(&msg);
-                    ui.add_space(6.0);
-                    if ui.button("Entendido").clicked() {
-                        close = true;
-                    }
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.set_max_width(380.0);
+                        ui.label(&msg);
+                        ui.add_space(4.0);
+                        if ui.button("Entendido").clicked() {
+                            close = true;
+                        }
+                    });
                 });
             if close {
                 self.notice = None;
@@ -6491,7 +6704,6 @@ impl eframe::App for App {
         self.splat_window(&ctx);
         self.web_dialog(&ctx);
         self.sql_window(&ctx);
-        self.crs_window(&ctx);
         self.view_crs_window(&ctx);
         self.rs_window(&ctx);
         self.raster_tools_window(&ctx);

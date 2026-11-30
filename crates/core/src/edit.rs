@@ -781,6 +781,16 @@ impl Session {
             + 1
     }
 
+    /// Si hay alguna edición que deshacer.
+    pub fn can_undo(&self) -> bool {
+        !self.edits.is_empty()
+    }
+
+    /// Si hay alguna edición deshecha que rehacer.
+    pub fn can_redo(&self) -> bool {
+        !self.undone.is_empty()
+    }
+
     /// Deshace la última edición y, si era de un grupo, todo el grupo.
     pub fn undo(&mut self, s: &mut PointStore) -> bool {
         let Some(e) = self.edits.pop() else {

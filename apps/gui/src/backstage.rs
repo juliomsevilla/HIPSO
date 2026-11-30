@@ -619,6 +619,8 @@ fn shortcuts(ui: &mut egui::Ui) {
             .show(ui, |ui| {
                 for (k, d) in [
                     ("Ctrl+O", "Abrir nubes"),
+                    ("Ctrl+S", "Guardar el proyecto"),
+                    ("Ctrl+Mayús+S", "Guardar el proyecto como…"),
                     ("Ctrl+K", "Buscar comando"),
                     ("F1", "Manual"),
                     ("Z / X", "Zoom / desplazar"),
@@ -629,10 +631,11 @@ fn shortcuts(ui: &mut egui::Ui) {
                     ("Flechas", "Mover el perfil"),
                     ("Clic / clic derecho", "Zoom: acerca ×2 / aleja"),
                     ("Arrastrar · rueda", "Zoom: ventana / continuo"),
-                    ("Botón central", "Zoom anterior"),
+                    ("Botón central", "Zoom anterior (clic) / desplazar (arrastrar)"),
+                    ("Espacio + arrastrar", "Desplazar el mapa sin cambiar de herramienta"),
                     ("Ctrl+Z / Ctrl+Y", "Deshacer / rehacer (edición)"),
                     ("Ctrl+A / Ctrl+I", "Seleccionar todo / invertir"),
-                    ("Esc", "Quitar la selección"),
+                    ("Esc", "Cancelar el gesto; después, la herramienta; después, la selección"),
                     ("Supr", "Eliminar los puntos seleccionados"),
                     ("Mayús", "Selección: añadir"),
                     ("Alt", "Selección: restar"),

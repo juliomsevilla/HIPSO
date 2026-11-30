@@ -142,9 +142,18 @@ fn list(ui: &mut Ui, t: &Tokens, current: ColorBy) -> Option<ColorBy> {
 
 /// El botón grande «Color» con la lista de modos desplegable. En el menú emergente de un grupo
 /// plegado la lista es un submenú. Devuelve el modo elegido.
-pub fn button(ui: &mut Ui, ctx: &egui::Context, t: &Tokens, current: ColorBy) -> Option<ColorBy> {
+pub fn button(ui: &mut Ui, ctx: &egui::Context, t: &Tokens, current: ColorBy, enabled: bool) -> Option<ColorBy> {
     let m = mode(current);
     let mut chosen = None;
+    if !enabled {
+        // sin nube no hay nada que colorear: se ve atenuado y dice por qué
+        ui.add_enabled_ui(false, |ui| {
+            ribbon::big_button_body(ui, t, m.icon, &format!("Color\n{} ▾", short(m.name)), false)
+        })
+        .inner
+        .on_disabled_hover_text("Carga una nube de puntos para usar esta orden.");
+        return None;
+    }
     if ribbon::in_folded_popup(ctx) {
         ui.menu_button(format!("Color: {}  ▾", m.name), |ui| {
             if let Some(c) = list(ui, t, current) {

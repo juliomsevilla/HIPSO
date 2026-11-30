@@ -27,13 +27,21 @@ fn text(p: &Path) -> String {
 }
 
 impl App {
-    pub fn save_project(&mut self) {
-        let Some(file) = crate::prefs::dialog()
-            .add_filter(format!("Proyecto de {}", crate::brand::NAME), &[EXT])
-            .set_file_name(format!("proyecto.{EXT}"))
-            .save_file()
-        else {
-            return;
+    /// Guarda el proyecto. Con `ask` o sin archivo conocido pide dónde; si no, reescribe el que se
+    /// abrió o se guardó antes.
+    pub fn save_project(&mut self, ask: bool) {
+        let file = match self.project_file.clone().filter(|_| !ask) {
+            Some(f) => f,
+            None => {
+                let Some(f) = crate::prefs::dialog()
+                    .add_filter(format!("Proyecto de {}", crate::brand::NAME), &[EXT])
+                    .set_file_name(format!("proyecto.{EXT}"))
+                    .save_file()
+                else {
+                    return;
+                };
+                f
+            }
         };
         // en el orden de dibujo, que es el que se recupera al abrirlo
         let clouds: Vec<String> = self.cloud_stack().into_iter().map(|k| text(&self.clouds[k])).collect();
@@ -134,7 +142,10 @@ impl App {
             given.join(",")
         );
         match hipso_core::paths::write_atomic(&file, body) {
-            Ok(()) => self.log(format!("Proyecto guardado: {}", file.display())),
+            Ok(()) => {
+                self.log(format!("Proyecto guardado: {}", file.display()));
+                self.project_file = Some(file);
+            }
             Err(e) => self.log(format!("No se pudo guardar el proyecto: {e}")),
         }
     }
@@ -162,6 +173,11 @@ impl App {
             Ok(_) => return self.log("Ese archivo no es un proyecto de este programa."),
             Err(e) => return self.log(format!("No se pudo leer el proyecto: {e}")),
         };
+        // un proyecto con la extensión anterior se lee, pero nunca se reescribe: Ctrl+S pedirá archivo
+        self.project_file = file
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(EXT))
+            .then(|| file.to_path_buf());
         let nums = |k: &str| -> Vec<f64> {
             j.get(k)
                 .and_then(Json::as_array)

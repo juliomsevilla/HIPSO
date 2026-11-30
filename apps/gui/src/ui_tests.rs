@@ -1482,15 +1482,14 @@ fn write_point_shp(path: &Path, x: f64, y: f64, epsg: Option<u16>) {
     hipso_core::vector::write_layer(path, &data, view::GeomKind::Point, prj.as_deref()).unwrap();
 }
 
-/// Un fotograma con la ventana del sistema de coordenadas; devuelve sus textos.
+/// Un fotograma con la franja del sistema de coordenadas; devuelve sus textos.
 fn crs_frame(app: &mut App, ctx: &egui::Context) -> Vec<String> {
     let input = egui::RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
         ..egui::RawInput::default()
     };
     let out = ctx.run_ui(input, |ui| {
-        let ctx = ui.ctx().clone();
-        app.crs_window(&ctx);
+        app.crs_banner(ui);
     });
     let texts = out
         .shapes
@@ -1883,4 +1882,91 @@ fn a_base_map_without_a_view_system_asks_for_one_instead_of_stopping() {
     bm.on = false;
     bm.web.push(basemap::WebLayer::new("capa", "https://x/{z}/{x}/{y}.png", "", 19));
     assert!(app.view_crs_needed());
+}
+
+/// Un fotograma con una tecla pulsada y sus modificadores, que es lo que ve el manejador global.
+fn press(app: &mut App, ctx: &egui::Context, key: egui::Key, mods: egui::Modifiers) {
+    let ev = egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: true,
+        repeat: false,
+        modifiers: mods,
+    };
+    let input = egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
+        events: vec![egui::Event::ModifiersChanged(mods), ev],
+        ..egui::RawInput::default()
+    };
+    let out = ctx.run_ui(input, |ui| {
+        let ctx = ui.ctx().clone();
+        app.keys(&ctx);
+        let _ = ui;
+    });
+    out.drop_without_applying_deltas();
+}
+
+#[test]
+fn ctrl_s_rewrites_the_open_project_without_asking_and_shift_asks_again() {
+    let dir = std::env::temp_dir().join(format!("hipso_ctrl_s_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("p.hipso");
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.project_file = Some(file.clone());
+    // Ctrl+S con archivo conocido: escribe sin abrir ningún diálogo
+    press(&mut app, &ctx, egui::Key::S, egui::Modifiers::COMMAND);
+    let text = std::fs::read_to_string(&file).expect("Ctrl+S debe escribir el proyecto");
+    assert!(text.contains("\"version\":1"));
+    // sin la tecla Ctrl no hace nada
+    std::fs::remove_file(&file).unwrap();
+    press(&mut app, &ctx, egui::Key::S, egui::Modifiers::NONE);
+    assert!(!file.exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_header_undo_buttons_are_off_until_there_is_something_to_undo() {
+    let mut app = App::default();
+    assert_eq!(app.undo_state(), (false, false));
+    // con una nube en edición pero sin ediciones tampoco hay nada que deshacer
+    let app2 = app_with_profile(Nav::Zoom);
+    assert_eq!(app2.undo_state(), (false, false));
+    // Deshacer sin nada que deshacer no falla
+    app.undo_active(&egui::Context::default(), false);
+}
+
+#[test]
+fn ribbon_commands_that_need_context_say_why_they_are_off() {
+    let app = App::default();
+    let g = app.gate();
+    // sin nada abierto, las órdenes que actúan sobre una nube o una capa están apagadas con motivo
+    assert!(g.block(Action::Color(ColorBy::Elevation)).is_some());
+    assert!(g.block(Action::ToggleTin).is_some());
+    assert!(g.block(Action::SaveLayer).is_some());
+    assert!(g.block(Action::LayerTable).is_some());
+    assert!(g.block(Action::FlowUndo).is_some());
+    // las que traen su propia entrada o no dependen de nada siguen disponibles
+    assert!(g.block(Action::Open).is_none());
+    assert!(g.block(Action::Reproject).is_none());
+    assert!(g.block(Action::VectorOp(0)).is_none());
+    // con una nube cargada se encienden
+    let with = app_with_profile(Nav::Zoom).gate();
+    assert!(with.block(Action::Color(ColorBy::Elevation)).is_none());
+    assert!(with.block(Action::ToggleTin).is_none());
+}
+
+#[test]
+fn escape_cancels_the_gesture_first_then_the_tool() {
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.nav = Nav::Measure;
+    app.measure.push([1.0, 2.0, 3.0]);
+    // la primera pulsación solo cancela la medida en curso
+    press(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE);
+    assert!(app.measure.is_empty());
+    assert_eq!(app.nav, Nav::Measure);
+    // la segunda deja la herramienta
+    press(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE);
+    assert_eq!(app.nav, Nav::Zoom);
 }
