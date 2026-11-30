@@ -97,9 +97,9 @@ El botón naranja abre una vista a pantalla completa con cinco páginas. La pág
 
 ### 4.3 Pestaña Archivo
 
-La pestaña *Archivo* tiene cuatro grupos: *Archivo*, que gestiona qué está abierto, *Mapa*, que define el mapa en el que se trabaja, *Análisis*, que abre la exploración de datos, e *Interfaz*, que gobierna el aspecto.
+La pestaña *Archivo* tiene cinco grupos: *Proyecto*, que guarda y abre el trabajo, *Archivos*, que gestiona qué datos están abiertos y define el mapa en el que se trabaja, *Análisis*, que abre la exploración de datos, *Asistente*, que abre el asistente de IA, e *Interfaz*, que gobierna el aspecto.
 
-#### Archivo → Archivo
+#### Archivo → Proyecto
 
 ##### Guardar proyecto
 
@@ -108,6 +108,14 @@ Escribe un archivo `.hipso` con lo que hay abierto. Un proyecto recuerda qué nu
 ##### Abrir proyecto
 
 Cierra lo que hubiera abierto y carga lo del proyecto elegido. Los proyectos `.elp` de versiones anteriores se siguen abriendo, pero se guardan siempre como `.hipso`.
+
+##### Guardar como…
+
+Es el botón pequeño junto a *Guardar proyecto*, y hace lo mismo que Ctrl+Mayús+S: pide siempre un archivo nuevo, de modo que el proyecto anterior queda como estaba y el abierto pasa a ser el nuevo.
+
+Bajo el botón, tres líneas dicen qué proyecto hay abierto: su nombre (o «Proyecto sin guardar»), cuántas nubes y capas lleva y el sistema del mapa. Al pasar el ratón por el nombre se ve la ruta completa. El nombre del proyecto aparece también en el título de la ventana, como el de un documento, y sirve para saber qué archivo reescribirá Ctrl+S antes de pulsarlo.
+
+#### Archivo → Archivos
 
 ##### Añadir nubes y capas
 
@@ -139,7 +147,7 @@ También se abre con el botón derecho sobre *Mapa* en el panel *Contenido* (*Ca
 
 ##### Recientes
 
-Menú con los diez últimos archivos abiertos. Pulsar uno lo vuelve a abrir, y *Vaciar la lista* los olvida. Está desactivado mientras no se haya abierto ninguno.
+Menú con los diez últimos archivos abiertos o guardados, con los proyectos `.hipso` primero, bajo el rótulo *Proyectos*, y el resto de datos después, bajo *Archivos*. Un proyecto guardado entra en la lista igual que uno abierto. Pulsar uno lo vuelve a abrir, y *Vaciar la lista* los olvida. Está desactivado mientras no se haya abierto ninguno.
 
 ##### Cerrar todo
 
@@ -2295,7 +2303,7 @@ Las líneas de vuelo dejan puntos muy juntos a lo largo de la pasada y muy separ
 
 #### Mapa base
 
-Se carga desde la primera pestaña, *Mapas base*, de la ventana de servicios web (*Archivo → Archivo → Servicio web*): cada fuente tiene su botón *Cargar*, y la elegida sustituye a la anterior. Pasa a ser la última fila del panel *Contenido*, con su casilla para encenderlo y apagarlo y un botón para quitarlo. Es un mapa de fondo que queda siempre bajo todas las capas, colocado en el sistema de coordenadas de la vista, por lo que este debe estar definido: lo declara alguno de los archivos cargados o se escribe en la franja *Sistema de coordenadas*. Las fuentes que trae el programa son OpenStreetMap (mundial), la ortofoto PNOA y el mapa base del IGN (ambos de España) y las composiciones recientes de Sentinel-2 en color natural y en infrarrojo color (mundiales); para otro servidor de teselas con una dirección del tipo `https://…/{z}/{x}/{y}.png` sirve la pestaña *Teselas XYZ*, que lo añade como capa de servicio web. A continuación se listan otros ejemplos:
+Se carga desde la primera pestaña, *Mapas base*, de la ventana de servicios web (*Archivo → Archivos → Servicio web*): cada fuente tiene su botón *Cargar*, y la elegida sustituye a la anterior. Pasa a ser la última fila del panel *Contenido*, con su casilla para encenderlo y apagarlo y un botón para quitarlo. Es un mapa de fondo que queda siempre bajo todas las capas, colocado en el sistema de coordenadas de la vista, por lo que este debe estar definido: lo declara alguno de los archivos cargados o se escribe en la franja *Sistema de coordenadas*. Las fuentes que trae el programa son OpenStreetMap (mundial), la ortofoto PNOA y el mapa base del IGN (ambos de España) y las composiciones recientes de Sentinel-2 en color natural y en infrarrojo color (mundiales); para otro servidor de teselas con una dirección del tipo `https://…/{z}/{x}/{y}.png` sirve la pestaña *Teselas XYZ*, que lo añade como capa de servicio web. A continuación se listan otros ejemplos:
 
 1. OpenStreetMap
 • Estándar: http://a.tile.openstreetmap.org/{z}/{x}/{y}.png
@@ -2321,7 +2329,7 @@ Las teselas se descargan en segundo plano de los servidores del proveedor (con e
 
 #### Servicios web
 
-Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes de mapa pedidas por zona), WMTS (teselas ya hechas), WFS (elementos vectoriales) y teselas XYZ con una dirección propia. Se añaden con *Archivo → Archivo → Servicio web*. La ventana pide solo la dirección del servicio; HIPSO le pide sus capacidades (`GetCapabilities`), reconoce si es WMS, WMTS o WFS y lista lo que ofrece. Las normas que se siguen son el WMS 1.1.1 y 1.3.0 (OGC 06-042), el WMTS 1.0.0 (OGC 07-057r7) y el WFS 1.1.0 y 2.0 (OGC 09-025r2).
+Además del mapa base hay capas de servicios de mapas en la red: WMS (imágenes de mapa pedidas por zona), WMTS (teselas ya hechas), WFS (elementos vectoriales) y teselas XYZ con una dirección propia. Se añaden con *Archivo → Archivos → Servicio web*. La ventana pide solo la dirección del servicio; HIPSO le pide sus capacidades (`GetCapabilities`), reconoce si es WMS, WMTS o WFS y lista lo que ofrece. Las normas que se siguen son el WMS 1.1.1 y 1.3.0 (OGC 06-042), el WMTS 1.0.0 (OGC 07-057r7) y el WFS 1.1.0 y 2.0 (OGC 09-025r2).
 
 | Control | Qué hace |
 |---|---|
@@ -3815,7 +3823,7 @@ La simbología puede ser de color único, por categorías (cada valor tiene su b
 
 #### Nueva capa
 
-*Archivo → Archivo → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Digitalizar* (apartado 9.3), y se guarda como shapefile, GeoJSON o GeoPackage, según la extensión que se elija, con la proyección de la nube.
+*Archivo → Archivos → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Digitalizar* (apartado 9.3), y se guarda como shapefile, GeoJSON o GeoPackage, según la extensión que se elija, con la proyección de la nube.
 
 #### Crear malla
 

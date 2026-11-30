@@ -1536,7 +1536,7 @@ Celdas de un ráster a polígonos: un cuadrado por cada celda con valor, con el 
 
 Lista lo que ofrece un servicio web WMS, WMTS o WFS (capas, sistemas de coordenadas y formatos)
 
-**En la interfaz:** Archivo → Archivo → Servicio web (lista las capas de un servicio). El método se explica en el apartado 9.1.
+**En la interfaz:** Archivo → Archivos → Servicio web (lista las capas de un servicio). El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1546,7 +1546,7 @@ Lista lo que ofrece un servicio web WMS, WMTS o WFS (capas, sistemas de coordena
 
 Descarga elementos de un servicio WFS como una capa GeoJSON (en longitud y latitud, o GML convertido)
 
-**En la interfaz:** Archivo → Archivo → Servicio web (descarga los elementos de un WFS). El método se explica en el apartado 9.1.
+**En la interfaz:** Archivo → Archivos → Servicio web (descarga los elementos de un WFS). El método se explica en el apartado 9.1.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
