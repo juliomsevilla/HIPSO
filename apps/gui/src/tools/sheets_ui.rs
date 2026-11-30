@@ -464,7 +464,19 @@ impl Tools {
                 ),
             );
         }
-        self.formats_row(ui);
+        ui.horizontal(|ui| {
+            ui.label("Formato de salida");
+            ui.checkbox(&mut self.metrics_raster, "Ráster multibanda (GeoTIFF)").on_hover_text(
+                "Una banda por métrica, con su nombre como descripción de la banda: cada celda es un píxel y cada métrica una variable, listo para un modelo de aprendizaje automático. Con intensidad, estratos y estructura, también suma sus bandas.",
+            );
+            if !self.metrics_raster {
+                ui.checkbox(&mut self.fmt_vector, "Vectorial (shapefile)");
+                ui.checkbox(&mut self.fmt_csv, "CSV").on_hover_text("Más rápido y ligero en procesos muy grandes");
+                if !self.fmt_vector && !self.fmt_csv {
+                    self.fmt_vector = true;
+                }
+            }
+        });
         num(ui, "Celda", &mut self.mp.cell, 1.0..=1000.0, 0.5);
         num(
             ui,
@@ -1029,8 +1041,9 @@ impl Tools {
                     return None;
                 }
                 let tag = format!("metricas_{}m", paths::num(self.mp.cell));
+                let raster = self.metrics_raster;
                 let formats = self.formats();
-                let outs = names(&tag, "shp");
+                let outs = names(&tag, if raster { "tif" } else { "shp" });
                 let base = jobs::MetricsJob {
                     input: PathBuf::new(),
                     dtm: PathBuf::new(),
@@ -1044,7 +1057,9 @@ impl Tools {
                 let mut show = Vec::new();
                 for o in outs.values() {
                     outputs.push(o.clone());
-                    if formats.vector {
+                    if raster {
+                        show.push(o.clone());
+                    } else if formats.vector {
                         show.push(paths::swap_ext(o, "shp"));
                         for (on, suffix) in [
                             (self.intensity, "intensity"),

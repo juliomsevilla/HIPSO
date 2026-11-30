@@ -440,6 +440,14 @@ pub fn metrics_with(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
 
 fn metrics_run(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
     paths::ensure_parent(&j.output)?;
+    // una salida `.tif` es un ráster multibanda: una banda por métrica, listo para un modelo de
+    // aprendizaje automático
+    if j.output
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"))
+    {
+        return metrics_raster(j, ctx);
+    }
     let f = j.formats.fixed();
     let csv_main = paths::swap_ext(&j.output, "csv");
     if !f.vector {
@@ -509,6 +517,45 @@ fn metrics_run(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
         }
     }
     Ok(format!("{summary}\n  shapefiles: {}", files.join(", ")))
+}
+
+/// Las métricas de cada celda como un GeoTIFF multibanda. Las tablas intermedias (elevación y, si se
+/// piden, intensidad, estratos y estructura) se borran al terminar: sus columnas son las bandas.
+fn metrics_raster(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
+    let main = paths::swap_ext(&j.output, "tmp.csv");
+    let tmp_job = MetricsJob {
+        output: main.clone(),
+        ..j.clone()
+    };
+    let mut texts = vec![main.clone()];
+    for (flag, suffix) in [
+        (j.intensity, "intensity"),
+        (j.strata, "strata"),
+        (j.params.structure.is_some(), "estructura"),
+    ] {
+        if flag {
+            texts.push(tmp_job.sibling(suffix));
+        }
+    }
+    let result = metrics_csv(&tmp_job, &main, ctx).and_then(|summary| {
+        let epsg = Reader::open(&j.input).ok().and_then(|r| r.header.epsg);
+        let refs: Vec<&std::path::Path> = texts.iter().map(|t| t.as_path()).collect();
+        let rep = crate::cellraster::metrics_to_raster(&refs, &j.output, j.params.cell, epsg)?;
+        Ok(format!(
+            "{}\n  ráster de {} bandas, {} x {} celdas de {} m ({} con métricas): {}",
+            summary.replace(&main.display().to_string(), &j.output.display().to_string()),
+            rep.bands,
+            rep.cols,
+            rep.rows,
+            paths::num(j.params.cell),
+            rep.filled,
+            j.output.display()
+        ))
+    });
+    for t in &texts {
+        let _ = std::fs::remove_file(t);
+    }
+    result
 }
 
 fn metrics_csv(j: &MetricsJob, output: &std::path::Path, ctx: &MetricsContext) -> Result<String> {

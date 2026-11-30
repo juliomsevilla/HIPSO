@@ -510,3 +510,71 @@ fn the_highest_point_surface_only_needs_neighbours_to_fill_holes() -> Result<()>
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+/// Las métricas con salida `.tif` son un ráster multibanda cuyas bandas son las columnas de la
+/// tabla de texto de la misma ejecución: mismos valores, en la misma celda, y con sus nombres.
+#[test]
+fn metrics_to_a_tif_are_the_csv_columns_as_named_bands() -> Result<()> {
+    use hipso_core::jobs::{MetricsJob, metrics};
+    use hipso_core::metrics::MetricParams;
+    use hipso_core::paths::Formats;
+    let dir = std::env::temp_dir().join(format!("hipso_mtif_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let f = write_las_with("mtif_las", &lattice(0.0, 60.0), |_| (1, 0))?;
+    let las = dir.join("hoja.las");
+    std::fs::rename(&f, &las)?;
+    let mut dtm = Grid::new(-10.0, -10.0, 1.0, 90, 70)?;
+    dtm.data.iter_mut().for_each(|v| *v = 0.0);
+    let dtm_path = dir.join("mdt.tif");
+    dtm.write_tiff(&dtm_path, None)?;
+    let job = |output: PathBuf, formats: Formats| MetricsJob {
+        input: las.clone(),
+        dtm: dtm_path.clone(),
+        output,
+        params: MetricParams { cell: 10.0, ..MetricParams::default() },
+        intensity: true,
+        strata: false,
+        formats,
+    };
+    let csv = dir.join("m.csv");
+    metrics(&job(csv.clone(), Formats { vector: false, csv: true }))?;
+    let tif = dir.join("m.tif");
+    let summary = metrics(&job(tif.clone(), Formats::default()))?;
+    assert!(summary.contains("bandas"), "{summary}");
+    // las tablas intermedias no quedan en la carpeta
+    assert!(!dir.join("m.tmp.csv").exists() && !dir.join("m_intensity.tmp.csv").exists());
+
+    let text = std::fs::read_to_string(&csv)?;
+    let mut lines = text.lines();
+    let header: Vec<&str> = lines.next().unwrap_or("").split(',').collect();
+    let at = |n: &str| header.iter().position(|h| *h == n).unwrap_or(usize::MAX);
+    let (ir, ic, ic_total, ic_mean) = (at("row"), at("col"), at("Total return count"), at("Elev mean"));
+    let mut dec = tiff::decoder::Decoder::new(std::io::BufReader::new(std::fs::File::open(&tif)?))
+        .map_err(|e| hipso_core::Error::Param(e.to_string()))?;
+    let (w, _h) = dec.dimensions().map_err(|e| hipso_core::Error::Param(e.to_string()))?;
+    let meta = dec
+        .get_tag_ascii_string(tiff::tags::Tag::Unknown(42112))
+        .map_err(|e| hipso_core::Error::Param(e.to_string()))?;
+    // el nombre de cada banda es el de su columna, y la intensidad llega como bandas de más
+    assert!(meta.contains("Total return count") && meta.contains("Elev mean"), "{meta}");
+    assert!(meta.matches("role=\"description\"").count() > header.len() - 5, "{meta}");
+    let nb = meta.matches("role=\"description\"").count();
+    let tiff::decoder::DecodingResult::F32(v) = dec.read_image().map_err(|e| hipso_core::Error::Param(e.to_string()))? else {
+        return Err(hipso_core::Error::Param("se esperaban muestras f32".into()));
+    };
+    // la banda k de la columna `Total return count` es la posición de esa columna sin las de sitio
+    let band_of = |col: usize| col - 4;
+    let mut checked = 0;
+    for l in lines {
+        let r: Vec<&str> = l.split(',').collect();
+        let (row, col): (usize, usize) = (r[ir].parse().unwrap_or(0), r[ic].parse().unwrap_or(0));
+        let px = (row * w as usize + col) * nb;
+        let (total, mean): (f32, f32) = (r[ic_total].parse().unwrap_or(f32::NAN), r[ic_mean].parse().unwrap_or(f32::NAN));
+        assert_eq!(v[px + band_of(ic_total)], total, "celda ({row},{col})");
+        assert!((v[px + band_of(ic_mean)] - mean).abs() < 1e-4, "celda ({row},{col})");
+        checked += 1;
+    }
+    assert!(checked > 10, "{checked}");
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

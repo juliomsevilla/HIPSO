@@ -54,6 +54,9 @@ pub struct Spec {
     pub nearest: bool,
     /// Escribe BigTIFF aunque el archivo sea pequeño (se usa por encima de 4 GB de todos modos).
     pub bigtiff: bool,
+    /// El nombre de cada banda (vacío: sin nombres). Se escribe como descripción de banda, que es
+    /// lo que leen GDAL, QGIS y `rasterio`, de modo que un ráster multibanda dice qué es cada banda.
+    pub band_names: Vec<String>,
 }
 
 impl Spec {
@@ -519,6 +522,11 @@ fn ifd_entries(d: &[u8], big: bool) -> u64 {
     }
 }
 
+/// El texto con los caracteres que XML reserva sustituidos.
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
 /// El directorio del nivel `k` escrito en `at`: entradas, un desplazamiento «siguiente» a cero
 /// (fijado después) y luego los valores que no caben en sus entradas.
 #[allow(clippy::too_many_arguments)]
@@ -579,6 +587,22 @@ fn directory(
             keys.extend([3072, 0, 1, code]);
         }
         e.push(shorts(34735, &keys));
+        if !spec.band_names.is_empty() {
+            let mut xml = String::from("<GDALMetadata>\n");
+            for (i, n) in spec.band_names.iter().enumerate() {
+                xml.push_str(&format!(
+                    "  <Item name=\"DESCRIPTION\" sample=\"{i}\" role=\"description\">{}</Item>\n",
+                    xml_escape(n)
+                ));
+            }
+            xml.push_str("</GDALMetadata>\0");
+            e.push(Entry {
+                tag: 42112,
+                kind: 2,
+                count: xml.len() as u64,
+                data: xml.into_bytes(),
+            });
+        }
     }
     let nodata = format!("{}\0", spec.nodata);
     e.push(Entry {
@@ -650,6 +674,7 @@ mod tests {
             compression: c,
             nearest: false,
             bigtiff: false,
+            band_names: Vec::new(),
         }
     }
 

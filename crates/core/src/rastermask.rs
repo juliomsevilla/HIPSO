@@ -174,6 +174,7 @@ pub fn clip(job: &MaskJob) -> Result<String> {
             .unwrap_or_else(|| crate::tiled::auto_compression(dtype, nb)),
         nearest: nb == 1 && dtype != Dtype::F32,
         bigtiff: false,
+        band_names: Vec::new(),
     };
     crate::paths::ensure_parent(&job.output)?;
     crate::progress::begin(orows as u64);

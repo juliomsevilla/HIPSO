@@ -4186,6 +4186,12 @@ enum Cmd {
         /// nombre de la salida)
         #[arg(long, value_enum)]
         format: Option<FormatArg>,
+        /// Escribe las métricas como un ráster multibanda (GeoTIFF): una banda por métrica, con su
+        /// nombre como descripción de la banda, para llevarlas a un modelo de aprendizaje
+        /// automático. Con --intensity, --strata y --structure las suman como bandas. Una salida
+        /// .tif lo activa por sí sola
+        #[arg(long)]
+        raster: bool,
     },
 }
 
@@ -7930,12 +7936,24 @@ fn run(cmd: Cmd) -> Result<()> {
             cbh_floor,
             cbh_share,
             format,
+            raster,
         } => {
             let output = single_output(output, inputs.len())?;
             check_dtms(&dtm, inputs.len())?;
+            // un ráster de métricas lleva siempre la extensión .tif
+            let is_tif = |p: &Path| {
+                p.extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"))
+            };
+            let raster = raster || output.as_deref().is_some_and(is_tif);
+            let output = match output {
+                Some(o) if raster && !is_tif(&o) => Some(paths::swap_ext(&o, "tif")),
+                o => o,
+            };
             let formats = formats_of(format, output.as_deref().unwrap_or(Path::new("x.shp")));
             let tag = format!("metricas_{}m", paths::num(cell));
-            let out_for = |p: &Path| out_path(output.clone(), p, &tag, "shp");
+            let ext = if raster { "tif" } else { "shp" };
+            let out_for = |p: &Path| out_path(output.clone(), p, &tag, ext);
             let index = paths::NameIndex::new(&dtm);
             let dtm_of = |p: &Path| dtm_among(&dtm, &index, p);
             let base = jobs::MetricsJob {

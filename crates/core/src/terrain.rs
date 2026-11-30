@@ -363,6 +363,7 @@ pub(crate) fn stream(
         compression: Compression::Deflate,
         nearest: false,
         bigtiff: false,
+        band_names: Vec::new(),
     };
     let (mut lo, mut hi, mut n) = (f32::INFINITY, f32::NEG_INFINITY, 0u64);
     let started = std::time::Instant::now();

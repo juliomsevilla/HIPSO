@@ -480,6 +480,7 @@ fn write_frame(
         nearest: job.overlap == Overlap::Count
             || ((job.resample == Resample::Nearest || job.resample == Resample::Mode) && nb == 1 && dtype != Dtype::F32),
         bigtiff: job.bigtiff,
+        band_names: Vec::new(),
     };
     crate::tiled::write(&job.output, spec, step, rows_of)
 }

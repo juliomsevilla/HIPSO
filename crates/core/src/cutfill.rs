@@ -280,6 +280,7 @@ fn write_classes(
         compression: Compression::Deflate,
         nearest: true,
         bigtiff: false,
+        band_names: Vec::new(),
     };
     crate::tiled::write(path, spec, 256, |r0, r1| {
         Ok(dz.data[r0 * dz.cols..r1 * dz.cols]

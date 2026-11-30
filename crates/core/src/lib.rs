@@ -8,6 +8,7 @@ pub mod breaklines;
 pub mod buildings;
 pub mod canopygaps;
 pub mod catalog;
+pub mod cellraster;
 pub mod change;
 pub mod chm;
 pub mod classes;

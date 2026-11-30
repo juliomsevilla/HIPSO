@@ -463,6 +463,8 @@ pub struct Tools {
     /// Formatos de resultado de las tablas (métricas, árboles, métricas de parcelas).
     fmt_vector: bool,
     fmt_csv: bool,
+    /// Métricas por celda como un ráster multibanda (una banda por métrica) en lugar de capa vectorial.
+    metrics_raster: bool,
     // árboles
     tops: TopParams,
     crown: CrownParams,
@@ -577,6 +579,7 @@ impl Default for Tools {
             strata: false,
             fmt_vector: true,
             fmt_csv: false,
+            metrics_raster: false,
             tops: TopParams::default(),
             crown: CrownParams::default(),
             smooth: 0.0,
