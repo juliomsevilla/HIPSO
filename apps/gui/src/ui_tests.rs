@@ -387,7 +387,7 @@ fn the_docked_table_shows_its_toolbar_inside_the_whole_app() {
         for cs in &out.shapes {
             if let egui::epaint::Shape::Text(ts) = &cs.shape {
                 let s = ts.galley.text().to_string();
-                if s.contains("seleccionados") || s.contains("Capa 3") || s.contains("Nombre") || s.contains("Planta") {
+                if s.contains("seleccionados") || s.contains("Capa 3") || s.contains("Nombre") || s.contains("Planta") || (s.ends_with(" m") && !s.starts_with("Escala")) {
                     found.push((s, cs.clip_rect.min.y, cs.clip_rect.max.y, ts.pos.y));
                 }
             }
@@ -395,7 +395,8 @@ fn the_docked_table_shows_its_toolbar_inside_the_whole_app() {
         out.drop_without_applying_deltas();
     }
     // la barra de la tabla queda debajo de todo lo que dibuja la vista del mapa
-    let plan_bottom = found.iter().find(|f| f.0.contains("Planta")).map(|f| f.2).unwrap_or(f32::MAX);
+    // el rótulo «Planta · …» ya no se dibuja: la escala gráfica, que sí, lleva el mismo recorte que la vista
+    let plan_bottom = found.iter().find(|f| f.0.ends_with(" m") && !f.0.starts_with("Escala")).map(|f| f.2).unwrap_or(f32::MAX);
     let bar_top = found.iter().find(|f| f.0.contains("de 3 seleccionados")).map(|f| f.3).unwrap_or(0.0);
     assert!(bar_top >= plan_bottom, "la vista llega a {plan_bottom} y la barra está en {bar_top}: {found:?}");
 }

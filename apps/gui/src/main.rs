@@ -4361,7 +4361,11 @@ ui.menu_button("⚙", |ui| {
                         );
                         ui.separator();
                     }
-                    ui.label(small(format!("Herramienta: {}", self.nav.name())));
+                    // cómo se usa la herramienta, solo al pasar el ratón: no se escribe sobre el mapa
+                    let tool = ui.add(egui::Label::new(small(format!("Herramienta: {}", self.nav.name()))).sense(egui::Sense::hover()));
+                    if let Some(hint) = self.vec_tool_hint() {
+                        tool.on_hover_text(hint);
+                    }
                     ui.separator();
                     ui.label(small(format!(
                         "Escala 1 px = {:.3} m",
@@ -4622,13 +4626,8 @@ ui.menu_button("⚙", |ui| {
             Stroke::new(1.0, t.border),
             egui::StrokeKind::Inside,
         );
-        halo::text(&p, 
-            rect.left_top() + Vec2::new(8.0, 6.0),
-            Align2::LEFT_TOP,
-            title,
-            FontId::proportional(11.5),
-            t.weak,
-        );
+        // el rótulo («Planta · Zoom · RGB») no se escribe: lo que dice ya está en la barra de estado
+        let _ = title;
     }
 
     fn plan_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, rect: Rect) {
@@ -5169,16 +5168,6 @@ ui.menu_button("⚙", |ui| {
         {
             self.ident.clear();
             self.ident_web.clear();
-        }
-        let hint = self.vec_tool_hint();
-        if let Some(hint) = hint {
-            halo::text(&painter, 
-                rect.center_top() + Vec2::new(0.0, 8.0),
-                Align2::CENTER_TOP,
-                hint,
-                FontId::proportional(12.0),
-                Color32::from_rgb(255, 220, 120),
-            );
         }
         if editing::is_select(self.nav) {
             self.paint_plan_select(&painter, rect, w, h, &resp);
