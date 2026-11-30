@@ -29,7 +29,7 @@ El primero es abrir los datos. El icono de la carpeta de la cabecera (Ctrl+O), e
 
 El segundo es revisar. La nube se dibuja en la planta (y, si se elige en *Vista → Visualización → Ventanas*, también en el perfil y en 3D). La rueda del ratón acerca y aleja, el botón central desplaza y *Vista → Visualización → Color* cambia el atributo con el que se colorean los puntos. El apartado 4.4 explica cada botón de la pestaña *Vista*.
 
-El tercero es procesar. La pestaña *LiDAR* reúne las herramientas en seis grupos (*Preparar*, *Calidad*, *Superficies*, *ALS*, *TLS* e *Infraestructuras*), la pestaña *Raster* las de rásteres y la pestaña *Vectorial* las de capas vectoriales. Cada herramienta abre una ventana con sus parámetros y el botón *▶ Ejecutar*, y el apartado 4.5 y siguientes explican cada una. Para repetir un proceso sobre otra zona, la pestaña *Flujos* encadena las herramientas.
+El tercero es procesar. La pestaña *LiDAR* reúne las herramientas en seis grupos (*Preparar*, *Calidad*, *Superficies*, *ALS*, *TLS* e *Infraestructuras*), la pestaña *Ráster* las de rásteres y la pestaña *Vectorial* las de capas vectoriales. Cada herramienta abre una ventana con sus parámetros y el botón *▶ Ejecutar*, y el apartado 4.5 y siguientes explican cada una. Para repetir un proceso sobre otra zona, la pestaña *Flujos* encadena las herramientas.
 
 El cuarto es evaluar el resultado. Los resultados se guardan junto a los datos, en la carpeta de la nube de origen y con otro nombre, y se cargan solos en el visor al terminar. El primer resultado queda el primero de la lista, encima y seleccionado; una nube resultado pasa a ser la primera nube, y la original se queda cargada (si no hace falta, se quita a mano). Si un proceso produce más de 8 nubes, se cargan las 8 primeras, un aviso lo indica y el resto queda en disco.
 
@@ -43,35 +43,49 @@ Este capítulo recorre la ventana de HIPSO de arriba abajo y de izquierda a dere
 
 La ventana se compone de seis piezas, y cada una responde a una pregunta distinta. La **cabecera** (arriba) responde a qué se abre y se busca a un clic. La **cinta de opciones** (debajo) responde a qué se puede hacer, y se divide en pestañas y, dentro de cada una, en grupos. El **panel lateral** (a la izquierda) responde a qué hay cargado y cómo se dibuja. El **área de vistas** (en el centro) muestra la planta, el perfil y la vista 3D. La **barra de estado** (abajo) dice dónde está el cursor y qué proceso corre. El **Registro** (un cuadro de texto bajo las vistas, que se muestra o se oculta) conserva lo ocurrido.
 
-La cinta tiene a la izquierda el botón naranja *Inicio* y seis pestañas fijas: *Archivo*, *Vista*, *LiDAR*, *Vectorial*, *Raster* y *Flujos*. El criterio de reparto es la tarea. *Archivo* se ocupa del trabajo en sí (proyectos y archivos), *Vista* de cómo se ve, *LiDAR* de todo lo que parte de una nube de puntos, *Vectorial* y *Raster* de las capas de esos tipos y *Flujos* de encadenar herramientas. Cuando la ventana se estrecha, los grupos de la derecha se pliegan en un botón con menú, de manera que todo sigue a un clic.
+La cinta tiene a la izquierda el botón naranja *Inicio* y seis pestañas fijas: *Archivo*, *Vista*, *LiDAR*, *Vectorial*, *Ráster* y *Flujos*. El criterio de reparto es la tarea. *Archivo* se ocupa del trabajo en sí (proyectos y archivos), *Vista* de cómo se ve, *LiDAR* de todo lo que parte de una nube de puntos, *Vectorial* y *Ráster* de las capas de esos tipos y *Flujos* de encadenar herramientas. Cuando la ventana se estrecha, los grupos de la derecha se pliegan en un botón con menú, de manera que todo sigue a un clic.
 
 En la cinta hay tres clases de botón. El **botón grande** (un icono sobre la etiqueta) se reserva para lo más usado de cada grupo. El **botón pequeño** (un icono junto a la etiqueta, en columnas de hasta tres) es el resto de las herramientas. El **botón con menú** (marcado con ▾) abre una lista de herramientas emparentadas. Pasar el ratón sobre un botón muestra un texto de ayuda con lo que hace y su atajo, y el botón de una herramienta con ventana propia queda marcado mientras la ventana está abierta.
 
-Las herramientas de las pestañas *LiDAR*, *Vectorial* y *Raster* abren una ventana flotante con sus opciones y un botón para calcular. Muchas de esas ventanas se generan a partir de la orden equivalente de la línea de comandos (capítulo 14), con idénticas opciones y la misma ayuda, y cada herramienta que tiene orden es también un nodo del constructor de flujos (capítulo 13). Por eso lo que hace el botón lo hace la orden `hipso` correspondiente, con los mismos resultados. Todo trabajo largo se puede detener con *■ Detener*, y lo que se hubiera escrito a medias se borra. Mientras corre, la barra de estado y el Registro dicen cuánto falta.
+Las herramientas de las pestañas *LiDAR*, *Vectorial* y *Ráster* abren una ventana flotante con sus opciones y un botón para calcular. Muchas de esas ventanas se generan a partir de la orden equivalente de la línea de comandos (capítulo 14), con idénticas opciones y la misma ayuda, y cada herramienta que tiene orden es también un nodo del constructor de flujos (capítulo 13). Por eso lo que hace el botón lo hace la orden `hipso` correspondiente, con los mismos resultados. Todo trabajo largo se puede detener con *■ Detener*, y lo que se hubiera escrito a medias se borra. Mientras corre, la barra de estado y el Registro dicen cuánto falta.
 
-Las herramientas que usan la ventana común de las pestañas *Vectorial* y *Raster* (las que se generan a partir de la orden de la línea de comandos) pueden estar abiertas a la vez y ejecutarse a la vez, cada una en su proceso: abrir una nueva no cierra las demás ni detiene lo que corre. La ventana de la herramienta en marcha dice «Ejecutando… N s» y la última línea que escribió la orden, y al terminar dice cómo acabó. La barra de estado nombra cada herramienta en marcha con el tiempo que lleva y un botón ■ que detiene solo esa. Las herramientas con ventana propia (clasificar, MDT, terreno y otras) corren de una en una, porque comparten el estado de cancelación y de avance: mientras una corre, el botón de ejecutar de las demás está apagado y la barra de estado dice cuál es. Sí pueden correr a la vez que una de las herramientas de la ventana común. Una herramienta de la ventana común no se lanza dos veces a la vez, y cuando la capa que debe procesar ya está elegida en el mapa, la ventana se abre con ella puesta.
+Las herramientas que usan la ventana común de las pestañas *Vectorial* y *Ráster* (las que se generan a partir de la orden de la línea de comandos) pueden estar abiertas a la vez y ejecutarse a la vez, cada una en su proceso: abrir una nueva no cierra las demás ni detiene lo que corre. La ventana de la herramienta en marcha dice «Ejecutando… N s» y la última línea que escribió la orden, y al terminar dice cómo acabó. La barra de estado nombra cada herramienta en marcha con el tiempo que lleva y un botón ■ que detiene solo esa. Las herramientas con ventana propia (clasificar, MDT, terreno y otras) corren de una en una, porque comparten el estado de cancelación y de avance: mientras una corre, el botón de ejecutar de las demás está apagado y la barra de estado dice cuál es. Sí pueden correr a la vez que una de las herramientas de la ventana común. Una herramienta de la ventana común no se lanza dos veces a la vez, y cuando la capa que debe procesar ya está elegida en el mapa, la ventana se abre con ella puesta.
 
 Las herramientas de la pestaña *LiDAR* que trabajan con nubes comparten la forma de toda ventana de proceso, que se describe a continuación: primero qué hace la herramienta, después sus opciones (entre ellas *Entrada*, las nubes cargadas que procesa, una hoja cada una) y, al pie, *Guardar en* y el botón *▶ Ejecutar*, que mientras corre se convierte en *■ Detener y borrar lo parcial*. Si la ruta de salida elegida a mano ya existe, la ventana pregunta antes de sobrescribirla. Esos controles son iguales en todas las ventanas y por eso no se repiten en las tablas siguientes.
 
-**Todas las ventanas de proceso tienen la misma forma**, sea cual sea la pestaña (LiDAR, Vectorial, Raster, terreno): se abren a la derecha, bajo la cinta, con el mismo ancho, y siguen el orden en que se piensa una herramienta: se entiende, se decide, se guarda y se ejecuta. Arriba, la descripción de lo que hace; debajo, en naranja, los avisos (lo que falta, lo que no cuadra), que se quitan solos cuando se arreglan; después las entradas, cada una con *Archivo…* (o *Añadir…*, si admite varias) y *De las capas cargadas*, que ofrece las capas del mapa del tipo que toca, y los ajustes; y al pie, *Guardar en* (la carpeta de resultados; vacía, junto a la entrada) y el botón principal, relleno con el color de acento (*▶ Ejecutar*, *▶ Calcular*, *▶ Reproyectar*…), que mientras hay un proceso en marcha se desactiva y deja ver *■ Detener y borrar lo parcial* y una rueda. Los resultados se abren en el mapa al terminar. Las ventanas pequeñas de edición de una capa (*Calculadora de campos*, *Seleccionar por expresión*, *Transformar selección*, *Comprobar topología*) son cuadros de diálogo y no siguen este orden.
+**Todas las ventanas de proceso tienen la misma forma**, sea cual sea la pestaña (LiDAR, Vectorial, Ráster, terreno): se abren a la derecha, bajo la cinta, con el mismo ancho, y siguen el orden en que se piensa una herramienta: se entiende, se decide, se guarda y se ejecuta. Arriba, la descripción de lo que hace; debajo, en naranja, los avisos (lo que falta, lo que no cuadra), que se quitan solos cuando se arreglan; después las entradas, cada una con *Archivo…* (o *Añadir…*, si admite varias) y *De las capas cargadas*, que ofrece las capas del mapa del tipo que toca, y los ajustes; y al pie, *Guardar en* (la carpeta de resultados; vacía, junto a la entrada) y el botón principal, relleno con el color de acento (*▶ Ejecutar*, *▶ Calcular*, *▶ Reproyectar*…), que mientras hay un proceso en marcha se desactiva y deja ver *■ Detener y borrar lo parcial* y una rueda. Los resultados se abren en el mapa al terminar. Las ventanas pequeñas de edición de una capa (*Calculadora de campos*, *Seleccionar por expresión*, *Transformar selección*, *Comprobar topología*) son cuadros de diálogo y no siguen este orden.
+
+**Las órdenes que no se pueden usar ahora se ven atenuadas, no desaparecen.** Sin una nube cargada, por ejemplo, *TIN*, *Curvas de nivel* y *Color* salen apagados, y al pasar el ratón por encima dicen qué falta («Carga una nube de puntos para usar esta orden»). Lo mismo ocurre en el buscador de comandos. Así se sabe que la orden existe y qué hay que hacer para usarla. Las herramientas que eligen ellas mismas sus archivos de entrada, como las de proceso, no se apagan nunca, porque no dependen de lo que haya abierto.
+
+**Los avisos no interrumpen.** Al añadir una capa aparece, abajo a la derecha, una tarjeta con su nombre, cuántos elementos tiene y en qué sistema está, con tres botones: *Cambiar simbología*, *Abrir tabla* y *Zoom a la capa*. Se retira sola a los doce segundos, salvo que el puntero esté encima, y se cierra con la ×. Los errores y las advertencias salen en el mismo sitio, sin tapar el mapa, y se quedan hasta pulsar *Entendido*.
+
+**Esc cancela de menos a más.** La primera pulsación cancela el gesto en curso (una medida, un trazo, un borrador de selección), la segunda deja la herramienta y vuelve a Zoom, y la tercera quita la selección vectorial.
 
 ### 4.2 La cabecera y el botón Inicio
 
+#### Guardar (Ctrl+S)
+
+Es el primer icono de la cabecera (un disquete) y hace lo mismo que *Guardar proyecto* de la pestaña *Archivo*. Si el proyecto ya tiene archivo, porque se abrió o se guardó antes, lo reescribe sin preguntar nada. Si no lo tiene, pide dónde guardarlo. Con Ctrl+Mayús+S pide siempre un archivo nuevo, de modo que el proyecto anterior queda como estaba. Un proyecto con la extensión antigua `.elp` se abre, pero no se reescribe: al guardar se pide un archivo `.hipso`.
+
+#### Deshacer y Rehacer (Ctrl+Z y Ctrl+Y)
+
+Son el segundo y el tercer icono. Actúan donde se esté trabajando: en el constructor de flujos, si está a la vista; en la capa vectorial activa, mientras se usa una herramienta de edición vectorial; y en la nube editada. Fuera de esos casos, vuelven a la capa vectorial activa. Cuando no hay nada que deshacer o que rehacer, el icono se ve atenuado. Las teclas Ctrl+Z y Ctrl+Y siguen funcionando en cada uno de esos sitios.
+
 #### Abrir (Ctrl+O)
 
-Es el primer icono de la cabecera (una carpeta). Abre nubes de puntos (LAS y LAZ, también COPC, PLY y E57), escenas de Gaussian Splatting (PLY de 3DGS y `.splat`), rásteres, imágenes y capas vectoriales, y los añade a lo que ya está abierto. También se pueden arrastrar a la ventana, y un proyecto `.hipso` arrastrado se abre como proyecto.
+Es el cuarto icono de la cabecera (una carpeta). Abre nubes de puntos (LAS y LAZ, también COPC, PLY y E57), escenas de Gaussian Splatting (PLY de 3DGS y `.splat`), rásteres, imágenes y capas vectoriales, y los añade a lo que ya está abierto. También se pueden arrastrar a la ventana, y un proyecto `.hipso` arrastrado se abre como proyecto.
 
 #### Guardar vista PNG
 
-El segundo icono (una imagen) guarda en PNG lo que se ve en el área de vistas, con la disposición de ventanas que esté activa.
+El quinto icono (una imagen) guarda en PNG lo que se ve en el área de vistas, con la disposición de ventanas que esté activa.
 
 #### Zoom completo y Zoom anterior
 
-El tercer icono encuadra todo lo cargado, y el cuarto vuelve al encuadre anterior de la planta. Son los mismos botones que *Extensión completa* y *Zoom anterior* de la pestaña *Vista*, repetidos aquí porque se usan constantemente.
+El sexto icono encuadra todo lo cargado, y el séptimo vuelve al encuadre anterior de la planta. Son los mismos botones que *Extensión completa* y *Zoom anterior* de la pestaña *Vista*, repetidos aquí porque se usan constantemente.
 
 #### Capturar coordenadas
 
-El quinto icono (una mira) activa la herramienta *Capturar coordenadas*: queda marcado mientras está activa, y otro clic vuelve al zoom. Con ella, cada clic en la planta anota el punto (lo marca con una cruz roja numerada) y copia sus coordenadas «X Y» al portapapeles, de modo que se pegan donde haga falta. Una ventana lista lo anotado. *Mostrar en EPSG* pasa las coordenadas a otro sistema (por ejemplo, 4326 para ver longitud y latitud; vacío, el de la vista), y lo que se copia sigue ese sistema. *Copiar*, junto a cada fila, copia esa pareja; *Copiar todo* copia una tabla de tres columnas (n, x e y) separada por tabuladores, con su cabecera, lista para pegar en una hoja de cálculo; y *Vaciar* borra las marcas. Las coordenadas llevan siete decimales en un sistema geográfico (grados) y tres en los demás. Para el camino contrario, centrar el mapa en unas coordenadas, véase *Ir a coordenadas* en la barra de estado (apartado 4.9).
+El octavo icono (una mira) activa la herramienta *Capturar coordenadas*: queda marcado mientras está activa, y otro clic vuelve al zoom. Con ella, cada clic en la planta anota el punto (lo marca con una cruz roja numerada) y copia sus coordenadas «X Y» al portapapeles, de modo que se pegan donde haga falta. Una ventana lista lo anotado. *Mostrar en EPSG* pasa las coordenadas a otro sistema (por ejemplo, 4326 para ver longitud y latitud; vacío, el de la vista), y lo que se copia sigue ese sistema. *Copiar*, junto a cada fila, copia esa pareja; *Copiar todo* copia una tabla de tres columnas (n, x e y) separada por tabuladores, con su cabecera, lista para pegar en una hoja de cálculo; y *Vaciar* borra las marcas. Las coordenadas llevan siete decimales en un sistema geográfico (grados) y tres en los demás. Para el camino contrario, centrar el mapa en unas coordenadas, véase *Ir a coordenadas* en la barra de estado (apartado 4.9).
 
 #### Buscar comando (Ctrl+K)
 
@@ -89,7 +103,7 @@ La pestaña *Archivo* tiene cuatro grupos: *Archivo*, que gestiona qué está ab
 
 ##### Guardar proyecto
 
-Escribe un archivo `.hipso` con lo que hay abierto. Un proyecto recuerda qué nubes y capas están cargadas, su orden de dibujo, su visibilidad y opacidad, el encuadre de la planta, la disposición de ventanas y la orientación de la vista 3D, de manera que una sesión se retoma donde se dejó. El archivo contiene rutas, no datos: los archivos se quedan donde están, y si alguno se ha movido, solo ese deja de cargarse y el Registro lo dice. De una capa de GeoPackage recuerda también la tabla.
+Escribe un archivo `.hipso` con lo que hay abierto. Un proyecto recuerda qué nubes y capas están cargadas, su orden de dibujo, su visibilidad y opacidad, el encuadre de la planta, la disposición de ventanas y la orientación de la vista 3D, de manera que una sesión se retoma donde se dejó. El archivo contiene rutas, no datos: los archivos se quedan donde están, y si alguno se ha movido, solo ese deja de cargarse y el Registro lo dice. De una capa de GeoPackage recuerda también la tabla. Con Ctrl+S, o con el icono de la cabecera, el proyecto ya guardado se reescribe sin preguntar; Ctrl+Mayús+S pide un archivo nuevo.
 
 ##### Abrir proyecto
 
@@ -700,7 +714,7 @@ Compara los CHM de dos fechas y mide la pérdida y la ganancia de altura y de cu
 
 | Control | Qué hace |
 |---|---|
-| CHM de la primera y de la segunda fecha | Los dos modelos de alturas, que deben coincidir celda a celda (*Raster → Igualar rásteres*). |
+| CHM de la primera y de la segunda fecha | Los dos modelos de alturas, que deben coincidir celda a celda (*Ráster → Igualar rásteres*). |
 | Años entre fechas | Opcional, para las tasas anuales. |
 | Cambio mínimo | Un cambio de altura menor que este valor es ruido (1 m). |
 | Cubierta desde | Altura a partir de la cual una celda cuenta como cubierta vegetal (2 m). |
@@ -1495,11 +1509,11 @@ Opciones de la ventana (orden `hipso near`):
 | Campo a copiar | `--carry` | texto o número | ninguno | Campo de la otra capa que se copia del elemento más cercano. |
 | Distancia máxima | `--max` | texto o número | ninguno | Distancia máxima: los más lejanos quedan sin valor. |
 
-### 4.7 Pestaña Raster
+### 4.7 Pestaña Ráster
 
-La pestaña *Raster* tiene tres grupos. *Imagen* trabaja con bandas, *Geoprocesos* con los valores y la geometría de los rásteres, y *Análisis del terreno* con los modelos de elevación. Los botones grandes de cada grupo son los más comunes, y el resto va en botones pequeños o en menús. Todas las operaciones aceptan rásteres en otros sistemas de coordenadas y los pasan al de destino (apartado 4.10).
+La pestaña *Ráster* tiene tres grupos. *Imagen* trabaja con bandas, *Geoprocesos* con los valores y la geometría de los rásteres, y *Análisis del terreno* con los modelos de elevación. Los botones grandes de cada grupo son los más comunes, y el resto va en botones pequeños o en menús. Todas las operaciones aceptan rásteres en otros sistemas de coordenadas y los pasan al de destino (apartado 4.10).
 
-#### Raster → Imagen
+#### Ráster → Imagen
 
 ##### Composición de bandas
 
@@ -1566,7 +1580,7 @@ Reproyecta, recorta a la extensión y remuestrea varios rásteres sobre las celd
 
 Cada resultado se guarda junto al original como `<nombre>_alineado.tif`, sin pisar nunca uno anterior. La orden es `hipso align`.
 
-#### Raster → Geoprocesos
+#### Ráster → Geoprocesos
 
 El grupo deja a la vista *Reproyectar*, *Calculadora* y *Cortar por máscara*, y reúne el resto en tres menús: *Clases y limpieza* (*Reclasificar*, *Tamizar*, *Rellenar huecos* y *Filtro focal*), *Convertir* (*Vectorizar* y *Rasterizar*) y *Medir* (*Proximidad* y *Tabular áreas*).
 
@@ -1723,7 +1737,7 @@ Opciones de la ventana (orden `hipso tabulate`):
 | Ráster de zonas | `ZONES` | archivo o carpeta | ninguno | El ráster de zonas (clases enteras) **Obligatoria.** |
 | Ráster de clases | `--values` | archivo o carpeta | ninguno | El ráster de clases que se mide dentro de cada zona. **Obligatoria.** |
 
-#### Raster → Análisis del terreno
+#### Ráster → Análisis del terreno
 
 Seis menús reparten los productos que se derivan de un MDT (o de cualquier ráster de alturas en metros). Todos funcionan igual: se elige el MDT (un archivo o una capa cargada) y la salida, un GeoTIFF del mismo tamaño, y las celdas sin dato siguen sin dato.  La posición del ráster se toma de su cabecera, incluidos los GeoTIFF de tipo punto (aquellos cuyo anclaje es el centro del primer píxel y no su esquina), que de otro modo quedarían desplazados media celda.
 
@@ -2242,7 +2256,7 @@ La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en 
 
 #### La barra de estado
 
-Muestra, de izquierda a derecha, las coordenadas del cursor, el sistema de coordenadas de la vista (el de la nube o, sin nubes, el de la primera capa o el escrito en la ventana *Sistema de coordenadas*; con una nube que no tiene ninguno pone «sin declarar»), cuántos puntos hay en pantalla de los del archivo (con la decimación en uso), el rango de elevación, la herramienta activa, la escala con *Ir a coordenadas* a su lado y, cuando hay procesos en marcha, uno por herramienta con su avance, su tiempo y su botón ■.
+Muestra, de izquierda a derecha, las coordenadas del cursor, el sistema de coordenadas de la vista (el de la nube o, sin nubes, el de la primera capa o el escrito en la franja *Sistema de coordenadas*; con una nube que no tiene ninguno pone «sin declarar»), cuántos puntos hay en pantalla de los del archivo (con la decimación en uso), el rango de elevación, la herramienta activa (al pasar el ratón por encima explica cómo se usa, y eso es lo único que se dice de ella: el mapa no lleva rótulos escritos), lo seleccionado cuando hay algo («Selección: 12 puntos» o «Selección: 3 elementos»), la escala con *Ir a coordenadas* a su lado y, cuando hay procesos en marcha, uno por herramienta con su avance, su tiempo y su botón ■.
 
 *Ir a coordenadas* abre un cuadro con *X (o longitud)*, *Y (o latitud)* y *EPSG* (vacío, el sistema del mapa; con 4326 se escriben longitud y latitud). Se admiten la coma y el punto decimales, y en X se pueden pegar las dos coordenadas separadas por un espacio o un punto y coma. *Ir* centra la planta en ese punto sin cambiar la ampliación y lo marca; *Quitar la marca* la borra. Es el camino contrario a *Capturar coordenadas* (apartado 4.2).
 
@@ -2257,7 +2271,7 @@ Esta parte explica cómo se navega por el área de vistas y qué hace el program
 | Acercar | Rueda, o clic con la herramienta Zoom (×2) |
 | Alejar | Clic derecho con Zoom |
 | Zoom a una ventana | Arrastrar con Zoom |
-| Desplazar | Herramienta Desplazar (X) o botón central |
+| Desplazar | Herramienta Desplazar (X), botón central o Espacio pulsado mientras se arrastra (sin cambiar de herramienta) |
 | Zoom anterior | Botón central, o *Zoom anterior* |
 | Extensión completa | *Extensión completa* |
 
@@ -2281,7 +2295,7 @@ Las líneas de vuelo dejan puntos muy juntos a lo largo de la pasada y muy separ
 
 #### Mapa base
 
-Se carga desde la primera pestaña, *Mapas base*, de la ventana de servicios web (*Archivo → Archivo → Servicio web*): cada fuente tiene su botón *Cargar*, y la elegida sustituye a la anterior. Pasa a ser la última fila del panel *Contenido*, con su casilla para encenderlo y apagarlo y un botón para quitarlo. Es un mapa de fondo que queda siempre bajo todas las capas, colocado en el sistema de coordenadas de la vista, por lo que este debe estar definido: lo declara alguno de los archivos cargados o se escribe en la ventana *Sistema de coordenadas*. Las fuentes que trae el programa son OpenStreetMap (mundial), la ortofoto PNOA y el mapa base del IGN (ambos de España) y las composiciones recientes de Sentinel-2 en color natural y en infrarrojo color (mundiales); para otro servidor de teselas con una dirección del tipo `https://…/{z}/{x}/{y}.png` sirve la pestaña *Teselas XYZ*, que lo añade como capa de servicio web. A continuación se listan otros ejemplos:
+Se carga desde la primera pestaña, *Mapas base*, de la ventana de servicios web (*Archivo → Archivo → Servicio web*): cada fuente tiene su botón *Cargar*, y la elegida sustituye a la anterior. Pasa a ser la última fila del panel *Contenido*, con su casilla para encenderlo y apagarlo y un botón para quitarlo. Es un mapa de fondo que queda siempre bajo todas las capas, colocado en el sistema de coordenadas de la vista, por lo que este debe estar definido: lo declara alguno de los archivos cargados o se escribe en la franja *Sistema de coordenadas*. Las fuentes que trae el programa son OpenStreetMap (mundial), la ortofoto PNOA y el mapa base del IGN (ambos de España) y las composiciones recientes de Sentinel-2 en color natural y en infrarrojo color (mundiales); para otro servidor de teselas con una dirección del tipo `https://…/{z}/{x}/{y}.png` sirve la pestaña *Teselas XYZ*, que lo añade como capa de servicio web. A continuación se listan otros ejemplos:
 
 1. OpenStreetMap
 • Estándar: http://a.tile.openstreetmap.org/{z}/{x}/{y}.png
@@ -2332,16 +2346,16 @@ Todo lo que esté en otro sistema se pasa al de la vista al cargar, de tres mane
 
 Solo cuando hay capas en sistemas distintos, el registro avisa antes de la carga de que tardará más, y después dice qué se ha convertido y cuánto ha tardado. Una nube en coordenadas geográficas (grados) no se convierte.
 
-##### La ventana Sistema de coordenadas
+##### La franja Sistema de coordenadas
 
-Aparece cuando se carga un archivo que no declara su sistema y la vista todavía no tiene ninguno definido. Muestra los nombres de los archivos que están en ese caso y pide el código EPSG.
+Aparece, bajo la cinta, cuando se carga un archivo que no declara su sistema y la vista todavía no tiene ninguno definido. No es una ventana: no tapa el mapa ni impide trabajar, y mientras no se responde el archivo se ve, pero nunca se le asigna un sistema en silencio. Dice el nombre del archivo (y cuántos más hay en el mismo caso) y pide el código EPSG.
 
 | Control | Qué hace |
 |---|---|
 | EPSG | El código del sistema en que están los archivos. Debajo se escribe su nombre, y se avisa si el código no se reconoce. |
 | Habituales | Lista con las zonas UTM de ETRS89 y de WGS 84 de uso más frecuente en España, las geográficas de ambos y la de los mapas web (3857). |
 | Usar este sistema | Da ese sistema a los archivos mostrados y lo toma como sistema del mapa. Lo que se cargue después en otro se convierte a él. |
-| Seguir sin sistema | Deja los archivos como están. El primer archivo que se cargue después y declare un código fija el sistema del mapa. Cerrar la ventana hace lo mismo. |
+| Seguir sin sistema | Deja los archivos como están. El primer archivo que se cargue después y declare un código fija el sistema del mapa. La franja desaparece y no vuelve a preguntar por esos archivos. |
 
 La respuesta vale para la sesión y se guarda en el proyecto, de modo que al reabrirlo no se vuelve a preguntar. Los archivos no se modifican: para escribir el sistema en una nube está *LiDAR → Asignar proyección* (apartado 7.1). Las capas vectoriales que se guarden desde el programa sí llevan ese sistema.
 
@@ -2641,7 +2655,7 @@ La edición, en resumen, nunca toca el original y siempre es reversible hasta el
 
 ## 7. LiDAR
 
-La pestaña *LiDAR* reúne las herramientas que parten de una nube de puntos, en seis grupos ordenados como suelen usarse en un trabajo real: *Preparar* (*Clasificar*, *Asignar proyección*, *Exportar puntos*, *Recortar con polígonos*, *Adelgazar nube*, *Alturas sobre suelo*, *Quitar duplicados*, *Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*), *Calidad* (*Comparar nubes*, *Ajustar nubes*, *Entre pasadas*, *Líneas de vuelo*, *Densidad de Voronoi*, *Unir nubes* y *Validar MDT*), *Superficies* (*MDT*, *MDS / CHM* y *Cambio de la cubierta vegetal*), *ALS* (nubes aéreas: *Extraer muestras*, *Métricas por celda*, *Modelos lineales*, *Segmentar con CHM*, *Segmentar con puntos*, *Métricas por árbol*, *Análisis por objetos*, *Huecos del dosel* y *Métricas de vóxeles*), *TLS* (escáner terrestre: *Medición de troncos*) e *Infraestructuras* (*Corredores eléctricos*). La información de las nubes y de las demás capas está en la pestaña *Información* del panel lateral. El relieve, la hidrología, las rutas y los volúmenes están en la pestaña *Raster*, grupo *Análisis del terreno*, porque trabajan sobre cualquier MDT y no solo sobre una nube, y se describen en el apartado 8.3. El apartado 4.5 explica cada botón de la pestaña, y este capítulo, el método que hay detrás, con un apartado por grupo de la cinta y un título por herramienta. La única excepción es *Clasificar*, que por su extensión tiene apartado propio (7.2).
+La pestaña *LiDAR* reúne las herramientas que parten de una nube de puntos, en seis grupos ordenados como suelen usarse en un trabajo real: *Preparar* (*Clasificar*, *Asignar proyección*, *Exportar puntos*, *Recortar con polígonos*, *Adelgazar nube*, *Alturas sobre suelo*, *Quitar duplicados*, *Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*), *Calidad* (*Comparar nubes*, *Ajustar nubes*, *Entre pasadas*, *Líneas de vuelo*, *Densidad de Voronoi*, *Unir nubes* y *Validar MDT*), *Superficies* (*MDT*, *MDS / CHM* y *Cambio de la cubierta vegetal*), *ALS* (nubes aéreas: *Extraer muestras*, *Métricas por celda*, *Modelos lineales*, *Segmentar con CHM*, *Segmentar con puntos*, *Métricas por árbol*, *Análisis por objetos*, *Huecos del dosel* y *Métricas de vóxeles*), *TLS* (escáner terrestre: *Medición de troncos*) e *Infraestructuras* (*Corredores eléctricos*). La información de las nubes y de las demás capas está en la pestaña *Información* del panel lateral. El relieve, la hidrología, las rutas y los volúmenes están en la pestaña *Ráster*, grupo *Análisis del terreno*, porque trabajan sobre cualquier MDT y no solo sobre una nube, y se describen en el apartado 8.3. El apartado 4.5 explica cada botón de la pestaña, y este capítulo, el método que hay detrás, con un apartado por grupo de la cinta y un título por herramienta. La única excepción es *Clasificar*, que por su extensión tiene apartado propio (7.2).
 
 La cinta se adapta al ancho de la ventana. Si no caben todos los grupos, los de la derecha se pliegan en un botón grande con su nombre y una flecha (▾) que despliega sus herramientas, así que todas quedan siempre a un clic.
 
@@ -2707,7 +2721,7 @@ Se ajusta la celda (1 m por defecto; el botón *Celda automática* pone 3 veces 
 
 La intensidad se corrige antes por el ángulo de escaneo, sin pedir nada: la energía que vuelve al escáner cae con el cuadrado de la distancia, y sobre terreno llano esa distancia crece como 1 / cos(ángulo), así que cada intensidad se multiplica por 1 / cos² del ángulo (hasta 45°) y la altura de vuelo no hace falta. Es una corrección sencilla que quita el oscurecimiento de los bordes de pasada; no tiene en cuenta el relieve, el ángulo de incidencia ni la atmósfera. Con la trayectoria o la altura de vuelo, *Normalizar intensidad* es más exacta y se puede aplicar antes. Después se estira del percentil 2 al 98 de todas las hojas juntas y se guarda como imagen de 8 bits (los tonos van de 1 a 255; el 0 es «sin dato»), con la misma escala en todas las hojas para que se unan sin saltos de tono. El informe da el rango de intensidades que corresponde a esa escala. Como la imagen es de 8 bits, ya no sirve para análisis de intensidad: para eso, usa la nube.
 
-Escribe `…_intensidad_1m.tif`, y con la casilla *Unir las hojas en un mosaico* un `…_intensidad_1m_mosaico.tif` con todas las hojas; donde se solapan se toma la media de las hojas. Los rásteres de hoja también se pueden unir después con *Mosaico*, en la pestaña *Raster*. Se hace en una sola pasada y la memoria sigue al tamaño de la imagen, no al de la nube. En la línea de comandos, `hipso raster nube.laz --stat mean-intensity --cell 1` da la intensidad media cruda, en 32 bits y sin corregir ni recortar.
+Escribe `…_intensidad_1m.tif`, y con la casilla *Unir las hojas en un mosaico* un `…_intensidad_1m_mosaico.tif` con todas las hojas; donde se solapan se toma la media de las hojas. Los rásteres de hoja también se pueden unir después con *Mosaico*, en la pestaña *Ráster*. Se hace en una sola pasada y la memoria sigue al tamaño de la imagen, no al de la nube. En la línea de comandos, `hipso raster nube.laz --stat mean-intensity --cell 1` da la intensidad media cruda, en 32 bits y sin corregir ni recortar.
 
 #### Propagar clase
 
@@ -3472,7 +3486,7 @@ El resultado vale lo que valga la clasificación de cables y postes. Los clasifi
 
 ## 8. Ráster
 
-Las herramientas de ráster tratan imágenes y modelos que ya están en celdas: se pueden componer, medir con índices, igualar entre sí, unir en mosaicos, transformar y, si son modelos de elevaciones, analizar. El capítulo sigue los tres grupos de la pestaña *Raster* (apartado 4.7), con un título por herramienta. Su punto común es que leen por ventana y escriben por franjas comprimidas, de manera que el tamaño de la imagen apenas condiciona la memoria necesaria.
+Las herramientas de ráster tratan imágenes y modelos que ya están en celdas: se pueden componer, medir con índices, igualar entre sí, unir en mosaicos, transformar y, si son modelos de elevaciones, analizar. El capítulo sigue los tres grupos de la pestaña *Ráster* (apartado 4.7), con un título por herramienta. Su punto común es que leen por ventana y escriben por franjas comprimidas, de manera que el tamaño de la imagen apenas condiciona la memoria necesaria.
 
 ### 8.1 Imagen
 
@@ -3595,7 +3609,7 @@ La orden es `hipso tabulate`. Las estadísticas de un ráster (recuento, mínimo
 
 ### 8.3 Análisis del terreno
 
-En el grupo *Análisis del terreno* de la pestaña *Raster* cada producto tiene su botón y su ventana, con sus propios valores y su ayuda. Los botones se reparten en seis menús: *Relieve* (pendiente, orientación y sombreado), *Forma del terreno* (curvaturas, rugosidad, TRI, TPI y *Crestas y drenaje*), *Hidrología* (profundidad de depresiones, acumulación de flujo, TWI, red de drenaje, subcuencas, *Zonas encharcadas* e *Inundación*), *Visibilidad y rutas* (cuenca visual y *Ruta de menor coste*), *Sol y viento* (*Radiación solar*, *Tejados solares* y *Exposición al viento*) y *Volúmenes* (*Volumen sobre MDT*, *Cubicación de pilas* y *Desmonte y terraplén*).
+En el grupo *Análisis del terreno* de la pestaña *Ráster* cada producto tiene su botón y su ventana, con sus propios valores y su ayuda. Los botones se reparten en seis menús: *Relieve* (pendiente, orientación y sombreado), *Forma del terreno* (curvaturas, rugosidad, TRI, TPI y *Crestas y drenaje*), *Hidrología* (profundidad de depresiones, acumulación de flujo, TWI, red de drenaje, subcuencas, *Zonas encharcadas* e *Inundación*), *Visibilidad y rutas* (cuenca visual y *Ruta de menor coste*), *Sol y viento* (*Radiación solar*, *Tejados solares* y *Exposición al viento*) y *Volúmenes* (*Volumen sobre MDT*, *Cubicación de pilas* y *Desmonte y terraplén*).
 
 Todas las superficies se escriben como GeoTIFF, y las herramientas que miden (zonas encharcadas, inundación, volúmenes) escriben además capas y tablas. Los seis apartados siguientes son los seis menús.
 
@@ -4484,6 +4498,8 @@ Los atajos están también en *Inicio → Atajos de teclado*. En macOS, Ctrl es 
 | Atajo | Acción |
 |---|---|
 | Ctrl+O | Abrir (nubes, rásteres y vectores) |
+| Ctrl+S | Guardar el proyecto (lo reescribe sin preguntar si ya tiene archivo) |
+| Ctrl+Mayús+S | Guardar el proyecto con otro nombre |
 | Ctrl+K | Buscar comando |
 | F1 | Manual |
 
@@ -4498,7 +4514,8 @@ Los atajos están también en *Inicio → Atajos de teclado*. En macOS, Ctrl es 
 | [ y ] | Subir o bajar la franja de cotas visible; sobre un pincel de selección, cambiar su tamaño |
 | N | Norte arriba en la vista 3D (también, doble clic en la brújula) |
 | Re Pág / Av Pág, Inicio | Acercar y alejar la vista 3D; Inicio la encuadra entera |
-| Esc | Cancelar la operación en curso (medición, trazo o caja del perfil) |
+| Esc | Cancelar la operación en curso (medición, trazo o caja del perfil); después, la herramienta; después, la selección vectorial |
+| Espacio + arrastrar | Desplazar la planta sin cambiar de herramienta |
 
 ### Edición de puntos
 

@@ -70,7 +70,7 @@ En la página de **[Releases](https://github.com/juliomsevilla/HIPSO/releases/la
 
 ## Qué se puede hacer
 
-HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. Las agrupan las pestañas de la cinta: LiDAR, Vectorial, Raster y Flujos.
+HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. Las agrupan las pestañas de la cinta: LiDAR, Vectorial, Ráster y Flujos.
 
 **Ver y editar nubes.** Las vistas 2D, perfil y 3D se combinan en la misma ventana. Los puntos se seleccionan con rectángulo, círculo, polígono, lazo o varita mágica, en planta, en perfil o en 3D, y se reclasifican o se borran con deshacer y rehacer. Se colorean por elevación, clase, intensidad, retorno, pasada o árbol, y los rásteres también se ven como superficie en 3D. Para las nubes más densas, la vista lee de una copia COPC solo el detalle que enfoca la cámara.
 

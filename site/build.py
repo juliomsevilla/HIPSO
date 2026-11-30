@@ -189,7 +189,7 @@ def construir_paginas():
         ("cinta-vista", "Pestaña Vista", [4]),
         ("cinta-lidar", "Pestaña LiDAR", [5]),
         ("cinta-vectorial", "Pestaña Vectorial", [6]),
-        ("cinta-raster", "Pestaña Raster", [7]),
+        ("cinta-raster", "Pestaña Ráster", [7]),
         ("cinta-flujos", "Pestaña Flujos", [8]),
         ("panel-lateral", "El panel lateral", [9]),
         ("vistas", "Las vistas", [10]),
