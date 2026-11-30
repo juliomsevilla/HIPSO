@@ -119,6 +119,8 @@ pub struct VectorTool {
     pub layer: Option<PathBuf>,
     pub second: Option<PathBuf>,
     pub raster: Option<PathBuf>,
+    /// Estadística zonal: la banda del ráster que se resume (la primera es la 0).
+    pub band: usize,
     pub prefix: String,
     /// Estadística zonal: añadir dónde están la celda más baja y la más alta de cada polígono.
     pub positions: bool,
@@ -147,6 +149,7 @@ impl VectorTool {
             layer: None,
             second: None,
             raster: None,
+            band: 0,
             prefix: String::new(),
             positions: false,
             distance: 10.0,
@@ -183,6 +186,7 @@ fn pick_vector(slot: &mut Option<PathBuf>, ui: &mut egui::Ui, label: &str, loade
                 ui.label("No hay capas vectoriales cargadas");
             }
         });
+        crate::pick::clear_button(ui, slot);
     });
 }
 
@@ -204,12 +208,7 @@ impl App {
             .filter(|r| matches!(r.kind, RefKind::Vector { .. }))
             .map(|r| (r.name.clone(), r.path.clone()))
             .collect();
-        let rasters: Vec<(String, PathBuf)> = self
-            .refs
-            .iter()
-            .filter(|r| matches!(r.kind, RefKind::Raster { .. }))
-            .map(|r| (r.name.clone(), r.path.clone()))
-            .collect();
+        let rasters = self.loaded_rasters();
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;
@@ -240,7 +239,38 @@ impl App {
                                 ui.label("No hay rásteres cargados");
                             }
                         });
+                        crate::pick::clear_button(ui, &mut t.raster);
                     });
+                    if let Some(path) = &t.raster {
+                        // las bandas se leen una vez por archivo, no en cada fotograma
+                        let key = egui::Id::new(("zonal_bands", path));
+                        let bands: Vec<(usize, String)> = ui.ctx().data_mut(|d| {
+                            d.get_temp_mut_or_insert_with(key, || {
+                                hipso_core::pyramid::Pyramid::open(path).map_or_else(
+                                    |_| Vec::new(),
+                                    |p| (0..p.bands).map(|b| (b, p.band_label(b))).collect(),
+                                )
+                            })
+                            .clone()
+                        });
+                        if bands.len() > 1 {
+                            t.band = t.band.min(bands.len() - 1);
+                            ui.horizontal(|ui| {
+                                ui.label("Banda");
+                                egui::ComboBox::from_id_salt("zonal_band")
+                                    .width(260.0)
+                                    .truncate()
+                                    .selected_text(bands[t.band].1.clone())
+                                    .show_ui(ui, |ui| {
+                                        for (b, name) in &bands {
+                                            ui.selectable_value(&mut t.band, *b, name);
+                                        }
+                                    });
+                            });
+                        } else {
+                            t.band = 0;
+                        }
+                    }
                 }
                 let two = matches!(t.op, Op::Union | Op::Intersect | Op::Difference | Op::SymDifference | Op::SpatialJoin);
                 let label = if two {
@@ -372,6 +402,7 @@ impl App {
                 let (raster, second) = (t.raster.clone(), t.second.clone());
                 let (prefix, distance, field, repair, positions) = (t.prefix.clone(), t.distance, t.field.trim().to_string(), t.repair_first, t.positions);
                 let (rel, join_mode) = (t.rel, t.join_mode);
+                let band = t.band;
                 let (clip_mode, delaunay) = (t.clip_mode, t.delaunay);
                 let target = out.clone();
                 let task: tools::Task = Box::new(move || {
@@ -421,7 +452,7 @@ impl App {
                     }
                     let (result, note) = match op {
                         Op::Zonal => {
-                            let g = Grid::read(raster.as_deref().ok_or_else(|| hipso_core::Error::Param("falta el ráster".into()))?)?;
+                            let g = Grid::read_band(raster.as_deref().ok_or_else(|| hipso_core::Error::Param("falta el ráster".into()))?, band)?;
                             let regions = vector::read_regions(&layer, &vector::ReadOptions::default())?;
                             let mut r = zonal::zonal_layer_with(&g, &regions, &prefix, positions)?;
                             r.prj = l.prj.clone();

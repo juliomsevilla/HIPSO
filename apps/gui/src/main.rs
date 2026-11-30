@@ -61,6 +61,9 @@ mod theme;
 mod tips;
 mod halo;
 mod viewdetail;
+mod style_copy;
+mod prefill;
+mod rename;
 mod tools;
 mod vecedit;
 mod vecmore;
@@ -565,17 +568,18 @@ impl Gate {
     }
 }
 
-/// Un aviso que no interrumpe: aparece en una esquina con lo que se puede hacer a continuación y
-/// se retira solo a los pocos segundos, salvo que el puntero esté encima.
-struct Toast {
-    title: String,
+/// La franja que dice qué se acaba de añadir al mapa y ofrece lo que se puede hacer a
+/// continuación. Se queda hasta que se cierra, se elige una acción o llega otra carga.
+struct Added {
+    /// Lo añadido, en orden de llegada.
+    names: Vec<String>,
+    /// Si todo lo añadido son nubes de puntos.
+    clouds: bool,
     detail: String,
     actions: Vec<(&'static str, Action)>,
     since: Instant,
 }
 
-/// Cuánto dura un aviso en pantalla.
-const TOAST_SECS: f64 = 12.0;
 
 struct App {
     ed: editing::Editing,
@@ -606,7 +610,9 @@ struct App {
     hide_log: bool,
     /// Un mensaje que se queda en pantalla hasta que el usuario lo cierra.
     notice: Option<String>,
-    toast: Option<Toast>,
+    added: Option<Added>,
+    /// La ventana para cambiar el nombre de una capa o una nube.
+    renaming: Option<rename::Rename>,
     /// El título de la ventana que se envió por última vez: solo se manda cuando cambia.
     window_title: String,
     clouds: Vec<PathBuf>,
@@ -619,6 +625,9 @@ struct App {
     colors_rev: u64,
     plan: Plan,
     plan_fit: bool,
+    /// Se están cargando los resultados de una herramienta sobre un mapa que ya tenía algo: ni la
+    /// planta ni la vista 3D se reencuadran.
+    hold_view: bool,
     prev_plans: Vec<Plan>,
     next_plans: Vec<Plan>,
     orbit: Orbit,
@@ -701,6 +710,10 @@ struct App {
     splat_bench: Option<(Instant, u64)>,
     /// Lo que un proyecto dice de las escenas que aún se están leyendo: sus ajustes y si se ven.
     splat_restore: std::collections::HashMap<PathBuf, (hipso_core::json::Json, bool)>,
+    /// Lo que el proyecto dice de una imagen que aún se está abriendo.
+    layer_restore: std::collections::HashMap<PathBuf, hipso_core::json::Json>,
+    /// La simbología copiada de una capa, como JSON, para pegarla en otras.
+    style_clip: Option<String>,
     table_layer: Option<usize>,
     vedit: vecedit::VecEditState,
     /// Diálogos de las herramientas vectoriales: calculadora de campos, selección por localización,
@@ -840,7 +853,8 @@ impl Default for App {
             hide_log: false,
             show_log: false,
             notice: None,
-            toast: None,
+            added: None,
+            renaming: None,
             window_title: String::new(),
             clouds: Vec::new(),
             store: None,
@@ -856,6 +870,7 @@ impl Default for App {
                 scale: 1.0,
             },
             plan_fit: true,
+            hold_view: false,
             prev_plans: Vec::new(),
             next_plans: Vec::new(),
             orbit: Orbit {
@@ -914,6 +929,8 @@ impl Default for App {
             splat_bench: None,
             view3d_defaults_done: false,
             splat_restore: std::collections::HashMap::new(),
+            layer_restore: std::collections::HashMap::new(),
+            style_clip: None,
             table_layer: None,
             vedit: vecedit::VecEditState::default(),
             vm: vecmore::State::default(),
@@ -1112,6 +1129,14 @@ fn to_texture(
         egui::ColorImage::from_rgba_unmultiplied([img.w.max(1), img.h.max(1)], &img.rgba),
         filter,
     )
+}
+
+/// Lo que se ofrece en la franja al añadir un ráster o una imagen.
+fn raster_actions() -> Vec<(&'static str, Action)> {
+    vec![
+        ("Cambiar simbología", Action::ShowSide(Side::Symbology)),
+        ("Zoom a la capa", Action::ZoomLayer),
+    ]
 }
 
 fn is_cloud(p: &Path) -> bool {
@@ -1890,7 +1915,8 @@ impl App {
             Group {
                 caption: "Conversión",
                 icon: "@poly2line",
-                big: vec![tool_big(25), tool_big(26)],
+                // también dividir por campo (índice 3), que convierte una capa en una por valor
+                big: vec![tool_big(25), tool_big(26), tool_big(3)],
                 menus: vec![ribbon::Menu {
                     icon: "@vertices",
                     label: "A puntos y\npolígonos",
@@ -1912,26 +1938,26 @@ impl App {
                     tool_big(1),
                     // una ventana con tres pestañas: SQL, estadísticas por grupos y tabla dinámica
                     sql(sqlwin::Tab::Sql, "@sql", "Consultas", 0),
+                    // quitar o renombrar campos (índice 14)
+                    tool_big(14),
+                    // las relaciones de uno a muchos sirven en las expresiones de la tabla
+                    sql(sqlwin::Tab::Links, "@links", "Relaciones", 3),
                 ],
-                menus: vec![ribbon::Menu {
-                    icon: "@fields",
-                    label: "Editar\nla tabla",
-                    // extraer valores de un ráster, dividir por un campo y quitar o renombrar
-                    // campos (0, 3 y 14)
-                    items: {
-                        let mut items = cli_items(&[0, 3, 14]);
-                        // las relaciones de uno a muchos sirven en las expresiones de la tabla
-                        items.push(sql(sqlwin::Tab::Links, "@links", "Relaciones", 3));
-                        items
-                    },
-                }],
+                menus: vec![],
                 columns: vec![],
             },
             Group {
                 caption: "Geoprocesos",
                 icon: "@zonal",
-                big: vec![op(Op::Buffer), big(op(Op::Zonal), "Estadística\nzonal")],
+                big: vec![op(Op::Buffer)],
                 menus: vec![
+                    // lo que un ráster dice de los elementos de una capa: sus estadísticos por
+                    // polígono o su valor bajo cada elemento (índice 0)
+                    ribbon::Menu {
+                        icon: "@zonal",
+                        label: "Estadística\nzonal",
+                        items: vec![op(Op::Zonal), tool(0)],
+                    },
                     ribbon::Menu {
                         icon: "@union",
                         label: "Superponer",
@@ -2327,6 +2353,8 @@ impl App {
             GRID_TEXTURE,
         );
         self.remove_paths(&path);
+        let detail = format!("{} × {} celdas de {:.2} m", shown.cols, shown.rows, shown.cell);
+        let added = name.clone();
         let k = self.add_ref(
             RefLayer {
                 name,
@@ -2342,12 +2370,17 @@ impl App {
             true,
         );
         self.sel_layer = Some(k);
-        if self.store.is_none() {
+        self.announce(added, detail, raster_actions(), false);
+        if self.store.is_none() && !self.hold_view {
             self.plan_fit = true;
         }
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        // los resultados de una herramienta ya están todos cargados
+        if self.hold_view && self.img_jobs.is_empty() && self.loading.is_none() {
+            self.hold_view = false;
+        }
         self.poll_images(ctx);
         self.poll_splats(ctx);
         // cada medio minuto el registro dice cuánto lleva el trabajo y cuánto le queda
@@ -2439,15 +2472,23 @@ impl App {
                     st.max_dot3 = self.style.max_dot3;
                     st.round_dots = self.style.round_dots;
                     self.style = st;
-                    self.plan_fit = true;
-                    self.orbit = Orbit {
-                        yaw: self.orbit.yaw,
-                        pitch: self.orbit.pitch,
-                        exaggeration: self.orbit.exaggeration,
-                        ..Orbit::fit_scene(&s)
-                    };
-                    if let Some(d) = self.dist3d {
-                        self.orbit.dist = d;
+                    // la vista se queda donde está al cargar resultados, salvo que no caiga sobre
+                    // las nubes nuevas (una copia en otro sistema de coordenadas, por ejemplo)
+                    let [x, y, _] = self.orbit.target;
+                    let b = s.bounds;
+                    if !(self.hold_view && x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4]
+                        || self.hold_view && self.plan_overlaps(b))
+                    {
+                        self.plan_fit = true;
+                        self.orbit = Orbit {
+                            yaw: self.orbit.yaw,
+                            pitch: self.orbit.pitch,
+                            exaggeration: self.orbit.exaggeration,
+                            ..Orbit::fit_scene(&s)
+                        };
+                        if let Some(d) = self.dist3d {
+                            self.orbit.dist = d;
+                        }
                     }
                     self.tin = None;
                     self.query = None;
@@ -2532,6 +2573,16 @@ impl App {
         }
     }
 
+    /// Si lo que enseña la planta toca la extensión `b` (la de unas nubes).
+    fn plan_overlaps(&self, b: [f64; 6]) -> bool {
+        let (w, h) = self.plan_px;
+        let (lo, hi) = (
+            self.plan.to_map(0.0, h as f64, w, h),
+            self.plan.to_map(w as f64, 0.0, w, h),
+        );
+        w > 0 && lo.0 <= b[3] && hi.0 >= b[0] && lo.1 <= b[4] && hi.1 >= b[1]
+    }
+
     /// Carga lo que hizo un trabajo, de modo que un resultado nunca queda en el disco sin verse:
     /// los archivos que la herramienta pidió mostrar y todo ráster, capa vectorial o nube entre sus
     /// salidas. El primer resultado queda el primero en la lista de capas (dibujado encima y
@@ -2544,6 +2595,10 @@ impl App {
         pre: &std::collections::HashSet<PathBuf>,
     ) {
         const MAX_CLOUDS: usize = 8;
+        // sobre un mapa vacío sí se encuadra lo que llega
+        self.hold_view = self.store.is_some() || !self.refs.is_empty();
+        // lo que anunciara una carga anterior ya no vale
+        self.added = None;
         let ext = |p: &Path| {
             p.extension()
                 .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -2591,6 +2646,10 @@ impl App {
             self.clouds.insert(0, f);
             // los bits de visibilidad siguen la lista: la nueva primera nube está activada
             self.style.files = self.style.files << 1 | 1;
+            let f = &self.clouds[0];
+            let name = f.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+            let detail = f.display().to_string();
+            self.announce(name, detail, vec![("Zoom a todo", Action::ZoomFull)], true);
         }
         self.reload(ctx);
     }
@@ -2980,6 +3039,7 @@ impl App {
     }
 
     fn act(&mut self, ctx: &egui::Context, a: Action) {
+        self.prefill_tool(a);
         match a {
             Action::Open => {
                 // una sola puerta para todo: nubes de puntos, rásteres, imágenes y capas
@@ -3009,6 +3069,7 @@ impl App {
                 self.open_files(ctx, files);
             }
             Action::CloseAll => {
+                self.added = None;
                 self.clouds.clear();
                 self.cloud_order.clear();
                 self.work_crs = None;
@@ -5899,7 +5960,12 @@ ui.menu_button("⚙", |ui| {
             shade,
         }
         .bounds();
-        let first = self.surf3.is_none() || self.store.is_none();
+        // sin nube, la cámara se encuadra con la primera superficie y solo se vuelve a mover si la
+        // nueva cae en otro sitio
+        let elsewhere = self.surf3.as_ref().is_none_or(|s| {
+            let (a, b) = (s.bounds, bounds);
+            a[0] > b[3] || a[3] < b[0] || a[1] > b[4] || a[4] < b[1]
+        });
         self.surf3 = Some(Surf3 {
             key,
             grid,
@@ -5907,7 +5973,7 @@ ui.menu_button("⚙", |ui| {
             shade,
             bounds,
         });
-        if first && self.store.is_none() {
+        if elsewhere && self.store.is_none() {
             let keep = self.orbit.exaggeration;
             self.orbit = Orbit::fit(bounds);
             self.orbit.dist *= 0.75;
@@ -6210,60 +6276,90 @@ ui.menu_button("⚙", |ui| {
         out
     }
 
-    /// Muestra un aviso breve con acciones a continuación.
-    fn toast(&mut self, title: impl Into<String>, detail: impl Into<String>, actions: Vec<(&'static str, Action)>) {
-        self.toast = Some(Toast { title: title.into(), detail: detail.into(), actions, since: Instant::now() });
+    /// Anuncia en la franja una capa o una nube recién añadida. Lo que llega junto (los
+    /// resultados de una misma herramienta) se reúne en un solo aviso; las acciones son las de la
+    /// última capa, que es la que queda seleccionada.
+    fn announce(&mut self, name: String, detail: String, actions: Vec<(&'static str, Action)>, cloud: bool) {
+        let together = self.hold_view;
+        match &mut self.added {
+            Some(a) if together || a.since.elapsed() < Duration::from_secs(3) => {
+                if !a.names.contains(&name) {
+                    a.names.push(name);
+                }
+                // las acciones de una capa mandan sobre las de una nube
+                if !cloud || a.clouds {
+                    (a.detail, a.actions) = (detail, actions);
+                }
+                a.clouds &= cloud;
+                a.since = Instant::now();
+            }
+            _ => {
+                self.added = Some(Added { names: vec![name], clouds: cloud, detail, actions, since: Instant::now() });
+            }
+        }
     }
 
-    /// Dibuja el aviso breve, si hay uno, encima de la barra de estado y a la derecha.
-    fn toast_area(&mut self, ctx: &egui::Context) {
-        let Some(t) = &self.toast else {
+    /// La franja de lo añadido, bajo la cinta: no tapa el mapa ni bloquea nada.
+    fn added_banner(&mut self, ui: &mut egui::Ui) {
+        // la pregunta del sistema de coordenadas va sola: este aviso espera a que se responda
+        if self.crs_ask.is_some() {
+            return;
+        }
+        let Some(a) = &self.added else {
             return;
         };
-        let (title, detail, actions) = (t.title.clone(), t.detail.clone(), t.actions.clone());
-        let age = t.since.elapsed().as_secs_f64();
-        let (mut close, mut run, mut hovered) = (false, None, false);
-        let area = egui::Area::new(egui::Id::new("toast"))
-            .anchor(Align2::RIGHT_BOTTOM, [-14.0, -34.0])
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_max_width(380.0);
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&title).strong());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("×").on_hover_text("Cerrar").clicked() {
-                                close = true;
-                            }
-                        });
-                    });
-                    if !detail.is_empty() {
-                        ui.label(egui::RichText::new(&detail).weak());
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        for (label, a) in &actions {
+        let (title, detail) = match &a.names[..] {
+            [one] => (
+                format!("{} añadida: {one}", if a.clouds { "Nube" } else { "Capa" }),
+                a.detail.clone(),
+            ),
+            many => (
+                format!("{} {} añadidas", many.len(), if a.clouds { "nubes" } else { "capas" }),
+                many.join(", "),
+            ),
+        };
+        let actions = a.actions.clone();
+        let t = self.tokens();
+        let fill = if t.dark {
+            egui::Color32::from_rgb(22, 58, 60)
+        } else {
+            egui::Color32::from_rgb(218, 242, 240)
+        };
+        let (mut close, mut run) = (false, None);
+        egui::Panel::top("added_banner")
+            .exact_size(36.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(fill)
+                    .inner_margin(egui::Margin::symmetric(10, 4))
+                    .stroke(Stroke::new(1.0, t.border)),
+            )
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    // los botones se reservan primero: los nombres largos se recortan
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("×").on_hover_text("Cerrar").clicked() {
+                            close = true;
+                        }
+                        for (label, action) in actions.iter().rev() {
                             if ui.button(*label).clicked() {
-                                run = Some(*a);
+                                run = Some(*action);
                             }
                         }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.strong(&title);
+                            ui.separator();
+                            ui.add(egui::Label::new(&detail).truncate()).on_hover_text(&detail);
+                        });
                     });
                 });
             });
-        hovered |= area.response.hovered();
-        if hovered {
-            // con el puntero encima no caduca
-            if let Some(t) = &mut self.toast {
-                t.since = Instant::now() - Duration::from_secs_f64(age.min(TOAST_SECS - 4.0));
-            }
-        }
-        if age >= TOAST_SECS || close {
-            self.toast = None;
-        } else {
-            ctx.request_repaint_after(Duration::from_millis(500));
+        if close || run.is_some() {
+            self.added = None;
         }
         if let Some(a) = run {
-            self.toast = None;
-            self.act(ctx, a);
+            let ctx = ui.ctx().clone();
+            self.act(&ctx, a);
         }
     }
 
@@ -6651,6 +6747,7 @@ impl eframe::App for App {
         self.status_bar(ui);
         if !self.backstage {
             self.crs_banner(ui);
+            self.added_banner(ui);
         }
         if self.backstage {
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
@@ -6666,6 +6763,7 @@ impl eframe::App for App {
             self.views(ui, &ctx);
         }
         self.histogram_window(&ctx);
+        self.rename_window(&ctx);
         let aois = self.polygon_aois();
         let busy = self.running.is_some();
         let t = self.tokens();
@@ -6731,7 +6829,6 @@ impl eframe::App for App {
             self.log(m);
             self.show_log = true;
         }
-        self.toast_area(&ctx);
         if let Some(msg) = self.notice.clone() {
             // un error o una advertencia: no tapa el mapa ni bloquea nada y se queda hasta que se
             // cierra

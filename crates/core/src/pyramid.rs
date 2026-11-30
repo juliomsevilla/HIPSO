@@ -41,6 +41,9 @@ pub struct Pyramid {
     pub y_top: f64,
     pub cell: f64,
     pub bands: usize,
+    /// El nombre de cada banda según el archivo (descripciones de banda de GDAL); vacío si no
+    /// nombra ninguna, y con cadenas vacías en las que queden sin nombre.
+    pub band_names: Vec<String>,
     /// Bits de cada muestra (8 para fotos normales).
     pub bits: u8,
     /// El código EPSG del sistema proyectado o geográfico, cuando el archivo lo dice.
@@ -108,6 +111,41 @@ pub fn ycbcr_to_rgb(px: &mut [f32]) {
     }
 }
 
+/// Las descripciones de banda del XML de metadatos de GDAL, una por banda. Cada una va en un
+/// elemento `<Item name="DESCRIPTION" sample="i" role="description">`.
+fn descriptions(xml: &str, bands: usize) -> Vec<String> {
+    let mut names = vec![String::new(); bands];
+    for item in xml.split("<Item ").skip(1) {
+        let Some((attrs, rest)) = item.split_once('>') else {
+            continue;
+        };
+        if !attrs.contains("role=\"description\"") {
+            continue;
+        }
+        let sample = attrs
+            .split_once("sample=\"")
+            .and_then(|(_, v)| v.split_once('"'))
+            .and_then(|(v, _)| v.parse::<usize>().ok());
+        let (Some(k), Some((text, _))) = (sample, rest.split_once("</Item>")) else {
+            continue;
+        };
+        if let Some(n) = names.get_mut(k) {
+            // `&amp;` al final, para no deshacer dos veces
+            *n = text
+                .trim()
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'")
+                .replace("&amp;", "&");
+        }
+    }
+    if names.iter().all(String::is_empty) {
+        names.clear();
+    }
+    names
+}
+
 /// La parte de la salida que llena una tesela decodificada: su esquina y tamaño en píxeles de
 /// salida, muestras por píxel y valores.
 struct Piece {
@@ -124,6 +162,23 @@ impl Pyramid {
     /// El valor que declara el archivo como «sin datos», si lo hay.
     pub fn nodata(&self) -> Option<f32> {
         self.nodata
+    }
+
+    /// El mismo archivo con otro nombre: las próximas lecturas lo abren en `path`.
+    pub fn moved_to(&mut self, path: &Path) {
+        self.path = path.to_path_buf();
+        if let Some(j) = &mut self.jp2 {
+            j.moved_to(path);
+        }
+    }
+
+    /// Cómo se llama la banda `b` (la primera es la 0) en la interfaz: su número y, si el archivo
+    /// la nombra, el nombre.
+    pub fn band_label(&self, b: usize) -> String {
+        match self.band_names.get(b).filter(|n| !n.is_empty()) {
+            Some(n) => format!("{} · {n}", b + 1),
+            None => format!("Banda {}", b + 1),
+        }
     }
 
     pub fn open(path: &Path) -> Result<Self> {
@@ -171,6 +226,10 @@ impl Pyramid {
                 };
                 key(3072).or_else(|| key(2048))
             });
+        let band_names = d
+            .get_tag_ascii_string(Tag::Unknown(42112))
+            .map(|xml| descriptions(&xml, spp))
+            .unwrap_or_default();
         let mut levels = vec![Level {
             ifd: 0,
             cols: w,
@@ -193,6 +252,7 @@ impl Pyramid {
         }
         levels.sort_by_key(|l| std::cmp::Reverse(l.cols));
         Ok(Self {
+            band_names,
             path: path.to_path_buf(),
             levels,
             x0: tx,
@@ -222,6 +282,7 @@ impl Pyramid {
             y_top: img.y0 + img.rows as f64 * img.cell,
             cell: img.cell,
             bands: img.bands.len(),
+            band_names: Vec::new(),
             bits: l.bits,
             epsg: l.epsg,
             planar: false,
@@ -258,6 +319,7 @@ impl Pyramid {
             y_top: geo.y_top,
             cell: geo.cell,
             bands: j.bands,
+            band_names: Vec::new(),
             bits: j.depth,
             epsg: geo.epsg,
             planar: false,
@@ -496,6 +558,15 @@ impl Pyramid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn band_descriptions_are_read_and_unescaped() {
+        let xml = "<GDALMetadata>\n  <Item name=\"STATISTICS_MEAN\" sample=\"0\">3</Item>\n  \
+                   <Item name=\"DESCRIPTION\" sample=\"1\" role=\"description\">a &lt; 2 &amp;amp;</Item>\n\
+                   </GDALMetadata>";
+        assert_eq!(descriptions(xml, 2), ["", "a < 2 &amp;"]);
+        assert!(descriptions("<GDALMetadata/>", 3).is_empty());
+    }
 
     #[test]
     fn ycbcr_grey_and_red() {

@@ -54,12 +54,7 @@ impl App {
             ("Mosaico de rásteres", "mosaico")
         };
         // rásteres que ya están en el mapa
-        let loaded: Vec<(String, PathBuf)> = self
-            .refs
-            .iter()
-            .filter(|r| matches!(r.kind, RefKind::Raster { .. } | RefKind::Image(_)))
-            .map(|r| (r.name.clone(), r.path.clone()))
-            .collect();
+        let loaded = self.loaded_rasters();
         let mut open = true;
         let accent = self.tokens().accent;
         let mut go = false;

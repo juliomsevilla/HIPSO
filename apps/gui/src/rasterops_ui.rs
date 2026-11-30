@@ -251,19 +251,18 @@ impl App {
         if !self.ro[i].open {
             return;
         }
-        let loaded: Vec<(String, PathBuf)> = self
-            .refs
-            .iter()
-            .filter(|r| matches!(r.kind, RefKind::Raster { .. }))
-            .map(|r| (r.name.clone(), r.path.clone()))
-            .collect();
+        let loaded: Vec<(String, PathBuf)> = if matches!(self.ro[i].op, Op::Calc | Op::Reclass | Op::Clip) {
+            self.loaded_rasters()
+        } else {
+            self.loaded_grids()
+        };
         let mask_layers: Vec<(String, PathBuf)> = self
             .refs
             .iter()
             .filter(|r| match &r.kind {
-                RefKind::Raster { .. } => true,
+                RefKind::Raster { .. } | RefKind::Image(_) => true,
                 RefKind::Vector(v) => matches!(v.kind, hipso_core::view::GeomKind::Polygon),
-                RefKind::Image(_) | RefKind::Splat(_) => false,
+                RefKind::Splat(_) => false,
             })
             .map(|r| (r.name.clone(), r.path.clone()))
             .collect();
@@ -308,7 +307,7 @@ impl App {
                             }
                         }
                         if loaded.is_empty() {
-                            ui.label("No hay rásteres cargados");
+                            ui.label("No hay rásteres cargados que valgan aquí");
                         }
                     });
                 });
@@ -374,7 +373,7 @@ impl App {
                                     }
                                 }
                                 if loaded.is_empty() {
-                                    ui.label("No hay rásteres cargados");
+                                    ui.label("No hay rásteres cargados que valgan aquí");
                                 }
                             });
                             if ui.button("Vaciar lista").clicked() {
@@ -391,7 +390,15 @@ impl App {
                                 ui.label(egui::RichText::new(n).strong().monospace());
                                 ui.label(paths::stem(&t.calc_inputs[k].0));
                                 if *bands > 1 {
-                                    ui.label(egui::RichText::new(format!("{bands} bandas: {n}.1 a {n}.{bands}")).color(weak).size(11.0));
+                                    ui.label(egui::RichText::new(format!("{bands} bandas: {n}.1 a {n}.{bands}")).color(weak).size(11.0))
+                                        .on_hover_ui(|ui| {
+                                            // se abre el archivo solo mientras se señala
+                                            if let Ok(p) = hipso_core::pyramid::Pyramid::open(&t.calc_inputs[k].0) {
+                                                for b in 0..p.bands {
+                                                    ui.label(format!("{n}.{}: {}", b + 1, p.band_label(b)));
+                                                }
+                                            }
+                                        });
                                 }
                             });
                         }
@@ -482,6 +489,17 @@ impl App {
                             }
                         });
                         crate::tools::num(ui, "Banda", &mut t.rc_band, 1.0..=64.0, 1.0);
+                        let input = Path::new(t.input.trim());
+                        let key = egui::Id::new(("reclass_bands", input));
+                        let names: Vec<String> = ui.ctx().data_mut(|d| {
+                            d.get_temp_mut_or_insert_with(key, || {
+                                hipso_core::pyramid::Pyramid::open(input).map_or_else(|_| Vec::new(), |p| p.band_names)
+                            })
+                            .clone()
+                        });
+                        if let Some(name) = names.get((t.rc_band as usize).saturating_sub(1)) {
+                            ui.label(egui::RichText::new(name).color(weak).size(11.0));
+                        }
                         if let Err(m) = t.reclass_table() {
                             problem = Some(m);
                         }

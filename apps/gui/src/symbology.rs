@@ -88,6 +88,9 @@ pub const RAMPS: [(&str, [[u8; 3]; 5]); 8] = [
     ),
 ];
 
+/// El lugar de la rampa de grises en `RAMPS`: la del pseudocolor por defecto.
+pub const GREYS: usize = RAMPS.len() - 1;
+
 /// Colores distintos para categorías.
 pub const PALETTE: [[u8; 3]; 12] = [
     [141, 211, 199],

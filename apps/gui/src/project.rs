@@ -48,7 +48,8 @@ impl App {
         let layers: Vec<String> = self
             .refs
             .iter()
-            .map(|r| {
+            .enumerate()
+            .map(|(k, r)| {
                 // una tabla de GeoPackage se distingue por el « · tabla» que lleva su nombre
                 let table = match (&r.kind, r.name.split_once(" · ")) {
                     (RefKind::Vector(_), Some((_, t))) => quote(t),
@@ -61,8 +62,11 @@ impl App {
                     ),
                     _ => String::new(),
                 };
+                let style = self
+                    .style_json(k)
+                    .map_or(String::new(), |s| format!(",\"style\":{s}"));
                 format!(
-                    "{{\"path\":{},\"table\":{},\"visible\":{},\"opacity\":{:?}{splat}}}",
+                    "{{\"path\":{},\"table\":{},\"visible\":{},\"opacity\":{:?}{splat}{style}}}",
                     text(&r.path),
                     table,
                     r.visible,
@@ -162,6 +166,23 @@ impl App {
             .pick_file()
         {
             self.open_project(ctx, &f);
+        }
+    }
+
+    /// Devuelve a la capa `k` la visibilidad, la opacidad y la simbología que guardó el proyecto.
+    pub fn restore_layer(&mut self, ctx: &egui::Context, k: usize, saved: &Json) {
+        if let Some(style) = saved.get("style") {
+            for note in self.apply_style(ctx, k, style, crate::style_copy::Values::Saved) {
+                let name = self.refs[k].name.clone();
+                self.log(format!("Simbología de «{name}»: {note}"));
+            }
+        }
+        if let Some(r) = self.refs.get_mut(k) {
+            r.visible = saved.get("visible") != Some(&Json::Bool(false));
+            r.opacity = saved
+                .get("opacity")
+                .and_then(Json::as_f64)
+                .map_or(1.0, |v| v as f32);
         }
     }
 
@@ -267,6 +288,7 @@ impl App {
                 self.crs_given.insert(PathBuf::from(p), code as u16);
             }
         }
+        self.layer_restore.clear();
         let mut missing = Vec::new();
         // el sistema del mapa de un proyecto sin nubes, antes de abrir las capas para que se
         // conviertan a él
@@ -308,16 +330,19 @@ impl App {
                 self.add_splat(ctx, p);
                 continue;
             }
+            let before = self.img_jobs.len();
             match l.get("table").and_then(Json::as_str) {
                 Some(t) => self.add_vector_table(&p, Some(t)),
-                None => self.open_path(ctx, p, false),
+                None => self.open_path(ctx, p.clone(), false),
             }
-            if let Some(r) = self.refs.last_mut() {
-                r.visible = l.get("visible") != Some(&Json::Bool(false));
-                r.opacity = l
-                    .get("opacity")
-                    .and_then(Json::as_f64)
-                    .map_or(1.0, |v| v as f32);
+            // una imagen se abre en segundo plano: lo suyo se le da cuando llegue
+            if self.img_jobs.len() > before {
+                self.layer_restore.insert(p, l.clone());
+                continue;
+            }
+            // un ráster entra bajo las demás capas, así que no es la última de la lista
+            if let Some(k) = self.sel_layer.filter(|k| self.refs.get(*k).is_some_and(|r| r.path == p)) {
+                self.restore_layer(ctx, k, l);
             }
         }
         if let [cx, cy, scale] = nums("plan")[..] {

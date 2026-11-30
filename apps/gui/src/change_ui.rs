@@ -82,9 +82,10 @@ fn pick_raster(
                 }
             }
             if loaded.is_empty() {
-                ui.label("No hay rásteres cargados");
+                ui.label("No hay rásteres de una banda cargados");
             }
         });
+        crate::pick::clear_button(ui, slot);
     });
 }
 
@@ -93,12 +94,7 @@ impl App {
         if !self.ct.open {
             return;
         }
-        let loaded: Vec<(String, PathBuf)> = self
-            .refs
-            .iter()
-            .filter(|r| matches!(r.kind, RefKind::Raster { .. }))
-            .map(|r| (r.name.clone(), r.path.clone()))
-            .collect();
+        let loaded = self.loaded_grids();
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;

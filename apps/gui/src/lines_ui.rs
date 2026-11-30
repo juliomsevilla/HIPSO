@@ -8,7 +8,7 @@ use hipso_core::terrainlines::{self, Kind, LinesJob};
 
 pub struct LinesTool {
     pub open: bool,
-    dtm: Option<PathBuf>,
+    pub(crate) dtm: Option<PathBuf>,
     drainage: bool,
     min_area: f64,
     min_length: f64,
@@ -33,7 +33,7 @@ impl App {
         if !self.ln.open {
             return;
         }
-        let rasters = self.loaded_rasters();
+        let rasters = self.loaded_grids();
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;

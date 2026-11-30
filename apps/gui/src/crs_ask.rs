@@ -127,8 +127,16 @@ impl App {
     /// bloquea nada. Mientras no se responde, lo que no declara sistema se ve y se puede usar para
     /// mirar, pero nunca se le asigna uno en silencio.
     pub fn crs_banner(&mut self, ui: &mut egui::Ui) {
-        let pending = self.settle_crs();
-        let view = pending.is_empty() && self.view_crs_needed();
+        let mut pending = self.settle_crs();
+        let mut view = pending.is_empty() && self.view_crs_needed();
+        // mientras se carga algo más no se sabe nada nuevo: la pregunta que ya estaba hecha se
+        // queda donde está, con lo escrito, hasta que se responda
+        if (self.loading.is_some() || !self.img_jobs.is_empty())
+            && let Some(ask) = &self.crs_ask
+        {
+            pending.clone_from(&ask.paths);
+            view = ask.view;
+        }
         if pending.is_empty() && !view {
             self.crs_ask = None;
             return;

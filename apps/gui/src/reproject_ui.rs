@@ -64,7 +64,7 @@ impl Default for ReprojectTool {
     }
 }
 
-fn info(p: &Path) -> FileInfo {
+pub(crate) fn info(p: &Path) -> FileInfo {
     FileInfo {
         epsg: hipso_core::crs::epsg_of(p),
         vertical: hipso_core::crs::vertical_epsg_of(p),
@@ -136,7 +136,7 @@ impl App {
         let loaded: Vec<(String, PathBuf)> = self
             .refs
             .iter()
-            .filter(|r| matches!(r.kind, RefKind::Raster { .. } | RefKind::Vector(_)))
+            .filter(|r| matches!(r.kind, RefKind::Raster { .. } | RefKind::Image(_) | RefKind::Vector(_)))
             .map(|r| (r.name.clone(), r.path.clone()))
             .collect();
         let weak = self.tokens().weak;
@@ -230,6 +230,7 @@ impl App {
                                 ui.label("No hay rásteres cargados");
                             }
                         });
+                        crate::pick::clear_button(ui, &mut t.reference);
                     });
                     let note = match (&t.reference, t.target()) {
                         (Some(_), Some(e)) => format!("Sistema de destino: EPSG {e}."),

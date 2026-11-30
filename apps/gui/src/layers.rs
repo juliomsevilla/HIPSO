@@ -61,6 +61,41 @@ pub struct VecLayer {
     pub raster: std::sync::Mutex<crate::vecraster::Cache>,
 }
 
+/// Los colores con que entran las capas vectoriales. No hay turquesas ni cianes: ese color se
+/// reserva para lo seleccionado.
+const LAYER_COLORS: [[u8; 3]; 12] = [
+    [230, 60, 60],
+    [255, 145, 30],
+    [250, 205, 30],
+    [150, 200, 40],
+    [45, 160, 70],
+    [65, 105, 225],
+    [135, 90, 220],
+    [205, 80, 200],
+    [240, 100, 150],
+    [165, 105, 60],
+    [255, 140, 110],
+    [150, 160, 255],
+];
+
+/// El color de una capa nueva: se empieza por uno al azar y se avanza por la lista a saltos que la
+/// recorren entera, de modo que dos capas seguidas nunca se parezcan ni se repita un color antes de
+/// usarlos todos.
+fn next_color() -> [u8; 3] {
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static START: OnceLock<usize> = OnceLock::new();
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let start = *START.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos() as usize / 1000)
+    });
+    let n = COUNT.fetch_add(1, Ordering::Relaxed);
+    // 5 es primo con 12
+    LAYER_COLORS[(start % LAYER_COLORS.len() + n * 5) % LAYER_COLORS.len()]
+}
+
 fn ring_area_centroid(r: &[[f64; 2]]) -> ([f64; 2], f64) {
     let (mut a, mut cx, mut cy) = (0.0, 0.0, 0.0);
     for i in 0..r.len() {
@@ -138,11 +173,7 @@ fn triangulate(parts: &[Vec<[f64; 2]>]) -> Vec<Tri> {
 
 impl VecLayer {
     pub fn new(data: view::VectorData, kind: view::GeomKind) -> Self {
-        let color = match kind {
-            view::GeomKind::Point => [255, 200, 0],
-            view::GeomKind::Line => [255, 160, 70],
-            view::GeomKind::Polygon => [60, 200, 255],
-        };
+        let color = next_color();
         let mut l = Self {
             data,
             kind,
@@ -855,16 +886,17 @@ impl App {
                 self.log(format!("Capa cargada: {} ({n} elementos)", p.display()));
                 let name = p.file_name().map_or(String::new(), |f| f.to_string_lossy().into_owned());
                 let system = layer_crs.map_or("sistema sin declarar".to_string(), hipso_core::crs::name);
-                self.toast(
-                    format!("Capa añadida: {name}"),
+                self.announce(
+                    name,
                     format!("{n} {} · {system}", if n == 1 { "elemento" } else { "elementos" }),
                     vec![
                         ("Cambiar simbología", Action::ShowSide(Side::Symbology)),
                         ("Abrir tabla", Action::LayerTable),
                         ("Zoom a la capa", Action::ZoomLayer),
                     ],
+                    false,
                 );
-                if self.store.is_none() {
+                if self.store.is_none() && !self.hold_view {
                     self.plan_fit = true;
                 }
             }
@@ -893,6 +925,8 @@ impl App {
                 self.sel_layer = Some(k);
                 self.active = Some(k);
                 self.table_layer = Some(k);
+                let name = self.refs[k].name.clone();
+                self.announce(name, format!("{n} filas, {fields} columnas"), vec![("Abrir tabla", Action::LayerTable)], false);
                 self.log(format!("Tabla cargada: {} ({n} filas, {fields} columnas). Tiene la tabla de atributos y los gráficos, pero no se dibuja en el mapa.", p.display()));
             }
             Err(e) => self.log(format!("No se pudo abrir {}: {e}", p.display())),
@@ -1476,6 +1510,11 @@ impl App {
                 RefKind::Image(il) => {
                     if let Some(f) = il.pyr.levels.first() {
                         l.push(format!("  Imagen de {} bandas · {} × {} píxeles de {} m", il.pyr.bands, f.cols, f.rows, il.pyr.cell));
+                        for (b, name) in il.pyr.band_names.iter().enumerate() {
+                            if !name.is_empty() {
+                                l.push(format!("    Banda {}: {name}", b + 1));
+                            }
+                        }
                         l.push(format!(
                             "  Extensión: {}",
                             ext([il.pyr.x0, il.pyr.y_top - f64::from(f.rows) * il.pyr.cell, il.pyr.x0 + f64::from(f.cols) * il.pyr.cell, il.pyr.y_top])
@@ -1688,7 +1727,7 @@ impl App {
     }
 
     /// Lo que pueden hacer como grupo las capas seleccionadas a la vez.
-    pub fn group_command(&mut self, c: GroupCmd) {
+    pub fn group_command(&mut self, ctx: &egui::Context, c: GroupCmd) {
         let sel: Vec<usize> = self
             .sel_layers
             .iter()
@@ -1733,6 +1772,7 @@ impl App {
                 }
                 self.apply_order(&v);
             }
+            GroupCmd::PasteStyle(values) => self.paste_style(ctx, &sel, values),
             GroupCmd::Remove => {
                 for k in sel.into_iter().rev() {
                     self.remove_ref(k);
@@ -1770,10 +1810,12 @@ impl App {
                 self.rs.open = true;
                 self.rs.layer = k;
             }
+            LayerCmd::Rename => self.ask_layer_rename(k),
+            LayerCmd::CopyStyle => self.copy_style(k),
+            LayerCmd::PasteStyle(values) => self.paste_style(ctx, &[k], values),
             LayerCmd::Up | LayerCmd::Down => self.step_item(Item::Layer(k), c == LayerCmd::Up),
             LayerCmd::Remove => self.remove_ref(k),
         }
-        let _ = ctx;
     }
 
     /// Si una herramienta de edición vectorial es la actual.
@@ -2092,6 +2134,7 @@ pub enum GroupCmd {
     Zoom,
     Up,
     Down,
+    PasteStyle(crate::style_copy::Values),
     Remove,
 }
 
@@ -2105,6 +2148,9 @@ pub enum LayerCmd {
     Save,
     SaveAs,
     Bands,
+    Rename,
+    CopyStyle,
+    PasteStyle(crate::style_copy::Values),
     Up,
     Down,
     Remove,
@@ -2425,23 +2471,23 @@ mod order_tests {
         }
         a.sel_layer = Some(3);
         a.sel_layers = [1, 3].into_iter().collect();
-        a.group_command(GroupCmd::Hide);
+        a.group_command(&egui::Context::default(), GroupCmd::Hide);
         let vis: Vec<bool> = a.refs.iter().map(|r| r.visible).collect();
         assert_eq!(vis, [true, false, true, false, true]);
-        a.group_command(GroupCmd::Show);
+        a.group_command(&egui::Context::default(), GroupCmd::Show);
         assert!(a.refs.iter().all(|r| r.visible));
         // subir: el bloque sube un lugar, conservando su orden; la selección sigue a sus capas
-        a.group_command(GroupCmd::Up);
+        a.group_command(&egui::Context::default(), GroupCmd::Up);
         assert_eq!(names(&a), ["NUBES", "a", "c", "b", "e", "d"]);
         assert_eq!(a.sel_layers.len(), 2);
         assert!(a.sel_layers.iter().all(|k| ["b", "d"].contains(&a.refs[*k].name.as_str())));
         // arriba del todo una capa se queda mientras las otras todavía suben
-        a.group_command(GroupCmd::Up);
+        a.group_command(&egui::Context::default(), GroupCmd::Up);
         assert_eq!(names(&a), ["NUBES", "a", "c", "e", "b", "d"]);
-        a.group_command(GroupCmd::Down);
+        a.group_command(&egui::Context::default(), GroupCmd::Down);
         assert_eq!(names(&a), ["NUBES", "a", "c", "b", "d", "e"]);
         // remove both
-        a.group_command(GroupCmd::Remove);
+        a.group_command(&egui::Context::default(), GroupCmd::Remove);
         assert_eq!(names(&a), ["NUBES", "a", "c", "e"]);
         assert!(a.sel_layers.is_empty());
     }

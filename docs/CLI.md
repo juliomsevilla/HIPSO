@@ -1794,7 +1794,7 @@ Selecciona por expresión: escribe solo los elementos de una capa para los que l
 
 Extrae los valores de uno o varios rásteres a una capa: un campo nuevo por banda con el valor bajo cada elemento (en el punto o en un punto interior de la línea o del polígono)
 
-**En la interfaz:** Vectorial → Tabla → Editar la tabla → Extraer valores. El método se explica en el apartado 9.5.
+**En la interfaz:** Vectorial → Geoprocesos → Estadística zonal → Extraer valores. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1807,14 +1807,14 @@ Extrae los valores de uno o varios rásteres a una capa: un campo nuevo por band
 
 ### hipso join-table
 
-Une a una capa las columnas de una tabla (csv, texto o xlsx) por un campo clave
+Une a una capa las columnas de una tabla (csv, texto o xlsx) o de otra capa por un campo clave
 
 **En la interfaz:** Vectorial → Tabla → Unir tabla. El método se explica en el apartado 9.5.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `LAYER` | archivo o carpeta | ninguno | La capa a la que se añaden las columnas (.shp, .gpkg o .geojson) **Obligatoria.** |
-| `TABLE` | archivo o carpeta | ninguno | La tabla (.csv, texto o .xlsx) de la que salen las columnas. **Obligatoria.** |
+| `TABLE` | archivo o carpeta | ninguno | La tabla (.csv, texto o .xlsx) o la capa (.shp, .gpkg, .geojson, .kml o .gml) de la que salen las columnas. **Obligatoria.** |
 | `--layer-key` | texto o número | ninguno | Campo clave de la capa. **Obligatoria.** |
 | `--table-key` | texto o número | ninguno | Columna clave de la tabla (por defecto, el mismo nombre) |
 | `--prefix` | texto | ninguno | Prefijo de los campos nuevos. |
@@ -1824,7 +1824,7 @@ Une a una capa las columnas de una tabla (csv, texto o xlsx) por un campo clave
 
 Divide una capa en una por cada valor distinto de un campo (un archivo por rodal, por especie...)
 
-**En la interfaz:** Vectorial → Tabla → Editar la tabla → Dividir por campo. El método se explica en el apartado 9.5.
+**En la interfaz:** Vectorial → Conversión → Dividir por campo. El método se explica en el apartado 9.7.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1836,7 +1836,7 @@ Divide una capa en una por cada valor distinto de un campo (un archivo por rodal
 
 Quita y renombra campos de la tabla de una capa, conservando los demás con sus tipos
 
-**En la interfaz:** Vectorial → Tabla → Editar la tabla → Quitar y renombrar campos (y menú de la cabecera de la tabla de atributos). El método se explica en el apartado 9.5.
+**En la interfaz:** Vectorial → Tabla → Quitar y renombrar campos (y menú de la cabecera de la tabla de atributos). El método se explica en el apartado 9.5.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -1851,7 +1851,7 @@ Quita y renombra campos de la tabla de una capa, conservando los demás con sus 
 
 Estadísticas de un ráster (un CHM, un índice, un MDT) dentro de cada polígono. El resultado es una capa de polígonos (shapefile) con los atributos propios de los polígonos más un campo nuevo por estadístico: count, min, max, mean, sum, stddev, median. Una celda cuenta cuando su centro está en el polígono
 
-**En la interfaz:** Vectorial → Geoprocesos → Estadística zonal. El método se explica en el apartado 9.6.
+**En la interfaz:** Vectorial → Geoprocesos → Estadística zonal → Estadística zonal. El método se explica en el apartado 9.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|

@@ -1119,8 +1119,9 @@ fn the_vector_ribbon_groups_are_in_order_and_hold_their_tools() {
             "Crear malla", "Tabla a puntos",
         ],
     );
-    has("Tabla", &["Tabla de atributos", "Unir tabla", "Dividir por campo", "Quitar y renombrar campos", "Extraer valores", "Relaciones", "Consultas"]);
-    has("Geoprocesos", &["Búfer", "Disolver", "Unión", "Intersección", "Estadística zonal", "Combinar capas", "Cercanía"]);
+    has("Tabla", &["Tabla de atributos", "Unir tabla", "Quitar y renombrar campos", "Relaciones", "Consultas"]);
+    has("Conversión", &["Dividir por campo"]);
+    has("Geoprocesos", &["Búfer", "Disolver", "Unión", "Intersección", "Estadística zonal", "Extraer valores", "Combinar capas", "Cercanía"]);
     // cada grupo deja lo más usual a la vista y el resto en menús
     for g in &groups {
         assert!(!g.big.is_empty(), "{} no tiene botones grandes y menús", g.caption);
@@ -1981,4 +1982,230 @@ fn the_window_title_names_the_open_project() {
     app.project_file = Some(PathBuf::from("/tmp/parcela_norte.hipso"));
     app.update_window_title(&ctx);
     assert!(app.window_title.starts_with("parcela_norte.hipso"), "{}", app.window_title);
+}
+
+#[test]
+fn an_inline_list_inside_a_popup_menu_lets_you_choose_without_closing_it() {
+    use std::cell::Cell;
+    let ctx = egui::Context::default();
+    let anchor = Cell::new(Rect::NOTHING);
+    let value = Cell::new(0u8);
+    let menu_open = Cell::new(false);
+    let run = |now: f64, events: Vec<egui::Event>| {
+        menu_open.set(false);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 400.0))),
+            time: Some(now),
+            events,
+            ..egui::RawInput::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            let r = ui.button("Añadir campo");
+            anchor.set(r.rect);
+            egui::Popup::menu(&r)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| {
+                    menu_open.set(true);
+                    let items = [(0u8, "Texto".to_string()), (1, "Entero".to_string())];
+                    let mut v = value.get();
+                    crate::procwin::inline_combo(ui, "tipo", &items, &mut v);
+                    value.set(v);
+                });
+        });
+        // dónde ha quedado cada rótulo
+        let texts: Vec<(String, Pos2)> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::epaint::Shape::Text(t) => {
+                    Some((t.galley.text().to_string(), t.pos + t.galley.size() / 2.0))
+                }
+                _ => None,
+            })
+            .collect();
+        out.drop_without_applying_deltas();
+        texts
+    };
+    let click = |p: Pos2, now: f64| {
+        run(now, vec![mv(p)]);
+        run(now + 0.05, vec![button(p, true, egui::PointerButton::Primary)]);
+        run(now + 0.1, vec![button(p, false, egui::PointerButton::Primary)]);
+        run(now + 0.15, vec![]);
+        run(now + 0.2, vec![])
+    };
+    run(0.0, vec![]);
+    let texts = click(anchor.get().center(), 0.5);
+    let at = |t: &[(String, Pos2)], s: &str| t.iter().find(|x| x.0.starts_with(s)).map(|x| x.1);
+    let texts = click(at(&texts, "Texto").expect("el desplegable está en el menú"), 1.0);
+    click(at(&texts, "Entero").expect("la lista se despliega"), 1.5);
+    assert_eq!(value.get(), 1);
+    assert!(menu_open.get(), "el menú sigue abierto tras elegir");
+}
+
+#[test]
+fn a_project_gives_back_the_symbology_of_rasters_images_and_vectors() {
+    use hipso_core::rastertools::Dtype;
+    use hipso_core::tiled::{Compression, Spec};
+    let dir = std::env::temp_dir().join(format!("hipso_estilo_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let raster = |name: &str, bands: &[&str]| {
+        let path = dir.join(name);
+        let nb = bands.len();
+        let spec = Spec {
+            cols: 8,
+            rows: 8,
+            bands: nb,
+            dtype: Dtype::F32,
+            cell: 10.0,
+            x0: 0.0,
+            top: 80.0,
+            epsg: Some(25830),
+            nodata: -9999.0,
+            compression: Compression::Deflate,
+            nearest: false,
+            bigtiff: false,
+            band_names: bands.iter().map(|b| (*b).to_string()).collect(),
+        };
+        hipso_core::tiled::write(&path, spec, 8, |r0, r1| {
+            Ok((r0 * 8 * nb..r1 * 8 * nb).map(|i| i as f32).collect())
+        })
+        .unwrap();
+        path
+    };
+    let one = raster("uno.tif", &["z"]);
+    let other = raster("otro.tif", &["z"]);
+    let many = raster("varias.tif", &["alto", "bajo"]);
+    let ctx = egui::Context::default();
+    // abre y espera a las imágenes, que se leen en segundo plano
+    let wait = |app: &mut App| {
+        for _ in 0..500 {
+            if app.img_jobs.is_empty() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            app.poll_images(&ctx);
+        }
+        panic!("la imagen no llega");
+    };
+    let mut app = App::default();
+    for p in [&one, &other, &many] {
+        assert!(app.add_raster(&ctx, p));
+        wait(&mut app);
+    }
+    let find = |app: &App, p: &Path| app.refs.iter().position(|r| r.path == p).unwrap();
+    let k = find(&app, &one);
+    if let RefKind::Raster { style, .. } = &mut app.refs[k].kind {
+        (style.ramp, style.lo, style.hi) = (3, -7.0, 99.0);
+    }
+    app.refs[k].opacity = 0.5;
+    let k = find(&app, &many);
+    app.refs[k].visible = false;
+    if let RefKind::Image(il) = &mut app.refs[k].kind {
+        il.pseudo = Some((2, true));
+        il.bands = [1, 1, 1];
+        assert_eq!(il.pyr.band_label(1), "2 · bajo");
+    }
+    app.project_file = Some(dir.join("p.hipso"));
+    app.save_project(false);
+
+    let mut back = App::default();
+    back.open_project(&ctx, &dir.join("p.hipso"));
+    wait(&mut back);
+    let k = find(&back, &one);
+    assert_eq!(back.refs[k].opacity, 0.5);
+    let RefKind::Raster { style, .. } = &back.refs[k].kind else {
+        panic!("era un ráster de una banda");
+    };
+    assert_eq!((style.ramp, style.lo, style.hi), (3, -7.0, 99.0));
+    // la otra rejilla no hereda nada de la primera
+    let RefKind::Raster { style, .. } = &back.refs[find(&back, &other)].kind else {
+        panic!("era un ráster de una banda");
+    };
+    assert_ne!(style.ramp, 3);
+    let k = find(&back, &many);
+    assert!(!back.refs[k].visible);
+    let RefKind::Image(il) = &back.refs[k].kind else {
+        panic!("era una imagen");
+    };
+    assert_eq!((il.pseudo, il.bands[0]), (Some((2, true)), 1));
+    // pegar en otra capa: la rampa pasa de la imagen a la rejilla
+    back.copy_style(k);
+    let target = find(&back, &other);
+    back.paste_style(&ctx, &[target], crate::style_copy::Values::Own);
+    let RefKind::Raster { style, .. } = &back.refs[target].kind else {
+        panic!("era un ráster de una banda");
+    };
+    assert_eq!((style.ramp, style.invert), (2, true));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn loading_the_results_of_a_tool_leaves_the_view_where_it_was() {
+    let dir = std::env::temp_dir().join(format!("hipso_zoom_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let result = dir.join("r.geojson");
+    std::fs::write(
+        &result,
+        r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[500000,4500000]}}]}"#,
+    )
+    .unwrap();
+    let ctx = egui::Context::default();
+    let none = std::collections::HashSet::new();
+    // sobre un mapa vacío se encuadra el resultado
+    let mut app = App::default();
+    app.plan_fit = false;
+    app.load_results(&ctx, vec![result.clone()], &[], &none);
+    assert!(app.plan_fit);
+    // con algo en el mapa, la vista no se mueve
+    app.plan_fit = false;
+    app.load_results(&ctx, vec![result], &[], &none);
+    assert!(!app.plan_fit);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn multiband_rasters_are_offered_and_the_selected_layer_prefills_the_tools() {
+    use hipso_core::rastertools::Dtype;
+    use hipso_core::tiled::{Compression, Spec};
+    let dir = std::env::temp_dir().join(format!("hipso_listas_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("varias.tif");
+    let spec = Spec {
+        cols: 4,
+        rows: 4,
+        bands: 2,
+        dtype: Dtype::F32,
+        cell: 1.0,
+        x0: 0.0,
+        top: 4.0,
+        epsg: Some(4326),
+        nodata: -9999.0,
+        compression: Compression::Deflate,
+        nearest: false,
+        bigtiff: false,
+        band_names: vec!["a".into(), "b".into()],
+    };
+    hipso_core::tiled::write(&path, spec, 4, |r0, r1| Ok(vec![1.0; (r1 - r0) * 8])).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    assert!(app.add_raster(&ctx, &path));
+    for _ in 0..500 {
+        if app.img_jobs.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        app.poll_images(&ctx);
+    }
+    // la franja dice lo que se ha añadido
+    assert_eq!(app.added.as_ref().map(|a| a.names.clone()), Some(vec!["varias.tif".to_string()]));
+    assert_eq!(app.loaded_rasters().len(), 1);
+    assert!(app.loaded_grids().is_empty());
+    let zonal = crate::vector_ui::Op::ALL.iter().position(|o| *o == crate::vector_ui::Op::Zonal).unwrap();
+    app.act(&ctx, Action::VectorOp(zonal as u8));
+    assert_eq!(app.vt[zonal].raster.as_deref(), Some(path.as_path()));
+    assert_eq!(app.vt[zonal].layer, None);
+    // una herramienta de una sola banda no la toma
+    app.act(&ctx, Action::Flood);
+    assert!(app.fl.dtm.is_none());
+    std::fs::remove_dir_all(&dir).ok();
 }

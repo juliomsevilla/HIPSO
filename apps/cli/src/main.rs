@@ -3748,11 +3748,11 @@ enum Cmd {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Une a una capa las columnas de una tabla (csv, texto o xlsx) por un campo clave
+    /// Une a una capa las columnas de una tabla (csv, texto o xlsx) o de otra capa por un campo clave
     JoinTable {
         /// La capa a la que se añaden las columnas (.shp, .gpkg o .geojson)
         layer: PathBuf,
-        /// La tabla (.csv, texto o .xlsx) de la que salen las columnas
+        /// La tabla (.csv, texto o .xlsx) o la capa (.shp, .gpkg, .geojson, .kml o .gml) de la que salen las columnas
         table: PathBuf,
         /// Campo clave de la capa
         #[arg(long)]

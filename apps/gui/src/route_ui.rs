@@ -16,7 +16,7 @@ enum Model {
 
 pub struct RouteTool {
     pub open: bool,
-    dtm: Option<PathBuf>,
+    pub(crate) dtm: Option<PathBuf>,
     from: String,
     via: String,
     to: String,
@@ -79,7 +79,7 @@ impl App {
         if !self.rt_route.open {
             return;
         }
-        let (rasters, vectors) = (self.loaded_rasters(), self.loaded_vectors());
+        let (rasters, vectors) = (self.loaded_grids(), self.loaded_vectors());
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;

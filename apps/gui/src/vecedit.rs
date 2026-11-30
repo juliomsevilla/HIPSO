@@ -1151,32 +1151,14 @@ impl App {
                         }
                         ed.q_field = ed.q_field.min(v.data.fields.len() - 1);
                         ui.horizontal(|ui| {
-                            egui::ComboBox::from_id_salt("q_field")
-                                .width(110.0)
-                                .selected_text(v.data.fields[ed.q_field].clone())
-                                .show_ui(ui, |ui| {
-                                    for (c, f) in v.data.fields.iter().enumerate() {
-                                        ui.selectable_value(&mut ed.q_field, c, f);
-                                    }
-                                });
-                            egui::ComboBox::from_id_salt("q_op")
-                                .width(70.0)
-                                .selected_text(ed.q_op.name())
-                                .show_ui(ui, |ui| {
-                                    for o in Op::ALL {
-                                        ui.selectable_value(&mut ed.q_op, o, o.name());
-                                    }
-                                });
+                            let fields: Vec<(usize, String)> = v.data.fields.iter().cloned().enumerate().collect();
+                            crate::procwin::inline_combo(ui, "q_field", &fields, &mut ed.q_field);
+                            let ops: Vec<(Op, String)> = Op::ALL.into_iter().map(|o| (o, o.name().to_string())).collect();
+                            crate::procwin::inline_combo(ui, "q_op", &ops, &mut ed.q_op);
                             let ty = v.data.field_type(ed.q_field);
                             if ty == FieldType::Bool {
-                                egui::ComboBox::from_id_salt("q_bool")
-                                    .width(60.0)
-                                    .selected_text(if ed.q_value.is_empty() { "Sí" } else { ed.q_value.as_str() })
-                                    .show_ui(ui, |ui| {
-                                        for o in ["Sí", "No"] {
-                                            ui.selectable_value(&mut ed.q_value, o.to_string(), o);
-                                        }
-                                    });
+                                let answers = ["Sí", "No"].map(|o| (o.to_string(), o.to_string()));
+                                crate::procwin::inline_combo(ui, "q_bool", &answers, &mut ed.q_value);
                                 if ed.q_value.is_empty() {
                                     ed.q_value = "Sí".into();
                                 }
@@ -1249,13 +1231,8 @@ impl App {
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut new_field).hint_text("nombre del campo").desired_width(130.0));
-                        egui::ComboBox::from_id_salt("new_field_type")
-                            .selected_text(ed.new_type.name())
-                            .show_ui(ui, |ui| {
-                                for t in FieldType::ALL {
-                                    ui.selectable_value(&mut ed.new_type, t, t.name());
-                                }
-                            });
+                        let types: Vec<(FieldType, String)> = FieldType::ALL.into_iter().map(|t| (t, t.name().to_string())).collect();
+                        crate::procwin::inline_combo(ui, "new_field_type", &types, &mut ed.new_type);
                         ui.label(egui::RichText::new(ed.new_type.help()).size(11.0).weak());
                         let dup = v.data.fields.iter().any(|f| f.trim().eq_ignore_ascii_case(new_field.trim()));
                         if dup && !new_field.trim().is_empty() {

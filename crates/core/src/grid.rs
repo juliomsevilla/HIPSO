@@ -405,6 +405,20 @@ impl Grid {
         }
     }
 
+    /// Una banda de un ráster (la primera es la 0). Con una sola banda equivale a [`Grid::read`].
+    pub fn read_band(path: &Path, band: usize) -> Result<Self> {
+        let bands = crate::pyramid::Pyramid::open(path).map_or(1, |p| p.bands);
+        if bands <= 1 && band == 0 {
+            return Self::read(path);
+        }
+        let img = crate::raster::read_image(path)?;
+        let mut g = Self::new(img.x0, img.y0, img.cell, img.cols, img.rows)?;
+        g.data = img.bands.into_iter().nth(band).ok_or_else(|| {
+            Error::Param(format!("{} no tiene la banda {}", path.display(), band + 1))
+        })?;
+        Ok(g)
+    }
+
     /// Lee una rejilla ASCII de ESRI.
     pub fn read_asc(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)?;

@@ -106,12 +106,7 @@ impl App {
         if !self.ot.open {
             return;
         }
-        let loaded: Vec<(String, PathBuf)> = self
-            .refs
-            .iter()
-            .filter(|r| matches!(r.kind, RefKind::Raster { .. }))
-            .map(|r| (r.name.clone(), r.path.clone()))
-            .collect();
+        let loaded = self.loaded_rasters();
         let clouds = self.clouds.clone();
         let weak = self.tokens().weak;
         let mut open = true;
@@ -141,6 +136,7 @@ impl App {
                             ui.label("No hay rásteres cargados");
                         }
                     });
+                    crate::pick::clear_button(ui, &mut t.chm);
                 });
                 ui.horizontal(|ui| {
                     ui.label("Otras capas ráster");

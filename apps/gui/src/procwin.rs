@@ -59,6 +59,39 @@ pub fn layers_menu(ui: &mut egui::Ui, kind: Layers, text: &mut String) {
     });
 }
 
+/// Un desplegable que sirve dentro de un menú emergente. Allí un `ComboBox` no vale: solo puede
+/// haber un emergente abierto y abrir el suyo cierra el menú que lo contiene. Este despliega la
+/// lista dentro del propio menú. Devuelve verdadero cuando cambia la elección.
+pub fn inline_combo<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    id: &str,
+    items: &[(T, String)],
+    value: &mut T,
+) -> bool {
+    let key = ui.make_persistent_id(id);
+    let mut open = ui.ctx().data_mut(|d| d.get_temp::<bool>(key)).unwrap_or(false);
+    let mut changed = false;
+    ui.vertical(|ui| {
+        let current = items.iter().find(|i| i.0 == *value).map_or("…", |i| i.1.as_str());
+        if ui.button(format!("{current}  {}", if open { "⏶" } else { "⏷" })).clicked() {
+            open = !open;
+        }
+        if open {
+            egui::ScrollArea::vertical().id_salt(key).max_height(160.0).show(ui, |ui| {
+                for (item, text) in items {
+                    if ui.selectable_label(*item == *value, text).clicked() {
+                        changed = *item != *value;
+                        *value = item.clone();
+                        open = false;
+                    }
+                }
+            });
+        }
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(key, open));
+    changed
+}
+
 /// Ancho con el que se abren las ventanas de proceso.
 pub const WIDTH: f32 = 560.0;
 

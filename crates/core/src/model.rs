@@ -567,7 +567,7 @@ pub const CATALOG: &[Entry] = &[
     e("regular-points", "Vectorial", "Puntos regulares", V, &[V], "shp"),
     e("voronoi", "Vectorial", "Voronoi", V, &[V], "shp"),
     e("extract", "Vectorial", "Extraer valores de un ráster", V, &[V], "shp"),
-    e("join-table", "Vectorial", "Unir una tabla a una capa", V, &[V], "shp"),
+    e("join-table", "Vectorial", "Unir una tabla o una capa a una capa", V, &[V], "shp"),
     e("merge", "Vectorial", "Combinar capas", V, &[V], "shp"),
     e("split", "Vectorial", "Dividir por un campo", V, &[V], "shp"),
     e("clip-vector", "Vectorial", "Recortar o borrar con polígonos", V, &[V], "shp"),

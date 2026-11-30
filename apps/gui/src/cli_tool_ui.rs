@@ -59,7 +59,7 @@ pub const TOOLS: [(&str, &str, &str, &str); 40] = [
 fn help_for(name: &str) -> &'static str {
     match name {
         "extract" => "Añade a una capa un campo por cada banda de uno o varios rásteres, con el valor que hay bajo cada elemento: el de la celda bajo un punto, o el estadístico de las celdas que cubre una línea o un polígono. Sirve, por ejemplo, para saber el valor del modelo de alturas (CHM) en cada parcela o en cada árbol. Los campos nuevos llevan el prefijo que se escriba y el número de banda. Escribe una capa nueva; la original no se toca.",
-        "join-table" => "Une a una capa las columnas de una tabla (CSV, texto o Excel) comparando un campo clave de la capa con una columna de la tabla. Sirve, por ejemplo, para pasar a las parcelas el inventario de campo. Los elementos sin pareja quedan con los campos nuevos vacíos. Escribe una capa nueva; la original no se toca.",
+        "join-table" => "Une a una capa las columnas de una tabla (CSV, texto o Excel) o de otra capa vectorial comparando un campo clave de la primera con una columna de la segunda. La geometría del resultado es la de la primera capa, y de cada clave se toma la primera fila que la tenga. Sirve, por ejemplo, para pasar a las parcelas el inventario de campo o los datos de los montes a los que pertenecen. Los elementos sin pareja quedan con los campos nuevos vacíos. Escribe una capa nueva; la original no se toca.",
         "merge" => "Junta varias capas del mismo tipo de geometría (todas de puntos, de líneas o de polígonos) en una sola. Los campos de la capa resultante son la unión de los de todas; lo que una capa no tiene queda vacío. Si se pide, se añade un campo con el nombre del archivo de origen de cada elemento.",
         "split" => "Escribe una capa por cada valor distinto de un campo: un archivo por rodal, por especie, por municipio… Los archivos se guardan en la carpeta indicada, con el valor en el nombre, y se abren en el mapa al terminar.",
         "clip-vector" => "Recorta una capa de puntos, líneas o polígonos con los polígonos de otra: se queda con lo que cae dentro o, si se marca la casilla, borra lo que cubren y deja el resto. Las líneas y los polígonos se cortan por el borde. Escribe una capa nueva; la original no se toca.",
@@ -235,7 +235,7 @@ fn short_label(tool: &str, id: &str) -> Option<String> {
         "bands" => "Bandas",
         "bilinear" => "Interpolación bilineal",
         "prefix" => "Prefijo de los campos",
-        "table" => "Tabla",
+        "table" => if tool == "join-table" { "Tabla o capa" } else { "Tabla" },
         "layer_key" => "Campo clave",
         "table_key" => "Columna clave",
         "origin" => "Campo de origen",
@@ -315,6 +315,13 @@ pub struct CliTool {
     running: Vec<Running>,
     /// Lo último que dijo cada herramienta (índice de [`TOOLS`]).
     messages: Vec<String>,
+}
+
+impl CliTool {
+    /// Si no hay ninguna herramienta en marcha.
+    pub fn running_is_empty(&self) -> bool {
+        self.running.is_empty()
+    }
 }
 
 /// Una opción que no es un archivo, con el aspecto de los ajustes de las demás ventanas: la etiqueta y
@@ -423,19 +430,16 @@ impl App {
         }
     }
 
-    /// Si la primera opción de archivo que exige la herramienta está vacía y la capa activa es del
-    /// tipo que admite, la ventana se abre ya con ella: lo habitual es trabajar sobre la capa que se
+    /// Si la capa seleccionada es del tipo que admite la primera opción de archivo que exige la
+    /// herramienta, la ventana se abre ya con ella: lo habitual es trabajar sobre la capa que se
     /// tiene delante, y así se ven enseguida sus campos en las listas.
     fn prefill_with_active_layer(&mut self, k: usize) {
         let name = TOOLS[k].0;
         let Some(schema) = self.tool_schema() else { return };
         let Some(spec) = schema.tool(name) else { return };
         let Some(a) = spec.args.iter().find(|a| a.required && model::wirable(name, a) && !a.multiple) else { return };
-        if self.cli.args[k].get(&a.id).is_some_and(|v| v.iter().any(|s| !s.trim().is_empty())) {
-            return;
-        }
         let kind = model::arg_kind(name, &a.id);
-        let path = self.active.and_then(|i| self.refs.get(i)).map(|r| r.path.clone()).filter(|p| kind.accepts(p));
+        let path = self.sel_layer.and_then(|i| self.refs.get(i)).map(|r| r.path.clone()).filter(|p| kind.accepts(p));
         if let Some(p) = path {
             self.cli.args[k].insert(a.id.clone(), vec![p.display().to_string()]);
         }
@@ -563,10 +567,13 @@ impl App {
             Kind::Cloud => "No hay nubes cargadas",
             _ => "No hay capas cargadas",
         };
+        // unir tabla admite también la tabla de otra capa
+        let joins = tool == "join-table" && a.id == "table";
         let (filter_name, exts): (&str, Vec<&str>) = match kind {
             Kind::Raster => ("Ráster", hipso_core::raster::EXTENSIONS.to_vec()),
             Kind::Vector => ("Capa vectorial", vec!["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]),
             Kind::Cloud => ("Nube de puntos", vec!["las", "laz"]),
+            Kind::Table if joins => ("Tabla o capa", vec!["csv", "txt", "tsv", "xlsx", "xls", "shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]),
             Kind::Table => ("Tabla", vec!["csv", "txt", "tsv", "xlsx", "xls"]),
             _ => ("Archivo", Vec::new()),
         };
@@ -729,7 +736,10 @@ impl App {
                     // las opciones de archivo: el archivo, «Archivo…» y las capas cargadas
                     if model::wirable(name, a) || (a.path && a.id != "output") {
                         let kind = model::arg_kind(name, &a.id);
-                        let files = self.map_files(kind);
+                        let mut files = self.map_files(kind);
+                        if name == "join-table" && a.id == "table" {
+                            files.extend(self.map_files(Kind::Vector));
+                        }
                         self.cli_file_row(ui, &t, name, a, kind, &files, &mut args);
                     } else {
                         cli_option_row(ui, &t, name, a, &mut args);

@@ -49,15 +49,19 @@ En la cinta hay tres clases de botón. El **botón grande** (un icono sobre la e
 
 Las herramientas de las pestañas *LiDAR*, *Vectorial* y *Ráster* abren una ventana flotante con sus opciones y un botón para calcular. Muchas de esas ventanas se generan a partir de la orden equivalente de la línea de comandos (capítulo 14), con idénticas opciones y la misma ayuda, y cada herramienta que tiene orden es también un nodo del constructor de flujos (capítulo 13). Por eso lo que hace el botón lo hace la orden `hipso` correspondiente, con los mismos resultados. Todo trabajo largo se puede detener con *■ Detener*, y lo que se hubiera escrito a medias se borra. Mientras corre, la barra de estado y el Registro dicen cuánto falta.
 
-Las herramientas que usan la ventana común de las pestañas *Vectorial* y *Ráster* (las que se generan a partir de la orden de la línea de comandos) pueden estar abiertas a la vez y ejecutarse a la vez, cada una en su proceso: abrir una nueva no cierra las demás ni detiene lo que corre. La ventana de la herramienta en marcha dice «Ejecutando… N s» y la última línea que escribió la orden, y al terminar dice cómo acabó. La barra de estado nombra cada herramienta en marcha con el tiempo que lleva y un botón ■ que detiene solo esa. Las herramientas con ventana propia (clasificar, MDT, terreno y otras) corren de una en una, porque comparten el estado de cancelación y de avance: mientras una corre, el botón de ejecutar de las demás está apagado y la barra de estado dice cuál es. Sí pueden correr a la vez que una de las herramientas de la ventana común. Una herramienta de la ventana común no se lanza dos veces a la vez, y cuando la capa que debe procesar ya está elegida en el mapa, la ventana se abre con ella puesta.
+Las herramientas que usan la ventana común de las pestañas *Vectorial* y *Ráster* (las que se generan a partir de la orden de la línea de comandos) pueden estar abiertas a la vez y ejecutarse a la vez, cada una en su proceso: abrir una nueva no cierra las demás ni detiene lo que corre. La ventana de la herramienta en marcha dice «Ejecutando… N s» y la última línea que escribió la orden, y al terminar dice cómo acabó. La barra de estado nombra cada herramienta en marcha con el tiempo que lleva y un botón ■ que detiene solo esa. Las herramientas con ventana propia (clasificar, MDT, terreno y otras) corren de una en una, porque comparten el estado de cancelación y de avance: mientras una corre, el botón de ejecutar de las demás está apagado y la barra de estado dice cuál es. Sí pueden correr a la vez que una de las herramientas de la ventana común. Una herramienta de la ventana común no se lanza dos veces a la vez.
 
 Las herramientas de la pestaña *LiDAR* que trabajan con nubes comparten la forma de toda ventana de proceso, que se describe a continuación: primero qué hace la herramienta, después sus opciones (entre ellas *Entrada*, las nubes cargadas que procesa, una hoja cada una) y, al pie, *Guardar en* y el botón *▶ Ejecutar*, que mientras corre se convierte en *■ Detener y borrar lo parcial*. Si la ruta de salida elegida a mano ya existe, la ventana pregunta antes de sobrescribirla. Esos controles son iguales en todas las ventanas y por eso no se repiten en las tablas siguientes.
 
-**Todas las ventanas de proceso tienen la misma forma**, sea cual sea la pestaña (LiDAR, Vectorial, Ráster, terreno): se abren a la derecha, bajo la cinta, con el mismo ancho, y siguen el orden en que se piensa una herramienta: se entiende, se decide, se guarda y se ejecuta. Arriba, la descripción de lo que hace; debajo, en naranja, los avisos (lo que falta, lo que no cuadra), que se quitan solos cuando se arreglan; después las entradas, cada una con *Archivo…* (o *Añadir…*, si admite varias) y *De las capas cargadas*, que ofrece las capas del mapa del tipo que toca, y los ajustes; y al pie, *Guardar en* (la carpeta de resultados; vacía, junto a la entrada) y el botón principal, relleno con el color de acento (*▶ Ejecutar*, *▶ Calcular*, *▶ Reproyectar*…), que mientras hay un proceso en marcha se desactiva y deja ver *■ Detener y borrar lo parcial* y una rueda. Los resultados se abren en el mapa al terminar. Las ventanas pequeñas de edición de una capa (*Calculadora de campos*, *Seleccionar por expresión*, *Transformar selección*, *Comprobar topología*) son cuadros de diálogo y no siguen este orden.
+**Todas las ventanas de proceso tienen la misma forma**, sea cual sea la pestaña (LiDAR, Vectorial, Ráster, terreno): se abren a la derecha, bajo la cinta, con el mismo ancho, y siguen el orden en que se piensa una herramienta: se entiende, se decide, se guarda y se ejecuta. Arriba, la descripción de lo que hace; debajo, en naranja, los avisos (lo que falta, lo que no cuadra), que se quitan solos cuando se arreglan; después las entradas, cada una con *Archivo…* (o *Añadir…*, si admite varias) y *De las capas cargadas*, que ofrece las capas del mapa del tipo que toca, y los ajustes; y al pie, *Guardar en* (la carpeta de resultados; vacía, junto a la entrada) y el botón principal, relleno con el color de acento (*▶ Ejecutar*, *▶ Calcular*, *▶ Reproyectar*…), que mientras hay un proceso en marcha se desactiva y deja ver *■ Detener y borrar lo parcial* y una rueda. Los resultados se abren en el mapa al terminar, sin mover el encuadre (apartado 4.10). Las ventanas pequeñas de edición de una capa (*Calculadora de campos*, *Seleccionar por expresión*, *Transformar selección*, *Comprobar topología*) son cuadros de diálogo y no siguen este orden.
 
 **Las órdenes que no se pueden usar ahora se ven atenuadas, no desaparecen.** Sin una nube cargada, por ejemplo, *TIN*, *Curvas de nivel* y *Color* salen apagados, y al pasar el ratón por encima dicen qué falta («Carga una nube de puntos para usar esta orden»). Lo mismo ocurre en el buscador de comandos. Así se sabe que la orden existe y qué hay que hacer para usarla. Las herramientas que eligen ellas mismas sus archivos de entrada, como las de proceso, no se apagan nunca, porque no dependen de lo que haya abierto.
 
-**Los avisos no interrumpen.** Al añadir una capa aparece, abajo a la derecha, una tarjeta con su nombre, cuántos elementos tiene y en qué sistema está, con tres botones: *Cambiar simbología*, *Abrir tabla* y *Zoom a la capa*. Se retira sola a los doce segundos, salvo que el puntero esté encima, y se cierra con la ×. Los errores y las advertencias salen en el mismo sitio, sin tapar el mapa, y se quedan hasta pulsar *Entendido*.
+**La capa seleccionada llega puesta.** Al abrir una herramienta, su entrada principal se rellena con la capa elegida en *Contenido*, siempre que sea de un tipo que la herramienta admita (un ráster para el terreno, polígonos para la estadística zonal o puntos para Voronoi, por ejemplo). Si la capa no sirve, la entrada conserva lo que tenía, y las herramientas que admiten una lista de archivos solo la reciben cuando la lista está vacía. La papelera (🗑) que aparece junto a una entrada rellena la deja sin elegir.
+
+**Las listas de capas ofrecen lo que la herramienta puede leer.** *De las capas cargadas* incluye los rásteres de varias bandas en las herramientas que los admiten (*Cortar por máscara*, *Calculadora*, *Reclasificar*, *Estadística zonal*, *Reproyectar* o *Análisis por objetos*, entre otras). Las que trabajan sobre una sola banda, como las del terreno, ofrecen únicamente los rásteres de una banda, también los que por su tamaño se muestran como imagen. Un índice calculado que todavía no se ha guardado no se ofrece, porque las herramientas leen archivos.
+
+**Los avisos no interrumpen.** Al añadir una capa o una nube aparece, bajo la cinta, la franja *Capa añadida*, con su nombre, un dato que la describe y los botones que tienen sentido para ella (*Cambiar simbología*, *Abrir tabla* y *Zoom a la capa* en una capa vectorial; *Cambiar simbología* y *Zoom a la capa* en un ráster; *Zoom a todo* en una nube). Lo que llega junto, como los resultados de una herramienta, se reúne en una sola franja, que se queda hasta pulsar uno de sus botones o la ×, o hasta que llegue otra carga. Cuando además hay que responder a la franja *Sistema de coordenadas* (apartado 4.10), esta se muestra sola, y la de la capa añadida espera a la respuesta. Los errores y las advertencias salen abajo, a la derecha, sin tapar el mapa, y se quedan hasta pulsar *Entendido*.
 
 **Esc cancela de menos a más.** La primera pulsación cancela el gesto en curso (una medida, un trazo, un borrador de selección), la segunda deja la herramienta y vuelve a Zoom, y la tercera quita la selección vectorial.
 
@@ -103,7 +107,7 @@ La pestaña *Archivo* tiene cinco grupos: *Proyecto*, que guarda y abre el traba
 
 ##### Guardar proyecto
 
-Escribe un archivo `.hipso` con lo que hay abierto. Un proyecto recuerda qué nubes y capas están cargadas, su orden de dibujo, su visibilidad y opacidad, el encuadre de la planta, la disposición de ventanas y la orientación de la vista 3D, de manera que una sesión se retoma donde se dejó. El archivo contiene rutas, no datos: los archivos se quedan donde están, y si alguno se ha movido, solo ese deja de cargarse y el Registro lo dice. De una capa de GeoPackage recuerda también la tabla. Con Ctrl+S, o con el icono de la cabecera, el proyecto ya guardado se reescribe sin preguntar; Ctrl+Mayús+S pide un archivo nuevo.
+Escribe un archivo `.hipso` con lo que hay abierto. Un proyecto recuerda qué nubes y capas están cargadas, su orden de dibujo, su visibilidad, su opacidad y su simbología (rampas, bandas, cortes, campos, colores y etiquetas), el encuadre de la planta, la disposición de ventanas y la orientación de la vista 3D, de manera que una sesión se retoma donde se dejó. El archivo contiene rutas, no datos: los archivos se quedan donde están, y si alguno se ha movido, solo ese deja de cargarse y el Registro lo dice. De una capa de GeoPackage recuerda también la tabla. Con Ctrl+S, o con el icono de la cabecera, el proyecto ya guardado se reescribe sin preguntar; Ctrl+Mayús+S pide un archivo nuevo.
 
 ##### Abrir proyecto
 
@@ -994,7 +998,7 @@ Las opciones que la ventana no muestra (clases de cable y de poste, longitud y n
 
 ### 4.6 Pestaña Vectorial
 
-La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene cuatro grupos: *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas, quitar huecos y crear mallas y puntos), *Conversión* (pasar polígonos a líneas y al revés, y celdas y vértices a puntos o polígonos), *Tabla* (abrir la tabla de atributos, unirle tablas, consultarla con SQL, estadísticas por grupos y tablas dinámicas, extraer valores, dividir o renombrar campos y relacionar tablas) y *Geoprocesos* (los procesos entre capas). Cada grupo deja a la vista las operaciones más habituales y reúne el resto en menús según lo que hacen. La creación de una capa y los servicios web están en la pestaña *Archivo* (grupo *Archivo*).
+La pestaña *Vectorial* reúne lo que opera sobre capas de puntos, líneas y polígonos (shapefile, GeoPackage, GeoJSON, KML y GML). La edición de elementos (dibujar, mover vértices, seleccionar, copiar) no está en la cinta, porque depende de la capa elegida: está en el panel lateral *Edición* (apartado 4.9). La cinta tiene cuatro grupos: *Geometría* (comprobar y reparar la forma de los elementos, simplificarlos y suavizarlos, trazar paralelas, recortar, medir su forma, envolverlos, dividir polígonos con líneas, quitar huecos y crear mallas y puntos), *Conversión* (pasar polígonos a líneas y al revés, celdas y vértices a puntos o polígonos, y dividir una capa por los valores de un campo), *Tabla* (abrir la tabla de atributos, unirle tablas u otras capas, consultarla con SQL, estadísticas por grupos y tablas dinámicas, quitar o renombrar campos y relacionar tablas) y *Geoprocesos* (los procesos entre capas y los que cruzan una capa con un ráster). Cada grupo deja a la vista las operaciones más habituales y reúne el resto en menús según lo que hacen. La creación de una capa y los servicios web están en la pestaña *Archivo* (grupo *Archivo*).
 
 Varias de estas ventanas se generan a partir de la orden de la línea de comandos y siguen la forma común descrita en el apartado 4.1. Su tabla de opciones da, en la primera columna, el rótulo que se lee en la ventana y, en la segunda, el nombre de la opción en la terminal y en los flujos.
 
@@ -1214,7 +1218,7 @@ El resultado es una capa de polígonos con el valor del campo, el área (`area`)
 
 #### Vectorial → Conversión
 
-El grupo deja a la vista *Polígonos a líneas* y *Líneas a polígonos*, y el menú *A puntos y polígonos* reúne *Vértices a puntos*, *Celdas a puntos* y *Celdas a polígonos*.
+El grupo deja a la vista *Polígonos a líneas*, *Líneas a polígonos* y *Dividir por campo*, y el menú *A puntos y polígonos* reúne *Vértices a puntos*, *Celdas a puntos* y *Celdas a polígonos*.
 
 ##### Polígonos a líneas
 
@@ -1236,6 +1240,17 @@ Opciones de la ventana (orden `hipso lines-to-polygons`):
 |---|---|---|---|---|
 | Capa de líneas | `INPUT` | archivo | ninguno | La capa. **Obligatoria.** |
 | Tolerancia | `--tolerance` | número | 1 mm | Dos puntos, o un punto y una línea, a menos de esta distancia son lo mismo (0,001 en un sistema métrico, 0,00000001° en uno geográfico). |
+
+##### Dividir por campo
+
+Escribe una capa por cada valor distinto de un campo (un archivo por rodal, por especie…). Método: apartado 9.7, *Dividir por campo*.
+
+Opciones de la ventana (orden `hipso split`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Entrada | `INPUT` | archivo o carpeta | ninguno | La capa que se divide (.shp, .gpkg o .geojson) **Obligatoria.** |
+| Campo de división | `--field` | texto o número | ninguno | El campo por el que dividir. **Obligatoria.** |
 
 ##### Vértices a puntos
 
@@ -1268,50 +1283,25 @@ Opciones de la ventana (orden `hipso cells-to-polygons`): las mismas que *Celdas
 
 #### Vectorial → Tabla
 
-El grupo deja a la vista *Tabla de atributos* y *Unir tabla*, y *Consultas*, y el menú *Editar la tabla* reúne *Extraer valores*, *Dividir por campo*, *Quitar y renombrar campos* y *Relaciones*.
+El grupo deja a la vista sus cinco botones: *Tabla de atributos*, *Unir tabla*, *Consultas*, *Quitar y renombrar campos* y *Relaciones*.
 
 ##### Tabla de atributos
 
 Abre la tabla de atributos de la capa vectorial elegida, acoplada bajo las vistas. Permite seleccionar, filtrar, ordenar y editar los elementos, y añadir, renombrar o eliminar campos. Método: apartado 9.2.
 
-##### Extraer valores
-
-Añade a una capa un campo por banda de uno o varios rásteres, con el valor bajo cada elemento (el CHM en cada parcela o árbol). Método: apartado 9.5, *Extraer valores*.
-
-Opciones de la ventana (orden `hipso extract`):
-
-| En la ventana | Opción | Valor | Por defecto | Qué hace |
-|---|---|---|---|---|
-| Capa | `LAYER` | archivo o carpeta | ninguno | La capa (puntos, líneas o polígonos), en el mismo sistema que los rásteres. **Obligatoria.** |
-| Ráster | `--raster` | archivo o carpeta | ninguno | Un ráster (se repite para varios) **Obligatoria.** Se puede repetir. |
-| Bandas | `--bands` | texto o número | ninguno | Bandas que extraer, contando desde 1 (por defecto, todas) Se puede repetir. |
-| Interpolación bilineal | `--bilinear` | casilla | desactivada | Interpola entre los cuatro centros de celda más cercanos en lugar de tomar la celda que contiene el punto. |
-| Prefijo de los campos | `--prefix` | texto | ninguno | Prefijo de los campos nuevos. |
-
 ##### Unir tabla
 
-Une a una capa las columnas de una tabla (csv, texto o Excel) por un campo clave, como el inventario de campo a las parcelas. Método: apartado 9.5, *Unir tabla*.
+Une a una capa las columnas de una tabla (csv, texto o Excel) o de otra capa vectorial por un campo clave, como el inventario de campo a las parcelas, o los datos de cada monte a sus rodales. Método: apartado 9.5, *Unir tabla*.
 
 Opciones de la ventana (orden `hipso join-table`):
 
 | En la ventana | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|---|
 | Capa | `LAYER` | archivo o carpeta | ninguno | La capa a la que se añaden las columnas (.shp, .gpkg o .geojson) **Obligatoria.** |
-| Tabla | `TABLE` | archivo o carpeta | ninguno | La tabla (.csv, texto o .xlsx) de la que salen las columnas. **Obligatoria.** |
+| Tabla o capa | `TABLE` | archivo o carpeta | ninguno | La tabla (.csv, texto o .xlsx) o la capa (.shp, .gpkg, .geojson, .kml o .gml) de la que salen las columnas. **Obligatoria.** |
 | Campo clave | `--layer-key` | texto o número | ninguno | Campo clave de la capa. **Obligatoria.** |
 | Columna clave | `--table-key` | texto o número | ninguno | Columna clave de la tabla (por defecto, el mismo nombre) |
 | Prefijo de los campos | `--prefix` | texto | ninguno | Prefijo de los campos nuevos. |
-
-##### Dividir por campo
-
-Escribe una capa por cada valor distinto de un campo (un archivo por rodal, por especie…). Método: apartado 9.5, *Dividir por campo*.
-
-Opciones de la ventana (orden `hipso split`):
-
-| En la ventana | Opción | Valor | Por defecto | Qué hace |
-|---|---|---|---|---|
-| Entrada | `INPUT` | archivo o carpeta | ninguno | La capa que se divide (.shp, .gpkg o .geojson) **Obligatoria.** |
-| Campo de división | `--field` | texto o número | ninguno | El campo por el que dividir. **Obligatoria.** |
 
 ##### Quitar y renombrar campos
 
@@ -1376,7 +1366,7 @@ Cruza dos campos: una fila por cada valor de los campos de las filas, una column
 
 #### Vectorial → Geoprocesos
 
-El grupo deja a la vista *Búfer* y *Estadística zonal*, y reparte el resto en tres menús: *Superponer* (*Unión*, *Intersección*, *Diferencia* y *Diferencia simétrica*), *Combinar y unir* (*Disolver*, *Combinar capas*, *Unir por localización* y *Cercanía*) y *Derivar* (*Centroides*, *Puntos en superficie* y *Voronoi*).
+El grupo deja a la vista *Búfer* y reparte el resto en cuatro menús: *Estadística zonal* (*Estadística zonal* y *Extraer valores*, que son las dos formas de preguntar a un ráster por los elementos de una capa), *Superponer* (*Unión*, *Intersección*, *Diferencia* y *Diferencia simétrica*), *Combinar y unir* (*Disolver*, *Combinar capas*, *Unir por localización* y *Cercanía*) y *Derivar* (*Centroides*, *Puntos en superficie* y *Voronoi*).
 
 ##### Estadística zonal
 
@@ -1385,11 +1375,26 @@ Para cada polígono resume las celdas de un ráster cuyo centro cae dentro de é
 | Control | Qué hace |
 |---|---|
 | Ráster | El ráster cuyas celdas se resumen, de un archivo o de las capas cargadas. |
+| Banda | Con un ráster de varias bandas, la que se resume, elegida por su número y su nombre. |
 | Capa | La capa de polígonos. |
 | Prefijo de los campos nuevos | Por ejemplo, `chm_` da `chm_mean`; un campo de shapefile tiene 10 caracteres como máximo. |
 | Añadir dónde están la celda más baja y la más alta | Cuatro campos más con las coordenadas del centro de cada una (`min_x`, `min_y`, `max_x`, `max_y`): la posición de la cima de cada copa, por ejemplo. |
 
 El resultado es una capa nueva con los campos originales y un campo más por estadístico (`count`, `min`, `max`, `mean`, `sum`, `stddev` y `median`). La orden es `hipso zonal` (`--positions` añade las posiciones).
+
+##### Extraer valores
+
+Añade a una capa un campo por banda de uno o varios rásteres, con el valor bajo cada elemento (el CHM en cada parcela o árbol). Método: apartado 9.6, *Extraer valores*.
+
+Opciones de la ventana (orden `hipso extract`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `LAYER` | archivo o carpeta | ninguno | La capa (puntos, líneas o polígonos), en el mismo sistema que los rásteres. **Obligatoria.** |
+| Ráster | `--raster` | archivo o carpeta | ninguno | Un ráster (se repite para varios) **Obligatoria.** Se puede repetir. |
+| Bandas | `--bands` | texto o número | ninguno | Bandas que extraer, contando desde 1 (por defecto, todas) Se puede repetir. |
+| Interpolación bilineal | `--bilinear` | casilla | desactivada | Interpola entre los cuatro centros de celda más cercanos en lugar de tomar la celda que contiene el punto. |
+| Prefijo de los campos | `--prefix` | texto | ninguno | Prefijo de los campos nuevos. |
 
 ##### Búfer
 
@@ -1527,9 +1532,9 @@ La pestaña *Ráster* tiene tres grupos. *Imagen* trabaja con bandas, *Geoproces
 
 ##### Composición de bandas
 
-Botón grande. Elige qué bandas de una imagen multibanda se muestran como rojo, verde y azul (color natural, falso color infrarrojo y otras), con estirado del contraste, brillo y gamma. Método: apartado 8.1, *Composición de bandas*.
+Botón grande. Elige qué bandas de una imagen multibanda se muestran como rojo, verde y azul (color natural, falso color infrarrojo y otras combinaciones), con estirado del contraste, brillo y gamma. Método: apartado 8.1, *Composición de bandas*.
 
-La ventana *Bandas e índices…* de una imagen multibanda (y la pestaña *Bandas* de *Simbología*) elige qué banda se pinta como rojo, verde y azul. Con *Estirado* se reparte el contraste (*Sin estirar*, *Mínimo–máximo*, *Percentiles 2–98 %*, *±2 desviaciones* o *Cortes manuales*, con el mínimo y el máximo que se pintan, iguales para las tres bandas), y *Brillo*, *Contraste* y *Gamma* los ajustan; *Restablecer* los devuelve a sus valores iniciales. Véase el apartado 4.9, *Simbología de una imagen*.
+En el mapa, las bandas se eligen en la pestaña *Simbología* de la imagen, con un desplegable para el rojo, otro para el verde y otro para el azul, o uno solo si se pinta una única banda con una rampa. Con *Estirado* se reparte el contraste (*Sin estirar*, *Mínimo–máximo*, *Percentiles 2–98 %*, *±2 desviaciones* o *Cortes manuales*, con el mínimo y el máximo que se pintan, iguales para las tres bandas), y *Brillo*, *Contraste* y *Gamma* los ajustan; *Restablecer* los devuelve a sus valores iniciales. Véase el apartado 4.9, *Simbología de una imagen*.
 
 ##### Índices espectrales
 
@@ -2034,15 +2039,25 @@ Un clic selecciona la fila y un doble clic hace zoom a ella. Con el ratón encim
 
 | Fila | Opciones del botón derecho |
 |---|---|
-| Capa vectorial | *Zoom a la capa*, *Tabla de atributos*, *Editar esta capa*, *Guardar*, *Guardar como…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
-| Imagen | *Zoom a la capa*, *Bandas e índices…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
-| Ráster de una banda | *Zoom a la capa*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
-| Escena de Gaussian Splatting | *Abrir el visor*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
+| Capa vectorial | *Zoom a la capa*, *Tabla de atributos*, *Editar esta capa*, *Guardar*, *Guardar como…*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
+| Imagen | *Zoom a la capa*, *Bandas e índices…*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
+| Ráster de una banda | *Zoom a la capa*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
+| Escena de Gaussian Splatting | *Abrir el visor*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Grupo de nubes | *Subir en el orden de dibujo*, *Bajar en el orden de dibujo*, *Ver todas*, *Zoom a todas las nubes* y *Cerrar todas las nubes*. |
-| Una nube | *Zoom a esta tesela*, *Ver solo esta nube*, *Ver en el visor de splats*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Cerrar esta nube*. |
-| Varias capas seleccionadas | *Mostrar*, *Ocultar*, *Zoom a las capas*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*, sobre todas a la vez. |
+| Una nube | *Zoom a esta tesela*, *Ver solo esta nube*, *Ver en el visor de splats*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Cerrar esta nube*. |
+| Varias capas seleccionadas | *Mostrar*, *Ocultar*, *Zoom a las capas*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo*, *Quitar* y las dos formas de *Pegar simbología*, sobre todas a la vez. |
 
 Un aviso (⚠) delante del nombre indica que la capa o la nube está en otro sistema de coordenadas, y al dejar el ratón encima se dice cuál. Un lápiz (✎) marca la capa que se está editando.
+
+##### Copiar y pegar la simbología
+
+El estilo de una capa se lleva a otras con el botón derecho: *Copiar simbología* en la capa de origen y, en la de destino (o sobre varias capas seleccionadas), una de las dos formas de pegarla. La diferencia entre ambas está en los valores. Con *Pegar simbología (mismos valores)* la capa recibe los cortes, el mínimo y el máximo de la de origen, de manera que un mismo color significa lo mismo en las dos, que es lo que se necesita para comparar hojas contiguas o dos fechas. Con *Pegar simbología (rango propio)* recibe el estilo, pero los valores se calculan sobre sus datos.
+
+Las bandas de una imagen y los campos de una capa vectorial se emparejan por su nombre, aunque estén en otro orden, y si alguno falta se avisa en el Registro. Entre un ráster de una banda y una imagen pintada con una sola banda pasan la rampa, su inversión y el rango. Entre una capa vectorial y un ráster no pasa nada, porque no hay estilo común que trasladar.
+
+##### Cambiar el nombre
+
+*Cambiar el nombre…* renombra una capa, un ráster o una nube. El nombre es el del fichero, de modo que el cambio se hace en el disco, junto con los archivos que lo acompañan (el `.shx`, el `.dbf` y el `.prj` de un shapefile, o el `.aux.xml` y el archivo de coordenadas de un ráster). La ventana lo advierte antes de actuar, porque el cambio es irreversible, y los proyectos u otros programas que usaran el nombre anterior dejan de encontrar el archivo. El proyecto abierto se pone al día, pero hay que guardarlo. Nunca se sobrescribe un archivo existente. No se puede renombrar mientras corre un proceso, ni una nube con ediciones de puntos sin guardar, que quedarían ligadas al nombre anterior. Una capa que solo está en memoria cambia únicamente de nombre.
 
 ##### Selección de varias capas
 
@@ -2062,7 +2077,7 @@ Lleva el informe entero al portapapeles. El botón derecho sobre el texto copia 
 
 #### Panel → Edición
 
-*Edición* reúne todas las ediciones y cambia con lo que esté elegido en *Contenido*: con una o varias nubes de puntos (o nada) muestra la edición de puntos, y con una capa vectorial, su edición. Con un ráster o una imagen avisa de que no tienen herramientas de edición.
+*Edición* reúne todas las ediciones y cambia con lo que esté elegido en *Contenido*: con una o varias nubes de puntos (o nada) muestra la edición de puntos, y con una capa vectorial, su edición. Con un ráster o una imagen avisa de que no tienen herramientas de edición. En la parte superior se lee qué se está modificando (el nombre de la capa o el de la nube, o cuántas nubes hay cargadas, porque la edición de puntos vale para todas).
 
 ##### Edición de nubes de puntos
 
@@ -2208,11 +2223,11 @@ La orden es `hipso fix-topology`, que escribe una capa nueva en lugar de cambiar
 
 #### Panel → Simbología
 
-Muestra cómo se dibuja la capa elegida en *Contenido*, con una pestaña distinta según su tipo. Con una escena de Gaussian Splatting muestra los mismos controles que la barra de su ventana (eje vertical, tamaño y opacidad mínima) y el botón *Abrir el visor*.
+Muestra cómo se dibuja la capa elegida en *Contenido*, con una pestaña distinta según su tipo y con el nombre de la capa en la parte superior. Con una escena de Gaussian Splatting muestra los mismos controles que la barra de su ventana (eje vertical, tamaño y opacidad mínima) y el botón *Abrir el visor*.
 
 ##### Simbología de una capa vectorial
 
-La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en el proyecto, no en el archivo de la capa.
+La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en el proyecto, no en el archivo de la capa. Cada capa nueva entra con un color elegido al azar entre doce, sin repetirse hasta agotarlos, y sin turquesas, que quedan reservados para lo seleccionado.
 
 | Grupo | Control | Qué hace |
 |---|---|---|
@@ -2237,16 +2252,18 @@ La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en 
 
 | Grupo | Control | Qué hace |
 |---|---|---|
-| Bandas | *Color natural*, *Infrarrojo*, *Gris* | Preajustes: rojo-verde-azul, falso color con el infrarrojo cercano o una sola banda en gris. |
-| Bandas | Banda de cada color | Elige qué banda de la imagen se pinta como rojo, como verde y como azul. |
-| Bandas | Índices espectrales | Abre la ventana del índice (apartado 4.7). |
-| Pseudocolor | Una banda en color | Pinta la banda elegida como *R* con una rampa de color (pseudocolor monobanda) en lugar del compuesto de tres bandas. |
+| Bandas | R, V y A | Qué banda de la imagen se pinta como rojo, como verde y como azul. Cada banda se muestra con su número y, si el archivo la nombra, con su nombre. |
+| Bandas | Banda | Con *Una sola banda* marcada, la que se pinta con la rampa. |
+| Pseudocolor | Una sola banda | Pinta una banda con una rampa de color en lugar del compuesto de tres. La rampa de partida es *Grises*. En un ráster de una banda está siempre marcada. |
 | Pseudocolor | Rampa, Invertir | La rampa de color y su inversión; el estirado fija los valores que van a los extremos. |
 | Estirado | Modo | *Sin estirar*, *Mínimo–máximo*, *Percentiles 2–98 %*, *±2 desviaciones* o *Cortes manuales*. |
+| Estirado | Valores copiados | Modo que aparece al pegar la simbología de otra imagen con los mismos valores, con un mínimo y un máximo distintos para cada color. |
 | Estirado | Mín y Máx | Con *Cortes manuales*, los valores que se pintan de negro y de blanco (los mismos para las tres bandas); lo que queda fuera se satura. Al elegirlos parten de los límites en uso. |
 | Estirado | Brillo, Contraste, Gamma | Retoques de la imagen ya estirada. |
 | Estirado | Restablecer | Devuelve brillo, contraste y gamma a sus valores iniciales. |
 | Capa | Opacidad | Transparencia de la imagen. |
+
+Los nombres de las bandas se leen de las descripciones de banda del GeoTIFF (las que escriben HIPSO, GDAL o Earth Engine). Se ven también en *Contenido*, bajo la capa, en la consulta de valores del mapa, en la información de la capa y en las ventanas que piden una banda. Al ampliar un ráster o una imagen, cada celda se dibuja con sus bordes y un solo color, sin interpolar con las vecinas.
 
 ##### Simbología de un ráster de una banda
 
@@ -2275,6 +2292,8 @@ Muestra, de izquierda a derecha, las coordenadas del cursor, el sistema de coord
 Esta parte explica cómo se navega por el área de vistas y qué hace el programa por debajo para que la navegación sea fluida con nubes grandes. Los botones que gobiernan lo mostrado están en la pestaña *Vista* (apartado 4.4).
 
 #### Navegar en la planta
+
+El encuadre solo se mueve cuando se pide. Al cargar los resultados de una herramienta sobre un mapa que ya tenía datos, la planta y la vista 3D se quedan donde estaban, y para ver lo nuevo está *Zoom a la capa*. La excepción es que no hubiera nada en el mapa, o que las nubes nuevas caigan fuera de lo que se está viendo (una copia en otro sistema de coordenadas, por ejemplo), casos en los que se encuadran.
 
 | Acción | Ratón / tecla |
 |---|---|
@@ -2366,6 +2385,8 @@ Aparece, bajo la cinta, cuando se carga un archivo que no declara su sistema y l
 | Habituales | Lista con las zonas UTM de ETRS89 y de WGS 84 de uso más frecuente en España, las geográficas de ambos y la de los mapas web (3857). |
 | Usar este sistema | Da ese sistema a los archivos mostrados y lo toma como sistema del mapa. Lo que se cargue después en otro se convierte a él. |
 | Seguir sin sistema | Deja los archivos como están. El primer archivo que se cargue después y declare un código fija el sistema del mapa. La franja desaparece y no vuelve a preguntar por esos archivos. |
+
+La franja permanece hasta que se elige una de las dos salidas, aunque entre tanto se carguen otros archivos, y mientras está a la vista no se muestra la de *Capa añadida*.
 
 La respuesta vale para la sesión y se guarda en el proyecto, de modo que al reabrirlo no se vuelve a preguntar. Los archivos no se modifican: para escribir el sistema en una nube está *LiDAR → Asignar proyección* (apartado 7.1). Las capas vectoriales que se guarden desde el programa sí llevan ese sistema.
 
@@ -3565,7 +3586,7 @@ La expresión se compila una vez y se evalúa por franjas de filas en paralelo, 
 
 #### Cortar por máscara
 
-Deja sin datos lo que queda fuera de una máscara y, si se quiere, corta el ráster a la caja de la máscara (`hipso clip-raster ráster.tif --mask máscara`). La máscara es una capa de polígonos (shapefile, GeoPackage, GeoJSON o KML), que se pasa al sistema del ráster si declara otro, o **un ráster**, en cuyo caso se conservan las celdas donde tiene datos distintos de cero (si está en otro sistema se transforma celda a celda, más despacio). Una celda se conserva si su centro cae dentro de un polígono, y las celdas son siempre las del ráster original: no se remuestrea nada. *Cortar el ráster a la caja de la máscara* ajusta el tamaño a celdas enteras del original, y *Conservar lo que queda fuera* invierte la máscara (no se corta en ese caso). El valor de las celdas vaciadas es el que declara el archivo o, si no declara ninguno, 0 en los rásteres enteros y −9999 en los decimales; se puede fijar a mano. Si la máscara no toca el ráster, la herramienta lo dice y recuerda comprobar que estén en el mismo sistema. Los rásteres de varias bandas se cortan completos.
+Deja sin datos lo que queda fuera de una máscara y, si se quiere, corta el ráster a la caja de la máscara (`hipso clip-raster ráster.tif --mask máscara`). La máscara es una capa de polígonos (shapefile, GeoPackage, GeoJSON o KML), que se pasa al sistema del ráster si declara otro, o **un ráster**, en cuyo caso se conservan las celdas donde tiene datos distintos de cero (si está en otro sistema se transforma celda a celda, más despacio). Una celda se conserva si su centro cae dentro de un polígono, y las celdas son siempre las del ráster original: no se remuestrea nada. *Cortar el ráster a la caja de la máscara* ajusta el tamaño a celdas enteras del original, y *Conservar lo que queda fuera* invierte la máscara (no se corta en ese caso). El valor de las celdas vaciadas es el que declara el archivo o, si no declara ninguno, 0 en los rásteres enteros y −9999 en los decimales; se puede fijar a mano. Si la máscara no toca el ráster, la herramienta lo dice y recuerda comprobar que estén en el mismo sistema. Los rásteres de varias bandas se cortan completos, y conservan sus nombres de banda.
 
 #### Reclasificar
 
@@ -4081,19 +4102,11 @@ Se triangula con Delaunay el conjunto de vértices y se quitan, desde fuera, los
 
 ### 9.5 Tabla
 
-El grupo *Tabla* añade, une, divide, quita y renombra campos. Sus herramientas abren la ventana que se genera a partir de la orden de la línea de comandos, son además nodos del constructor de flujos y avisan si las capas y los rásteres que combinan están en sistemas distintos, en lugar de mezclarlos.
-
-#### Extraer valores
-
-*Extraer valores* añade a una capa un campo por banda de uno o varios rásteres, con el valor bajo cada elemento (en el punto, o en un punto interior de la línea o del polígono; con `--bilinear` se interpola entre las cuatro celdas más cercanas). La orden es `hipso extract`.
+El grupo *Tabla* une columnas a una capa y quita y renombra campos. Sus herramientas abren la ventana que se genera a partir de la orden de la línea de comandos, son además nodos del constructor de flujos y avisan si las capas y los rásteres que combinan están en sistemas distintos, en lugar de mezclarlos.
 
 #### Unir tabla
 
-*Unir tabla* añade a una capa las columnas de una tabla CSV, de texto o de Excel por un campo clave (`--layer-key` y `--table-key`), y reconoce la coma decimal. La orden es `hipso join-table`.
-
-#### Dividir por campo
-
-*Dividir por campo* escribe una capa por cada valor distinto de un campo, por ejemplo un archivo por rodal. La orden es `hipso split`.
+*Unir tabla* añade a una capa las columnas de una tabla CSV, de texto o de Excel, o los campos de otra capa vectorial, por un campo clave (`--layer-key` y `--table-key`), y reconoce la coma decimal. La geometría del resultado es siempre la de la primera capa, y la de la segunda no interviene (para eso está *Unir por localización*). De cada clave se toma la primera fila que la tenga, de modo que la unión no multiplica elementos; cuando se quiere una fila por cada pareja, la respuesta es una consulta con `JOIN` (apartado 9.8). La orden es `hipso join-table`.
 
 #### Quitar y renombrar campos
 
@@ -4101,11 +4114,15 @@ El grupo *Tabla* añade, une, divide, quita y renombra campos. Sus herramientas 
 
 ### 9.6 Geoprocesos
 
-El grupo *Geoprocesos* reúne los procesos entre capas. Todos escriben una capa nueva. Las operaciones booleanas entre polígonos se niegan con entradas inválidas y piden repararlas antes, porque una operación sobre una geometría rota da resultados que parecen correctos y no lo son; la casilla *Reparar antes* (`--make-valid`) lo hace en el mismo paso. Las capas deben estar en el mismo sistema de coordenadas, y la distancia del búfer se da en sus unidades (grados, si es geográfico).
+El grupo *Geoprocesos* reúne los procesos entre capas y los que cruzan una capa con un ráster. Todos escriben una capa nueva. Las operaciones booleanas entre polígonos se niegan con entradas inválidas y piden repararlas antes, porque una operación sobre una geometría rota da resultados que parecen correctos y no lo son; la casilla *Reparar antes* (`--make-valid`) lo hace en el mismo paso. Las capas deben estar en el mismo sistema de coordenadas, y la distancia del búfer se da en sus unidades (grados, si es geográfico).
 
 #### Estadística zonal
 
-Para cada polígono, resume las celdas de un ráster cuyo centro cae dentro de él (el CHM medio de cada rodal, por ejemplo): número de celdas, mínimo, máximo, media, suma, desviación típica (de población, dividida entre el número de celdas) y mediana. El resultado es una capa de polígonos, no una tabla aparte: conserva la geometría y todos los campos de la original, y añade un campo por estadístico (`count`, `min`, `max`, `mean`, `sum`, `stddev` y `median`), con un prefijo opcional (`chm_` da `chm_mean`) que además evita pisar campos ya existentes, como exige el límite de 10 caracteres de un shapefile. Un polígono sin celdas queda con recuento 0 y los demás valores vacíos. Con `--positions` se añaden `min_x`, `min_y`, `max_x` y `max_y`, las coordenadas del centro de la celda más baja y de la más alta (la primera, de norte a sur y de oeste a este, si hay empate), que dan la posición de la cima de una copa o del punto más bajo de una parcela. Ráster y polígonos deben estar en el mismo sistema, y si no, el programa lo avisa. La orden es `hipso zonal chm.tif --regions rodales.shp --prefix chm_`.
+Para cada polígono, resume las celdas de un ráster cuyo centro cae dentro de él (el CHM medio de cada rodal, por ejemplo): número de celdas, mínimo, máximo, media, suma, desviación típica (de población, dividida entre el número de celdas) y mediana. El resultado es una capa de polígonos, no una tabla aparte: conserva la geometría y todos los campos de la original, y añade un campo por estadístico (`count`, `min`, `max`, `mean`, `sum`, `stddev` y `median`), con un prefijo opcional (`chm_` da `chm_mean`) que además evita pisar campos ya existentes, como exige el límite de 10 caracteres de un shapefile. Un polígono sin celdas queda con recuento 0 y los demás valores vacíos. Con `--positions` se añaden `min_x`, `min_y`, `max_x` y `max_y`, las coordenadas del centro de la celda más baja y de la más alta (la primera, de norte a sur y de oeste a este, si hay empate), que dan la posición de la cima de una copa o del punto más bajo de una parcela. Ráster y polígonos deben estar en el mismo sistema, y si no, el programa lo avisa. En la ventana, con un ráster de varias bandas, se elige la que se resume; la línea de comandos resume rásteres de una banda. La orden es `hipso zonal chm.tif --regions rodales.shp --prefix chm_`.
+
+#### Extraer valores
+
+*Extraer valores* añade a una capa un campo por banda de uno o varios rásteres, con el valor bajo cada elemento (en el punto, o en un punto interior de la línea o del polígono; con `--bilinear` se interpola entre las cuatro celdas más cercanas). La orden es `hipso extract`.
 
 #### Búfer
 
@@ -4170,6 +4187,10 @@ Cada anillo de un polígono (el contorno exterior y el de cada hueco) pasa a ser
 #### Líneas a polígonos
 
 Las líneas de la capa se parten en todos sus cruces y contactos (también cuando una acaba sobre otra, en una T), se quitan los cabos sueltos (las líneas que no cierran nada, de las que se van quitando los extremos mientras haya alguno suelto) y se recorren las caras del grafo plano que queda: cada recinto cerrado es un polígono. Si dentro de un recinto hay otro grupo de líneas sin tocarlo, su contorno exterior es un hueco del primero y su interior, un polígono aparte. Los atributos de las líneas no pasan a los polígonos, porque un recinto lo forman varias líneas: la capa nueva tiene `ID` y `AREA_M2`. Dos puntos, o un punto y una línea, a menos de la tolerancia (1 mm por defecto) son lo mismo: sin eso, los bordes que comparten dos parcelas vecinas dibujadas por separado, que suelen diferir en una fracción de milímetro, dejarían entre ellas cuñas finísimas con su propia fila en la tabla. En una prueba con cinco parcelas catastrales que comparten bordes, pasadas a líneas y devueltas a polígonos, dan las cinco con 1 mm de tolerancia salvo una cuña de 0,1 m² entre dos de ellas, cuyos bordes difieren hasta unos 4 mm a lo largo de 100 m: con 5 mm desaparece, y es lo que conviene subir en un catastro con ese defecto. Una red de 60 × 40 celdas (4 800 segmentos que se cruzan y se tocan en T) da sus 2 400 polígonos en unas milésimas de segundo. La orden es `hipso lines-to-polygons`.
+
+#### Dividir por campo
+
+*Dividir por campo* escribe una capa por cada valor distinto de un campo, por ejemplo un archivo por rodal. La orden es `hipso split`.
 
 #### Vértices a puntos
 

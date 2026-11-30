@@ -36,7 +36,15 @@ fn pick(
                 ui.label(none);
             }
         });
+        clear_button(ui, slot);
     });
+}
+
+/// La papelera que deja sin elegir una fila ya rellena.
+pub fn clear_button<T>(ui: &mut egui::Ui, slot: &mut Option<T>) {
+    if slot.is_some() && ui.small_button("🗑").on_hover_text("Quitar").clicked() {
+        *slot = None;
+    }
 }
 
 /// Un ráster: su nombre, «Archivo…» y los rásteres cargados.
@@ -52,7 +60,7 @@ pub fn raster(
         slot,
         loaded,
         ("Ráster", hipso_core::raster::EXTENSIONS),
-        "No hay rásteres cargados",
+        "No hay rásteres cargados que valgan aquí",
     );
 }
 
@@ -78,10 +86,26 @@ pub fn vector(
 
 /// Los rásteres y las capas vectoriales del mapa, como (nombre, ruta).
 impl App {
+    /// Todos los rásteres del mapa, de una banda o de varias. Los índices calculados que aún no se
+    /// han guardado en disco no se ofrecen: las herramientas leen archivos.
     pub fn loaded_rasters(&self) -> Vec<(String, PathBuf)> {
+        self.rasters_where(|_| true)
+    }
+
+    /// Los rásteres del mapa de una sola banda, para las herramientas que no admiten más. Entre
+    /// ellos están los demasiado grandes para leerlos enteros, que se muestran como imagen.
+    pub fn loaded_grids(&self) -> Vec<(String, PathBuf)> {
+        self.rasters_where(|bands| bands == 1)
+    }
+
+    fn rasters_where(&self, wanted: impl Fn(usize) -> bool) -> Vec<(String, PathBuf)> {
         self.refs
             .iter()
-            .filter(|r| matches!(r.kind, RefKind::Raster { .. }))
+            .filter(|r| match &r.kind {
+                RefKind::Raster { .. } => wanted(1),
+                RefKind::Image(il) => wanted(il.pyr.bands),
+                RefKind::Vector(_) | RefKind::Splat(_) => false,
+            })
             .map(|r| (r.name.clone(), r.path.clone()))
             .collect()
     }

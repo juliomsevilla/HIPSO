@@ -15,7 +15,7 @@ enum DesignKind {
 
 pub struct CutFillTool {
     pub open: bool,
-    existing: Option<PathBuf>,
+    pub(crate) existing: Option<PathBuf>,
     kind: DesignKind,
     design: Option<PathBuf>,
     level: f64,
@@ -24,7 +24,7 @@ pub struct CutFillTool {
     aspect: f64,
     origin_x: String,
     origin_y: String,
-    regions: Option<PathBuf>,
+    pub(crate) regions: Option<PathBuf>,
     tolerance: f64,
     csv: bool,
     classified: bool,
@@ -60,7 +60,7 @@ impl App {
         if !self.cf.open {
             return;
         }
-        let (rasters, vectors) = (self.loaded_rasters(), self.loaded_vectors());
+        let (rasters, vectors) = (self.loaded_grids(), self.loaded_vectors());
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;

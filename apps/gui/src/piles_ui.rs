@@ -18,8 +18,8 @@ enum BaseKind {
 
 pub struct PileTool {
     pub open: bool,
-    surface: Option<PathBuf>,
-    piles: Option<PathBuf>,
+    pub(crate) surface: Option<PathBuf>,
+    pub(crate) piles: Option<PathBuf>,
     kind: BaseKind,
     level: f64,
     dtm: Option<PathBuf>,
@@ -55,7 +55,7 @@ impl App {
         if !self.pl.open {
             return;
         }
-        let (rasters, vectors) = (self.loaded_rasters(), self.loaded_vectors());
+        let (rasters, vectors) = (self.loaded_grids(), self.loaded_vectors());
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;

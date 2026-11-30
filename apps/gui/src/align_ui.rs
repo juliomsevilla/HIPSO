@@ -16,7 +16,7 @@ pub struct Cells {
     pub origin: (f64, f64),
 }
 
-fn describe(path: &Path) -> Cells {
+pub(crate) fn describe(path: &Path) -> Cells {
     match Pyramid::open(path) {
         Ok(p) => {
             let l = p.levels[0];
@@ -128,12 +128,7 @@ impl App {
         if !self.at.open {
             return;
         }
-        let loaded: Vec<(String, PathBuf)> = self
-            .refs
-            .iter()
-            .filter(|r| matches!(r.kind, RefKind::Raster { .. } | RefKind::Image(_)))
-            .map(|r| (r.name.clone(), r.path.clone()))
-            .collect();
+        let loaded = self.loaded_rasters();
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;
@@ -168,6 +163,7 @@ impl App {
                             ui.label("No hay rásteres cargados");
                         }
                     });
+                    crate::pick::clear_button(ui, &mut t.reference);
                 });
                 if let Some((_, c)) = &t.reference {
                     ui.label(egui::RichText::new(format!("   {}", c.text)).color(weak).size(11.0));

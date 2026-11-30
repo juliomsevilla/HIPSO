@@ -23,6 +23,8 @@ pub enum Stretch {
     /// Los límites escritos, los mismos para cada banda mostrada (reflectancia de Sentinel-2: 0 a
     /// 3000).
     Manual,
+    /// Los límites de cada canal copiados de otra capa al pegar su simbología.
+    Fixed,
 }
 
 impl Stretch {
@@ -41,6 +43,7 @@ impl Stretch {
             Stretch::Percent => "Percentiles 2–98 %",
             Stretch::Sigma => "±2 desviaciones",
             Stretch::Manual => "Cortes manuales",
+            Stretch::Fixed => "Valores copiados",
         }
     }
 }
@@ -74,6 +77,8 @@ pub struct ImageLayer {
     pub stretch: Stretch,
     /// El valor más bajo y más alto que se pinta con `Stretch::Manual`.
     pub manual: [f32; 2],
+    /// El valor más bajo y más alto de cada canal con `Stretch::Fixed`.
+    pub fixed: [[f32; 2]; 3],
     pub brightness: f32,
     pub contrast: f32,
     pub gamma: f32,
@@ -145,7 +150,7 @@ fn picture(ctx: &egui::Context, name: &str, img: &BandImage, st: &RgbStyle) -> e
     ctx.load_texture(
         name,
         egui::ColorImage::from_rgba_unmultiplied([src.cols.max(1), src.rows.max(1)], &rgba),
-        egui::TextureOptions::LINEAR,
+        GRID_TEXTURE,
     )
 }
 
@@ -168,15 +173,17 @@ impl ImageLayer {
                 Stretch::Percent
             },
             manual: [0.0, 1.0],
+            fixed: [[0.0, 1.0]; 3],
             brightness: 0.0,
             contrast: 1.0,
             gamma: 1.0,
-            pseudo: None,
+            // una sola banda se pinta con su rampa; de entrada, en grises
+            pseudo: (nb == 1).then_some((crate::symbology::GREYS, false)),
             rev: 0,
             preview: ctx.load_texture(
                 name,
                 egui::ColorImage::filled([1, 1], Color32::TRANSPARENT),
-                egui::TextureOptions::LINEAR,
+                GRID_TEXTURE,
             ),
             view: None,
             job: None,
@@ -208,6 +215,10 @@ impl ImageLayer {
                 Stretch::Percent => (s.p2, s.p98),
                 Stretch::Sigma => (s.mean - 2.0 * s.std, s.mean + 2.0 * s.std),
                 Stretch::Manual => (self.manual[0], self.manual[1].max(self.manual[0] + 1e-6)),
+                Stretch::Fixed => {
+                    let [a, b] = self.fixed[k];
+                    (a, b.max(a + 1e-6))
+                }
             };
         }
         RgbStyle {
@@ -260,9 +271,25 @@ impl ImageLayer {
             .bands
             .iter()
             .enumerate()
-            .map(|(b, v)| format!("B{}={:.0}", b + 1, v[i]))
+            .map(|(b, v)| {
+                // los datos con decimales (métricas, reflectancias) no se redondean a enteros
+                let value = if v[i].fract() == 0.0 {
+                    format!("{:.0}", v[i])
+                } else {
+                    format!("{:.3}", v[i])
+                };
+                match self.pyr.band_names.get(b).filter(|n| !n.is_empty()) {
+                    Some(n) => format!("{n}={value}"),
+                    None => format!("B{}={value}", b + 1),
+                }
+            })
             .collect();
-        Some(v.join(" "))
+        // con muchas bandas, una línea no cabe
+        if v.len() > 6 {
+            Some(format!("\n   {}", v.join("\n   ")))
+        } else {
+            Some(v.join("  "))
+        }
     }
 
     /// Recoge la ventana que terminó y empieza a leer la que necesita la vista, una vez que la
@@ -284,7 +311,7 @@ impl ImageLayer {
                     tex: ctx.load_texture(
                         "img-window",
                         egui::ColorImage::from_rgba_unmultiplied([cols, rows], &rgba),
-                        egui::TextureOptions::LINEAR,
+                        GRID_TEXTURE,
                     ),
                     extent,
                     level,
@@ -680,6 +707,7 @@ impl App {
                         }
                     }
                     self.remove_paths(&job.path);
+                    let added = name.clone();
                     let k = self.add_ref(
                         RefLayer {
                             name,
@@ -691,19 +719,29 @@ impl App {
                         true,
                     );
                     self.sel_layer = Some(k);
+                    self.announce(added, format!("Imagen de {nb} bandas"), crate::raster_actions(), false);
+                    if let Some(saved) = self.layer_restore.remove(&job.path) {
+                        self.restore_layer(ctx, k, &saved);
+                    }
                     self.log(format!(
                         "Imagen abierta en {:.1} s: {} ({nb} bandas, {levels} niveles de pirámide)",
                         job.started.elapsed().as_secs_f64(),
                         job.path.display()
                     ));
-                    if self.store.is_none() && self.refs.iter().filter(|r| r.visible).count() == 1 {
+                    if self.store.is_none()
+                        && !self.hold_view
+                        && self.refs.iter().filter(|r| r.visible).count() == 1
+                    {
                         self.plan_fit = true;
                     }
                 }
-                Err(e) => self.log(format!(
-                    "No se pudo leer la imagen {}: {e}",
-                    job.path.display()
-                )),
+                Err(e) => {
+                    self.layer_restore.remove(&job.path);
+                    self.log(format!(
+                        "No se pudo leer la imagen {}: {e}",
+                        job.path.display()
+                    ));
+                }
             }
         }
     }
@@ -813,9 +851,13 @@ impl App {
                 if !images.contains(&self.rs.layer) {
                     self.rs.layer = images[0];
                 }
-                let (nb, reduction) = match &self.refs[self.rs.layer].kind {
-                    RefKind::Image(i) => (i.work.bands.len(), i.reduction),
-                    _ => (0, 1),
+                let (nb, reduction, pyr) = match &self.refs[self.rs.layer].kind {
+                    RefKind::Image(i) => (i.work.bands.len(), i.reduction, Some(i.pyr.clone())),
+                    _ => (0, 1, None),
+                };
+                let label_of = |b: usize| {
+                    pyr.as_ref()
+                        .map_or_else(|| format!("Banda {}", b + 1), |p| p.band_label(b))
                 };
                 ui.horizontal(|ui| {
                     ui.label("Imagen");
@@ -840,10 +882,10 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label(label);
                         egui::ComboBox::from_id_salt(label)
-                            .selected_text(format!("Banda {}", *v + 1))
+                            .selected_text(label_of(*v))
                             .show_ui(ui, |ui| {
                                 for b in 0..nb {
-                                    ui.selectable_value(v, b, format!("Banda {}", b + 1));
+                                    ui.selectable_value(v, b, label_of(b));
                                 }
                             });
                     });

@@ -50,6 +50,13 @@ pub struct Jp2 {
     pub geo: Option<Geo>,
 }
 
+impl Jp2 {
+    /// El mismo archivo con otro nombre.
+    pub(crate) fn moved_to(&mut self, path: &std::path::Path) {
+        self.path = path.to_path_buf();
+    }
+}
+
 /// Si los primeros bytes de un archivo son los de un archivo o flujo de código JPEG 2000.
 pub fn is_jp2(head: &[u8]) -> bool {
     head.starts_with(&[0, 0, 0, 12, b'j', b'P', b' ', b' '])

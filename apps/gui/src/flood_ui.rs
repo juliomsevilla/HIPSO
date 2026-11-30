@@ -15,7 +15,7 @@ enum Source {
 
 pub struct FloodTool {
     pub open: bool,
-    dtm: Option<PathBuf>,
+    pub(crate) dtm: Option<PathBuf>,
     source: Source,
     seeds: String,
     relative: u8,
@@ -70,7 +70,7 @@ impl App {
         if !self.fl.open {
             return;
         }
-        let rasters = self.loaded_rasters();
+        let rasters = self.loaded_grids();
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;

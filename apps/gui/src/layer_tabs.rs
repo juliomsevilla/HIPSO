@@ -240,13 +240,10 @@ impl App {
                     }
                     ui.separator();
                     ui.label(egui::RichText::new("Quién se coloca primero").strong());
-                    let prio = v.labels.priority.and_then(|c| v.data.fields.get(c)).map_or("Orden de la capa".to_string(), |f| format!("Mayor «{f}»"));
-                    egui::ComboBox::from_id_salt("lab_prio").selected_text(prio).width(200.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut v.labels.priority, None, "Orden de la capa");
-                        for (c, f) in v.data.fields.iter().enumerate() {
-                            ui.selectable_value(&mut v.labels.priority, Some(c), format!("Mayor «{f}»"));
-                        }
-                    });
+                    let order: Vec<(Option<usize>, String)> = std::iter::once((None, "Orden de la capa".to_string()))
+                        .chain(v.data.fields.iter().enumerate().map(|(c, f)| (Some(c), format!("Mayor «{f}»"))))
+                        .collect();
+                    crate::procwin::inline_combo(ui, "lab_prio", &order, &mut v.labels.priority);
                     if is_poly {
                         ui.checkbox(&mut v.labels.largest_first, "Los polígonos más grandes primero");
                         ui.checkbox(&mut v.labels.fit_polygon, "Solo si el texto cabe en el polígono");
@@ -350,7 +347,8 @@ impl App {
                         }
                     }
                 });
-                egui::containers::menu::MenuButton::new(format!("Forma: {} ▾", self.vm.shape.label())).ui(ui, |ui| {
+                ui.label("Forma:");
+                egui::containers::menu::MenuButton::new(format!("{} ▾", self.vm.shape.label())).ui(ui, |ui| {
                     for s in crate::vecmore::DrawShape::ALL {
                         let tip = match s {
                             crate::vecmore::DrawShape::Free => "Un clic por vértice",
@@ -478,6 +476,19 @@ impl App {
     pub fn edit_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.tokens();
         let Some(k) = self.sel_layer.filter(|k| *k < self.refs.len()) else {
+            // las ediciones de puntos valen para todas las nubes cargadas
+            match &self.clouds[..] {
+                [] => {}
+                [one] => {
+                    let name = one.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                    ui.label(egui::RichText::new(format!("Edición — {name}")).strong());
+                }
+                many => {
+                    let names: Vec<String> = many.iter().map(|p| p.display().to_string()).collect();
+                    ui.label(egui::RichText::new(format!("Edición — {} nubes de puntos", many.len())).strong())
+                        .on_hover_text(names.join("\n"));
+                }
+            }
             self.edit_side(ui, ctx);
             return;
         };
@@ -485,6 +496,8 @@ impl App {
             ui.label("Las capas ráster y de imagen no tienen herramientas de edición. Elige una capa vectorial, o una nube de puntos, en «Contenido».");
             return;
         }
+        // el título dice siempre qué capa se está modificando
+        ui.label(egui::RichText::new(format!("Edición — {}", self.refs[k].name)).strong());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ribbon::panel_groups(ui, true);
             self.vector_edit_tab(ui, &t, k);
@@ -514,7 +527,6 @@ impl App {
     }
 
     fn image_tab(&mut self, ui: &mut egui::Ui, t: &Tokens, ctx: &egui::Context, k: usize) {
-        let mut indices = false;
         let r = &mut self.refs[k];
         let RefLayer {
             opacity,
@@ -529,38 +541,31 @@ impl App {
         let mut changed = false;
         ribbon::group(ui, t, "Bandas", |ui| {
             ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    for (icon, label, bands, need) in [
-                        ("@image", "Color natural", [0, 1, 2], 3),
-                        ("@tree", "Infrarrojo", [3, 0, 1], 4),
-                        ("@stack", "Gris", [0, 0, 0], 1),
-                    ] {
-                        if ribbon::small_button_on(ui, t, icon, label, il.bands == bands, nb >= need).clicked() {
-                            il.bands = bands;
-                            changed = true;
-                        }
-                    }
-                    if ribbon::small_button(ui, t, "@bands", "Índices espectrales", false).clicked() {
-                        indices = true;
-                    }
-                });
-                ui.horizontal(|ui| {
-                    for (c, label) in ["R", "V", "A"].iter().enumerate() {
+                // con nombres de banda, un selector por línea para que se lean enteros
+                let named = !il.pyr.band_names.is_empty();
+                let pyr = il.pyr.clone();
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    // en pseudocolor solo se pinta una banda
+                    let channels: &[&str] = if il.pseudo.is_some() { &["Banda"] } else { &["R", "V", "A"] };
+                    for (c, label) in channels.iter().enumerate() {
+                        ui.horizontal(|ui| {
                         ui.label(*label);
                         egui::ComboBox::from_id_salt(("band", c))
-                            .width(62.0)
-                            .selected_text(format!("B{}", il.bands[c] + 1))
+                            .width(if named { 220.0 } else { 90.0 })
+                            .truncate()
+                            .selected_text(pyr.band_label(il.bands[c]))
                             .show_ui(ui, |ui| {
                                 for b in 0..nb {
                                     changed |= ui
                                         .selectable_value(
                                             &mut il.bands[c],
                                             b,
-                                            format!("Banda {}", b + 1),
+                                            pyr.band_label(b),
                                         )
                                         .changed();
                                 }
                             });
+                        });
                     }
                 });
             });
@@ -568,8 +573,8 @@ impl App {
         ribbon::group(ui, t, "Pseudocolor", |ui| {
             ui.vertical(|ui| {
                 let mut on = il.pseudo.is_some();
-                if ui.checkbox(&mut on, "Una banda en color").changed() {
-                    il.pseudo = on.then_some((0, false));
+                if ui.add_enabled(nb > 1, egui::Checkbox::new(&mut on, "Una sola banda")).changed() {
+                    il.pseudo = on.then_some((crate::symbology::GREYS, false));
                     changed = true;
                 }
                 if let Some((ramp, invert)) = &mut il.pseudo {
@@ -578,7 +583,7 @@ impl App {
                         changed |= ui.checkbox(invert, "Invertir").changed();
                     });
                     ui.label(
-                        egui::RichText::new("Pinta la banda R con la rampa; el estirado fija los valores de los extremos.")
+                        egui::RichText::new("Pinta la banda elegida con la rampa; el estirado fija los valores de los extremos.")
                             .size(11.0),
                     );
                 }
@@ -668,10 +673,6 @@ impl App {
         if changed {
             let n = name.clone();
             il.restyle(ctx, &n);
-        }
-        if indices {
-            self.rs.open = true;
-            self.rs.layer = k;
         }
     }
 

@@ -456,7 +456,8 @@ fn plot_key(s: &str) -> String {
 }
 
 impl Table {
-    /// Lee una tabla de texto delimitada (tabulador, `;` o `,`) o la primera hoja de un `.xlsx`.
+    /// Lee una tabla de texto delimitada (tabulador, `;` o `,`), la primera hoja de un `.xlsx` o
+    /// la tabla de atributos de una capa vectorial.
     pub fn read(path: &Path) -> Result<Self> {
         let is_xlsx = path
             .extension()
@@ -464,8 +465,16 @@ impl Table {
         let is_shp = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("shp") || e.eq_ignore_ascii_case("dbf"));
+        let is_layer = path.extension().is_some_and(|e| {
+            ["geojson", "json", "gpkg", "kml", "kmz", "gml"]
+                .iter()
+                .any(|v| e.eq_ignore_ascii_case(v))
+        });
         let grid: Vec<Vec<String>> = if is_xlsx {
             crate::xlsx::read(path)?
+        } else if is_layer {
+            let d = crate::view::read_vector(path)?;
+            std::iter::once(d.fields).chain(d.text).collect()
         } else if is_shp {
             // la tabla de una capa: las parcelas con sus métricas, como las escribe la herramienta
             // de parcelas

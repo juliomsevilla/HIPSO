@@ -6,6 +6,21 @@
 
 use super::*;
 use crate::layers::{GroupCmd, Item, LayerCmd};
+use crate::style_copy::Values;
+
+/// Las dos maneras de pegar una simbología: texto del menú, explicación y qué pasa con los valores.
+const PASTE_STYLE: [(&str, &str, Values); 2] = [
+    (
+        "Pegar simbología (mismos valores)",
+        "Con los mismos cortes, mínimos y máximos que la capa de origen: los colores se pueden comparar",
+        Values::Same,
+    ),
+    (
+        "Pegar simbología (rango propio)",
+        "El mismo estilo, con los valores calculados sobre los datos de cada capa",
+        Values::Own,
+    ),
+];
 use crate::symbology::SymKind;
 use eframe::egui::Response;
 
@@ -260,6 +275,7 @@ impl App {
         let mut reorder: Option<Vec<Item>> = None;
         let mut act: Vec<(usize, LayerCmd)> = Vec::new();
         let mut cloud_solo: Option<usize> = None;
+        let mut cloud_rename: Option<usize> = None;
         let mut cloud_splat: Option<usize> = None;
         let mut cloud_zoom: Option<usize> = None;
         let mut cloud_remove: Option<usize> = None;
@@ -381,6 +397,26 @@ impl App {
                                         },
                                     ),
                                     RefKind::Splat(_) => ("@lsplat", t.text, Vec::new()),
+                                    // las bandas que se están pintando, con su nombre
+                                    RefKind::Image(il) if il.work.bands.len() > 1 => (
+                                        "@lraster",
+                                        t.text,
+                                        match il.pseudo {
+                                            Some((ramp, invert)) => vec![(
+                                                il.pyr.band_label(il.bands[0]),
+                                                crate::symbology::ramp_rgb(ramp, 0.6, invert),
+                                            )],
+                                            None if il.bands == [il.bands[0]; 3] => vec![(
+                                                il.pyr.band_label(il.bands[0]),
+                                                [150, 150, 150],
+                                            )],
+                                            None => [[220, 60, 60], [60, 170, 80], [60, 110, 220]]
+                                                .into_iter()
+                                                .zip(il.bands)
+                                                .map(|(c, b)| (il.pyr.band_label(b), c))
+                                                .collect(),
+                                        },
+                                    ),
                                     _ => ("@lraster", t.text, Vec::new()),
                                 };
                                 (
@@ -531,6 +567,7 @@ impl App {
                                     ui.ctx().data_mut(|d| d.insert_temp(drag_id, (0u8, k)));
                                 }
                                 let is_img = matches!(self.refs[k].kind, RefKind::Image(_));
+                                let can_paste = self.style_clip.is_some();
                                 if self.sel_layers.len() > 1 && self.sel_layers.contains(&k) {
                                     let n = self.sel_layers.len();
                                     rr.context_menu(|ui| {
@@ -547,8 +584,20 @@ impl App {
                                                 ui.close();
                                             }
                                         }
+                                        ui.separator();
+                                        for (text, tip, values) in PASTE_STYLE {
+                                            if ui.add_enabled(can_paste, egui::Button::new(format!("{text} en las {n}")))
+                                                .on_hover_text(tip)
+                                                .on_disabled_hover_text("Copia antes la simbología de una capa")
+                                                .clicked()
+                                            {
+                                                group = Some(GroupCmd::PasteStyle(values));
+                                                ui.close();
+                                            }
+                                        }
                                     });
                                 } else {
+                                let mut pasted = None;
                                 rr.context_menu(|ui| {
                                     let mut item = |ui: &mut egui::Ui, text: &str, c: LayerCmd| {
                                         if ui.button(text).clicked() {
@@ -570,11 +619,29 @@ impl App {
                                     if is_img {
                                         item(ui, "Bandas e índices…", LayerCmd::Bands);
                                     }
+                                    if !is_splat {
+                                        ui.separator();
+                                        item(ui, "Copiar simbología", LayerCmd::CopyStyle);
+                                        for (text, tip, values) in PASTE_STYLE {
+                                            if ui.add_enabled(can_paste, egui::Button::new(text))
+                                                .on_hover_text(tip)
+                                                .on_disabled_hover_text("Copia antes la simbología de una capa")
+                                                .clicked()
+                                            {
+                                                pasted = Some(values);
+                                                ui.close();
+                                            }
+                                        }
+                                    }
+                                    item(ui, "Cambiar el nombre…", LayerCmd::Rename);
                                     ui.separator();
                                     item(ui, "Subir en el orden de dibujo", LayerCmd::Up);
                                     item(ui, "Bajar en el orden de dibujo", LayerCmd::Down);
                                     item(ui, "Quitar", LayerCmd::Remove);
                                 });
+                                if let Some(values) = pasted {
+                                    act.push((k, LayerCmd::PasteStyle(values)));
+                                }
                                 }
                             }
                             // la simbología, como hijos de la capa
@@ -583,7 +650,7 @@ impl App {
                                     let r = row(
                                         ui,
                                         &t,
-                                        lid.with(("class", text.as_str())),
+                                        lid.with(("class", text.as_str(), *c)),
                                         &RowSpec {
                                             depth: 2,
                                             arrow: None,
@@ -797,6 +864,10 @@ impl App {
                                                 cloud_move = Some((k, place + 1));
                                                 ui.close();
                                             }
+                                            if ui.button("Cambiar el nombre…").clicked() {
+                                                cloud_rename = Some(k);
+                                                ui.close();
+                                            }
                                             ui.separator();
                                             if ui.button("Cerrar esta nube").clicked() {
                                                 cloud_remove = Some(k);
@@ -932,7 +1003,7 @@ impl App {
             self.layer_command(ctx, k, c);
         }
         if let Some(c) = group {
-            self.group_command(c);
+            self.group_command(ctx, c);
         }
         if let Some(order) = reorder {
             self.apply_order(&order);
@@ -946,6 +1017,9 @@ impl App {
         if let Some(k) = cloud_splat {
             let path = self.clouds[k].clone();
             self.add_splat(ctx, path);
+        }
+        if let Some(k) = cloud_rename {
+            self.ask_cloud_rename(k);
         }
         if let Some(k) = cloud_solo
             && k < 64
