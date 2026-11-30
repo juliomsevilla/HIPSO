@@ -551,6 +551,59 @@ fn header_of(path: &Path) -> Result<Vec<String>> {
     Ok(head.split(d).map(clean).collect())
 }
 
+/// Los sufijos de las tablas de los demás grupos de métricas, que la herramienta de métricas escribe
+/// junto a la de elevación (`<nombre>_intensity.csv`, `<nombre>_strata.csv`, `<nombre>_estructura.csv`).
+const GROUP_SUFFIXES: [&str; 3] = ["intensity", "strata", "estructura"];
+
+/// Las tablas de los otros grupos de métricas de la misma hoja que `main`, las que existen.
+fn group_tables(main: &Path) -> Vec<PathBuf> {
+    let stem = main
+        .file_stem()
+        .map_or(String::new(), |s| s.to_string_lossy().into_owned());
+    let ext = main.extension().map_or("csv".into(), |e| e.to_string_lossy().into_owned());
+    GROUP_SUFFIXES
+        .iter()
+        .map(|g| main.with_file_name(format!("{stem}_{g}.{ext}")))
+        .filter(|p| p.is_file())
+        .collect()
+}
+
+/// Las tablas de celdas que se leen como hojas: de las dadas se quitan las de grupo (intensidad,
+/// estratos, estructura) cuyas tablas de elevación también están dadas, porque se leen junto a ellas.
+fn sheet_tables(cells: &[PathBuf]) -> Vec<PathBuf> {
+    let is_group_of_given = |p: &PathBuf| {
+        let stem = p.file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned());
+        GROUP_SUFFIXES.iter().any(|g| {
+            stem.strip_suffix(&format!("_{g}")).is_some_and(|base| {
+                cells.iter().any(|c| {
+                    c != p
+                        && c.parent() == p.parent()
+                        && c.file_stem().is_some_and(|s| s.to_string_lossy() == base)
+                })
+            })
+        })
+    };
+    cells.iter().filter(|p| !is_group_of_given(p)).cloned().collect()
+}
+
+/// Las métricas que ofrece la primera hoja de celdas: las columnas de su tabla de elevación y las de
+/// las tablas de los otros grupos que hay junto a ella.
+fn available_of(cells: &[PathBuf]) -> Result<Option<Vec<String>>> {
+    let sheets = sheet_tables(cells);
+    let Some(first) = sheets.first() else {
+        return Ok(None);
+    };
+    let mut names = header_of(first)?;
+    for g in group_tables(first) {
+        for n in header_of(&g)? {
+            if lookup(&names, &n).is_none() {
+                names.push(n);
+            }
+        }
+    }
+    Ok(Some(names))
+}
+
 /// Los nombres de las columnas de una tabla, para que el usuario elija.
 pub fn columns(path: &Path) -> Result<Vec<String>> {
     Ok(Table::read(path)?.names)
@@ -2336,7 +2389,7 @@ pub fn join(plots: &Table, field: &Table, j: &JoinSpec) -> Result<(Data, Vec<Str
     }
     if not_in_cells > 0 {
         notes.push(format!(
-            "{not_in_cells} métricas de las muestras (p. ej. las de intensidad) no están en la tabla de celdas y no se ofrecen como candidatas, para poder hacer el mapa."
+            "{not_in_cells} métricas de las muestras no están en las tablas de celdas (ni en las de intensidad, estratos o estructura que haya junto a ellas) y no se ofrecen como candidatas, para poder hacer el mapa."
         ));
     }
     if gone_const > 0 {
@@ -2394,6 +2447,56 @@ pub struct MapStats {
     pub cell: f64,
 }
 
+/// La tabla de otro grupo de métricas de una hoja: sus columnas y sus filas por celda.
+struct SideTable {
+    names: Vec<String>,
+    rows: std::collections::HashMap<(i64, i64), Vec<String>>,
+}
+
+impl SideTable {
+    fn read(path: &Path) -> Result<Self> {
+        let f = std::fs::File::open(path).map_err(|e| {
+            Error::Io(std::io::Error::new(
+                e.kind(),
+                format!("{}: {e}{}", path.display(), crate::cloud_hint(&e.to_string())),
+            ))
+        })?;
+        let mut lines = BufReader::new(f).lines();
+        let head = match lines.next() {
+            Some(h) => h?.trim_start_matches('\u{feff}').to_string(),
+            None => {
+                return Ok(Self {
+                    names: Vec::new(),
+                    rows: Default::default(),
+                });
+            }
+        };
+        let d = delimiter(&head);
+        let names: Vec<String> = head.split(d).map(clean).collect();
+        let (Some(ir), Some(ic)) = (lookup(&names, "row"), lookup(&names, "col")) else {
+            return Err(Error::Param(format!(
+                "{} no tiene las columnas 'row' y 'col' con las que se une a la tabla de elevación",
+                path.display()
+            )));
+        };
+        let mut rows = std::collections::HashMap::new();
+        for line in lines {
+            let line = line?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            let f: Vec<String> = line.split(d).map(str::to_string).collect();
+            if let (Some(r), Some(c)) = (
+                f.get(ir).and_then(|v| v.trim().parse::<i64>().ok()),
+                f.get(ic).and_then(|v| v.trim().parse::<i64>().ok()),
+            ) {
+                rows.insert((r, c), f);
+            }
+        }
+        Ok(Self { names, rows })
+    }
+}
+
 /// Aplica el modelo a la tabla de métricas de las celdas (la salida de texto de la herramienta de
 /// métricas de rodal) y escribe la estimación como GeoTIFF y, opcionalmente, la semianchura del
 /// intervalo de predicción del 95 %. Las celdas con una métrica fuera del rango de las parcelas se
@@ -2407,7 +2510,7 @@ pub fn predict_map(
     epsg: Option<u16>,
 ) -> Result<MapStats> {
     let mut pts: Vec<(f64, f64, Vec<f64>)> = Vec::new();
-    for cells_csv in cells_csv {
+    for cells_csv in &sheet_tables(cells_csv) {
         crate::check_cancel()?;
         let f = std::fs::File::open(cells_csv).map_err(|e| {
             Error::Io(std::io::Error::new(
@@ -2431,19 +2534,40 @@ pub fn predict_map(
                 cells_csv.display()
             )));
         };
-        let mut cols = Vec::new();
+        // dónde está cada métrica del modelo: en esta tabla o en la de otro grupo de la misma hoja
+        // (intensidad, estratos, estructura), que se une a esta por la fila y la columna de la celda
+        let mut sides: Vec<SideTable> = Vec::new();
+        for g in group_tables(cells_csv) {
+            sides.push(SideTable::read(&g)?);
+        }
+        let mut cols: Vec<(Option<usize>, usize)> = Vec::new(); // (tabla de grupo, columna)
         let mut missing = Vec::new();
         for v in &model.vars {
             match find(v) {
-                Some(c) => cols.push(c),
-                None => missing.push(v.clone()),
+                Some(c) => cols.push((None, c)),
+                None => match sides.iter().enumerate().find_map(|(k, t)| lookup(&t.names, v).map(|c| (k, c))) {
+                    Some((k, c)) => cols.push((Some(k), c)),
+                    None => missing.push(v.clone()),
+                },
             }
         }
         if !missing.is_empty() {
             return Err(Error::Param(format!(
-                "{} no tiene las métricas {}: las muestras y las celdas deben calcularse con el mismo corte de altura y las mismas opciones",
+                "{} no tiene las métricas {} (ni las tablas de intensidad, estratos o estructura que haya junto a ella): las muestras y las celdas deben calcularse con el mismo corte de altura y las mismas opciones",
                 cells_csv.display(),
                 missing.join(", ")
+            )));
+        }
+        let key = |f: &[&str]| -> Option<(i64, i64)> {
+            Some((
+                f.get(find("row")?)?.trim().parse().ok()?,
+                f.get(find("col")?)?.trim().parse().ok()?,
+            ))
+        };
+        if cols.iter().any(|c| c.0.is_some()) && (find("row").is_none() || find("col").is_none()) {
+            return Err(Error::Param(format!(
+                "{} no tiene las columnas 'row' y 'col' con las que se unen las tablas de los demás grupos de métricas",
+                cells_csv.display()
             )));
         }
         for line in lines {
@@ -2454,9 +2578,22 @@ pub fn predict_map(
             let f: Vec<&str> = line.split(d).collect();
             let g = |c: usize| f.get(c).map_or(f64::NAN, |s| number(s));
             let (x, y) = (g(cx), g(cy));
-            if x.is_finite() && y.is_finite() {
-                pts.push((x, y, cols.iter().map(|&c| g(c)).collect()));
+            if !(x.is_finite() && y.is_finite()) {
+                continue;
             }
+            let cell_key = key(&f);
+            let values = cols
+                .iter()
+                .map(|&(side, c)| match side {
+                    None => g(c),
+                    // una celda que no está en la otra tabla no tiene esa métrica
+                    Some(k) => cell_key
+                        .and_then(|ck| sides[k].rows.get(&ck))
+                        .and_then(|r| r.get(c))
+                        .map_or(f64::NAN, |s| number(s)),
+                })
+                .collect();
+            pts.push((x, y, values));
         }
     }
     if pts.is_empty() {
@@ -2611,10 +2748,7 @@ impl AbaJob {
 pub fn analyze(job: &AbaJob) -> Result<(Screening, Vec<String>)> {
     let plots = Table::read(&job.plots)?;
     let field = Table::read(&job.field)?;
-    let available = match job.cells.first() {
-        Some(c) => Some(header_of(c)?),
-        None => None,
-    };
+    let available = available_of(&job.cells)?;
     let (data, notes) = join(
         &plots,
         &field,
@@ -2651,10 +2785,7 @@ pub fn run(job: &AbaJob) -> Result<String> {
     let plots = Table::read(&job.plots)?;
     let field = Table::read(&job.field)?;
     // con un mapa que hacer, solo se pueden usar las métricas que también tiene la tabla de celdas
-    let available = match job.cells.first() {
-        Some(c) => Some(header_of(c)?),
-        None => None,
-    };
+    let available = available_of(&job.cells)?;
     let (data, notes) = join(
         &plots,
         &field,
@@ -3056,6 +3187,77 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
+    #[test]
+    fn map_uses_metrics_from_the_intensity_and_strata_tables_of_the_same_sheet() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("hipso_aba_groups_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let main = dir.join("hoja_metricas_10m.csv");
+        let int = dir.join("hoja_metricas_10m_intensity.csv");
+        let strata = dir.join("hoja_metricas_10m_strata.csv");
+        let cells = [(0, 0), (0, 1), (1, 0), (1, 1)];
+        let xy = |r: i32, c: i32| (5.0 + 10.0 * f64::from(c), 25.0 - 10.0 * f64::from(r));
+        let mut t = String::from("row,col,center X,center Y,Elev P95\n");
+        let mut ti = String::from("row,col,center X,center Y,Int mean\n");
+        for (k, (r, c)) in cells.iter().enumerate() {
+            let (x, y) = xy(*r, *c);
+            t.push_str(&format!("{r},{c},{x},{y},{}\n", 10.0 + 5.0 * k as f64));
+            ti.push_str(&format!("{r},{c},{x},{y},{}\n", 3.0 + k as f64));
+        }
+        // la tabla de estratos no lleva posición y sus filas van en otro orden: se une por fila y columna
+        let mut ts = String::from("row,col,Elev strata (a) total return count,Date\n");
+        for (k, (r, c)) in cells.iter().enumerate().rev() {
+            ts.push_str(&format!("{r},{c},{},2020\n", 7.0 + k as f64));
+        }
+        std::fs::write(&main, t)?;
+        std::fs::write(&int, ti)?;
+        std::fs::write(&strata, ts)?;
+        // lo que ofrece la hoja: las columnas de las tres tablas
+        let avail = available_of(std::slice::from_ref(&main))?.unwrap_or_default();
+        for n in ["Elev P95", "Int mean", "Elev strata (a) total return count"] {
+            assert!(lookup(&avail, n).is_some(), "falta {n}: {avail:?}");
+        }
+        // un modelo exacto con una métrica de cada tabla
+        let mut g = Lcg(5);
+        let n = 30;
+        let h: Vec<f64> = (0..n).map(|_| 5.0 + 20.0 * g.next()).collect();
+        let i: Vec<f64> = (0..n).map(|_| 1.0 + 8.0 * g.next()).collect();
+        let sr: Vec<f64> = (0..n).map(|_| 5.0 + 8.0 * g.next()).collect();
+        let d = Data {
+            response: "Vol".into(),
+            keys: (0..n).map(|k| k.to_string()).collect(),
+            y: (0..n).map(|k| 4.0 * h[k] + 2.0 * i[k] + 0.5 * sr[k] + 1.0).collect(),
+            names: vec!["Elev P95".into(), "Int mean".into(), "Elev strata (a) total return count".into()],
+            x: vec![h, i, sr],
+        };
+        let f = fit(
+            &d,
+            &Spec {
+                predictors: d.names.clone(),
+                ..Spec::default()
+            },
+        )?;
+        let out = dir.join("v.tif");
+        // dando solo la tabla de elevación, y también dándolas todas, sale lo mismo
+        predict_map(&f.model, std::slice::from_ref(&main), &out, None, false, Some(25830))?;
+        let a = Grid::read(&out)?;
+        // celda noroeste: P95 = 10, intensidad = 3, estrato = 7: 4·10 + 2·3 + 0,5·7 + 1
+        assert!((f64::from(a.data[0]) - 50.5).abs() < 1e-3, "{}", a.data[0]);
+        // celda sureste (k = 3): 25, 6, 10: 100 + 12 + 5 + 1
+        assert!((f64::from(a.data[3]) - 118.0).abs() < 1e-3, "{}", a.data[3]);
+        let out2 = dir.join("v2.tif");
+        predict_map(&f.model, &[main.clone(), int.clone(), strata.clone()], &out2, None, false, Some(25830))?;
+        assert_eq!(a.data, Grid::read(&out2)?.data);
+        // sin la tabla de estratos junto a ella, la métrica falta y el aviso lo dice
+        std::fs::remove_file(&strata)?;
+        let e = predict_map(&f.model, std::slice::from_ref(&main), &dir.join("v3.tif"), None, false, None)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(e.contains("Elev strata (a) total return count"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
     #[test]
     fn normal_quantiles_and_shapiro_wilk_match_known_values() -> Result<()> {
         assert!((norm_inv(0.975) - 1.959_964).abs() < 1e-5);

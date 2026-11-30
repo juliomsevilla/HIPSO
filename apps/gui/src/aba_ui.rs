@@ -481,7 +481,7 @@ impl App {
                             t.cells.clear();
                         }
                     });
-                    ui.label(egui::RichText::new("Son las tablas de texto (.csv) de «Métricas por celda» (una por hoja). Deben calcularse igual que las de las unidades de muestreo: mismo corte de altura, mismas clases y retornos, y celdas de tamaño similar al de las unidades de muestreo. Solo se ofrecen las métricas que están en las dos tablas.").color(weak).size(11.0));
+                    ui.label(egui::RichText::new("Son las tablas de texto (.csv) de «Métricas por celda»: la de elevación de cada hoja. Las de intensidad, estratos y estructura que haya junto a ella (mismo nombre con _intensity, _strata o _estructura) se leen solas, de modo que se puede usar una métrica de cualquier grupo. Deben calcularse igual que las de las unidades de muestreo: mismo corte de altura, mismas clases y retornos, y celdas de tamaño similar al de las unidades de muestreo. Solo se ofrecen las métricas que están en las dos tablas.").color(weak).size(11.0));
                     ui.checkbox(&mut t.interval, "Guardar también el intervalo de predicción del 95 % (semiancho)");
                     ui.checkbox(&mut t.extrapolate, "Estimar también las celdas fuera del rango de las unidades de muestreo");
                     ui.label(egui::RichText::new("Por defecto esas celdas quedan vacías: el modelo no ha visto nada similar y extrapolar da cifras sin respaldo.").color(weak).size(11.0));

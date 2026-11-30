@@ -695,7 +695,7 @@ Modelo de transición (por área): regresión de una variable de campo (volumen,
 | `--max-corr` | número | `0.8` | Los candidatos correlacionados más que esto dicen lo mismo: solo se conserva el más relacionado con la variable (1: se conservan todos) |
 | `--analyze` | casilla | desactivada | Solo el análisis previo al ajuste: normalidad de la variable y cribado de los candidatos. |
 | `--with-intensity` | casilla | desactivada | Ofrece también las métricas de intensidad a la elección automática (por defecto se dejan fuera: la intensidad de la mayoría de los vuelos no está calibrada entre pasadas) |
-| `--cells` | archivo o carpeta | ninguno | Métricas de las celdas (la tabla de texto de `metrics`; una por hoja): escribe el mapa. Se puede repetir. |
+| `--cells` | archivo o carpeta | ninguno | Métricas de las celdas (la tabla de texto de elevación de `metrics`; una por hoja): escribe el mapa. Las tablas de intensidad, estratos y estructura que haya junto a ella (`<nombre>_intensity.csv`, `_strata.csv`, `_estructura.csv`) se leen también. Se puede repetir. |
 | `-o`, `--output` | archivo o carpeta | ninguno | El mapa (GeoTIFF); por defecto: junto a la tabla de parcelas. |
 | `--interval` | casilla | desactivada | Escribe también la semianchura del intervalo de predicción del 95 %. |
 | `--extrapolate` | casilla | desactivada | Estima también las celdas fuera del rango de las parcelas. |

@@ -810,7 +810,7 @@ Relaciona una variable medida en campo (volumen, biomasa, área basimétrica…)
 | VIF máximo | Factor de inflación de la varianza máximo que se admite (5). |
 | Probar también las métricas de intensidad | Las incluye entre las candidatas; la intensidad de casi todos los vuelos no está calibrada entre pasadas. |
 | Elegir variables… | Analiza la normalidad de la variable y de las métricas y las muestra para marcarlas (*Sugeridas*, *Ninguna*). |
-| Hacer el mapa de la variable | Estima la variable en todas las celdas, con las tablas de *Métricas por celda* (deben calcularse igual que las de las unidades de muestreo). |
+| Hacer el mapa de la variable | Estima la variable en todas las celdas, con las tablas de *Métricas por celda* (deben calcularse igual que las de las unidades de muestreo). Se da la tabla de elevación de cada hoja, y las de intensidad, estratos y estructura que haya junto a ella (`_intensity`, `_strata`, `_estructura`) se unen solas por la fila y la columna de la celda, de modo que el modelo puede usar una métrica de cualquier grupo. Hacen falta las tablas de texto (formato *CSV*), no los rásteres. |
 | Guardar también el intervalo de predicción del 95 % | Escribe la semianchura del intervalo. |
 | Estimar también las celdas fuera del rango | Por defecto esas celdas quedan vacías. |
 | Ajustar y validar, Gráficas | Ajusta el modelo y lo valida dejando fuera una unidad cada vez; las gráficas de diagnóstico muestran lo ajustado y los residuos. |

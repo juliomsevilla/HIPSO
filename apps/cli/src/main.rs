@@ -2015,7 +2015,9 @@ enum Cmd {
         /// fuera: la intensidad de la mayoría de los vuelos no está calibrada entre pasadas)
         #[arg(long)]
         with_intensity: bool,
-        /// Métricas de las celdas (la tabla de texto de `metrics`; una por hoja): escribe el mapa
+        /// Métricas de las celdas (la tabla de texto de elevación de `metrics`; una por hoja): escribe
+        /// el mapa. Las tablas de intensidad, estratos y estructura que haya junto a ella
+        /// (`<nombre>_intensity.csv`, `_strata.csv`, `_estructura.csv`) se leen también
         #[arg(long, num_args = 1..)]
         cells: Vec<PathBuf>,
         /// El mapa (GeoTIFF); por defecto: junto a la tabla de parcelas
