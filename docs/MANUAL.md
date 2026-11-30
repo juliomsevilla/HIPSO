@@ -97,7 +97,7 @@ El botón naranja abre una vista a pantalla completa con cinco páginas. La pág
 
 ### 4.3 Pestaña Archivo
 
-La pestaña *Archivo* tiene cinco grupos: *Proyecto*, que guarda y abre el trabajo, *Archivos*, que gestiona qué datos están abiertos y define el mapa en el que se trabaja, *Análisis*, que abre la exploración de datos, *Asistente*, que abre el asistente de IA, e *Interfaz*, que gobierna el aspecto.
+La pestaña *Archivo* tiene cinco grupos: *Proyecto*, que guarda y abre el trabajo y define el mapa en el que se trabaja, *Archivos*, que gestiona qué datos están abiertos, *Análisis*, que abre la exploración de datos, *Asistente*, que abre el asistente de IA, e *Interfaz*, que gobierna el aspecto.
 
 #### Archivo → Proyecto
 
@@ -108,6 +108,14 @@ Escribe un archivo `.hipso` con lo que hay abierto. Un proyecto recuerda qué nu
 ##### Abrir proyecto
 
 Cierra lo que hubiera abierto y carga lo del proyecto elegido. Los proyectos `.elp` de versiones anteriores se siguen abriendo, pero se guardan siempre como `.hipso`.
+
+##### Sistema del mapa
+
+Cambia el sistema de coordenadas en el que se ve el mapa, que hasta entonces lo fijaba la primera nube o, sin nubes, la primera capa que se abría. También se abre con un clic en *Sistema:* de la barra de estado. En la ventana se escribe un código EPSG o se elige uno de los de las capas abiertas o de los habituales, y *Cambiar la vista* pasa al sistema nuevo todas las capas vectoriales, remuestrea los ráster y cambia la conversión de las imágenes; lo que se abra después se convierte a él. Los archivos no se modifican, y el sistema se guarda en el proyecto. Los ráster se remuestrean sobre la vista que ya se dibuja, así que no conviene encadenar muchos cambios; para un ráster nítido, ábrelo de nuevo.
+
+Con nubes abiertas se dibujan en sus propias coordenadas, así que para verlo todo en otro sistema hay que escribir una copia de cada una en él. El botón pasa a *Reproyectar las nubes…* y antes de escribir nada abre un aviso que lista cada nube con su sistema de origen y el nombre del archivo nuevo, y dice cuántos archivos LAZ se van a crear y cuánto ocuparán más o menos. Solo al aceptar se reproyectan; las copias sustituyen a las originales en la vista y en el proyecto, y las capas y los ráster abiertos se cargan de nuevo en el sistema nuevo. Los originales no se tocan. Solo se pasan nubes LAS y LAZ que declaran su sistema, y el destino ha de ser un sistema proyectado (en metros). Los puntos fuera del dominio del sistema nuevo se descartan y las alturas no cambian; para cambiar también las alturas usa *LiDAR → Reproyectar*. Las ediciones y las marcas hechas sobre las nubes abiertas no pasan a las copias, así que conviene guardarlas antes.
+
+También se abre con el botón derecho sobre *Mapa* en el panel *Contenido* (*Cambiar el sistema de coordenadas de la vista…*). Si el mapa base o un servicio web piden un sistema y la vista aún no tiene ninguno (porque lo cargado no declara el suyo), el programa abre la misma ventana de asignación que aparece al abrir una capa sin sistema, en lugar de un aviso que deje el mapa parado.
 
 ##### Guardar como…
 
@@ -136,14 +144,6 @@ La capa se crea vacía y se rellena con *Digitalizar* en el panel *Edición*. Lo
 ##### Servicio web
 
 Abre la ventana de servicios web (véase *Servicios web* en el apartado 4.10): añade al mapa una capa WMS, WMTS o de teselas XYZ, o descarga elementos de un WFS como capa vectorial.
-
-##### Sistema del mapa
-
-Cambia el sistema de coordenadas en el que se ve el mapa, que hasta entonces lo fijaba la primera nube o, sin nubes, la primera capa que se abría. También se abre con un clic en *Sistema:* de la barra de estado. En la ventana se escribe un código EPSG o se elige uno de los de las capas abiertas o de los habituales, y *Cambiar la vista* pasa al sistema nuevo todas las capas vectoriales, remuestrea los ráster y cambia la conversión de las imágenes; lo que se abra después se convierte a él. Los archivos no se modifican, y el sistema se guarda en el proyecto. Los ráster se remuestrean sobre la vista que ya se dibuja, así que no conviene encadenar muchos cambios; para un ráster nítido, ábrelo de nuevo.
-
-Con nubes abiertas se dibujan en sus propias coordenadas, así que para verlo todo en otro sistema hay que escribir una copia de cada una en él. El botón pasa a *Reproyectar las nubes…* y antes de escribir nada abre un aviso que lista cada nube con su sistema de origen y el nombre del archivo nuevo, y dice cuántos archivos LAZ se van a crear y cuánto ocuparán más o menos. Solo al aceptar se reproyectan; las copias sustituyen a las originales en la vista y en el proyecto, y las capas y los ráster abiertos se cargan de nuevo en el sistema nuevo. Los originales no se tocan. Solo se pasan nubes LAS y LAZ que declaran su sistema, y el destino ha de ser un sistema proyectado (en metros). Los puntos fuera del dominio del sistema nuevo se descartan y las alturas no cambian; para cambiar también las alturas usa *LiDAR → Reproyectar*. Las ediciones y las marcas hechas sobre las nubes abiertas no pasan a las copias, así que conviene guardarlas antes.
-
-También se abre con el botón derecho sobre *Mapa* en el panel *Contenido* (*Cambiar el sistema de coordenadas de la vista…*). Si el mapa base o un servicio web piden un sistema y la vista aún no tiene ninguno (porque lo cargado no declara el suyo), el programa abre la misma ventana de asignación que aparece al abrir una capa sin sistema, en lugar de un aviso que deje el mapa parado.
 
 ##### Recientes
 

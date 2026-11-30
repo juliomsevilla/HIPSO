@@ -3692,6 +3692,10 @@ impl App {
                                     {
                                         self.act(ctx, Action::OpenProject);
                                     }
+                                    // el sistema de coordenadas del mapa es del proyecto: cambia con él y se guarda en él
+                                    if ribbon::big_button(ui, &t, "@mapcrs", "Sistema\ndel mapa", self.view_crs.open).clicked() {
+                                        self.act(ctx, Action::ViewCrs);
+                                    }
                                     // el proyecto abierto: cómo guardarlo con otro nombre y qué archivo es, para que
                                     // Ctrl+S no pise uno equivocado sin saberlo
                                     ui.vertical(|ui| {
@@ -3733,9 +3737,6 @@ impl App {
                                         self.act(ctx, Action::WebServices);
                                     }
                                     ui.vertical(|ui| {
-                                        if ribbon::small_button(ui, &t, "@crs", "Sistema del mapa", self.view_crs.open).clicked() {
-                                            self.act(ctx, Action::ViewCrs);
-                                        }
                                         let recent = prefs::recent();
                                         let mut reopen = None;
                                         ribbon::small_menu(
