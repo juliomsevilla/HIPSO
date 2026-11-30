@@ -671,7 +671,7 @@ Métricas por celda de la rejilla: elevación y, opcionalmente, intensidad y est
 | `--cbh-floor` | número | `2` | Estructura: la base de la copa se busca por encima de esta altura. |
 | `--cbh-share` | número | `0.1` | Estructura: una capa es copa cuando guarda esta proporción de los retornos de la capa más llena. |
 | `--format` | una de las opciones | ninguno | Formato de salida: shapefile de celdas, tabla de texto o ambos (por defecto: según el nombre de la salida) Valores: `vector`: Solo shapefile; `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
-| `--raster` | casilla | desactivada | Escribe las métricas como un ráster multibanda (GeoTIFF): una banda por métrica, con su nombre como descripción de la banda, para llevarlas a un modelo de aprendizaje automático. Con --intensity, --strata y --structure las suman como bandas. Una salida .tif lo activa por sí sola. |
+| `--raster` | casilla | desactivada | Escribe las métricas como rásteres multibanda (GeoTIFF): una banda por métrica, con su nombre como descripción de la banda, para llevarlas a un modelo de aprendizaje automático. Hay un ráster por grupo: la salida (elevación) y, con --intensity, --strata y --structure, <salida>_intensity, <salida>_strata y <salida>_estructura. Una salida .tif lo activa por sí sola. |
 
 ### hipso model
 

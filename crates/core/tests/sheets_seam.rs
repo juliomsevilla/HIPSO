@@ -551,13 +551,14 @@ fn metrics_to_a_tif_are_the_csv_columns_as_named_bands() -> Result<()> {
     let (ir, ic, ic_total, ic_mean) = (at("row"), at("col"), at("Total return count"), at("Elev mean"));
     let mut dec = tiff::decoder::Decoder::new(std::io::BufReader::new(std::fs::File::open(&tif)?))
         .map_err(|e| hipso_core::Error::Param(e.to_string()))?;
-    let (w, _h) = dec.dimensions().map_err(|e| hipso_core::Error::Param(e.to_string()))?;
+    let (w, h) = dec.dimensions().map_err(|e| hipso_core::Error::Param(e.to_string()))?;
     let meta = dec
         .get_tag_ascii_string(tiff::tags::Tag::Unknown(42112))
         .map_err(|e| hipso_core::Error::Param(e.to_string()))?;
-    // el nombre de cada banda es el de su columna, y la intensidad llega como bandas de más
+    // el nombre de cada banda es el de su columna
     assert!(meta.contains("Total return count") && meta.contains("Elev mean"), "{meta}");
-    assert!(meta.matches("role=\"description\"").count() > header.len() - 5, "{meta}");
+    // la columna de fecha no es una banda: hay una banda por métrica
+    assert_eq!(meta.matches("role=\"description\"").count(), header.len() - 5, "{meta}");
     let nb = meta.matches("role=\"description\"").count();
     let tiff::decoder::DecodingResult::F32(v) = dec.read_image().map_err(|e| hipso_core::Error::Param(e.to_string()))? else {
         return Err(hipso_core::Error::Param("se esperaban muestras f32".into()));
@@ -568,13 +569,24 @@ fn metrics_to_a_tif_are_the_csv_columns_as_named_bands() -> Result<()> {
     for l in lines {
         let r: Vec<&str> = l.split(',').collect();
         let (row, col): (usize, usize) = (r[ir].parse().unwrap_or(0), r[ic].parse().unwrap_or(0));
-        let px = (row * w as usize + col) * nb;
+        // las filas de la tabla empiezan al sur y las del ráster al norte
+        let px = ((h as usize - 1 - row) * w as usize + col) * nb;
         let (total, mean): (f32, f32) = (r[ic_total].parse().unwrap_or(f32::NAN), r[ic_mean].parse().unwrap_or(f32::NAN));
         assert_eq!(v[px + band_of(ic_total)], total, "celda ({row},{col})");
         assert!((v[px + band_of(ic_mean)] - mean).abs() < 1e-4, "celda ({row},{col})");
         checked += 1;
     }
     assert!(checked > 10, "{checked}");
+    // la intensidad va en su propio ráster, con sus propias bandas y su propia posición
+    let int_tif = dir.join("m_intensity.tif");
+    assert!(int_tif.exists(), "falta el ráster de intensidad");
+    let mut d2 = tiff::decoder::Decoder::new(std::io::BufReader::new(std::fs::File::open(&int_tif)?))
+        .map_err(|e| hipso_core::Error::Param(e.to_string()))?;
+    assert_eq!(d2.dimensions().map_err(|e| hipso_core::Error::Param(e.to_string()))?, (w, h));
+    let imeta = d2
+        .get_tag_ascii_string(tiff::tags::Tag::Unknown(42112))
+        .map_err(|e| hipso_core::Error::Param(e.to_string()))?;
+    assert!(imeta.contains("Int mean") && !imeta.contains("Elev mean"), "{imeta}");
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

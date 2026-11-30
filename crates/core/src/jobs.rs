@@ -519,41 +519,54 @@ fn metrics_run(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
     Ok(format!("{summary}\n  shapefiles: {}", files.join(", ")))
 }
 
-/// Las métricas de cada celda como un GeoTIFF multibanda. Las tablas intermedias (elevación y, si se
-/// piden, intensidad, estratos y estructura) se borran al terminar: sus columnas son las bandas.
+/// Las métricas de cada celda como GeoTIFF multibanda, uno por grupo (elevación, y si se piden,
+/// intensidad, estratos y estructura), con una banda por métrica, igual que las capas vectoriales
+/// van en un shapefile por grupo. Las tablas intermedias se borran al terminar.
 fn metrics_raster(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
     let main = paths::swap_ext(&j.output, "tmp.csv");
     let tmp_job = MetricsJob {
         output: main.clone(),
         ..j.clone()
     };
-    let mut texts = vec![main.clone()];
+    // cada grupo: su tabla de texto y su ráster
+    let mut groups = vec![(main.clone(), j.output.clone())];
     for (flag, suffix) in [
         (j.intensity, "intensity"),
         (j.strata, "strata"),
         (j.params.structure.is_some(), "estructura"),
     ] {
         if flag {
-            texts.push(tmp_job.sibling(suffix));
+            groups.push((
+                tmp_job.sibling(suffix),
+                j.output
+                    .with_file_name(format!("{}_{suffix}.tif", paths::stem(&j.output))),
+            ));
         }
     }
     let result = metrics_csv(&tmp_job, &main, ctx).and_then(|summary| {
         let epsg = Reader::open(&j.input).ok().and_then(|r| r.header.epsg);
-        let refs: Vec<&std::path::Path> = texts.iter().map(|t| t.as_path()).collect();
-        let rep = crate::cellraster::metrics_to_raster(&refs, &j.output, j.params.cell, epsg)?;
+        let mut lines = Vec::new();
+        let mut files = Vec::new();
+        for (csv, tif) in &groups {
+            let rep = crate::cellraster::metrics_to_raster(&main, csv, tif, j.params.cell, epsg)?;
+            lines.push(format!(
+                "{} bandas, {} x {} celdas de {} m",
+                rep.bands,
+                rep.cols,
+                rep.rows,
+                paths::num(j.params.cell)
+            ));
+            files.push(tif.display().to_string());
+        }
         Ok(format!(
-            "{}\n  ráster de {} bandas, {} x {} celdas de {} m ({} con métricas): {}",
+            "{}\n  rásteres multibanda ({}): {}",
             summary.replace(&main.display().to_string(), &j.output.display().to_string()),
-            rep.bands,
-            rep.cols,
-            rep.rows,
-            paths::num(j.params.cell),
-            rep.filled,
-            j.output.display()
+            lines.first().cloned().unwrap_or_default(),
+            files.join(", ")
         ))
     });
-    for t in &texts {
-        let _ = std::fs::remove_file(t);
+    for (csv, _) in &groups {
+        let _ = std::fs::remove_file(csv);
     }
     result
 }

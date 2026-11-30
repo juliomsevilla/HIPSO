@@ -467,7 +467,7 @@ impl Tools {
         ui.horizontal(|ui| {
             ui.label("Formato de salida");
             ui.checkbox(&mut self.metrics_raster, "Ráster multibanda (GeoTIFF)").on_hover_text(
-                "Una banda por métrica, con su nombre como descripción de la banda: cada celda es un píxel y cada métrica una variable, listo para un modelo de aprendizaje automático. Con intensidad, estratos y estructura, también suma sus bandas.",
+                "Una banda por métrica, con su nombre como descripción de la banda: cada celda es un píxel y cada métrica una variable, listo para un modelo de aprendizaje automático. Hay un ráster por grupo: elevación y, si se piden, intensidad, estratos y estructura.",
             );
             if !self.metrics_raster {
                 ui.checkbox(&mut self.fmt_vector, "Vectorial (shapefile)");

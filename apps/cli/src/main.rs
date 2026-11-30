@@ -4186,10 +4186,11 @@ enum Cmd {
         /// nombre de la salida)
         #[arg(long, value_enum)]
         format: Option<FormatArg>,
-        /// Escribe las métricas como un ráster multibanda (GeoTIFF): una banda por métrica, con su
+        /// Escribe las métricas como rásteres multibanda (GeoTIFF): una banda por métrica, con su
         /// nombre como descripción de la banda, para llevarlas a un modelo de aprendizaje
-        /// automático. Con --intensity, --strata y --structure las suman como bandas. Una salida
-        /// .tif lo activa por sí sola
+        /// automático. Hay un ráster por grupo: la salida (elevación) y, con --intensity,
+        /// --strata y --structure, <salida>_intensity, <salida>_strata y <salida>_estructura. Una
+        /// salida .tif lo activa por sí sola
         #[arg(long)]
         raster: bool,
     },
