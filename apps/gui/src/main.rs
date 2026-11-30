@@ -4366,6 +4366,19 @@ ui.menu_button("⚙", |ui| {
                     if let Some(hint) = self.vec_tool_hint() {
                         tool.on_hover_text(hint);
                     }
+                    // lo seleccionado, siempre a la vista: puntos de la nube o elementos de la capa activa
+                    let picked = self.active_vec().map_or(0, |v| v.selected.len());
+                    let note = if self.ed.sel_count > 0 {
+                        Some(format!("Selección: {} {}", self.ed.sel_count, if self.ed.sel_count == 1 { "punto" } else { "puntos" }))
+                    } else if picked > 0 {
+                        Some(format!("Selección: {picked} {}", if picked == 1 { "elemento" } else { "elementos" }))
+                    } else {
+                        None
+                    };
+                    if let Some(n) = note {
+                        ui.separator();
+                        ui.label(small(n));
+                    }
                     ui.separator();
                     ui.label(small(format!(
                         "Escala 1 px = {:.3} m",

@@ -170,7 +170,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "2D + perfil + 3D" => "La planta, el perfil y la vista 3D a la vez.",
         "Zoom adelante" => "Vuelve a la vista que había antes de «Zoom anterior».",
         "Zoom" => "Clic acerca, clic derecho aleja y arrastrar dibuja una ventana de zoom (Z).",
-        "Desplazar" => "Mueve la vista arrastrando (X).",
+        "Desplazar" => "Mueve la vista arrastrando (X). Con Espacio pulsado se desplaza sin cambiar de herramienta.",
         "Extensión completa" => "Encuadra todo lo cargado.",
         "Zoom anterior" => "Vuelve al encuadre anterior.",
         "Capturar coordenadas" => "Cada clic en el mapa anota el punto y copia sus coordenadas al portapapeles; la ventana las lista, las pasa a otro sistema (EPSG) y las copia todas juntas.",
@@ -182,12 +182,12 @@ pub fn tip(label: &str) -> Option<&'static str> {
             "Vuelve a encuadrar la vista 3D en lo que se ve en la planta (útil con capas muy separadas)."
         }
         "Guardar proyecto" => {
-            "Guarda qué nubes y capas están abiertas y cómo se ve (archivo .hipso)."
+            "Guarda qué nubes y capas están abiertas y cómo se ve (archivo .hipso). Ctrl+S lo vuelve a escribir sin preguntar; Ctrl+Mayús+S guarda con otro nombre."
         }
         "Abrir proyecto" => {
             "Abre un proyecto .hipso (o .elp, el formato anterior): cierra lo abierto y carga sus nubes y capas."
         }
-        "Limpiar marcas" => "Quita las mediciones, la consulta, la densidad y el perfil dibujados.",
+        "Limpiar marcas" => "Quita las mediciones, la consulta, la densidad y el perfil dibujados (Esc cancela el gesto en curso).",
         "Consultar" => "Muestra los atributos del punto sobre el que haces clic (Q).",
         "Densidad" => "Dibuja un rectángulo y da los puntos por metro cuadrado.",
         "Perfil" => {
