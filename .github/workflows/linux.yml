@@ -10,6 +10,9 @@ on:
       tag:
         description: "Release a la que subir el paquete (por ejemplo v0.1.4)"
         required: true
+      ref:
+        description: "Rama o commit que se compila (por defecto, el de la etiqueta); sirve para sustituir los paquetes de una release sin mover su etiqueta"
+        required: false
 
 permissions:
   contents: write
@@ -23,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.event.release.tag_name || inputs.ref || inputs.tag }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Linux libraries for the window and file dialogs
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
