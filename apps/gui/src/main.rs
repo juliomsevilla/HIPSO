@@ -607,6 +607,8 @@ struct App {
     /// Un mensaje que se queda en pantalla hasta que el usuario lo cierra.
     notice: Option<String>,
     toast: Option<Toast>,
+    /// El título de la ventana que se envió por última vez: solo se manda cuando cambia.
+    window_title: String,
     clouds: Vec<PathBuf>,
     store: Option<Arc<PointStore>>,
     rev: u64,
@@ -839,6 +841,7 @@ impl Default for App {
             show_log: false,
             notice: None,
             toast: None,
+            window_title: String::new(),
             clouds: Vec::new(),
             store: None,
             rev: 0,
@@ -3567,6 +3570,18 @@ impl App {
         }
     }
 
+    /// El título de la ventana lleva el nombre del proyecto abierto, como el de un documento.
+    fn update_window_title(&mut self, ctx: &egui::Context) {
+        let title = match self.project_file.as_ref().and_then(|f| f.file_name()) {
+            Some(n) => format!("{} — {}", n.to_string_lossy(), brand::NAME),
+            None => brand::NAME.to_string(),
+        };
+        if title != self.window_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title = title;
+        }
+    }
+
     fn header(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.tokens();
         egui::Panel::top("header")
@@ -3666,7 +3681,7 @@ impl App {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| match self.tab {
                             0 => {
-                                ribbon::fold_group(ui, &t, "Archivo", "@open", 1, |ui| {
+                                ribbon::fold_group(ui, &t, "Proyecto", "@save", 1, |ui| {
                                     if ribbon::big_button(ui, &t, "@save", "Guardar\nproyecto", false)
                                         .clicked()
                                     {
@@ -3677,6 +3692,35 @@ impl App {
                                     {
                                         self.act(ctx, Action::OpenProject);
                                     }
+                                    // el proyecto abierto: cómo guardarlo con otro nombre y qué archivo es, para que
+                                    // Ctrl+S no pise uno equivocado sin saberlo
+                                    ui.vertical(|ui| {
+                                        if ribbon::small_button(ui, &t, "@save", "Guardar como…", false).clicked() {
+                                            self.act(ctx, Action::SaveProjectAs);
+                                        }
+                                        let small = |s: String| egui::RichText::new(s).size(11.0).color(t.weak);
+                                        let name = self
+                                            .project_file
+                                            .as_ref()
+                                            .and_then(|f| f.file_name())
+                                            .map_or("Proyecto sin guardar".to_string(), |n| n.to_string_lossy().into_owned());
+                                        let shown = ui.add(egui::Label::new(small(name)).truncate());
+                                        if let Some(f) = &self.project_file {
+                                            shown.on_hover_text(f.display().to_string());
+                                        }
+                                        let count = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+                                        let mut info = format!(
+                                            "{} · {}",
+                                            count(self.clouds.len(), "nube", "nubes"),
+                                            count(self.refs.len(), "capa", "capas")
+                                        );
+                                        if let Some(c) = self.project_crs() {
+                                            info.push_str(&format!(" · EPSG:{c}"));
+                                        }
+                                        ui.label(small(info));
+                                    });
+                                });
+                                ribbon::fold_group(ui, &t, "Archivos", "@adddata", 2, |ui| {
                                     if ribbon::big_button(ui, &t, "@adddata", "Añadir nubes\ny capas", false)
                                         .clicked()
                                     {
@@ -3701,13 +3745,22 @@ impl App {
                                             "Recientes",
                                             !recent.is_empty(),
                                             |ui| {
-                                                for f in &recent {
-                                                    if ui
-                                                        .button(prefs::label(f))
-                                                        .on_hover_text(f.display().to_string())
-                                                        .clicked()
-                                                    {
-                                                        reopen = Some(f.clone());
+                                                // primero los proyectos y después el resto de archivos
+                                                let (projects, files): (Vec<&PathBuf>, Vec<&PathBuf>) =
+                                                    recent.iter().partition(|f| project::is_project(f));
+                                                for (title, list) in [("Proyectos", projects), ("Archivos", files)] {
+                                                    if list.is_empty() {
+                                                        continue;
+                                                    }
+                                                    ui.weak(title);
+                                                    for f in list {
+                                                        if ui
+                                                            .button(prefs::label(f))
+                                                            .on_hover_text(f.display().to_string())
+                                                            .clicked()
+                                                        {
+                                                            reopen = Some(f.clone());
+                                                        }
                                                     }
                                                 }
                                                 ui.separator();
@@ -3728,12 +3781,12 @@ impl App {
                                         }
                                     });
                                 });
-                                ribbon::fold_group(ui, &t, "Análisis", "@charts", 2, |ui| {
+                                ribbon::fold_group(ui, &t, "Análisis", "@charts", 3, |ui| {
                                     if ribbon::big_button(ui, &t, "@charts", "EDA", self.ch.open).clicked() {
                                         self.act(ctx, Action::ToggleCharts);
                                     }
                                 });
-                                ribbon::fold_group(ui, &t, "Asistente", "@assistant", 3, |ui| {
+                                ribbon::fold_group(ui, &t, "Asistente", "@assistant", 4, |ui| {
                                     if ribbon::big_button(ui, &t, "@assistant", "Asistente\nIA", self.ai.open).clicked() {
                                         self.act(ctx, Action::ToggleAssistant);
                                     }
@@ -6591,6 +6644,7 @@ impl eframe::App for App {
             self.open_files(&ctx, dropped);
         }
         self.keys(&ctx);
+        self.update_window_title(&ctx);
         self.header(ui, &ctx);
         self.ribbon(ui, &ctx);
         self.status_bar(ui);

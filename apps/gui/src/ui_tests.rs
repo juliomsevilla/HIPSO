@@ -1971,3 +1971,14 @@ fn escape_cancels_the_gesture_first_then_the_tool() {
     press(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE);
     assert_eq!(app.nav, Nav::Zoom);
 }
+
+#[test]
+fn the_window_title_names_the_open_project() {
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.update_window_title(&ctx);
+    assert_eq!(app.window_title, brand::NAME);
+    app.project_file = Some(PathBuf::from("/tmp/parcela_norte.hipso"));
+    app.update_window_title(&ctx);
+    assert!(app.window_title.starts_with("parcela_norte.hipso"), "{}", app.window_title);
+}

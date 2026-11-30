@@ -144,6 +144,9 @@ impl App {
         match hipso_core::paths::write_atomic(&file, body) {
             Ok(()) => {
                 self.log(format!("Proyecto guardado: {}", file.display()));
+                // el proyecto guardado pasa a los recientes (las pruebas no tocan las preferencias reales)
+                #[cfg(not(test))]
+                crate::prefs::opened(std::slice::from_ref(&file));
                 self.project_file = Some(file);
             }
             Err(e) => self.log(format!("No se pudo guardar el proyecto: {e}")),
