@@ -6716,7 +6716,7 @@ impl eframe::App for App {
             .refs
             .iter()
             .filter(|r| matches!(r.kind, RefKind::Vector(_)))
-            .map(|r| (r.name.clone(), r.path.clone()))
+            .map(|r| (r.name.clone(), r.source()))
             .collect();
         // las capas del mapa que ofrecen las filas de archivo de todas las ventanas de proceso
         procwin::set_loaded(

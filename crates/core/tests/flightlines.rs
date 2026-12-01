@@ -193,7 +193,7 @@ fn the_job_reports_the_lines_and_writes_the_table() -> Result<()> {
     assert!(csv.is_some_and(|c| c.is_ok_and(|c| c.lines().count() == 3)));
     let shp = std::fs::read_dir(&dir)?
         .filter_map(|e| e.ok())
-        .find(|e| e.file_name().to_string_lossy().ends_with(".shp"))
+        .find(|e| e.file_name().to_string_lossy().ends_with(".gpkg"))
         .map(|e| hipso_core::view::read_vector(&e.path()));
     let shp = shp.ok_or(hipso_core::Error::Param("sin capa".into()))??;
     assert_eq!(shp.features.len(), 2);

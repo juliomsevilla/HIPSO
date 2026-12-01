@@ -35,6 +35,14 @@ struct Cli {
     /// Sobrescribe la salida dada con -o si ya existe (nunca un archivo de entrada)
     #[arg(long, global = true)]
     force: bool,
+    /// Deja las capas de resultados como shapefile en vez de GeoPackage cuando la salida no dice su
+    /// formato
+    #[arg(long, global = true)]
+    shapefile: bool,
+    /// Permite que -o sea un GeoPackage que ya existe: se le añade la tabla del resultado (la de
+    /// `-o archivo.gpkg:tabla` o la del nombre del archivo) sin tocar las demás
+    #[arg(long, global = true)]
+    append: bool,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -1145,8 +1153,8 @@ enum Cmd {
         /// Hasta dónde (m) se mira en las hojas vecinas
         #[arg(long, default_value_t = 30.0)]
         margin: f64,
-        /// Cimas de los árboles (.shp, o .csv si se da uno); por defecto:
-        /// <resultados>/<chm>_arboles_<método>.shp (nunca un archivo existente)
+        /// Cimas de los árboles (.gpkg o .shp, o .csv si se da uno); por defecto:
+        /// <resultados>/<chm>_arboles_<método>.gpkg (nunca un archivo existente)
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// Escribe además el ráster de copas (identificadores de árbol)
@@ -1300,7 +1308,7 @@ enum Cmd {
         /// Clasifica con reglas de un archivo de texto (clase: atributo >= valor y ...)
         #[arg(long, conflicts_with_all = ["samples", "kmeans"])]
         rules: Option<PathBuf>,
-        /// Clasifica con un bosque aleatorio entrenado con polígonos de muestra (.shp)
+        /// Clasifica con un bosque aleatorio entrenado con polígonos de muestra (una capa)
         #[arg(long, conflicts_with = "kmeans")]
         samples: Option<PathBuf>,
         /// Agrupa los objetos en tantos estratos según su parecido (sin reglas ni muestras)
@@ -1333,8 +1341,8 @@ enum Cmd {
         /// Semilla del bosque aleatorio: la misma semilla da el mismo resultado
         #[arg(long, default_value_t = 1)]
         seed: u64,
-        /// Ruta base de los resultados (.shp o .csv); por defecto:
-        /// <resultados>/<ráster>_objetos.shp
+        /// Ruta base de los resultados (.gpkg, .shp o .csv); por defecto:
+        /// <resultados>/<ráster>_objetos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// Formato de salida: shapefile de objetos, tabla de texto o ambos
@@ -1347,9 +1355,9 @@ enum Cmd {
     /// Convierte una capa vectorial entre shapefile y GeoJSON (según la extensión de la entrada).
     /// El GeoJSON recibe el sistema de coordenadas del shapefile como miembro `crs`
     Geojson {
-        /// Un .shp (da un .geojson) o un .geojson (da un .shp)
+        /// Una capa (da un .geojson) o un .geojson (da un .gpkg)
         input: PathBuf,
-        /// Salida; por defecto: <resultados>/<entrada>.geojson o .shp (nunca un archivo existente)
+        /// Salida; por defecto: <resultados>/<entrada>_convertido.geojson o .gpkg (nunca un archivo existente)
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -1361,7 +1369,7 @@ enum Cmd {
         before: PathBuf,
         /// Modelo de altura de copas de la segunda fecha (mismas celdas; véase `align`)
         after: PathBuf,
-        /// Ruta base de los resultados; por defecto: <resultados>/<después>_cambio.shp (nunca un
+        /// Ruta base de los resultados; por defecto: <resultados>/<después>_cambio.gpkg (nunca un
         /// archivo existente)
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -1377,7 +1385,7 @@ enum Cmd {
         /// Años entre las fechas, para las tasas anuales
         #[arg(long)]
         years: Option<f64>,
-        /// Rodales que resumir (.shp o .geojson)
+        /// Rodales que resumir (.gpkg, .shp o .geojson)
         #[arg(long)]
         stands: Option<PathBuf>,
         /// Campo de los rodales que los nombra
@@ -1503,7 +1511,7 @@ enum Cmd {
         /// la primera nube
         #[arg(long)]
         dtm: Option<PathBuf>,
-        /// Ruta base de los resultados; por defecto: <resultados>/<entrada>_corredor.shp (nunca un
+        /// Ruta base de los resultados; por defecto: <resultados>/<entrada>_corredor.gpkg (nunca un
         /// archivo existente)
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -1559,7 +1567,7 @@ enum Cmd {
         /// Nubes LAS o LAZ que recortar
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
-        /// Polígonos (.shp), centros de parcelas (.shp de puntos, con --radius) o una lista
+        /// Polígonos (una capa), centros de parcelas (una capa de puntos, con --radius) o una lista
         /// (.csv/.txt)
         #[arg(long)]
         regions: Option<PathBuf>,
@@ -1768,7 +1776,7 @@ enum Cmd {
     Contour {
         /// El MDT o el CHM (GeoTIFF)
         input: PathBuf,
-        /// Shapefile de salida; por defecto: <resultados>/<entrada>_curvas_<equidistancia>m.shp
+        /// Capa de salida; por defecto: <resultados>/<entrada>_curvas_<equidistancia>m.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// Equidistancia de las curvas de nivel (m)
@@ -1894,7 +1902,7 @@ enum Cmd {
         /// Nubes LAS o LAZ de escáner terrestre; cada una es una unidad de muestreo
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
-        /// Tabla de árboles (.shp o .csv); por defecto: <resultados>/<entrada>_volumen.shp
+        /// Tabla de árboles (.gpkg, .shp o .csv); por defecto: <resultados>/<entrada>_volumen.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// Escribe una tabla de texto además del shapefile
@@ -1969,7 +1977,7 @@ enum Cmd {
     /// fuera que repite la elección de métricas, diagnósticos y, dadas las métricas de las celdas,
     /// el mapa de la variable
     Model {
-        /// Métricas de las parcelas: la capa (.shp) o la tabla de texto de `clip --metrics`
+        /// Métricas de las parcelas: la capa (.gpkg o .shp) o la tabla de texto de `clip --metrics`
         #[arg(long)]
         plots: PathBuf,
         /// Tabla de campo, una fila por parcela (.csv, .txt o .xlsx)
@@ -2267,9 +2275,9 @@ enum Cmd {
     /// Añade a cada polígono de una capa sus índices de forma: área, perímetro, compacidad,
     /// dimensión fractal, ejes del rectángulo mínimo, elongación y radio de giro
     ShapeMetrics {
-        /// Capa de polígonos (.shp, .geojson, .gpkg)
+        /// Capa de polígonos (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`)
         input: PathBuf,
-        /// Shapefile; por defecto: <resultados>/<entrada>_forma.shp
+        /// Capa de salida; por defecto: <resultados>/<entrada>_forma.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2302,7 +2310,7 @@ enum Cmd {
         /// Código EPSG de la malla, si la entrada no lo declara
         #[arg(long)]
         epsg: Option<u16>,
-        /// Capa; por defecto: <resultados>/<entrada>_malla.shp (con --extent, obligatorio)
+        /// Capa; por defecto: <resultados>/<entrada>_malla.gpkg (con --extent, obligatorio)
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2320,7 +2328,7 @@ enum Cmd {
         /// Código EPSG de las coordenadas (la tabla no lo dice)
         #[arg(long)]
         epsg: Option<u16>,
-        /// Capa; por defecto: <resultados>/<entrada>_puntos.shp
+        /// Capa; por defecto: <resultados>/<entrada>_puntos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2335,7 +2343,7 @@ enum Cmd {
         /// Una envolvente por elemento, con sus atributos, en lugar de una para toda la capa
         #[arg(long)]
         by_feature: bool,
-        /// Capa de polígonos; por defecto: <resultados>/<entrada>_envolvente.shp
+        /// Capa de polígonos; por defecto: <resultados>/<entrada>_envolvente.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2344,7 +2352,7 @@ enum Cmd {
     PolygonsToLines {
         /// Capa de polígonos
         input: PathBuf,
-        /// Capa de líneas; por defecto: <resultados>/<entrada>_lineas.shp
+        /// Capa de líneas; por defecto: <resultados>/<entrada>_lineas.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2357,7 +2365,7 @@ enum Cmd {
         /// lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico)
         #[arg(long)]
         tolerance: Option<f64>,
-        /// Capa de polígonos; por defecto: <resultados>/<entrada>_poligonos.shp
+        /// Capa de polígonos; por defecto: <resultados>/<entrada>_poligonos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2373,7 +2381,7 @@ enum Cmd {
         /// lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico)
         #[arg(long)]
         tolerance: Option<f64>,
-        /// Capa de polígonos; por defecto: <resultados>/<entrada>_dividida.shp
+        /// Capa de polígonos; por defecto: <resultados>/<entrada>_dividida.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2385,7 +2393,7 @@ enum Cmd {
         /// Solo el primer y el último vértice de cada línea
         #[arg(long)]
         ends_only: bool,
-        /// Capa de puntos; por defecto: <resultados>/<entrada>_vertices.shp
+        /// Capa de puntos; por defecto: <resultados>/<entrada>_vertices.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2396,7 +2404,7 @@ enum Cmd {
         /// Quita solo los huecos de esta área (unidades del mapa al cuadrado) o menos; 0 los quita todos
         #[arg(long, default_value_t = 0.0)]
         max_area: f64,
-        /// Capa de polígonos; por defecto: <resultados>/<entrada>_sin_huecos.shp
+        /// Capa de polígonos; por defecto: <resultados>/<entrada>_sin_huecos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2408,7 +2416,7 @@ enum Cmd {
         /// Pasadas de suavizado, de 1 a 8
         #[arg(long, default_value_t = 2)]
         iterations: u8,
-        /// Capa; por defecto: <resultados>/<entrada>_suavizada.shp
+        /// Capa; por defecto: <resultados>/<entrada>_suavizada.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2470,7 +2478,7 @@ enum Cmd {
         /// Pasadas de suavizado (Chaikin); 0 conserva las celdas
         #[arg(long, default_value_t = 0)]
         smooth: u8,
-        /// Las líneas; por defecto: <resultados>/<entrada>_crestas.shp (o _drenaje)
+        /// Las líneas; por defecto: <resultados>/<entrada>_crestas.gpkg (o _drenaje)
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2515,7 +2523,7 @@ enum Cmd {
         /// Escribe también un ráster con el coste de llegar a cada celda desde el origen
         #[arg(long)]
         cost_distance: bool,
-        /// La ruta; por defecto: <resultados>/<entrada>_ruta.shp
+        /// La ruta; por defecto: <resultados>/<entrada>_ruta.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2609,7 +2617,7 @@ enum Cmd {
     Vectorize {
         /// El ráster (un GeoTIFF)
         input: PathBuf,
-        /// Los polígonos: `.shp` o `.gpkg`; por defecto: <resultados>/<entrada>_poligonos.shp
+        /// Los polígonos: `.gpkg` o `.shp`; por defecto: <resultados>/<entrada>_poligonos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// Agrupa por rango: `bajo,alto`, ambos incluidos; el resto se deja fuera
@@ -2637,7 +2645,7 @@ enum Cmd {
     Ponds {
         /// El MDT (un GeoTIFF en un sistema proyectado, celda en metros)
         input: PathBuf,
-        /// Ruta base de los resultados; por defecto: <resultados>/<entrada>_charcos.shp
+        /// Ruta base de los resultados; por defecto: <resultados>/<entrada>_charcos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// `depression` (agua retenida hasta el nivel de desborde de cada depresión) o `local`
@@ -2740,7 +2748,7 @@ enum Cmd {
         /// Escribe además un GeoPackage
         #[arg(long)]
         gpkg: bool,
-        /// Ruta base de los resultados; por defecto: <resultados>/<CHM>_huecos.shp
+        /// Ruta base de los resultados; por defecto: <resultados>/<CHM>_huecos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2887,7 +2895,7 @@ enum Cmd {
     Zonal {
         /// El ráster (GeoTIFF)
         raster: PathBuf,
-        /// Los polígonos (.shp, .geojson, .gpkg), en el sistema del ráster
+        /// Los polígonos (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`), en el sistema del ráster
         #[arg(long)]
         regions: PathBuf,
         /// Prefijo de los campos nuevos (un campo de shapefile tiene como mucho 10 caracteres:
@@ -2901,29 +2909,29 @@ enum Cmd {
         /// max_x, max_y), por ejemplo la posición de la cima de cada copa
         #[arg(long)]
         positions: bool,
-        /// Shapefile; por defecto: <resultados>/<ráster>_zonal.shp
+        /// Capa de salida; por defecto: <resultados>/<ráster>_zonal.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
     /// Comprueba que los polígonos de una capa son válidos (anillos cerrados, sin
     /// autointersecciones, huecos dentro, sin solapes entre partes) y lista los que no lo son
     IsValid {
-        /// Capa de polígonos (.shp, .geojson, .gpkg)
+        /// Capa de polígonos (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`)
         input: PathBuf,
     },
     /// Repara polígonos inválidos (regla par-impar: un lazo pasa a ser dos partes y los bordes
     /// duplicados se cancelan). Los válidos no se tocan; los atributos se conservan
     MakeValid {
-        /// Capa de polígonos (.shp, .geojson, .gpkg) que reparar
+        /// Capa de polígonos (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`) que reparar
         input: PathBuf,
-        /// Shapefile; por defecto: <resultados>/<entrada>_valido.shp
+        /// Capa de salida; por defecto: <resultados>/<entrada>_valido.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
     /// Amplía (o, si es negativa, reduce) cada polígono una distancia en unidades del mapa, con
     /// esquinas redondeadas
     Buffer {
-        /// Capa que ampliar o reducir (.shp, .geojson, .gpkg)
+        /// Capa que ampliar o reducir (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`)
         input: PathBuf,
         /// Distancia en las unidades de la capa (metros en un sistema proyectado; grados si es
         /// geográfico)
@@ -2932,14 +2940,14 @@ enum Cmd {
         /// Repara antes los polígonos inválidos
         #[arg(long)]
         make_valid: bool,
-        /// Shapefile; por defecto: <resultados>/<entrada>_buffer.shp
+        /// Capa de salida; por defecto: <resultados>/<entrada>_buffer.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
     /// Une polígonos: los que comparten el valor de un campo pasan a ser un solo elemento (con el
     /// número de unidos en `n`); sin campo, toda la capa pasa a ser uno
     Dissolve {
-        /// Capa de polígonos que disolver (.shp, .geojson, .gpkg)
+        /// Capa de polígonos que disolver (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`)
         input: PathBuf,
         /// Campo por el que disolver
         #[arg(long)]
@@ -2947,7 +2955,7 @@ enum Cmd {
         /// Repara antes los polígonos inválidos
         #[arg(long)]
         make_valid: bool,
-        /// Shapefile; por defecto: <resultados>/<entrada>_disuelto.shp
+        /// Capa de salida; por defecto: <resultados>/<entrada>_disuelto.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2962,7 +2970,7 @@ enum Cmd {
         /// Repara antes los polígonos inválidos
         #[arg(long)]
         make_valid: bool,
-        /// Shapefile; por defecto: <resultados>/<primera>_union.shp
+        /// Capa de salida; por defecto: <resultados>/<primera>_union.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2976,7 +2984,7 @@ enum Cmd {
         /// Repara antes los polígonos inválidos
         #[arg(long)]
         make_valid: bool,
-        /// Shapefile; por defecto: <resultados>/<primera>_interseccion.shp
+        /// Capa de salida; por defecto: <resultados>/<primera>_interseccion.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -2989,7 +2997,7 @@ enum Cmd {
         /// Repara antes los polígonos inválidos
         #[arg(long)]
         make_valid: bool,
-        /// Shapefile; por defecto: <resultados>/<primera>_diferencia.shp
+        /// Capa de salida; por defecto: <resultados>/<primera>_diferencia.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3002,7 +3010,7 @@ enum Cmd {
         /// Repara antes los polígonos inválidos
         #[arg(long)]
         make_valid: bool,
-        /// Shapefile; por defecto: <resultados>/<primera>_difsimetrica.shp
+        /// Capa de salida; por defecto: <resultados>/<primera>_difsimetrica.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3117,7 +3125,7 @@ enum Cmd {
         /// más próximas (como hace `Set Z value from raster` de QGIS)
         #[arg(long)]
         nearest: bool,
-        /// Shapefile 3D; por defecto: <resultados>/<capa>_3d.shp
+        /// Capa 3D; por defecto: <resultados>/<capa>_3d.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3255,7 +3263,7 @@ enum Cmd {
         /// Pérdidas del sistema (cables, inversor, suciedad), de 0 a menos de 1
         #[arg(long, default_value_t = 0.14)]
         losses: f64,
-        /// Shapefile de planos; por defecto: <resultados>/<nube>_tejados.shp (con <nombre>_kwh.tif al lado)
+        /// Capa de planos; por defecto: <resultados>/<nube>_tejados.gpkg (con <nombre>_kwh.tif al lado)
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3270,7 +3278,7 @@ enum Cmd {
         /// Solo las celdas con un valor de como mucho este
         #[arg(long, allow_negative_numbers = true)]
         max: Option<f64>,
-        /// Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_puntos.shp
+        /// Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_puntos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3285,7 +3293,7 @@ enum Cmd {
         /// Solo las celdas con un valor de como mucho este
         #[arg(long, allow_negative_numbers = true)]
         max: Option<f64>,
-        /// Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_celdas.shp
+        /// Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_celdas.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3562,7 +3570,7 @@ enum Cmd {
         #[arg(long)]
         delaunay: bool,
         /// Los polígonos: `.shp`, `.gpkg` o `.geojson`; por defecto:
-        /// <resultados>/<entrada>_voronoi.shp
+        /// <resultados>/<entrada>_voronoi.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3750,7 +3758,7 @@ enum Cmd {
     },
     /// Une a una capa las columnas de una tabla (csv, texto o xlsx) o de otra capa por un campo clave
     JoinTable {
-        /// La capa a la que se añaden las columnas (.shp, .gpkg o .geojson)
+        /// La capa a la que se añaden las columnas (.gpkg, .shp o .geojson)
         layer: PathBuf,
         /// La tabla (.csv, texto o .xlsx) o la capa (.shp, .gpkg, .geojson, .kml o .gml) de la que salen las columnas
         table: PathBuf,
@@ -3777,7 +3785,7 @@ enum Cmd {
         /// Una relación de uno a muchos para las funciones rel_* y parent, como NOMBRE=PADRE.campo>HIJA.campo
         #[arg(long = "relation")]
         relations: Vec<String>,
-        /// Salida: un .csv o, si la consulta pide la geometría (SELECT *, …), una capa (.shp, .gpkg o .geojson); por defecto: <resultados>/consulta.csv
+        /// Salida: un .csv o, si la consulta pide la geometría (SELECT *, …), una capa (.gpkg, .shp o .geojson); por defecto: <resultados>/consulta.csv
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -3846,7 +3854,7 @@ enum Cmd {
     },
     /// Estadísticas por grupos de una capa: número, suma, media, mínimo, máximo… de campos numéricos
     GroupStats {
-        /// La capa (.shp, .gpkg o .geojson)
+        /// La capa (.gpkg, .shp o .geojson)
         input: PathBuf,
         /// Campos por los que agrupar (uno por cada valor distinto o combinación)
         #[arg(long = "by")]
@@ -3863,7 +3871,7 @@ enum Cmd {
     },
     /// Tabla dinámica de una capa: filas por unos campos, columnas por los valores de otro y un agregado en cada celda
     Pivot {
-        /// La capa (.shp, .gpkg o .geojson)
+        /// La capa (.gpkg, .shp o .geojson)
         input: PathBuf,
         /// Campos de las filas
         #[arg(long = "rows", required = true, num_args = 1..)]
@@ -3929,7 +3937,7 @@ enum Cmd {
     },
     /// Divide una capa en una por cada valor distinto de un campo (un archivo por rodal, por especie...)
     Split {
-        /// La capa que se divide (.shp, .gpkg o .geojson)
+        /// La capa que se divide (.gpkg, .shp o .geojson)
         input: PathBuf,
         /// El campo por el que dividir
         #[arg(long)]
@@ -4126,7 +4134,7 @@ enum Cmd {
         #[arg(long)]
         dtm: Vec<PathBuf>,
         /// Shapefile de celdas de salida (o .csv si se da uno); por defecto:
-        /// <resultados>/<entrada>_metricas_<celda>m.shp
+        /// <resultados>/<entrada>_metricas_<celda>m.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
         /// Lado de las celdas en las que se calculan las métricas (m)
@@ -4237,7 +4245,7 @@ fn snap_tolerance(input: &Path, d: &hipso_core::view::VectorData) -> f64 {
 fn layer_ext(p: &Path) -> String {
     match p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()) {
         Some(e) if matches!(e.as_str(), "shp" | "gpkg" | "geojson") => e,
-        _ => "shp".into(),
+        _ => hipso_core::paths::vector_ext().into(),
     }
 }
 
@@ -4254,7 +4262,7 @@ fn difference_layers(first: &Path, second: &Path, make_valid: bool, output: Opti
         _ => String::new(),
     };
     let r = if symmetric { geomops::symmetric_difference(&a, &b)? } else { geomops::difference(&a, &b)? };
-    let out = out_path(output, first, if symmetric { "difsimetrica" } else { "diferencia" }, "shp");
+    let out = out_path(output, first, if symmetric { "difsimetrica" } else { "diferencia" }, hipso_core::paths::vector_ext());
     geomops::write_polygons(&r, &out)?;
     Ok(format!("{} piezas -> {}{warn}", r.features.len(), out.display()))
 }
@@ -5009,7 +5017,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 Segmenter::Watershed => "watershed",
             };
             let output = output.unwrap_or_else(|| {
-                paths::unique(&paths::product(&chm, &format!("arboles_{tag}"), "shp"))
+                paths::unique(&paths::product(&chm, &format!("arboles_{tag}"), hipso_core::paths::vector_ext()))
             });
             let extra = |suffix: &str, ext: &str| {
                 paths::unique(
@@ -5022,8 +5030,8 @@ fn run(cmd: Cmd) -> Result<()> {
                 crown_metrics: Vec::new(),
                 formats,
                 crowns: crowns.then(|| extra("individuos", "tif")),
-                crowns_shp: crowns_shp.then(|| extra("individuos", "shp")),
-                tops_shp: tops_shp.then(|| extra("apices", "shp")),
+                crowns_shp: crowns_shp.then(|| extra("individuos", hipso_core::paths::vector_ext())),
+                tops_shp: tops_shp.then(|| extra("apices", hipso_core::paths::vector_ext())),
                 cloud: cloud.map(|c| {
                     let ext = c
                         .extension()
@@ -5150,7 +5158,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 .cloned()
                 .ok_or_else(|| Error::Param("hace falta al menos un ráster".into()))?;
             let output =
-                output.unwrap_or_else(|| paths::unique(&paths::product(&first, "objetos", "shp")));
+                output.unwrap_or_else(|| paths::unique(&paths::product(&first, "objetos", hipso_core::paths::vector_ext())));
             let formats = formats_of(format, &output);
             jobs::obia(&jobs::ObiaJob {
                 gpkg: false,
@@ -5198,7 +5206,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 paths::unique(&paths::product(
                     &input,
                     "convertido",
-                    if to_shp { "shp" } else { "geojson" },
+                    if to_shp { hipso_core::paths::vector_ext() } else { "geojson" },
                 ))
             });
             paths::ensure_parent(&output)?;
@@ -5253,7 +5261,7 @@ fn run(cmd: Cmd) -> Result<()> {
             format,
         } => {
             let output =
-                output.unwrap_or_else(|| paths::unique(&paths::product(&after, "cambio", "shp")));
+                output.unwrap_or_else(|| paths::unique(&paths::product(&after, "cambio", hipso_core::paths::vector_ext())));
             let formats = formats_of(format, &output);
             let job = hipso_core::change::ChangeJob {
                 before,
@@ -5484,7 +5492,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 .ok_or_else(|| Error::Param("hace falta al menos una nube".into()))?;
             let dtm = dtm_for(dtm, &first)?;
             let output =
-                output.unwrap_or_else(|| paths::unique(&paths::product(&first, "corredor", "shp")));
+                output.unwrap_or_else(|| paths::unique(&paths::product(&first, "corredor", hipso_core::paths::vector_ext())));
             let formats = formats_of(format, &output);
             let params = hipso_core::corridor::CorridorParams {
                 wire_class,
@@ -5665,7 +5673,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 let plots = generate(b, area.as_deref(), shape, sampling, seed)?;
                 let path = layout
                     .clone()
-                    .unwrap_or_else(|| paths::unique(&paths::product(&first, "muestras", "shp")));
+                    .unwrap_or_else(|| paths::unique(&paths::product(&first, "muestras", hipso_core::paths::vector_ext())));
                 let prj = hipso_core::las::Reader::open(&first)
                     .ok()
                     .and_then(|r| r.header.epsg)
@@ -5718,7 +5726,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 (None, ClipModeArg::Metrics) => Some(paths::unique(&paths::product(
                     &first,
                     "muestras_metricas",
-                    "shp",
+                    hipso_core::paths::vector_ext(),
                 ))),
                 (m, _) => m,
             };
@@ -5892,7 +5900,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 paths::unique(&paths::product(
                     &input,
                     &format!("curvas_{}m", paths::num(interval)),
-                    "shp",
+                    hipso_core::paths::vector_ext(),
                 ))
             });
             let n = hipso_core::ops::write_contours(&g, interval, &out, None)?;
@@ -6312,7 +6320,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 Some("bbox") => hipso_core::voronoi::clip_box_of(&d),
                 Some(p) => hipso_core::voronoi::clip_from_layer(std::path::Path::new(p))?,
             };
-            let out = out_path(output, &input, "voronoi", "shp");
+            let out = out_path(output, &input, "voronoi", hipso_core::paths::vector_ext());
             hipso_core::voronoi::run(&input, &out, &clip, delaunay)?
         }
         Cmd::VoronoiDensity {
@@ -6383,7 +6391,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 let n = ((b - a) / st + 1e-9).floor() as usize;
                 all.extend((0..=n).map(|k| a + k as f64 * st));
             }
-            let out = output.unwrap_or_else(|| paths::unique(&paths::product(&input, "inundacion", "shp")));
+            let out = output.unwrap_or_else(|| paths::unique(&paths::product(&input, "inundacion", hipso_core::paths::vector_ext())));
             let mut job = FloodJob::new(input, seeds, all, out);
             job.relative = match relative {
                 None => Relative::Absolute,
@@ -6406,7 +6414,7 @@ fn run(cmd: Cmd) -> Result<()> {
         } => {
             use hipso_core::terrainlines::{Kind, LinesJob};
             let kind = if drainage { Kind::Drainage } else { Kind::Ridge };
-            let out = output.unwrap_or_else(|| paths::unique(&paths::product(&input, if drainage { "drenaje" } else { "crestas" }, "shp")));
+            let out = output.unwrap_or_else(|| paths::unique(&paths::product(&input, if drainage { "drenaje" } else { "crestas" }, hipso_core::paths::vector_ext())));
             let mut job = LinesJob::new(input, kind, out);
             job.min_area = min_area;
             job.min_length = min_length;
@@ -6449,7 +6457,7 @@ fn run(cmd: Cmd) -> Result<()> {
                     _ => return Err(hipso_core::Error::Param(format!("--model: «{m}» no válido (slope, tobler, uniform, raster:<tif>)"))),
                 },
             };
-            let out = output.unwrap_or_else(|| paths::unique(&paths::product(&input, "ruta", "shp")));
+            let out = output.unwrap_or_else(|| paths::unique(&paths::product(&input, "ruta", hipso_core::paths::vector_ext())));
             let mut job = PathJob::new(input, pts, out);
             job.model = model;
             job.constraints.max_slope_pct = max_slope;
@@ -6487,7 +6495,7 @@ fn run(cmd: Cmd) -> Result<()> {
                     _ => return Err(bad(t)),
                 },
             };
-            let out = output.unwrap_or_else(|| paths::unique(&paths::product(&surface, "pilas", "shp")));
+            let out = output.unwrap_or_else(|| paths::unique(&paths::product(&surface, "pilas", hipso_core::paths::vector_ext())));
             let out = if out.extension().is_some() { out } else { out.with_extension("shp") };
             let mut job = PileJob::new(surface, piles, out);
             job.base = base;
@@ -6588,7 +6596,7 @@ fn run(cmd: Cmd) -> Result<()> {
             simplify,
             diagonal,
         } => {
-            let out = out_path(output, &input, "poligonos", "shp");
+            let out = out_path(output, &input, "poligonos", hipso_core::paths::vector_ext());
             let mut job = hipso_core::rastervec::VecJob::new(input, out);
             job.mode = if let [lo, hi] = range[..] {
                 hipso_core::rastervec::Mode::Range { lo, hi }
@@ -6618,7 +6626,7 @@ fn run(cmd: Cmd) -> Result<()> {
             depth_raster,
             gpkg,
         } => {
-            let out = out_path(output, &input, "charcos", "shp");
+            let out = out_path(output, &input, "charcos", hipso_core::paths::vector_ext());
             let mut job = hipso_core::ponds::PondJob::new(input, out);
             job.method = match method.as_str() {
                 "depression" => hipso_core::ponds::Method::Depression,
@@ -6668,7 +6676,7 @@ fn run(cmd: Cmd) -> Result<()> {
             hipso_core::dtmcheck::run(&job)?
         }
         Cmd::CanopyGaps { input, height, min_area, max_area, include_edge, raster, gpkg, output } => {
-            let out = out_path(output, &input, "huecos", "shp");
+            let out = out_path(output, &input, "huecos", hipso_core::paths::vector_ext());
             let mut job = hipso_core::canopygaps::GapJob::new(input, out);
             job.height = height;
             job.min_area = min_area;
@@ -6856,7 +6864,7 @@ fn run(cmd: Cmd) -> Result<()> {
             use hipso_core::{geomops, shapemetrics};
             let layer = geomops::read_polygons(&input)?;
             let r = shapemetrics::shape_metrics(&layer);
-            let out = out_path(output, &input, "forma", "shp");
+            let out = out_path(output, &input, "forma", hipso_core::paths::vector_ext());
             geomops::write_polygons(&r, &out)?;
             format!(
                 "{} polígonos; campos nuevos: {} -> {}",
@@ -6889,7 +6897,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 .or_else(|| code.and_then(hipso_core::vector::prj_for_epsg));
             let out = match (&output, &input) {
                 (Some(o), _) => o.clone(),
-                (None, Some(p)) => out_path(None, p, "malla", "shp"),
+                (None, Some(p)) => out_path(None, p, "malla", hipso_core::paths::vector_ext()),
                 _ => return Err(hipso_core::Error::Param("con --extent sin capa de entrada, indica la salida con -o".into())),
             };
             hipso_core::vector::write_layer(&out, &d, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
@@ -6897,7 +6905,7 @@ fn run(cmd: Cmd) -> Result<()> {
         }
         Cmd::TableToPoints { input, x, y, epsg, output } => {
             let t = hipso_core::vecbuild::table_to_points(&input, x.as_deref(), y.as_deref())?;
-            let out = out_path(output, &input, "puntos", "shp");
+            let out = out_path(output, &input, "puntos", hipso_core::paths::vector_ext());
             let prj = epsg.and_then(hipso_core::vector::prj_for_epsg);
             hipso_core::vector::write_layer(&out, &t.data, hipso_core::view::GeomKind::Point, prj.as_deref())?;
             format!(
@@ -7006,10 +7014,9 @@ fn run(cmd: Cmd) -> Result<()> {
                 warn = format!("\naviso: el ráster es EPSG:{a} y los polígonos EPSG:{b}: los resultados no tendrán sentido; reproyecta antes");
             }
             let mut layer = zonal::zonal_layer_with(&g, &list, &prefix, positions)?;
-            layer.prj = std::fs::read_to_string(regions.with_extension("prj"))
-                .ok()
+            layer.prj = hipso_core::vecops::prj_of(&regions)
                 .or_else(|| b.or(a).and_then(vector::prj_for_epsg));
-            let out = out_path(output, &raster, "zonal", "shp");
+            let out = out_path(output, &raster, "zonal", hipso_core::paths::vector_ext());
             geomops::write_polygons(&layer, &out)?;
             let with = layer
                 .features
@@ -7053,7 +7060,7 @@ fn run(cmd: Cmd) -> Result<()> {
         Cmd::MakeValid { input, output } => {
             let layer = hipso_core::geomops::read_polygons(&input)?;
             let (fixed, n) = hipso_core::geomops::make_valid(&layer)?;
-            let out = out_path(output, &input, "valido", "shp");
+            let out = out_path(output, &input, "valido", hipso_core::paths::vector_ext());
             hipso_core::geomops::write_polygons(&fixed, &out)?;
             format!("{n} de {} polígonos reparados -> {}", fixed.features.len(), out.display())
         }
@@ -7072,7 +7079,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 eprintln!("aviso: el sistema es geográfico: la distancia de {distance} está en grados, no en metros");
             }
             let r = geomops::buffer(&layer, distance)?;
-            let out = out_path(output, &input, "buffer", "shp");
+            let out = out_path(output, &input, "buffer", hipso_core::paths::vector_ext());
             geomops::write_polygons(&r, &out)?;
             let empty = r.features.iter().filter(|f| f.geom.0.is_empty()).count();
             format!(
@@ -7095,7 +7102,7 @@ fn run(cmd: Cmd) -> Result<()> {
             }
             let n = layer.features.len();
             let r = geomops::dissolve(&layer, field.as_deref())?;
-            let out = out_path(output, &input, "disuelto", "shp");
+            let out = out_path(output, &input, "disuelto", hipso_core::paths::vector_ext());
             geomops::write_polygons(&r, &out)?;
             format!("{n} polígonos disueltos en {} -> {}", r.features.len(), out.display())
         }
@@ -7117,7 +7124,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 _ => String::new(),
             };
             let r = geomops::union(&a, &b)?;
-            let out = out_path(output, &first, "union", "shp");
+            let out = out_path(output, &first, "union", hipso_core::paths::vector_ext());
             geomops::write_polygons(&r, &out)?;
             format!("{} piezas -> {}{warn}", r.features.len(), out.display())
         }
@@ -7139,7 +7146,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 _ => String::new(),
             };
             let r = geomops::intersect(&a, &b)?;
-            let out = out_path(output, &first, "interseccion", "shp");
+            let out = out_path(output, &first, "interseccion", hipso_core::paths::vector_ext());
             geomops::write_polygons(&r, &out)?;
             format!("{} piezas -> {}{warn}", r.features.len(), out.display())
         }
@@ -7196,7 +7203,7 @@ fn run(cmd: Cmd) -> Result<()> {
             format!("{} puntos -> {}", r.features.len(), out.display())
         }
         Cmd::Drape { input, raster, offset, nearest, output } => {
-            let out = out_path(output, &input, "3d", "shp");
+            let out = out_path(output, &input, "3d", hipso_core::paths::vector_ext());
             let r = hipso_core::drape::drape(&input, &raster, offset, nearest, &out)?;
             let aviso = if r.without_value > 0 {
                 format!("; {} sin valor (fuera del ráster o sobre celdas vacías)", r.without_value)
@@ -7285,7 +7292,7 @@ fn run(cmd: Cmd) -> Result<()> {
         } => {
             use hipso_core::roofs::{RoofJob, RoofParams};
             use hipso_core::solar::SolarParams;
-            let out = out_path(output, &input, "tejados", "shp");
+            let out = out_path(output, &input, "tejados", hipso_core::paths::vector_ext());
             let job = RoofJob {
                 input,
                 output: out,
@@ -7318,12 +7325,12 @@ fn run(cmd: Cmd) -> Result<()> {
             hipso_core::roofs::run(&job)?
         }
         Cmd::CellsToPoints { input, min, max, output } => {
-            let out = out_path(output, &input, "puntos", "shp");
+            let out = out_path(output, &input, "puntos", hipso_core::paths::vector_ext());
             let n = hipso_core::cellvec::run(&input, &out, false, hipso_core::cellvec::CellFilter { min, max })?;
             format!("{n} puntos -> {}", out.display())
         }
         Cmd::CellsToPolygons { input, min, max, output } => {
-            let out = out_path(output, &input, "celdas", "shp");
+            let out = out_path(output, &input, "celdas", hipso_core::paths::vector_ext());
             let n = hipso_core::cellvec::run(&input, &out, true, hipso_core::cellvec::CellFilter { min, max })?;
             format!("{n} polígonos -> {}", out.display())
         }
@@ -7662,7 +7669,7 @@ fn run(cmd: Cmd) -> Result<()> {
             for input in &inputs {
                 let job = TlsJob {
                     input: input.clone(),
-                    output: out_path(output.clone(), input, "volumen", "shp"),
+                    output: out_path(output.clone(), input, "volumen", hipso_core::paths::vector_ext()),
                     params: TlsParams {
                         voxel,
                         normalized,
@@ -8029,7 +8036,7 @@ fn expand_recipes(args: Vec<String>) -> Result<Vec<String>> {
 
 /// Antes de ejecutar una orden: la salida dada no puede ser uno de los archivos que lee, y no
 /// sobrescribe un archivo que ya exista salvo con `--force`.
-fn check_output(command: &clap::Command, matches: &clap::ArgMatches, force: bool) -> Result<()> {
+fn check_output(command: &clap::Command, matches: &clap::ArgMatches, force: bool, append: bool) -> Result<()> {
     let Some((name, given)) = matches.subcommand() else {
         return Ok(());
     };
@@ -8060,9 +8067,21 @@ fn check_output(command: &clap::Command, matches: &clap::ArgMatches, force: bool
         return Ok(());
     };
     paths::guard_output(&inputs, &output)?;
-    if output.is_file() && !force {
+    // en un GeoPackage lo que se escribe es una tabla: lo que no puede pisarse sin pedirlo es esa
+    // tabla, y el resto del archivo no se toca nunca
+    let into_gpkg = paths::gpkg_table(&output).is_some() || (append && paths::is_gpkg(&output));
+    if into_gpkg {
+        let (file, table) = hipso_core::gpkg::target(&output);
+        if file.is_file() && !force && hipso_core::gpkg::table_names(&file)?.iter().any(|t| t.eq_ignore_ascii_case(&table)) {
+            return Err(Error::Param(format!(
+                "«{}» ya tiene la tabla «{table}»: elige otro nombre o añade --force para sustituirla",
+                file.display()
+            )));
+        }
+    } else if output.is_file() && !force {
+        let hint = if paths::is_gpkg(&output) { ", añade --append para escribir en él otra tabla," } else { "" };
         return Err(Error::Param(format!(
-            "la salida «{}» ya existe: elige otro nombre o añade --force para sobrescribirla",
+            "la salida «{}» ya existe: elige otro nombre{hint} o añade --force para sobrescribirla",
             output.display()
         )));
     }
@@ -8086,7 +8105,8 @@ fn main() -> ExitCode {
             let command = Cli::command();
             let matches = command.clone().get_matches_from(args);
             let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
-            check_output(&command, &matches, cli.force)?;
+            paths::set_shapefile_default(cli.shapefile);
+            check_output(&command, &matches, cli.force, cli.append)?;
             paths::set_output_dir(cli.results_dir);
             run(cli.cmd)
         })

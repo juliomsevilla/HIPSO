@@ -282,9 +282,11 @@ pub fn run(job: &GapJob) -> Result<String> {
     )];
     let data = layer(&gaps)?;
     let prj = epsg.and_then(crate::vector::prj_for_epsg);
-    let shp = paths::swap_ext(&job.output, "shp");
-    crate::vector::write_layer(&shp, &data, GeomKind::Polygon, prj.as_deref())?;
-    lines.push(format!("  huecos (polígonos): {}", shp.display()));
+    let shp = paths::vector_path(&job.output);
+    if !(job.gpkg && paths::is_gpkg(&shp)) {
+        crate::vector::write_layer(&shp, &data, GeomKind::Polygon, prj.as_deref())?;
+        lines.push(format!("  huecos (polígonos): {}", shp.display()));
+    }
     if job.gpkg {
         let path = paths::swap_ext(&job.output, "gpkg");
         crate::gpkg::write(

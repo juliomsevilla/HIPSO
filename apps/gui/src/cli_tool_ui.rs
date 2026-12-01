@@ -439,7 +439,7 @@ impl App {
         let Some(spec) = schema.tool(name) else { return };
         let Some(a) = spec.args.iter().find(|a| a.required && model::wirable(name, a) && !a.multiple) else { return };
         let kind = model::arg_kind(name, &a.id);
-        let path = self.sel_layer.and_then(|i| self.refs.get(i)).map(|r| r.path.clone()).filter(|p| kind.accepts(p));
+        let path = self.sel_layer.and_then(|i| self.refs.get(i)).map(|r| r.source()).filter(|p| kind.accepts(p));
         if let Some(p) = path {
             self.cli.args[k].insert(a.id.clone(), vec![p.display().to_string()]);
         }
@@ -534,7 +534,7 @@ impl App {
             .refs
             .iter()
             .filter(|r| kind.accepts(&r.path))
-            .map(|r| (r.name.clone(), r.path.clone()))
+            .map(|r| (r.name.clone(), r.source()))
             .collect();
         if matches!(kind, Kind::Cloud | Kind::Any) {
             v.extend(self.clouds.iter().map(|p| {

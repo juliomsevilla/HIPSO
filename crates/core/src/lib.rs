@@ -281,6 +281,9 @@ pub(crate) fn check_raster_format(path: &std::path::Path) -> Result<()> {
 
 /// Rechaza, con un mensaje claro, una capa vectorial en un formato que aquí no se lee.
 pub(crate) fn check_vector_format(path: &std::path::Path) -> Result<()> {
+    if paths::gpkg_table(path).is_some() {
+        return Ok(());
+    }
     let ext = path
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())

@@ -497,7 +497,7 @@ pub fn run(job: &PathJob) -> Result<String> {
         ]],
     };
     crate::paths::ensure_parent(&job.output)?;
-    let path = crate::paths::swap_ext(&job.output, "shp");
+    let path = crate::paths::vector_path(&job.output);
     write_polylines(
         &path,
         std::slice::from_ref(&r.pts),

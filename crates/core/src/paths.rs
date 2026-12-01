@@ -39,6 +39,10 @@ pub fn default_results_dir(input: &Path) -> PathBuf {
 
 /// El nombre de una entrada sin su extensión, seguro como nombre de archivo.
 pub fn stem(input: &Path) -> String {
+    // la tabla de un GeoPackage forma parte del nombre de lo que sale de ella
+    if let Some((file, table)) = gpkg_table(input) {
+        return format!("{}_{table}", stem(&file));
+    }
     input
         .file_stem()
         .map_or("datos".into(), |s| s.to_string_lossy().into_owned())
@@ -116,7 +120,7 @@ pub fn same_file(a: &Path, b: &Path) -> bool {
 
 /// Se niega a escribir `output` si es alguna de las entradas: el original nunca se modifica.
 pub fn guard_output<P: AsRef<Path>>(inputs: &[P], output: &Path) -> crate::Result<()> {
-    if inputs.iter().any(|i| same_file(i.as_ref(), output)) {
+    if inputs.iter().any(|i| same_file(&file_of(i.as_ref()), &file_of(output)) && !other_table(i.as_ref(), output)) {
         return Err(crate::Error::Param(format!(
             "la salida «{}» es uno de los archivos de entrada: el original no se sobrescribe",
             output.display()
@@ -150,6 +154,23 @@ pub fn move_contents(from: &Path, to: &Path) -> std::io::Result<()> {
         std::fs::rename(e.path(), to.join(e.file_name()))?;
     }
     Ok(())
+}
+
+/// En un mismo GeoPackage, si `output` escribe una tabla distinta de la que se lee de `input`: esa
+/// escritura no toca los datos de entrada. Una entrada que no nombra tabla lee la primera.
+fn other_table(input: &Path, output: &Path) -> bool {
+    if !is_gpkg(input) || !is_gpkg(output) {
+        return false;
+    }
+    let read = match gpkg_table(input) {
+        Some((_, t)) => t,
+        None => match crate::gpkg::layers(input).ok().and_then(|l| l.into_iter().next()) {
+            Some(l) => l.table,
+            None => return false,
+        },
+    };
+    // sin `:tabla`, solo vale si se pidió añadir a un archivo que ya existe (lo decide quien llama)
+    gpkg_table(output).is_some() && !crate::gpkg::target(output).1.eq_ignore_ascii_case(&read)
 }
 
 /// El nombre temporal hermano de `path` con el que se escribe antes de renombrar.
@@ -233,9 +254,52 @@ impl Formats {
     }
 }
 
+/// Si las capas que no piden formato se escriben como shapefile (`--shp`).
+static SHAPEFILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Pide que los resultados vectoriales sin formato explícito sean shapefile en vez de GeoPackage.
+pub fn set_shapefile_default(on: bool) {
+    SHAPEFILE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// La extensión de los resultados vectoriales que no piden otra: `gpkg`, o `shp` si se ha pedido.
+pub fn vector_ext() -> &'static str {
+    if SHAPEFILE.load(std::sync::atomic::Ordering::Relaxed) { "shp" } else { "gpkg" }
+}
+
+/// La salida de una tabla de resultados: la que se da si ya es un GeoPackage o un shapefile; si no,
+/// la misma con la extensión por defecto.
+pub fn vector_path(path: &Path) -> PathBuf {
+    if gpkg_table(path).is_some() || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gpkg") || e.eq_ignore_ascii_case("shp")) {
+        path.to_path_buf()
+    } else {
+        swap_ext(path, vector_ext())
+    }
+}
+
+/// Separa `archivo.gpkg:tabla` en el archivo y la tabla; `None` para cualquier otra ruta.
+pub fn gpkg_table(path: &Path) -> Option<(PathBuf, String)> {
+    let text = path.to_str()?;
+    let (file, table) = text.rsplit_once(':')?;
+    let ok = file.to_ascii_lowercase().ends_with(".gpkg") && !table.is_empty() && !table.contains(['/', '\\']);
+    // un archivo que se llame así de verdad manda
+    (ok && !path.exists()).then(|| (PathBuf::from(file), table.to_string()))
+}
+
+/// El archivo que nombra una ruta, sin la tabla que pueda llevar detrás.
+pub fn file_of(path: &Path) -> PathBuf {
+    gpkg_table(path).map_or_else(|| path.to_path_buf(), |s| s.0)
+}
+
+/// Si la ruta nombra un GeoPackage (o una tabla de uno).
+pub fn is_gpkg(path: &Path) -> bool {
+    gpkg_table(path).is_some() || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gpkg"))
+}
+
 /// `path` con su extensión `.shp`, `.csv`, `.tif`, `.tiff` o `.gpkg` (si la tiene) sustituida por
 /// `ext`; cualquier otro punto del nombre (`chm_0.5m`) se conserva.
 pub fn swap_ext(path: &Path, ext: &str) -> PathBuf {
+    let path = &file_of(path);
     let name = path
         .file_name()
         .map_or(String::new(), |n| n.to_string_lossy().into_owned());

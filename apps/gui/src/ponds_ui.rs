@@ -31,7 +31,6 @@ pub struct PondTool {
     pub raster: bool,
     pub depth_raster: bool,
     pub shp: bool,
-    pub gpkg: bool,
 }
 
 impl Default for PondTool {
@@ -52,7 +51,6 @@ impl Default for PondTool {
             raster: true,
             depth_raster: false,
             shp: true,
-            gpkg: false,
         };
         t.apply(Preset::Level);
         t
@@ -166,11 +164,10 @@ impl App {
                     ui.label("Resultados");
                     ui.checkbox(&mut t.raster, "ráster de charcos");
                     ui.checkbox(&mut t.depth_raster, "profundidad del agua");
-                    ui.checkbox(&mut t.shp, "polígonos (shp)");
-                    ui.checkbox(&mut t.gpkg, "GeoPackage");
+                    ui.checkbox(&mut t.shp, "polígonos");
                 });
                 let ready = t.input.is_some()
-                    && (t.raster || t.depth_raster || t.shp || t.gpkg);
+                    && (t.raster || t.depth_raster || t.shp);
                 if crate::procwin::footer(ui, &mut self.tools.out_dir, accent, "Delimitar charcos", ready, self.running.is_some(), "Faltan datos por elegir", &mut self.tools.s2.stop) {
                     go = true;
                 }
@@ -180,7 +177,7 @@ impl App {
             let Some(input) = t.input.clone() else {
                 return;
             };
-            let out = paths::unique(&paths::product(&input, "charcos", "shp"));
+            let out = paths::unique(&paths::product(&input, "charcos", hipso_core::paths::vector_ext()));
             let mut job = PondJob::new(input, out.clone());
             job.method = t.method;
             job.smooth = t.smooth;
@@ -191,12 +188,10 @@ impl App {
                 job.max_area = Some(t.max_area);
                 job.max_depth = Some(t.max_depth);
             }
-            (job.raster, job.depth_raster, job.shp, job.gpkg) = (t.raster, t.depth_raster, t.shp, t.gpkg);
+            (job.raster, job.depth_raster, job.shp) = (t.raster, t.depth_raster, t.shp);
             let mut show = Vec::new();
             if t.shp {
-                show.push(paths::swap_ext(&out, "shp"));
-            } else if t.gpkg {
-                show.push(paths::swap_ext(&out, "gpkg"));
+                show.push(paths::vector_path(&out));
             }
             if t.raster {
                 show.push(paths::swap_ext(&out, "tif"));

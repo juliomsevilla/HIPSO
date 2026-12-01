@@ -121,13 +121,13 @@ impl Default for State {
 pub fn related(p: &Path) -> Vec<PathBuf> {
     let mut v = vec![p.to_path_buf()];
     let stem = paths::stem(p);
-    for ext in ["dbf", "shx", "prj", "cpg", "csv"] {
+    for ext in ["dbf", "shx", "prj", "cpg", "csv", "gpkg"] {
         v.push(paths::swap_ext(p, ext));
     }
     v.push(p.with_file_name(format!("{stem}_campos.txt")));
     v.push(paths::swap_ext(p, "tmp.csv"));
     for suffix in ["intensity", "strata"] {
-        for ext in ["shp", "dbf", "shx", "prj", "csv"] {
+        for ext in ["gpkg", "shp", "dbf", "shx", "prj", "csv"] {
             v.push(p.with_file_name(format!("{stem}_{suffix}.{ext}")));
         }
         v.push(p.with_file_name(format!("{stem}_{suffix}_campos.txt")));
@@ -334,7 +334,7 @@ impl Tools {
                 .on_hover_text("Bordes de camino, taludes, cunetas, orillas: el MDT las sigue en lugar de redondearlas. Con cotas (PolylineZ) fijan la altura; sin cotas, toman el suelo más bajo junto a ellas (cauces). Solo con TIN o IDW.");
             ui.add(egui::TextEdit::singleline(&mut self.s2.dtm_breaklines).hint_text("(ninguna)").desired_width(220.0));
             if ui.button("…").clicked()
-                && let Some(p) = super::pick_file("Líneas", &["shp"])
+                && let Some(p) = super::pick_file("Líneas", &["gpkg", "shp", "geojson", "json"])
             {
                 self.s2.dtm_breaklines = p.display().to_string();
             }
@@ -450,7 +450,7 @@ impl Tools {
             t,
             inputs,
             &tag,
-            if self.fmt_vector { "shp" } else { "csv" },
+            if self.fmt_vector { paths::vector_ext() } else { "csv" },
         );
         let missing: Vec<String> = inputs
             .iter()
@@ -722,7 +722,7 @@ impl Tools {
                     ui.label("Limitar a los polígonos de");
                     ui.add(
                         egui::TextEdit::singleline(&mut self.s2.limit)
-                            .hint_text("unidades.shp (opcional)")
+                            .hint_text("unidades.gpkg (opcional)")
                             .desired_width(220.0),
                     );
                     if ui.button("…").clicked()
@@ -1060,7 +1060,7 @@ impl Tools {
                     if raster {
                         show.push(o.clone());
                     } else if formats.vector {
-                        show.push(paths::swap_ext(o, "shp"));
+                        show.push(paths::vector_path(o));
                         for (on, suffix) in [
                             (self.intensity, "intensity"),
                             (self.strata, "strata"),
@@ -1068,7 +1068,7 @@ impl Tools {
                         ] {
                             if on {
                                 show.push(
-                                    o.with_file_name(format!("{}_{suffix}.shp", paths::stem(o))),
+                                    o.with_file_name(format!("{}_{suffix}.{}", paths::stem(o), o.extension().map_or_else(|| paths::vector_ext().into(), |e| e.to_string_lossy()))),
                                 );
                             }
                         }
@@ -1274,7 +1274,7 @@ impl Tools {
                 };
                 match hipso_core::plots::generate(b, limit.as_deref(), shape, sampling, s.seed) {
                     Ok(plots) => {
-                        let layout = paths::unique(&paths::product(&first, "muestras", "shp"));
+                        let layout = paths::unique(&paths::product(&first, "muestras", hipso_core::paths::vector_ext()));
                         let prj = Reader::open(&first)
                             .ok()
                             .and_then(|r| r.header.epsg)
@@ -1373,10 +1373,10 @@ impl Tools {
             return None;
         }
         if self.s2.vector {
-            let base = paths::unique(&paths::product(&first, "muestras_metricas", "shp"));
+            let base = paths::unique(&paths::product(&first, "muestras_metricas", hipso_core::paths::vector_ext()));
             let formats = self.formats();
             if formats.vector {
-                show.push(paths::swap_ext(&base, "shp"));
+                show.push(paths::vector_path(&base));
             }
             outputs.push(base.clone());
             job.metrics = Some(SampleMetrics {

@@ -282,3 +282,33 @@ impl Form<'_> {
         Some(b)
     }
 }
+
+/// Puntos o una línea con sus alturas; `None` si no quedan vértices suficientes. Con `Point`, solo
+/// cuenta el primero.
+pub(crate) fn encode_xyz(kind: GeomKind, srs: i32, points: &[[f64; 3]]) -> Option<Vec<u8>> {
+    let line = kind != GeomKind::Point;
+    if points.is_empty() || (line && points.len() < 2) {
+        return None;
+    }
+    let mut b = vec![b'G', b'P', 0, 0b0000_0001];
+    b.extend(srs.to_le_bytes());
+    if line
+        && let Some(e) = extent(points.iter().map(|p| [p[0], p[1]]).collect::<Vec<_>>().iter())
+    {
+        b[3] = 0b0000_0011;
+        for v in [e[0], e[2], e[1], e[3]] {
+            b.extend(v.to_le_bytes());
+        }
+    }
+    b.push(1);
+    b.extend((if line { 1002u32 } else { 1001 }).to_le_bytes());
+    if line {
+        b.extend((points.len() as u32).to_le_bytes());
+    }
+    for p in points.iter().take(if line { points.len() } else { 1 }) {
+        for v in p {
+            b.extend(v.to_le_bytes());
+        }
+    }
+    Some(b)
+}

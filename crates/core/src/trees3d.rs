@@ -450,7 +450,7 @@ pub fn run(job: &Trees3dJob) -> Result<String> {
                 parts: vec![vec![[t.x, t.y]]],
             });
         }
-        let p = with_ext(&job.output, "shp");
+        let p = with_ext(&job.output, crate::paths::vector_ext());
         let prj = epsg.and_then(crate::vector::prj_for_epsg);
         crate::vector::write_layer(&p, &d, GeomKind::Point, prj.as_deref())?;
         lines.push(format!("  cimas (puntos): {}", p.display()));

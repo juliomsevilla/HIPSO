@@ -319,7 +319,9 @@ fn each_sheet<T>(
 /// El resultado del trabajo de una hoja; un fallo se lleva la salida que dejó a medio escribir, que
 /// pasaría por buena (y la leería el paso siguiente).
 fn or_clean<T>(r: Result<T>, output: &Path) -> Result<T> {
-    if r.is_err() {
+    // un GeoPackage se escribe en una transacción: no queda nada a medias, y borrarlo se llevaría
+    // las tablas que ya tuviera
+    if r.is_err() && !crate::paths::is_gpkg(output) {
         let _ = std::fs::remove_file(output);
         // un shapefile son varios archivos: los demás de este también se van
         if output.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp")) {

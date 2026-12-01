@@ -232,9 +232,9 @@ impl App {
                 matches!(r.kind, RefKind::Vector(_))
                     && r.path
                         .extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("shp"))
+                        .is_some_and(|e| e.eq_ignore_ascii_case("shp") || e.eq_ignore_ascii_case("gpkg"))
             })
-            .map(|r| (r.name.clone(), r.path.clone()))
+            .map(|r| (r.name.clone(), r.source()))
             .collect();
         // un modelo que acaba de terminar: sus gráficos se abren solos
         if self.running.is_none()
@@ -291,7 +291,7 @@ impl App {
                     ui.add(egui::TextEdit::singleline(&mut t.plots).desired_width(330.0));
                     if ui.button("…").clicked()
                         && let Some(p) = crate::prefs::dialog()
-                            .add_filter("Capa o tabla de unidades de muestreo", &["shp", "csv", "txt"])
+                            .add_filter("Capa o tabla de unidades de muestreo", &["gpkg", "shp", "geojson", "csv", "txt"])
                             .pick_file()
                     {
                         t.plots = p.display().to_string();

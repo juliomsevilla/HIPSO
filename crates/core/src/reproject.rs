@@ -492,6 +492,26 @@ fn vector_file(input: &Path, output: &Path, from: u16, to: u16, policy: Policy) 
             "no se sabe declarar EPSG:{to} en una capa vectorial: admite WGS 84, ETRS89, ED50, Web Mercator y las zonas UTM de ETRS89, WGS 84 y ED50"
         ))
     })?;
+    // un GeoPackage con varias capas pasa entero: cada una desde su propio sistema
+    if crate::paths::is_gpkg(input) && crate::paths::gpkg_table(input).is_none() && crate::paths::is_gpkg(output) && crate::paths::gpkg_table(output).is_none() {
+        let layers = crate::gpkg::layers(input)?;
+        if layers.len() > 1 {
+            let (mut elements, mut approximated) = (0, 0);
+            let mut moved = Vec::new();
+            for l in &layers {
+                let mut d = crate::gpkg::read_vector(input, Some(&l.table))?;
+                let own = crate::gpkg::epsg_of_table(input, &l.table).unwrap_or(from);
+                approximated += vector_data_with(&mut d, own, to, policy)?;
+                elements += d.features.len();
+                let kind = crate::vecops::kind_of(&d);
+                moved.push((l.table.clone(), d, kind));
+            }
+            let tables: Vec<crate::gpkg::Table> = moved.iter().map(|(name, d, kind)| crate::gpkg::Table { name, data: d, kind: *kind, epsg: Some(to) }).collect();
+            crate::gpkg::write(output, &tables)?;
+            let tail = if approximated > 0 { format!("; {approximated} vértices con aproximaciones aceptadas") } else { String::new() };
+            return Ok(format!("{elements} elementos en {} capas{tail}", tables.len()));
+        }
+    }
     let (mut d, kind, _) = crate::vecops::read_layer(input)?;
     let approximated = vector_data_with(&mut d, from, to, policy)?;
     crate::vector::write_layer(output, &d, kind, Some(&prj))?;
@@ -748,7 +768,7 @@ pub fn file_with(
     if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
-    let ext = input
+    let ext = crate::paths::file_of(input)
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();

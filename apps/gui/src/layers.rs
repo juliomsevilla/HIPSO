@@ -58,6 +58,8 @@ pub struct VecLayer {
     /// Los identificadores de las filas que se leyeron de la tabla: al guardar, solo se borran de
     /// ella las que están aquí y ya no están en la capa.
     pub gpkg_fids: HashSet<i64>,
+    /// Su GeoPackage tiene más capas: las herramientas han de nombrar la tabla.
+    pub gpkg_shared: bool,
     /// El sistema en que estaba el archivo antes de llevar la capa al del trabajo, que es en el que
     /// se vuelve a escribir cuando se guarda sobre su propia tabla.
     pub file_epsg: Option<u16>,
@@ -66,6 +68,24 @@ pub struct VecLayer {
     pub rev: u64,
     /// La imagen de una capa grande.
     pub raster: std::sync::Mutex<crate::vecraster::Cache>,
+}
+
+impl RefLayer {
+    /// Lo que se da a una herramienta para que lea esta capa: su archivo o, en un GeoPackage con
+    /// varias capas, `archivo.gpkg:tabla`.
+    pub fn source(&self) -> PathBuf {
+        match &self.kind {
+            RefKind::Vector(v) if v.gpkg_shared => match &v.table {
+                Some(t) => {
+                    let mut s = self.path.clone().into_os_string();
+                    s.push(format!(":{t}"));
+                    PathBuf::from(s)
+                }
+                None => self.path.clone(),
+            },
+            _ => self.path.clone(),
+        }
+    }
 }
 
 /// Los colores con que entran las capas vectoriales. No hay turquesas ni cianes: ese color se
@@ -201,6 +221,7 @@ impl VecLayer {
             rewrite_ok: false,
             table: None,
             gpkg_fids: HashSet::new(),
+            gpkg_shared: false,
             file_epsg: None,
             geom: Geom::default(),
             rev: 0,
@@ -982,6 +1003,7 @@ impl App {
                             vl.file_epsg = layer_crs;
                             if let Some(t) = &vl.table {
                                 vl.gpkg_fids = hipso_core::gpkg::fids(p, t, &vl.data).unwrap_or_default();
+                                vl.gpkg_shared = gpkg_path && hipso_core::gpkg::layers(p).is_ok_and(|l| l.len() > 1);
                             }
                             vl
                         })),
@@ -2236,6 +2258,7 @@ impl App {
                 set_fids(&mut v.data, "fid", &fids);
                 v.gpkg_fids = fids.into_iter().collect();
                 v.table = Some(table.to_string());
+                v.gpkg_shared = hipso_core::gpkg::layers(&path).is_ok_and(|l| l.len() > 1);
                 v.file_epsg = epsg;
                 v.saved();
                 r.path = path.clone();
@@ -2292,8 +2315,8 @@ impl App {
 /// Los formatos en los que se guarda una capa vectorial (nombre y extensión): los mismos que se
 /// leen.
 pub const SAVE_FORMATS: [(&str, &str); 6] = [
-    ("Shapefile", "shp"),
     ("GeoPackage", "gpkg"),
+    ("Shapefile", "shp"),
     ("GeoJSON", "geojson"),
     ("GML", "gml"),
     ("KML", "kml"),

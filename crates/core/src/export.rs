@@ -262,6 +262,20 @@ pub fn shapefile_points(
     filter: &Filter,
     dtm: Option<&Path>,
 ) -> Result<Exported> {
+    if crate::paths::is_gpkg(output) {
+        use crate::fieldtype::FieldType;
+        let columns: Vec<(String, FieldType)> = ["CLASS", "INTENSITY", "RETURN"].iter().map(|n| (n.to_string(), FieldType::Integer)).collect();
+        crate::progress::begin_if_idle(points_in(&[input.to_path_buf()]));
+        let r = Reader::open(input)?;
+        let ground = dtm.map(Grid::read).transpose()?;
+        let prj = r.header.epsg.and_then(crate::vector::prj_for_epsg);
+        let mut w = crate::gpkg::Stream::create(output, crate::view::GeomKind::Point, prj.as_deref(), &columns, true)?;
+        let done = each(&r, filter, ground.as_ref(), |p, _| {
+            w.push_xyz(&[[p.x, p.y, p.z]], &[p.class.to_string(), p.intensity.to_string(), p.return_number.to_string()])
+        })?;
+        w.finish()?;
+        return Ok(done);
+    }
     use shapefile::dbase::{FieldName, FieldValue, Record, TableWriterBuilder};
     let name = |s: &str| FieldName::try_from(s).map_err(|e| Error::Param(format!("{e:?}")));
     let table = TableWriterBuilder::new()

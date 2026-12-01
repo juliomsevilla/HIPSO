@@ -201,7 +201,7 @@ fn the_chain_of_products_goes_to_the_results_folder() -> Result<()> {
     let made = files(&other)?;
     assert!(
         made.iter()
-            .any(|n| n.contains("arboles") && n.ends_with(".shp")),
+            .any(|n| n.contains("arboles") && n.ends_with(".gpkg")),
         "{made:?}"
     );
     assert!(
@@ -210,7 +210,7 @@ fn the_chain_of_products_goes_to_the_results_folder() -> Result<()> {
     );
     assert!(
         made.iter()
-            .any(|n| n.contains("curvas") && n.ends_with(".shp")),
+            .any(|n| n.contains("curvas") && n.ends_with(".gpkg")),
         "{made:?}"
     );
     // se plantaron 36 árboles
@@ -510,5 +510,36 @@ fn an_output_never_destroys_an_input_or_a_previous_file() -> Result<()> {
     assert_eq!(std::fs::read(d.join("b.las"))?, b"previo");
     run(&["thin", &a, "-o", &b, "--force"])?;
     assert!(std::fs::metadata(d.join("b.las"))?.len() > 1000);
+    Ok(())
+}
+
+#[test]
+fn results_are_geopackages_and_a_table_can_be_added_without_touching_the_rest() -> Result<()> {
+    let d = Dir::new("gpkg")?;
+    let boxed = d.s("caja.geojson");
+    std::fs::write(
+        &boxed,
+        r#"{"type":"FeatureCollection","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::25830"}},"features":[{"type":"Feature","properties":{"rodal":"a"},"geometry":{"type":"Polygon","coordinates":[[[0,0],[100,0],[100,100],[0,100],[0,0]]]}}]}"#,
+    )?;
+    let out = d.s("junto.gpkg");
+    run(&["grid", &boxed, "--cell", "50", "-o", &out])?;
+    // sin pedirlo no se añade ni se pisa
+    assert!(run(&["centroids", &boxed, "-o", &out]).is_err());
+    // con --append, la tabla toma el nombre del archivo, que aquí ya es el de la malla
+    assert!(run(&["centroids", &boxed, "-o", &out, "--append"]).is_err());
+    let table = format!("{out}:puntos");
+    run(&["centroids", &boxed, "-o", &table])?;
+    assert!(run(&["centroids", &boxed, "-o", &table]).is_err());
+    run(&["centroids", &boxed, "-o", &table, "--force"])?;
+    // una tabla nueva en el archivo del que se lee, pero nunca sobre la que se lee
+    let wide = format!("{out}:ancha");
+    let cells = format!("{out}:junto");
+    run(&["buffer", &cells, "--distance", "1", "-o", &wide])?;
+    assert!(run(&["buffer", &wide, "--distance", "1", "-o", &wide, "--force"]).is_err());
+    // por defecto, GeoPackage; con --shapefile, shapefile
+    run(&["--results-dir", &d.s("res"), "centroids", &boxed])?;
+    run(&["--results-dir", &d.s("res"), "--shapefile", "centroids", &boxed])?;
+    let made = files(&d.join("res"))?;
+    assert!(made.iter().any(|n| n.ends_with(".gpkg")) && made.iter().any(|n| n.ends_with(".shp")), "{made:?}");
     Ok(())
 }

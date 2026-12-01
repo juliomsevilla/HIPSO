@@ -82,6 +82,22 @@ pub fn write_tops_shp(
     hulls: &std::collections::BTreeMap<u32, Vec<[f64; 2]>>,
     epsg: Option<u16>,
 ) -> Result<()> {
+    if crate::paths::is_gpkg(path) {
+        use crate::vector::{ColKind, Table, Val};
+        let table = Table {
+            columns: ["TREEID", "Z", "AREA", "HULLAREA", "CROWNDIAM"].iter().enumerate().map(|(k, n)| (n.to_string(), ColKind::Num(10, if k == 0 { 0 } else { 2 }))).collect(),
+            rows: trees
+                .iter()
+                .map(|t| {
+                    let hull = hulls.get(&t.id).map_or(0.0, |h| polygon_area(h));
+                    vec![Val::Int(i64::from(t.id)), Val::Num(f64::from(t.height)), Val::Num(t.area), Val::Num(hull), Val::Num(2.0 * (t.area / std::f64::consts::PI).sqrt())]
+                })
+                .collect(),
+        };
+        let points: Vec<[f64; 3]> = trees.iter().map(|t| [t.x, t.y, f64::from(t.height)]).collect();
+        let prj = epsg.and_then(crate::vector::prj_for_epsg);
+        return crate::vector::write_points(path, &points, true, &table, prj.as_deref());
+    }
     use shapefile::dbase::{FieldName, FieldValue, Record, TableWriterBuilder};
     let n = |s: &str| FieldName::try_from(s).map_err(|e| Error::Param(format!("{e:?}")));
     let table = TableWriterBuilder::new()
@@ -120,6 +136,16 @@ pub fn write_crowns_shp(
     trees: &[Tree],
     hulls: &std::collections::BTreeMap<u32, Vec<[f64; 2]>>,
 ) -> Result<()> {
+    if crate::paths::is_gpkg(path) {
+        use crate::vector::{ColKind, Table, Val};
+        let with: Vec<(&Tree, &Vec<[f64; 2]>)> = trees.iter().filter_map(|t| hulls.get(&t.id).filter(|h| h.len() >= 3).map(|h| (t, h))).collect();
+        let table = Table {
+            columns: ["TREEID", "Z", "AREA"].iter().enumerate().map(|(k, n)| (n.to_string(), ColKind::Num(10, if k == 0 { 0 } else { 2 }))).collect(),
+            rows: with.iter().map(|(t, h)| vec![Val::Int(i64::from(t.id)), Val::Num(f64::from(t.height)), Val::Num(polygon_area(h))]).collect(),
+        };
+        let polygons: Vec<crate::vector::Polygon> = with.iter().map(|(_, h)| crate::vector::Polygon::new(vec![(*h).clone()])).collect();
+        return crate::vector::write_polygons(path, &polygons, &table, None);
+    }
     use shapefile::dbase::{FieldName, FieldValue, Record, TableWriterBuilder};
     use shapefile::{Point, Polygon, PolygonRing};
     let n = |s: &str| FieldName::try_from(s).map_err(|e| Error::Param(format!("{e:?}")));

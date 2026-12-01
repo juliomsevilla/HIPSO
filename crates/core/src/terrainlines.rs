@@ -243,7 +243,7 @@ pub fn run(job: &LinesJob) -> Result<String> {
     };
     let geom: Vec<Vec<[f64; 3]>> = found.iter().map(|l| l.pts.clone()).collect();
     crate::paths::ensure_parent(&job.output)?;
-    let path = crate::paths::swap_ext(&job.output, "shp");
+    let path = crate::paths::vector_path(&job.output);
     write_polylines(
         &path,
         &geom,

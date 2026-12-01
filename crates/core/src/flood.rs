@@ -296,11 +296,12 @@ pub fn run(job: &FloodJob) -> Result<String> {
                     *m = 1.0;
                 }
             }
-            let shp = crate::paths::swap_ext(&job.output, "shp");
+            let shp = crate::paths::vector_path(&job.output);
             let shp = shp.with_file_name(format!(
-                "{}_{}.shp",
+                "{}_{}.{}",
                 crate::paths::stem(&shp),
-                level_name(level)
+                level_name(level),
+                shp.extension().map_or_else(|| crate::paths::vector_ext().into(), |e| e.to_string_lossy())
             ));
             let mut v = crate::rastervec::VecJob::new(job.dtm.clone(), shp);
             v.diagonal = job.connectivity == 8;

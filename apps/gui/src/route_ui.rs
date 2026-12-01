@@ -165,7 +165,7 @@ impl App {
             let mut pts = vec![from];
             pts.extend(via);
             pts.extend(to);
-            let out = paths::unique(&paths::product(&dtm, "ruta", "shp"));
+            let out = paths::unique(&paths::product(&dtm, "ruta", hipso_core::paths::vector_ext()));
             let mut job = PathJob::new(dtm, pts, out.clone());
             job.model = match t.model {
                 Model::Slope => CostModel::Slope {

@@ -84,13 +84,20 @@ pub fn field_list(path: &Path) -> Result<Vec<FieldInfo>> {
 
 /// Una capa de un archivo tal como la tiene el visor, con su tipo y el texto `.prj` que escribir de
 /// vuelta (el del propio archivo o el de su código EPSG).
+/// El sistema de coordenadas de una capa como texto `.prj`: el del archivo que la acompaña o, en un
+/// formato que lo lleva dentro (GeoPackage, GeoJSON, KML), el de su código.
+pub fn prj_of(path: &Path) -> Option<String> {
+    (crate::paths::gpkg_table(path).is_none())
+        .then(|| std::fs::read_to_string(path.with_extension("prj")).ok())
+        .flatten()
+        .filter(|_| !crate::paths::is_gpkg(path))
+        .or_else(|| crate::crs::epsg_of(path).and_then(crate::vector::prj_for_epsg))
+}
+
 pub fn read_layer(path: &Path) -> Result<(VectorData, GeomKind, Option<String>)> {
     let d = crate::view::read_vector(path)?;
     let kind = kind_of(&d);
-    let prj = std::fs::read_to_string(path.with_extension("prj"))
-        .ok()
-        .or_else(|| crate::crs::epsg_of(path).and_then(crate::vector::prj_for_epsg));
-    Ok((d, kind, prj))
+    Ok((d, kind, prj_of(path)))
 }
 
 fn bounds_of(d: &mut VectorData) {

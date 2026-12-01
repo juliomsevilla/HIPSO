@@ -117,7 +117,7 @@ impl App {
             let (Some(surface), Some(pl)) = (t.surface.clone(), t.piles.clone()) else {
                 return;
             };
-            let out = paths::unique(&paths::product(&surface, "pilas", "shp"));
+            let out = paths::unique(&paths::product(&surface, "pilas", hipso_core::paths::vector_ext()));
             let mut job = PileJob::new(surface, pl, out.clone());
             job.base = match t.kind {
                 BaseKind::Plane => Base::Plane,

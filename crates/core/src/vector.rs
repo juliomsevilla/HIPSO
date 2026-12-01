@@ -700,6 +700,9 @@ fn ring_points<P>(points: &[P], xy: impl Fn(&P) -> [f64; 2]) -> Vec<[f64; 2]> {
 
 /// Lee regiones de un shapefile (polígonos, o puntos con un radio) o de una lista de texto.
 pub fn read_regions(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
+    if let Some((file, table)) = crate::paths::gpkg_table(path) {
+        return crate::geojson::regions_of(&crate::gpkg::read_layer(&file, Some(&table))?, opts);
+    }
     crate::check_vector_format(path)?;
     let ext = path
         .extension()
@@ -920,7 +923,36 @@ pub struct Table {
     pub rows: Vec<Vec<Val>>,
 }
 
+/// El texto con que un valor de una tabla de resultados se guarda en un GeoPackage.
+fn cell_text(v: &Val) -> String {
+    match v {
+        Val::Text(s) => s.clone(),
+        Val::Num(n) if n.is_finite() => n.to_string(),
+        Val::Num(_) => String::new(),
+        Val::Int(n) => n.to_string(),
+    }
+}
+
 impl Table {
+    /// Las columnas de la tabla en un GeoPackage.
+    fn gpkg_columns(&self) -> Vec<(String, crate::fieldtype::FieldType)> {
+        use crate::fieldtype::FieldType;
+        self.columns
+            .iter()
+            .map(|(n, k)| {
+                (n.clone(), match k {
+                    ColKind::Text(_) => FieldType::Text,
+                    ColKind::Num(_, 0) => FieldType::Integer,
+                    ColKind::Num(..) => FieldType::Real,
+                })
+            })
+            .collect()
+    }
+
+    fn gpkg_row(&self, row: usize) -> Vec<String> {
+        self.rows.get(row).map_or_else(Vec::new, |r| r.iter().map(cell_text).collect())
+    }
+
     fn builder(&self) -> Result<TableWriterBuilder> {
         let mut b = TableWriterBuilder::new();
         for (name, kind) in &self.columns {
@@ -976,6 +1008,17 @@ pub fn write_points(
     table: &Table,
     prj: Option<&str>,
 ) -> Result<()> {
+    if crate::paths::is_gpkg(path) {
+        let mut w = crate::gpkg::Stream::create(path, crate::view::GeomKind::Point, prj, &table.gpkg_columns(), with_z)?;
+        for (k, p) in pts.iter().enumerate() {
+            if with_z {
+                w.push_xyz(&[*p], &table.gpkg_row(k))?;
+            } else {
+                w.push(&[vec![[p[0], p[1]]]], &table.gpkg_row(k))?;
+            }
+        }
+        return w.finish();
+    }
     let mut w = shapefile::Writer::from_path(path, table.builder()?).map_err(shp_open_err(path))?;
     for (k, p) in pts.iter().enumerate() {
         let rec = table.record(k);
@@ -999,6 +1042,16 @@ pub fn write_polygons(
     table: &Table,
     prj: Option<&str>,
 ) -> Result<()> {
+    if crate::paths::is_gpkg(path) {
+        let mut w = crate::gpkg::Stream::create(path, crate::view::GeomKind::Polygon, prj, &table.gpkg_columns(), false)?;
+        for (k, poly) in polys.iter().enumerate() {
+            let rings: Vec<Vec<[f64; 2]>> = poly.rings.iter().filter(|r| r.len() >= 3).map(|r| oriented(r, true)).collect();
+            if !rings.is_empty() {
+                w.push(&rings, &table.gpkg_row(k))?;
+            }
+        }
+        return w.finish();
+    }
     let mut w = shapefile::Writer::from_path(path, table.builder()?).map_err(shp_open_err(path))?;
     for (k, poly) in polys.iter().enumerate() {
         let rings: Vec<PolygonRing<ShpPoint>> = poly
@@ -1028,6 +1081,18 @@ pub fn write_polygon_layer(
     table: &Table,
     prj: Option<&str>,
 ) -> Result<()> {
+    if crate::paths::is_gpkg(path) {
+        let mut w = crate::gpkg::Stream::create(path, crate::view::GeomKind::Polygon, prj, &table.gpkg_columns(), false)?;
+        for (k, rings) in features.iter().enumerate() {
+            let outers: Vec<&Vec<[f64; 2]>> = rings.iter().filter(|(r, hole)| !hole && r.len() >= 3).map(|r| &r.0).collect();
+            let holes: Vec<&Vec<[f64; 2]>> = rings.iter().filter(|(r, hole)| *hole && r.len() >= 3).map(|r| &r.0).collect();
+            let parts = nested(&outers, &holes);
+            if !parts.is_empty() {
+                w.push(&parts, &table.gpkg_row(k))?;
+            }
+        }
+        return w.finish();
+    }
     let mut w = shapefile::Writer::from_path(path, table.builder()?).map_err(shp_open_err(path))?;
     for (k, rings) in features.iter().enumerate() {
         let rings: Vec<PolygonRing<ShpPoint>> = rings
@@ -1063,6 +1128,17 @@ pub fn write_polylines(
     table: &Table,
     prj: Option<&str>,
 ) -> Result<()> {
+    if crate::paths::is_gpkg(path) {
+        let mut w = crate::gpkg::Stream::create(path, crate::view::GeomKind::Line, prj, &table.gpkg_columns(), with_z)?;
+        for (k, line) in lines.iter().enumerate().filter(|(_, l)| l.len() >= 2) {
+            if with_z {
+                w.push_xyz(line, &table.gpkg_row(k))?;
+            } else {
+                w.push(&[line.iter().map(|p| [p[0], p[1]]).collect()], &table.gpkg_row(k))?;
+            }
+        }
+        return w.finish();
+    }
     let mut w = shapefile::Writer::from_path(path, table.builder()?).map_err(shp_open_err(path))?;
     for (k, line) in lines.iter().enumerate() {
         if line.len() < 2 {
@@ -1083,6 +1159,39 @@ pub fn write_polylines(
     }
     drop(w);
     write_prj(path, prj)
+}
+
+/// El anillo girado como lo quiere el programa: en el sentido de las agujas del reloj si
+/// `clockwise`, y en el contrario si no.
+fn oriented(r: &[[f64; 2]], clockwise: bool) -> Vec<[f64; 2]> {
+    let mut out = r.to_vec();
+    if (crate::geojson::signed_area(r) > 0.0) == clockwise {
+        out.reverse();
+    }
+    out
+}
+
+/// Los anillos de un elemento ordenados y girados: cada exterior seguido de los huecos que tiene
+/// dentro.
+fn nested(outers: &[&Vec<[f64; 2]>], holes: &[&Vec<[f64; 2]>]) -> Vec<Vec<[f64; 2]>> {
+    // el exterior de cada hueco es el más pequeño que lo contiene
+    let owner: Vec<usize> = holes
+        .iter()
+        .map(|h| {
+            outers
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| ring_contains(o, h[0]))
+                .min_by(|a, b| crate::geojson::signed_area(a.1).abs().total_cmp(&crate::geojson::signed_area(b.1).abs()))
+                .map_or(0, |(k, _)| k)
+        })
+        .collect();
+    let mut out = Vec::with_capacity(outers.len() + holes.len());
+    for (k, o) in outers.iter().enumerate() {
+        out.push(oriented(o, true));
+        out.extend(holes.iter().zip(&owner).filter(|(_, w)| **w == k).map(|(h, _)| oriented(h, false)));
+    }
+    out
 }
 
 fn write_prj(path: &Path, prj: Option<&str>) -> Result<()> {
@@ -1838,8 +1947,7 @@ fn today() -> (i64, i64, i64) {
 }
 
 pub struct PolyTable {
-    shp: shapefile::ShapeWriter<std::io::BufWriter<std::fs::File>>,
-    dbf: DbfOut,
+    out: PolyOut,
     names: Vec<String>,
     /// Valor de la columna adicional `captura`, la fecha de captura de los datos LiDAR: en blanco
     /// salvo que la dé quien llama. `None` cuando una columna de los datos ya es la fecha de
@@ -1847,6 +1955,15 @@ pub struct PolyTable {
     capture: Option<String>,
     path: std::path::PathBuf,
     prj: Option<String>,
+}
+
+/// Dónde van las filas de una [`PolyTable`].
+enum PolyOut {
+    Shp {
+        shp: Box<shapefile::ShapeWriter<std::io::BufWriter<std::fs::File>>>,
+        dbf: DbfOut,
+    },
+    Gpkg(Box<crate::gpkg::Stream>),
 }
 
 impl PolyTable {
@@ -1869,6 +1986,40 @@ impl PolyTable {
             })
             .collect();
         let columns = columns.as_slice();
+        if crate::paths::is_gpkg(path) {
+            use crate::fieldtype::FieldType;
+            // los nombres van enteros; una columna sin valor en la primera fila es numérica, que
+            // admite igualmente un texto si llega
+            let mut table: Vec<(String, FieldType)> = columns
+                .iter()
+                .enumerate()
+                .map(|(k, c)| {
+                    let first = first_row.get(k).map_or("", |v| v.as_ref().trim());
+                    let ty = if c == CAPTURE_FIELD {
+                        FieldType::Text
+                    } else if first.parse::<i64>().is_ok() {
+                        FieldType::Integer
+                    } else if first.is_empty() || first.eq_ignore_ascii_case("na") || first.parse::<f64>().is_ok() {
+                        FieldType::Real
+                    } else {
+                        FieldType::Text
+                    };
+                    (c.clone(), ty)
+                })
+                .collect();
+            let capture = (!columns.iter().any(|c| c.eq_ignore_ascii_case(CAPTURE_FIELD))).then(String::new);
+            if capture.is_some() {
+                table.push((CAPTURE_FIELD.to_string(), FieldType::Text));
+            }
+            let w = crate::gpkg::Stream::create(path, crate::view::GeomKind::Polygon, prj, &table, false)?;
+            return Ok(Self {
+                out: PolyOut::Gpkg(Box::new(w)),
+                names: columns.to_vec(),
+                capture,
+                path: path.to_path_buf(),
+                prj: prj.map(str::to_string),
+            });
+        }
         let named = dbf_names(columns);
         let kinds: Vec<FieldKind> = columns
             .iter()
@@ -1912,8 +2063,7 @@ impl PolyTable {
             std::fs::write(path.with_file_name(format!("{stem}_campos.txt")), text)?;
         }
         Ok(Self {
-            shp,
-            dbf,
+            out: PolyOut::Shp { shp: Box::new(shp), dbf },
             capture,
             names: named.into_iter().map(|n| n.0).collect(),
             path: path.to_path_buf(),
@@ -1930,11 +2080,9 @@ impl PolyTable {
         self
     }
 
-    /// Escribe los atributos de un registro: los valores de la fila y luego la fecha de captura.
-    fn attributes<S: AsRef<str>>(&mut self, row: &[S]) -> Result<()> {
-        let names = &self.names;
-        let capture = self.capture.as_deref();
-        let values = names
+    /// Los atributos de un registro: los valores de la fila y luego la fecha de captura.
+    fn values<'a, S: AsRef<str>>(names: &'a [String], capture: Option<&'a str>, row: &'a [S]) -> impl Iterator<Item = &'a str> {
+        names
             .iter()
             .enumerate()
             .map(|(k, name)| {
@@ -1946,93 +2094,72 @@ impl PolyTable {
                     v
                 }
             })
-            .chain(capture);
-        self.dbf.push(values)
+            .chain(capture)
+    }
+
+    /// Escribe un registro con sus anillos ya girados y ordenados (cada exterior seguido de sus
+    /// huecos) y marcados.
+    fn write<S: AsRef<str>>(&mut self, rings: Vec<(Vec<[f64; 2]>, bool)>, row: &[S]) -> Result<()> {
+        let values = Self::values(&self.names, self.capture.as_deref(), row);
+        match &mut self.out {
+            PolyOut::Shp { shp, dbf } => {
+                let parts: Vec<PolygonRing<ShpPoint>> = rings
+                    .into_iter()
+                    .map(|(r, hole)| {
+                        let mut pts: Vec<ShpPoint> = r.iter().map(|p| ShpPoint::new(p[0], p[1])).collect();
+                        if pts.first() != pts.last() {
+                            pts.push(pts[0]);
+                        }
+                        if hole { PolygonRing::Inner(pts) } else { PolygonRing::Outer(pts) }
+                    })
+                    .collect();
+                shp.write_shape(&shapefile::Polygon::with_rings(parts)).map_err(shp_err)?;
+                dbf.push(values)
+            }
+            PolyOut::Gpkg(w) => {
+                let values: Vec<&str> = values.collect();
+                let parts: Vec<Vec<[f64; 2]>> = rings.into_iter().map(|r| r.0).collect();
+                w.push(&parts, &values)
+            }
+        }
     }
 
     /// Añade un registro: sus anillos (cada uno un anillo exterior) y un valor por columna.
     pub fn push<S: AsRef<str>>(&mut self, rings: &[Vec<[f64; 2]>], row: &[S]) -> Result<()> {
-        let parts: Vec<PolygonRing<ShpPoint>> = rings
-            .iter()
-            .filter(|r| r.len() >= 3)
-            .map(|r| {
-                let area: f64 = r
-                    .iter()
-                    .zip(r.iter().cycle().skip(1))
-                    .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
-                    .sum();
-                let mut pts: Vec<ShpPoint> = r.iter().map(|p| ShpPoint::new(p[0], p[1])).collect();
-                // outer rings run clockwise
-                if area > 0.0 {
-                    pts.reverse();
-                }
-                if pts.first() != pts.last() {
-                    pts.push(pts[0]);
-                }
-                PolygonRing::Outer(pts)
-            })
-            .collect();
+        let parts: Vec<(Vec<[f64; 2]>, bool)> = rings.iter().filter(|r| r.len() >= 3).map(|r| (oriented(r, true), false)).collect();
         if parts.is_empty() {
             return Ok(());
         }
-        self.shp
-            .write_shape(&shapefile::Polygon::with_rings(parts))
-            .map_err(shp_err)?;
-        self.attributes(row)
+        self.write(parts, row)
     }
 
     /// Añade un registro hecho de anillos exteriores y los huecos practicados en ellos (anillos de
-    /// cualquier orientación: los exteriores se escriben en el sentido de las agujas del reloj y
-    /// los huecos en sentido contrario, como esperan los lectores).
-    pub fn push_with_holes(
-        &mut self,
-        outers: &[Vec<[f64; 2]>],
-        holes: &[Vec<[f64; 2]>],
-        row: &[impl AsRef<str>],
-    ) -> Result<()> {
-        let oriented = |r: &Vec<[f64; 2]>, clockwise: bool| -> Option<Vec<ShpPoint>> {
-            if r.len() < 3 {
-                return None;
-            }
-            let area: f64 = r
-                .iter()
-                .zip(r.iter().cycle().skip(1))
-                .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
-                .sum();
-            let mut pts: Vec<ShpPoint> = r.iter().map(|p| ShpPoint::new(p[0], p[1])).collect();
-            // una suma positiva es antihoraria
-            if (area > 0.0) == clockwise {
-                pts.reverse();
-            }
-            if pts.first() != pts.last() {
-                pts.push(pts[0]);
-            }
-            Some(pts)
-        };
-        let mut parts: Vec<PolygonRing<ShpPoint>> = outers
-            .iter()
-            .filter_map(|r| oriented(r, true))
-            .map(PolygonRing::Outer)
-            .collect();
-        if parts.is_empty() {
+    /// cualquier orientación).
+    pub fn push_with_holes(&mut self, outers: &[Vec<[f64; 2]>], holes: &[Vec<[f64; 2]>], row: &[impl AsRef<str>]) -> Result<()> {
+        let outers: Vec<&Vec<[f64; 2]>> = outers.iter().filter(|r| r.len() >= 3).collect();
+        if outers.is_empty() {
             return Ok(());
         }
-        parts.extend(
-            holes
-                .iter()
-                .filter_map(|r| oriented(r, false))
-                .map(PolygonRing::Inner),
-        );
-        self.shp
-            .write_shape(&shapefile::Polygon::with_rings(parts))
-            .map_err(shp_err)?;
-        self.attributes(row)
+        let holes: Vec<&Vec<[f64; 2]>> = holes.iter().filter(|r| r.len() >= 3).collect();
+        let count = outers.len();
+        let rings = nested(&outers, &holes);
+        // un exterior gira como las agujas del reloj y un hueco al revés
+        let parts: Vec<(Vec<[f64; 2]>, bool)> = rings.into_iter().map(|r| {
+            let hole = count > 0 && crate::geojson::signed_area(&r) > 0.0;
+            (r, hole)
+        }).collect();
+        self.write(parts, row)
     }
 
     pub fn finish(self) -> Result<()> {
-        drop(self.shp);
-        self.dbf.finish()?;
-        write_prj(&self.path, self.prj.as_deref())
+        match self.out {
+            PolyOut::Shp { shp, dbf } => {
+                drop(shp);
+                dbf.finish()?;
+                write_prj(&self.path, self.prj.as_deref())
+            }
+            PolyOut::Gpkg(w) => w.finish(),
+        }
     }
 }
 
@@ -2134,29 +2261,27 @@ pub fn write_layer_z(
     prj: Option<&str>,
     z: Option<HeightFn>,
 ) -> Result<()> {
+    if crate::paths::is_gpkg(path) {
+        let Some(h) = z else {
+            let (file, name) = crate::gpkg::target(path);
+            return crate::gpkg::write(&file, &[crate::gpkg::Table { name: &name, data: d, kind, epsg: prj.and_then(epsg_from_prj) }]);
+        };
+        let columns: Vec<(String, crate::fieldtype::FieldType)> = d.fields.iter().enumerate().map(|(c, f)| (f.clone(), d.field_type(c))).collect();
+        let mut w = crate::gpkg::Stream::create(path, kind, prj, &columns, true)?;
+        let none = Vec::new();
+        for (i, f) in d.features.iter().enumerate() {
+            w.push_draped(&f.parts, &|p| h(p[0], p[1]), d.text.get(i).unwrap_or(&none))?;
+        }
+        return w.finish();
+    }
     if z.is_some()
         && !path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("shp"))
     {
         return Err(Error::Param(
-            "las alturas de los vértices solo se guardan en un shapefile (.shp)".into(),
+            "las alturas de los vértices solo se guardan en un GeoPackage o en un shapefile".into(),
         ));
-    }
-    if path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("gpkg"))
-    {
-        let name = crate::gpkg::safe_name(&crate::paths::stem(path));
-        return crate::gpkg::write(
-            path,
-            &[crate::gpkg::Table {
-                name: &name,
-                data: d,
-                kind,
-                epsg: prj.and_then(epsg_from_prj),
-            }],
-        );
     }
     if path
         .extension()

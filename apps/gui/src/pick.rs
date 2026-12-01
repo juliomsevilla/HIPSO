@@ -106,7 +106,7 @@ impl App {
                 RefKind::Image(il) => wanted(il.pyr.bands),
                 RefKind::Vector(_) | RefKind::Splat(_) => false,
             })
-            .map(|r| (r.name.clone(), r.path.clone()))
+            .map(|r| (r.name.clone(), r.source()))
             .collect()
     }
 
@@ -114,7 +114,7 @@ impl App {
         self.refs
             .iter()
             .filter(|r| matches!(r.kind, RefKind::Vector { .. }))
-            .map(|r| (r.name.clone(), r.path.clone()))
+            .map(|r| (r.name.clone(), r.source()))
             .collect()
     }
 }

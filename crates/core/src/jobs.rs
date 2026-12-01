@@ -474,7 +474,7 @@ fn metrics_run(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
         .and_then(|r| r.header.epsg)
         .and_then(crate::vector::prj_for_epsg);
     let mut centres = std::collections::HashMap::new();
-    let shp_main = paths::swap_ext(&j.output, "shp");
+    let shp_main = paths::vector_path(&j.output);
     let mut files = vec![shp_main.display().to_string()];
     crate::vector::metrics_csv_to_shp(
         &csv_target,
@@ -493,7 +493,7 @@ fn metrics_run(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
             continue;
         }
         let csv = tmp_job.sibling(suffix);
-        let shp = shp_main.with_file_name(format!("{}_{suffix}.shp", paths::stem(&shp_main)));
+        let shp = shp_main.with_file_name(format!("{}_{suffix}.{}", paths::stem(&shp_main), shp_main.extension().map_or_else(|| paths::vector_ext().into(), |e| e.to_string_lossy())));
         crate::vector::metrics_csv_to_shp(&csv, &shp, j.params.cell, &mut centres, prj.as_deref())?;
         files.push(shp.display().to_string());
         texts.push(csv);
@@ -516,7 +516,7 @@ fn metrics_run(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
             let _ = std::fs::remove_file(t);
         }
     }
-    Ok(format!("{summary}\n  shapefiles: {}", files.join(", ")))
+    Ok(format!("{summary}\n  capas: {}", files.join(", ")))
 }
 
 /// Las métricas de cada celda como GeoTIFF multibanda, uno por grupo (elevación, y si se piden,
@@ -928,9 +928,10 @@ fn trees_run(j: &TreesJob) -> Result<String> {
         out.flush()?;
         written.push(path.display().to_string());
     }
-    if f.vector {
+    let path = paths::vector_path(&j.output);
+    // el GeoPackage de ápices y copas ya contiene las cimas cuando es la propia salida
+    if f.vector && !(j.gpkg && paths::is_gpkg(&path)) {
         // las cimas de los árboles con sus atributos
-        let path = paths::swap_ext(&j.output, "shp");
         forest::write_tops_shp(&path, &list, &hulls, epsg)?;
         written.push(path.display().to_string());
     }

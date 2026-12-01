@@ -782,6 +782,15 @@ fn save_as(ext: &str, name: &str) -> Option<PathBuf> {
         .save_file()
 }
 
+/// El diálogo de una salida vectorial: GeoPackage y, quien lo prefiera, shapefile.
+fn save_vector(name: &str) -> Option<PathBuf> {
+    crate::prefs::dialog()
+        .add_filter("GeoPackage", &["gpkg"])
+        .add_filter("Shapefile", &["shp"])
+        .set_file_name(name)
+        .save_file()
+}
+
 fn class_mask(text: &str) -> Result<ClassSel, String> {
     if text.trim().is_empty() {
         Ok(ClassSel::all())
@@ -1041,7 +1050,7 @@ impl Tools {
         self.out_metrics.auto(paths::product(
             input,
             &format!("metricas_{}m", paths::num(self.mp.cell)),
-            "shp",
+            hipso_core::paths::vector_ext(),
         ));
         let dtm = paths::find_dtm(input);
         self.in_dtm_chm.auto(dtm.clone());
@@ -1063,7 +1072,7 @@ impl Tools {
         };
         let seg = self.seg_name();
         self.out_trees
-            .auto(dir.join(format!("{}_arboles_{seg}.shp", paths::stem(&base))));
+            .auto(dir.join(format!("{}_arboles_{seg}.{}", paths::stem(&base), paths::vector_ext())));
         let tag = ["recorte", "fuera", "muestra"][match self.clip_mode {
             1 => 1,
             2 => 2,
@@ -1610,7 +1619,7 @@ impl Tools {
             );
         }
         self.out_trees.row(ui, "Individuos (base del nombre)", || {
-            save_as("shp", "arboles.shp")
+            save_vector("arboles.gpkg")
         });
         self.formats_row(ui);
         crate::collapsing("1 · Suavizado del CHM")
@@ -2013,7 +2022,7 @@ impl Tools {
                                     .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
                             });
                             let out = paths::unique(
-                                &dir.join(format!("{}_arboles_{seg}.shp", paths::stem(&chm))),
+                                &dir.join(format!("{}_arboles_{seg}.{}", paths::stem(&chm), paths::vector_ext())),
                             );
                             v.push((chm, out, p.clone()));
                         }
@@ -2037,8 +2046,8 @@ impl Tools {
                     };
                     let (crowns, crowns_shp, tops_shp) = (
                         self.crowns_tif.then(|| sib("individuos", "tif")),
-                        self.crowns_shp.then(|| sib("individuos", "shp")),
-                        self.tops_shp.then(|| sib("apices", "shp")),
+                        self.crowns_shp.then(|| sib("individuos", hipso_core::paths::vector_ext())),
+                        self.tops_shp.then(|| sib("apices", hipso_core::paths::vector_ext())),
                     );
                     let cloud = self.cloud_ids.then(|| {
                         let ext = input

@@ -157,7 +157,7 @@ impl App {
             } else {
                 vec![t.from]
             };
-            let out = paths::unique(&paths::product(&dtm, "inundacion", "shp"));
+            let out = paths::unique(&paths::product(&dtm, "inundacion", hipso_core::paths::vector_ext()));
             let mut job = FloodJob::new(dtm, seeds, levels, out.clone());
             job.relative = match t.relative {
                 1 => Relative::MinZ,

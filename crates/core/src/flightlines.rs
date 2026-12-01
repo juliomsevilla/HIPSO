@@ -430,7 +430,7 @@ pub fn run(job: &FlightJob) -> Result<String> {
     if job.vector {
         std::fs::create_dir_all(&job.output_dir)?;
         let name = job.inputs.first().map_or("nube".to_string(), |p| crate::paths::stem(p));
-        let p = job.output_dir.join(format!("{name}_lineas_de_vuelo.shp"));
+        let p = job.output_dir.join(format!("{name}_lineas_de_vuelo.{}", crate::paths::vector_ext()));
         let prj = rep.epsg.and_then(crate::vector::prj_for_epsg);
         crate::vector::write_layer(&p, &layer(&rep), crate::view::GeomKind::Polygon, prj.as_deref())?;
         lines.push(format!("  contornos de las líneas: {}", p.display()));

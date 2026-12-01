@@ -1939,7 +1939,7 @@ pub fn write_results(
     let (pts, table) = tree_table(r, p);
     let mut files = Vec::new();
     if formats.vector {
-        let shp = crate::paths::swap_ext(out, "shp");
+        let shp = crate::paths::vector_path(out);
         let prj = r.epsg.and_then(crate::vector::prj_for_epsg);
         // el nombre de una columna de shapefile tiene como mucho 10 caracteres: dos de los nombres
         // más largos reciben una forma corta

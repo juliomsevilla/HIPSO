@@ -439,8 +439,9 @@ pub fn run(job: &PondJob) -> Result<String> {
     if job.shp || job.gpkg {
         let data = layer(&ponds, g.cell * 0.0)?;
         let prj = epsg.and_then(crate::vector::prj_for_epsg);
-        if job.shp {
-            let path = paths::swap_ext(&job.output, "shp");
+        let path = paths::vector_path(&job.output);
+        // si la salida ya es un GeoPackage y se pide además el GeoPackage, basta con escribirlo una vez
+        if job.shp && !(job.gpkg && paths::is_gpkg(&path)) {
             crate::vector::write_layer(&path, &data, GeomKind::Polygon, prj.as_deref())?;
             lines.push(format!("  charcos (polígonos): {}", path.display()));
         }

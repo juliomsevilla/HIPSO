@@ -37,6 +37,9 @@ impl Item {
 
 /// El código EPSG que declara un archivo, si declara alguno.
 pub fn epsg_of(path: &Path) -> Option<u16> {
+    if let Some((file, table)) = crate::paths::gpkg_table(path) {
+        return crate::gpkg::epsg_of_table(&file, &table);
+    }
     let ext = path
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())

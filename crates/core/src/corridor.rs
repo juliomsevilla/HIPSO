@@ -131,9 +131,9 @@ impl CorridorJob {
             b.with_file_name(format!("{stem}_{tag}.{ext}"))
         };
         Outputs {
-            conductors: f.vector.then(|| named("conductores", "shp")),
-            poles: f.vector.then(|| named("postes", "shp")),
-            hazards: f.vector.then(|| named("riesgo", "shp")),
+            conductors: f.vector.then(|| named("conductores", crate::paths::vector_ext())),
+            poles: f.vector.then(|| named("postes", crate::paths::vector_ext())),
+            hazards: f.vector.then(|| named("riesgo", crate::paths::vector_ext())),
             spans: named("vanos", "csv"),
             hazards_table: named("riesgo", "csv"),
         }

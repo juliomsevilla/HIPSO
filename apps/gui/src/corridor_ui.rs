@@ -117,7 +117,7 @@ impl App {
                 });
                 if !t.out_manual {
                     t.out = clouds.first().map_or(String::new(), |f| {
-                        paths::unique(&paths::product(f, "corredor", "shp")).display().to_string()
+                        paths::unique(&paths::product(f, "corredor", hipso_core::paths::vector_ext())).display().to_string()
                     });
                 }
                 ui.horizontal(|ui| {

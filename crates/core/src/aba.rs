@@ -465,15 +465,23 @@ impl Table {
         let is_shp = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("shp") || e.eq_ignore_ascii_case("dbf"));
-        let is_layer = path.extension().is_some_and(|e| {
-            ["geojson", "json", "gpkg", "kml", "kmz", "gml"]
-                .iter()
-                .any(|v| e.eq_ignore_ascii_case(v))
-        });
+        let is_layer = crate::paths::is_gpkg(path)
+            || path.extension().is_some_and(|e| {
+                ["geojson", "json", "kml", "kmz", "gml"]
+                    .iter()
+                    .any(|v| e.eq_ignore_ascii_case(v))
+            });
         let grid: Vec<Vec<String>> = if is_xlsx {
             crate::xlsx::read(path)?
         } else if is_layer {
-            let d = crate::view::read_vector(path)?;
+            let mut d = crate::view::read_vector(path)?;
+            // el identificador de fila de un GeoPackage no es una variable: no puede entrar en un
+            // modelo
+            if crate::paths::is_gpkg(path)
+                && let Some(c) = d.fields.iter().position(|f| f.eq_ignore_ascii_case("fid"))
+            {
+                d.remove_field(c);
+            }
             std::iter::once(d.fields).chain(d.text).collect()
         } else if is_shp {
             // la tabla de una capa: las parcelas con sus métricas, como las escribe la herramienta

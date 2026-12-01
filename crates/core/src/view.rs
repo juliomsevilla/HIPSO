@@ -2757,6 +2757,9 @@ pub fn read_table(path: &Path) -> Result<VectorData> {
 
 /// Lee un shapefile con sus atributos.
 pub fn read_vector(path: &Path) -> Result<VectorData> {
+    if let Some((file, table)) = crate::paths::gpkg_table(path) {
+        return crate::gpkg::read_vector(&file, Some(&table));
+    }
     crate::check_vector_format(path)?;
     if path
         .extension()

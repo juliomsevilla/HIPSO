@@ -400,7 +400,7 @@ pub fn run(job: &DtmCheckJob) -> Result<String> {
                 parts: vec![vec![[r[0], r[1]]]],
             });
         }
-        let p = paths::swap_ext(&job.output, "shp");
+        let p = paths::vector_path(&job.output);
         let prj = epsg.and_then(crate::vector::prj_for_epsg);
         crate::vector::write_layer(&p, &d, GeomKind::Point, prj.as_deref())?;
         lines.push(format!("  errores (puntos): {}", p.display()));

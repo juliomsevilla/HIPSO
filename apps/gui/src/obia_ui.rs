@@ -257,9 +257,9 @@ impl App {
                         if t.classify == 2 {
                             ui.horizontal(|ui| {
                                 ui.label("Muestras");
-                                ui.label(t.samples.as_deref().map_or("(elige un shapefile)".to_string(), paths::stem));
+                                ui.label(t.samples.as_deref().map_or("(elige una capa)".to_string(), paths::stem));
                                 if ui.button("Archivo…").clicked()
-                                    && let Some(p) = crate::prefs::dialog().add_filter("Shapefile", &["shp"]).pick_file()
+                                    && let Some(p) = crate::prefs::dialog().add_filter("Capa vectorial", &["gpkg", "shp", "geojson", "json", "kml", "kmz", "gml"]).pick_file()
                                 {
                                     t.samples = Some(p);
                                 }
@@ -321,15 +321,15 @@ impl App {
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.label("Salida");
-                    ui.checkbox(&mut t.vector, "polígonos (shp)");
+                    ui.checkbox(&mut t.vector, "polígonos");
                     ui.checkbox(&mut t.csv, "tabla (csv)");
-                    ui.checkbox(&mut t.gpkg, "GeoPackage (gpkg)");
+                    ui.checkbox(&mut t.gpkg, "objetos y estratos en un solo GeoPackage");
                     ui.label("Simplificar");
                     ui.add(NumField::new(&mut t.simplify).range(0.0..=100.0).suffix(" m"));
                 });
                 if !t.out_manual {
                     t.out = t.chm.as_ref().map_or(String::new(), |f| {
-                        paths::unique(&paths::product(f, "objetos", "shp")).display().to_string()
+                        paths::unique(&paths::product(f, "objetos", hipso_core::paths::vector_ext())).display().to_string()
                     });
                 }
                 ui.horizontal(|ui| {
@@ -338,7 +338,7 @@ impl App {
                         t.out_manual = true;
                     }
                     if ui.button("…").clicked()
-                        && let Some(p) = crate::prefs::dialog().add_filter("Shapefile", &["shp"]).set_file_name("objetos.shp").save_file()
+                        && let Some(p) = crate::prefs::dialog().add_filter("GeoPackage", &["gpkg"]).add_filter("Shapefile", &["shp"]).set_file_name("objetos.gpkg").save_file()
                     {
                         t.out = p.display().to_string();
                         t.out_manual = true;

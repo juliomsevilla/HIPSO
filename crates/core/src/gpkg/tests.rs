@@ -560,3 +560,46 @@ fn a_killed_save_leaves_the_file_whole() -> Result<()> {
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+#[test]
+fn the_streaming_writer_adds_a_table_with_heights_and_leaves_no_trace_if_dropped() -> Result<()> {
+    let dir = Dir::new("stream")?;
+    let path = dir.file("a.gpkg");
+    write(&path, &[table("uno", &layer())])?;
+    let before = std::fs::read(&path)?;
+    let columns = vec![("nombre".to_string(), FieldType::Text), ("n".to_string(), FieldType::Integer)];
+    // abandonado a medias: ni la tabla ni un cambio en el archivo
+    {
+        let mut w = Stream::create(&path.with_extension("gpkg"), GeomKind::Line, None, &columns, true)?;
+        w.push_xyz(&[[0.0, 0.0, 1.0], [1.0, 1.0, 2.0]], &["a", "1"])?;
+    }
+    assert_eq!(layers(&path)?.len(), 1);
+    assert_eq!(std::fs::read(&path)?, before);
+    let spec = PathBuf::from(format!("{}:ejes", path.display()));
+    let mut w = Stream::create(&spec, GeomKind::Line, Some("PROJCS[\"propio\"]"), &columns, true)?;
+    w.push_xyz(&[[0.0, 0.0, 1.0], [1.0, 1.0, 2.0]], &["a", "1"])?;
+    w.finish()?;
+    let blob: Vec<u8> = query(&path, "SELECT geom FROM ejes")?;
+    assert_eq!(heights(&blob).iter().map(|v| v.1).collect::<Vec<_>>(), [1.0, 2.0]);
+    // un sistema sin código conserva su texto
+    assert_eq!(query::<String>(&path, "SELECT definition FROM gpkg_spatial_ref_sys s JOIN gpkg_contents c ON c.srs_id = s.srs_id WHERE c.table_name = 'ejes'")?, "PROJCS[\"propio\"]");
+    assert_eq!(read_vector(&path, Some("uno"))?.features.len(), 2);
+    assert_eq!(crate::view::read_vector(&spec)?.features.len(), 1);
+    assert_eq!(query::<String>(&path, "SELECT rtreecheck('rtree_ejes_geom')")?, "ok");
+    // un archivo nuevo abandonado no llega a existir
+    let new = dir.file("b.gpkg");
+    drop(Stream::create(&new, GeomKind::Point, None, &columns, false)?);
+    assert!(!new.exists());
+    assert_eq!(std::fs::read_dir(&dir.0)?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_new_table_may_go_into_the_file_it_was_read_from() {
+    use crate::paths::guard_output;
+    let p = Path::new;
+    assert!(guard_output(&[p("x.gpkg:a")], p("x.gpkg:b")).is_ok());
+    assert!(guard_output(&[p("x.gpkg:a")], p("x.gpkg:A")).is_err());
+    assert!(guard_output(&[p("x.gpkg:a")], p("x.gpkg")).is_err());
+    assert!(guard_output(&[p("x.shp")], p("x.shp")).is_err());
+}

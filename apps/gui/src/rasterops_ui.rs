@@ -80,7 +80,6 @@ pub struct RasterOpsTool {
     pub vec_breaks: String,
     pub min_cells: f64,
     pub simplify: f64,
-    pub gpkg: bool,
     /// Calculadora: los rásteres (llamados A, B… en este orden, con sus bandas), la expresión, el
     /// tipo de muestra (0 decimal, 1 u8, 2 u16), clases y poner los demás sobre el primero.
     pub calc_inputs: Vec<(PathBuf, usize)>,
@@ -121,7 +120,6 @@ impl RasterOpsTool {
             vec_breaks: String::new(),
             min_cells: 4.0,
             simplify: 0.0,
-            gpkg: false,
             calc_inputs: Vec::new(),
             calc_expr: String::new(),
             calc_dtype: 0,
@@ -264,7 +262,7 @@ impl App {
                 RefKind::Vector(v) => matches!(v.kind, hipso_core::view::GeomKind::Polygon),
                 RefKind::Splat(_) => false,
             })
-            .map(|r| (r.name.clone(), r.path.clone()))
+            .map(|r| (r.name.clone(), r.source()))
             .collect();
         let weak = self.tokens().weak;
         let mut open = true;
@@ -580,7 +578,6 @@ impl App {
                         crate::tools::num(ui, "Celdas mínimas por polígono", &mut t.min_cells, 1.0..=1.0e6, 1.0);
                         crate::tools::num(ui, "Simplificar (unidades del mapa, 0: sigue las celdas)", &mut t.simplify, 0.0..=1000.0, 0.1);
                         ui.checkbox(&mut t.eight, "Las celdas se tocan también por las esquinas (8 vecinas)");
-                        ui.checkbox(&mut t.gpkg, "Guardar como GeoPackage (si no, shapefile)");
                         if let Err(m) = t.vec_mode() {
                             problem = Some(m);
                         }
@@ -702,7 +699,7 @@ impl App {
                     Ok(m) => m,
                     Err(_) => return,
                 };
-                let ext = if t.gpkg { "gpkg" } else { "shp" };
+                let ext = hipso_core::paths::vector_ext();
                 let dst = paths::unique(&paths::product(&src, "poligonos", ext));
                 let mut job = hipso_core::rastervec::VecJob::new(src, dst.clone());
                 job.mode = mode;

@@ -490,10 +490,9 @@ pub fn run(job: &PileJob) -> Result<String> {
             }
         })
         .collect();
-    let prj = std::fs::read_to_string(job.piles.with_extension("prj"))
-        .ok()
+    let prj = crate::vecops::prj_of(&job.piles)
         .or_else(|| epsg.and_then(vector::prj_for_epsg));
-    let shp = crate::paths::swap_ext(&job.output, "shp");
+    let shp = crate::paths::vector_path(&job.output);
     geomops::write_polygons(&PolyLayer { features, prj }, &shp)?;
     lines.push(format!("  pilas (polígonos): {}", shp.display()));
     if job.csv {

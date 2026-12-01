@@ -164,7 +164,7 @@ impl App {
                 });
                 if !t.out_manual {
                     t.out = t.after.as_ref().map_or(String::new(), |f| {
-                        paths::unique(&paths::product(f, "cambio", "shp")).display().to_string()
+                        paths::unique(&paths::product(f, "cambio", hipso_core::paths::vector_ext())).display().to_string()
                     });
                 }
                 ui.horizontal(|ui| {

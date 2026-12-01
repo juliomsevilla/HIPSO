@@ -1261,7 +1261,7 @@ impl Tools {
             let source = PathBuf::from(s.vol_file.trim());
             let outs: Vec<PathBuf> = inputs
                 .iter()
-                .map(|p| paths::unique(&paths::product(p, "volumen", "shp")))
+                .map(|p| paths::unique(&paths::product(p, "volumen", hipso_core::paths::vector_ext())))
                 .collect();
             let (jobs2, outs2) = (jobs, outs.clone());
             let task: Task = Box::new(move || {
@@ -1682,7 +1682,7 @@ impl Tools {
                     outputs.push(dir.join(format!("{}_lineas_de_vuelo.csv", paths::stem(&first))));
                 }
                 if s.fl_vector {
-                    let v = dir.join(format!("{}_lineas_de_vuelo.shp", paths::stem(&first)));
+                    let v = dir.join(format!("{}_lineas_de_vuelo.{}", paths::stem(&first), paths::vector_ext()));
                     outputs.extend(super::related(&v));
                     show.push(v);
                 }
@@ -1837,7 +1837,7 @@ impl Tools {
                 let clouds = self.lx.tls_clouds;
                 let stems = self.lx.tls_stems;
                 let ids = self.lx.tls_ids;
-                let outs = names_ext("volumen", "shp");
+                let outs = names_ext("volumen", hipso_core::paths::vector_ext());
                 let mut outputs: Vec<PathBuf> = Vec::new();
                 let mut show = Vec::new();
                 for o in outs.values() {

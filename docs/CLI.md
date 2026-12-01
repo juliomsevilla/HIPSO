@@ -2,7 +2,7 @@
 
 Cada herramienta del programa es una orden de la línea de comandos, y la interfaz gráfica y el constructor de flujos ejecutan estas mismas órdenes. Por eso esta página sirve para las tres cosas: para cada herramienta dice qué hace, dónde está en la cinta y qué significa cada una de sus opciones, con su valor por defecto y los valores que admite. Las ventanas de la interfaz muestran estas mismas opciones, con la misma ayuda, y el constructor de flujos las ofrece como puertos y parámetros de cada nodo.
 
-La página se genera con `scripts/gen_cli_docs.py` a partir de la definición de las órdenes del propio programa, de modo que lista exactamente lo que admite la versión publicada. Todas las órdenes aceptan además `--help`, que imprime lo mismo en la terminal. Todas admiten también `--force`, que permite que la salida dada con `-o` sustituya a un archivo existente (nunca a una entrada). Cuando una opción no lleva valor por defecto, la herramienta decide por sí misma o no actúa hasta que se le dé un valor.
+La página se genera con `scripts/gen_cli_docs.py` a partir de la definición de las órdenes del propio programa, de modo que lista exactamente lo que admite la versión publicada. Todas las órdenes aceptan además `--help`, que imprime lo mismo en la terminal. Todas admiten también `--force`, que permite que la salida dada con `-o` sustituya a un archivo existente (nunca a una entrada). Los resultados vectoriales salen como GeoPackage; `--shapefile` los deja como shapefile cuando la salida no dice su formato, `--append` permite que `-o` sea un GeoPackage que ya existe (se le añade una tabla sin tocar las demás) y, en entradas y salidas, `archivo.gpkg:tabla` nombra una tabla concreta. Cuando una opción no lleva valor por defecto, la herramienta decide por sí misma o no actúa hasta que se le dé un valor.
 
 ## LiDAR · Preparar y clasificar
 
@@ -554,12 +554,12 @@ Cambio forestal entre dos fechas a partir de dos modelos de altura de copas sobr
 |---|---|---|---|
 | `BEFORE` | archivo o carpeta | ninguno | Modelo de altura de copas de la primera fecha. **Obligatoria.** |
 | `AFTER` | archivo o carpeta | ninguno | Modelo de altura de copas de la segunda fecha (mismas celdas; véase `align`) **Obligatoria.** |
-| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<después>_cambio.shp (nunca un archivo existente) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<después>_cambio.gpkg (nunca un archivo existente) |
 | `--min-change` | número | `1` | Un cambio de altura menor que este es ruido. |
 | `--cover-height` | número | `2` | Altura a partir de la cual una celda cuenta como dosel. |
 | `--min-patch` | número | `10` | Las manchas de dosel perdido menores que tantas celdas no se comunican. |
 | `--years` | texto o número | ninguno | Años entre las fechas, para las tasas anuales. |
-| `--stands` | archivo o carpeta | ninguno | Rodales que resumir (.shp o .geojson) |
+| `--stands` | archivo o carpeta | ninguno | Rodales que resumir (.gpkg, .shp o .geojson) |
 | `--stand-field` | texto o número | ninguno | Campo de los rodales que los nombra. |
 | `--trees` | casilla | desactivada | Empareja además los árboles de las dos fechas y mide su crecimiento. |
 | `--hmin` | número | `2` | Árboles: altura mínima (m) de una cima para contarla como árbol. |
@@ -591,7 +591,7 @@ Curvas de nivel de un MDT o un CHM como shapefile de polilíneas 3D
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | El MDT o el CHM (GeoTIFF) **Obligatoria.** |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile de salida; por defecto: <resultados>/<entrada>_curvas_<equidistancia>m.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<entrada>_curvas_<equidistancia>m.gpkg. |
 | `--interval` | número | `5` | Equidistancia de las curvas de nivel (m) |
 
 ## LiDAR · ALS, TLS e infraestructuras
@@ -605,7 +605,7 @@ Recorta nubes con polígonos, parcelas o rectángulos
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ que recortar. **Obligatoria.** Se puede repetir. |
-| `--regions` | archivo o carpeta | ninguno | Polígonos (.shp), centros de parcelas (.shp de puntos, con --radius) o una lista (.csv/.txt) |
+| `--regions` | archivo o carpeta | ninguno | Polígonos (una capa), centros de parcelas (una capa de puntos, con --radius) o una lista (.csv/.txt) |
 | `--rect` | texto o número | ninguno | Un rectángulo: minx,miny,maxx,maxy (se repite para varios) Se puede repetir. |
 | `--circle` | texto o número | ninguno | Una parcela circular: x,y,radio (se repite para varias) Se puede repetir. |
 | `--name-field` | texto o número | ninguno | El atributo que da nombre a cada región: el nombre de un campo o su posición contando desde 1. |
@@ -653,7 +653,7 @@ Métricas por celda de la rejilla: elevación y, opcionalmente, intensidad y est
 |---|---|---|---|
 | `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ de las que se calculan las métricas. **Obligatoria.** Se puede repetir. |
 | `--dtm` | archivo o carpeta | ninguno | Modelo del suelo (GeoTIFF o rejilla ASCII); por defecto: el MDT más reciente hecho con esta misma nube Con varias nubes puede repetirse, un MDT por hoja: se emparejan por el nombre. Se puede repetir. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile de celdas de salida (o .csv si se da uno); por defecto: <resultados>/<entrada>_metricas_<celda>m.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile de celdas de salida (o .csv si se da uno); por defecto: <resultados>/<entrada>_metricas_<celda>m.gpkg. |
 | `--cell` | número | `15` | Lado de las celdas en las que se calculan las métricas (m) |
 | `--heightbreak` | número | `2` | Altura de corte para las métricas de cobertura. |
 | `--neighbors` | número | `0` | Con varias hojas, da a las celdas del borde de cada hoja los puntos de las vecinas a menos de tantos metros (al menos una celda) y escribe cada celda una sola vez. |
@@ -681,7 +681,7 @@ Modelo de transición (por área): regresión de una variable de campo (volumen,
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `--plots` | archivo o carpeta | ninguno | Métricas de las parcelas: la capa (.shp) o la tabla de texto de `clip --metrics`. **Obligatoria.** |
+| `--plots` | archivo o carpeta | ninguno | Métricas de las parcelas: la capa (.gpkg o .shp) o la tabla de texto de `clip --metrics`. **Obligatoria.** |
 | `--field` | archivo o carpeta | ninguno | Tabla de campo, una fila por parcela (.csv, .txt o .xlsx) **Obligatoria.** |
 | `--response` | texto o número | ninguno | Columna de la tabla de campo que se estima. **Obligatoria.** |
 | `--plot-key` | texto | `Muestra` | Columna que nombra la parcela en la tabla de métricas. |
@@ -712,7 +712,7 @@ Modelo de transición (por área): regresión de una variable de campo (volumen,
 | `CHM` | archivo o carpeta | ninguno | Modelo de altura de copas (GeoTIFF o rejilla ASCII) **Obligatoria.** |
 | `--around` | archivo o carpeta | ninguno | Modelos de copas de las hojas vecinas de esta (se repite para cada una): los árboles se buscan en esta hoja ampliada con --margin con lo que tienen allí, y solo se conservan los árboles con su cima en esta hoja, de modo que un árbol en el borde de una hoja se encuentra una sola vez y entero. Se puede repetir. |
 | `--margin` | número | `30` | Hasta dónde (m) se mira en las hojas vecinas. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Cimas de los árboles (.shp, o .csv si se da uno); por defecto: <resultados>/<chm>_arboles_<método>.shp (nunca un archivo existente) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Cimas de los árboles (.gpkg o .shp, o .csv si se da uno); por defecto: <resultados>/<chm>_arboles_<método>.gpkg (nunca un archivo existente) |
 | `--crowns` | casilla | desactivada | Escribe además el ráster de copas (identificadores de árbol) |
 | `--crowns-shp` | casilla | desactivada | Escribe además los polígonos de copa (shapefile) |
 | `--tops-shp` | casilla | desactivada | Escribe además las cimas de los árboles (shapefile PointZ) |
@@ -814,7 +814,7 @@ Análisis basado en objetos: agrupa las celdas de varias capas (altura de copas,
 | `--diagonal` | casilla | desactivada | Máscara: las celdas que se tocan por una esquina van juntas. |
 | `--min-cells` | número | `10` | Objeto más pequeño, en celdas. |
 | `--rules` | archivo o carpeta | ninguno | Clasifica con reglas de un archivo de texto (clase: atributo >= valor y ...) |
-| `--samples` | archivo o carpeta | ninguno | Clasifica con un bosque aleatorio entrenado con polígonos de muestra (.shp) |
+| `--samples` | archivo o carpeta | ninguno | Clasifica con un bosque aleatorio entrenado con polígonos de muestra (una capa) |
 | `--kmeans` | texto o número | ninguno | Agrupa los objetos en tantos estratos según su parecido (sin reglas ni muestras) |
 | `--features` | texto o número | ninguno | Atributos con los que se hacen los estratos (por defecto: las medias y los percentiles 95 de las capas, y la cobertura del dosel) Se puede repetir. |
 | `--strata` | casilla | desactivada | Une las clases en estratos: las superficies de una clase que se tocan pasan a ser un polígono. |
@@ -824,7 +824,7 @@ Análisis basado en objetos: agrupa las celdas de varias capas (altura de copas,
 | `--class-field` | texto | `clase` | Campo de las muestras que da nombre a la clase. |
 | `--trees` | número | `100` | Número de árboles del bosque aleatorio. |
 | `--seed` | número | `1` | Semilla del bosque aleatorio: la misma semilla da el mismo resultado. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados (.shp o .csv); por defecto: <resultados>/<ráster>_objetos.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados (.gpkg, .shp o .csv); por defecto: <resultados>/<ráster>_objetos.gpkg. |
 | `--format` | una de las opciones | ninguno | Formato de salida: shapefile de objetos, tabla de texto o ambos. Valores: `vector`: Solo shapefile; `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
 | `--simplify` | número | `0` | Simplifica los polígonos en tantas unidades del mapa (0: contornos exactos) |
 
@@ -843,7 +843,7 @@ Huecos del dosel: las manchas conectadas de un CHM por debajo de una altura, cad
 | `--include-edge` | casilla | desactivada | Conserva los huecos cortados por el borde del ráster o por celdas sin dato. |
 | `--raster` | casilla | desactivada | Escribe también el ráster de huecos (identificadores) |
 | `--gpkg` | casilla | desactivada | Escribe además un GeoPackage. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<CHM>_huecos.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<CHM>_huecos.gpkg. |
 
 ### hipso voxel-metrics
 
@@ -876,7 +876,7 @@ Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima e
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ de escáner terrestre; cada una es una unidad de muestreo. **Obligatoria.** Se puede repetir. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Tabla de árboles (.shp o .csv); por defecto: <resultados>/<entrada>_volumen.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Tabla de árboles (.gpkg, .shp o .csv); por defecto: <resultados>/<entrada>_volumen.gpkg. |
 | `--csv` | casilla | desactivada | Escribe una tabla de texto además del shapefile. |
 | `--normalized` | casilla | desactivada | Las z de la nube ya son alturas sobre el suelo. |
 | `--base-height` | número | `0.1` | Altura sobre el suelo (m) donde empieza la primera troza. |
@@ -908,7 +908,7 @@ Corredores de líneas eléctricas: conductores reconstruidos a partir de los pun
 |---|---|---|---|
 | `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ de la línea eléctrica, con los cables (clase 14) y los postes (clase 15) ya clasificados. **Obligatoria.** Se puede repetir. |
 | `--dtm` | archivo o carpeta | ninguno | Modelo del suelo (GeoTIFF o rejilla ASCII); por defecto: el MDT más reciente hecho con la primera nube. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<entrada>_corredor.shp (nunca un archivo existente) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<entrada>_corredor.gpkg (nunca un archivo existente) |
 | `--wire-class` | número | `14` | Clase de los puntos de cable. |
 | `--pole-class` | número | `15` | Clase de los puntos de poste. |
 | `--min-distance` | número | `3` | A menos de esta distancia de un conductor (en el espacio) hay invasión. |
@@ -1100,7 +1100,7 @@ Vectoriza un ráster: las celdas que comparten una clase, caen en un rango o est
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | El ráster (un GeoTIFF) **Obligatoria.** |
-| `-o`, `--output` | archivo o carpeta | ninguno | Los polígonos: `.shp` o `.gpkg`; por defecto: <resultados>/<entrada>_poligonos.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Los polígonos: `.gpkg` o `.shp`; por defecto: <resultados>/<entrada>_poligonos.gpkg. |
 | `--range` | texto o número | ninguno | Agrupa por rango: `bajo,alto`, ambos incluidos; el resto se deja fuera. Se puede repetir. |
 | `--breaks` | texto o número | ninguno | Agrupa por los intervalos entre estos cortes, de menor a mayor: `0,5,10`. Se puede repetir. |
 | `--classes` | casilla | desactivada | Agrupa por clase (valores enteros iguales); es lo habitual. |
@@ -1235,7 +1235,7 @@ Líneas de cresta o de drenaje trazadas a partir de un MDT, como líneas 3D con 
 | `--min-area` | número | `1000` | Superficie drenada que forma una línea (m2) |
 | `--min-length` | número | `0` | Descarta las líneas más cortas que esto (m) |
 | `--smooth` | número | `0` | Pasadas de suavizado (Chaikin); 0 conserva las celdas. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Las líneas; por defecto: <resultados>/<entrada>_crestas.shp (o _drenaje) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Las líneas; por defecto: <resultados>/<entrada>_crestas.gpkg (o _drenaje) |
 
 ### hipso ponds
 
@@ -1246,7 +1246,7 @@ Charcas: donde queda agua en un MDT. El modelo se rellena hasta que drena, y cad
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | El MDT (un GeoTIFF en un sistema proyectado, celda en metros) **Obligatoria.** |
-| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<entrada>_charcos.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<entrada>_charcos.gpkg. |
 | `--method` | texto | `depression` | `depression` (agua retenida hasta el nivel de desborde de cada depresión) o `local` (puntos bajos frente al modelo suavizado; la pendiente y la superficie drenada se comprueban celda a celda) |
 | `--smooth` | número | `0` | Suaviza antes el MDT (gaussiano, desviación típica en unidades del mapa; 0: no) |
 | `--nodata` | texto o número | ninguno | El valor que significa sin datos cuando el MDT no declara ninguno. |
@@ -1302,7 +1302,7 @@ Ruta de menor coste sobre un MDT, desde un origen hasta un destino con paradas o
 | `--prefer-factor` | número | `0.5` | Factor por el que se multiplica el coste dentro de los polígonos preferidos. |
 | `--nearest` | casilla | desactivada | Va al más barato de los destinos. |
 | `--cost-distance` | casilla | desactivada | Escribe también un ráster con el coste de llegar a cada celda desde el origen. |
-| `-o`, `--output` | archivo o carpeta | ninguno | La ruta; por defecto: <resultados>/<entrada>_ruta.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | La ruta; por defecto: <resultados>/<entrada>_ruta.gpkg. |
 
 ### hipso cutfill
 
@@ -1391,7 +1391,7 @@ Tejados solares: segmenta los planos de los tejados de una nube clasificada (edi
 | `--min-kwh` | número | `1000` | Irradiación (kWh/m² del periodo) desde la que una celda es útil. |
 | `--efficiency` | número | `0.2` | Rendimiento del panel, de 0 a 1. |
 | `--losses` | número | `0.14` | Pérdidas del sistema (cables, inversor, suciedad), de 0 a menos de 1. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile de planos; por defecto: <resultados>/<nube>_tejados.shp (con <nombre>_kwh.tif al lado) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de planos; por defecto: <resultados>/<nube>_tejados.gpkg (con <nombre>_kwh.tif al lado) |
 
 ### hipso wind-exposure
 
@@ -1427,7 +1427,7 @@ Crea una malla de rectángulos o de hexágonos que cubre una capa, un ráster o 
 | `--clip` | archivo o carpeta | ninguno | Capa de polígonos: solo las celdas cuyo centro cae dentro de alguno. |
 | `--touch` | casilla | desactivada | Con --clip: conservar las celdas que tocan los polígonos, no solo las de centro dentro. |
 | `--epsg` | texto o número | ninguno | Código EPSG de la malla, si la entrada no lo declara. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_malla.shp (con --extent, obligatorio) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_malla.gpkg (con --extent, obligatorio) |
 
 ### hipso table-to-points
 
@@ -1441,7 +1441,7 @@ Convierte una tabla (CSV, texto o Excel) con columnas de coordenadas en una capa
 | `--x` | texto o número | ninguno | Columna de la X (por omisión se busca entre x, este, lon…) |
 | `--y` | texto o número | ninguno | Columna de la Y (por omisión se busca entre y, norte, lat…) |
 | `--epsg` | texto o número | ninguno | Código EPSG de las coordenadas (la tabla no lo dice) |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_puntos.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_puntos.gpkg. |
 
 ### hipso random-points
 
@@ -1481,7 +1481,7 @@ Los contornos de una capa de polígonos como líneas: una por anillo, con los at
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Capa de polígonos. **Obligatoria.** |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa de líneas; por defecto: <resultados>/<entrada>_lineas.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de líneas; por defecto: <resultados>/<entrada>_lineas.gpkg. |
 
 ### hipso lines-to-polygons
 
@@ -1493,7 +1493,7 @@ Los polígonos que forman las líneas de una capa: se parten en sus cruces, se q
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Capa de líneas. **Obligatoria.** |
 | `--tolerance` | texto o número | ninguno | Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico) |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_poligonos.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_poligonos.gpkg. |
 
 ### hipso vertices
 
@@ -1505,7 +1505,7 @@ Los vértices de una capa de líneas o de polígonos como puntos, con los atribu
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Capa de líneas o de polígonos. **Obligatoria.** |
 | `--ends-only` | casilla | desactivada | Solo el primer y el último vértice de cada línea. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa de puntos; por defecto: <resultados>/<entrada>_vertices.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de puntos; por defecto: <resultados>/<entrada>_vertices.gpkg. |
 
 ### hipso cells-to-points
 
@@ -1518,7 +1518,7 @@ Celdas de un ráster a puntos: uno en el centro de cada celda con valor, con el 
 | `INPUT` | archivo o carpeta | ninguno | El ráster (un GeoTIFF) **Obligatoria.** |
 | `--min` | texto o número | ninguno | Solo las celdas con un valor de al menos este. |
 | `--max` | texto o número | ninguno | Solo las celdas con un valor de como mucho este. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_puntos.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_puntos.gpkg. |
 
 ### hipso cells-to-polygons
 
@@ -1531,7 +1531,7 @@ Celdas de un ráster a polígonos: un cuadrado por cada celda con valor, con el 
 | `INPUT` | archivo o carpeta | ninguno | El ráster (un GeoTIFF) **Obligatoria.** |
 | `--min` | texto o número | ninguno | Solo las celdas con un valor de al menos este. |
 | `--max` | texto o número | ninguno | Solo las celdas con un valor de como mucho este. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_celdas.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida (`.shp`, `.gpkg`, `.geojson` o `.kml`); por defecto: <resultados>/<ráster>_celdas.gpkg. |
 
 ### hipso web-layers
 
@@ -1567,7 +1567,7 @@ Comprueba que los polígonos de una capa son válidos (anillos cerrados, sin aut
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos (.shp, .geojson, .gpkg) **Obligatoria.** |
+| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`) **Obligatoria.** |
 
 ### hipso make-valid
 
@@ -1577,8 +1577,8 @@ Repara polígonos inválidos (regla par-impar: un lazo pasa a ser dos partes y l
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos (.shp, .geojson, .gpkg) que reparar. **Obligatoria.** |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<entrada>_valido.shp. |
+| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`) que reparar. **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<entrada>_valido.gpkg. |
 
 ### hipso topology
 
@@ -1656,7 +1656,7 @@ La envolvente mínima de una capa: convexa, rectángulo girado, círculo o caja,
 | `INPUT` | archivo o carpeta | ninguno | Capa de puntos, líneas o polígonos. **Obligatoria.** |
 | `--shape` | una de las opciones | `hull` | Qué envolvente se calcula. Valores: `hull`: El polígono convexo más pequeño que contiene los puntos; `rectangle`: El rectángulo girado de menor área; `circle`: El círculo más pequeño; `envelope`: El rectángulo alineado con los ejes (la caja). |
 | `--by-feature` | casilla | desactivada | Una envolvente por elemento, con sus atributos, en lugar de una para toda la capa. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_envolvente.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_envolvente.gpkg. |
 
 ### hipso split-polygons
 
@@ -1669,7 +1669,7 @@ Divide los polígonos de una capa por donde los cruzan las líneas de otra; cada
 | `INPUT` | archivo o carpeta | ninguno | Capa de polígonos que se divide. **Obligatoria.** |
 | `--lines` | archivo o carpeta | ninguno | Capa de líneas con las que se divide. **Obligatoria.** |
 | `--tolerance` | texto o número | ninguno | Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico) |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_dividida.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_dividida.gpkg. |
 
 ### hipso remove-holes
 
@@ -1681,7 +1681,7 @@ Quita los huecos de los polígonos: todos o, con --max-area, solo los pequeños
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Capa de polígonos. **Obligatoria.** |
 | `--max-area` | número | `0` | Quita solo los huecos de esta área (unidades del mapa al cuadrado) o menos; 0 los quita todos. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_sin_huecos.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_sin_huecos.gpkg. |
 
 ### hipso smooth
 
@@ -1693,7 +1693,7 @@ Suaviza líneas y contornos de polígonos cortando esquinas (Chaikin): cada pasa
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Capa de líneas o de polígonos. **Obligatoria.** |
 | `--iterations` | número | `2` | Pasadas de suavizado, de 1 a 8. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_suavizada.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa; por defecto: <resultados>/<entrada>_suavizada.gpkg. |
 
 ### hipso shape-metrics
 
@@ -1703,8 +1703,8 @@ Añade a cada polígono de una capa sus índices de forma: área, perímetro, co
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos (.shp, .geojson, .gpkg) **Obligatoria.** |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<entrada>_forma.shp. |
+| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`) **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<entrada>_forma.gpkg. |
 
 ### hipso drape
 
@@ -1718,7 +1718,7 @@ Pone altura a una capa: cada vértice toma el valor de un ráster (un MDT) en su
 | `--raster` | archivo o carpeta | ninguno | El ráster del que sale la altura (un MDT, un MDS o cualquier otro) **Obligatoria.** |
 | `--offset` | número | `0` | Se suma a la altura de cada vértice (por ejemplo, la altura de un cable sobre el suelo) |
 | `--nearest` | casilla | desactivada | Toma el valor de la celda que contiene el vértice en lugar de interpolar entre las cuatro más próximas (como hace `Set Z value from raster` de QGIS) |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile 3D; por defecto: <resultados>/<capa>_3d.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa 3D; por defecto: <resultados>/<capa>_3d.gpkg. |
 
 ### hipso concave-hull
 
@@ -1813,7 +1813,7 @@ Une a una capa las columnas de una tabla (csv, texto o xlsx) o de otra capa por 
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `LAYER` | archivo o carpeta | ninguno | La capa a la que se añaden las columnas (.shp, .gpkg o .geojson) **Obligatoria.** |
+| `LAYER` | archivo o carpeta | ninguno | La capa a la que se añaden las columnas (.gpkg, .shp o .geojson) **Obligatoria.** |
 | `TABLE` | archivo o carpeta | ninguno | La tabla (.csv, texto o .xlsx) o la capa (.shp, .gpkg, .geojson, .kml o .gml) de la que salen las columnas. **Obligatoria.** |
 | `--layer-key` | texto o número | ninguno | Campo clave de la capa. **Obligatoria.** |
 | `--table-key` | texto o número | ninguno | Columna clave de la tabla (por defecto, el mismo nombre) |
@@ -1828,7 +1828,7 @@ Divide una capa en una por cada valor distinto de un campo (un archivo por rodal
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | La capa que se divide (.shp, .gpkg o .geojson) **Obligatoria.** |
+| `INPUT` | archivo o carpeta | ninguno | La capa que se divide (.gpkg, .shp o .geojson) **Obligatoria.** |
 | `--field` | texto o número | ninguno | El campo por el que dividir. **Obligatoria.** |
 | `--dir` | archivo o carpeta | ninguno | Carpeta de salida; por defecto: <resultados>/<capa>_partes. |
 
@@ -1856,11 +1856,11 @@ Estadísticas de un ráster (un CHM, un índice, un MDT) dentro de cada polígon
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `RASTER` | archivo o carpeta | ninguno | El ráster (GeoTIFF) **Obligatoria.** |
-| `--regions` | archivo o carpeta | ninguno | Los polígonos (.shp, .geojson, .gpkg), en el sistema del ráster. **Obligatoria.** |
+| `--regions` | archivo o carpeta | ninguno | Los polígonos (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`), en el sistema del ráster. **Obligatoria.** |
 | `--prefix` | texto | ninguno | Prefijo de los campos nuevos (un campo de shapefile tiene como mucho 10 caracteres: `chm_` deja 6 para el estadístico, así que caben `stddev` y `median`) |
 | `--split-parts` | casilla | desactivada | Divide los elementos de varias partes en un polígono por parte. |
 | `--positions` | casilla | desactivada | Añade las coordenadas de la celda más baja y de la más alta de cada polígono (min_x, min_y, max_x, max_y), por ejemplo la posición de la cima de cada copa. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<ráster>_zonal.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<ráster>_zonal.gpkg. |
 
 ### hipso buffer
 
@@ -1870,10 +1870,10 @@ Amplía (o, si es negativa, reduce) cada polígono una distancia en unidades del
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | Capa que ampliar o reducir (.shp, .geojson, .gpkg) **Obligatoria.** |
+| `INPUT` | archivo o carpeta | ninguno | Capa que ampliar o reducir (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`) **Obligatoria.** |
 | `--distance` | texto o número | ninguno | Distancia en las unidades de la capa (metros en un sistema proyectado; grados si es geográfico) **Obligatoria.** |
 | `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<entrada>_buffer.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<entrada>_buffer.gpkg. |
 
 ### hipso dissolve
 
@@ -1883,10 +1883,10 @@ Une polígonos: los que comparten el valor de un campo pasan a ser un solo eleme
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos que disolver (.shp, .geojson, .gpkg) **Obligatoria.** |
+| `INPUT` | archivo o carpeta | ninguno | Capa de polígonos que disolver (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`) **Obligatoria.** |
 | `--field` | texto o número | ninguno | Campo por el que disolver. |
 | `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<entrada>_disuelto.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<entrada>_disuelto.gpkg. |
 
 ### hipso union
 
@@ -1899,7 +1899,7 @@ Unión de dos capas de polígonos como superposición: las piezas que están en 
 | `FIRST` | archivo o carpeta | ninguno | La primera capa de polígonos. **Obligatoria.** |
 | `SECOND` | archivo o carpeta | ninguno | La segunda capa de polígonos. **Obligatoria.** |
 | `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<primera>_union.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<primera>_union.gpkg. |
 
 ### hipso intersect
 
@@ -1912,7 +1912,7 @@ Intersección de dos capas de polígonos: solo las piezas que están en las dos 
 | `FIRST` | archivo o carpeta | ninguno | La primera capa de polígonos. **Obligatoria.** |
 | `SECOND` | archivo o carpeta | ninguno | La segunda capa de polígonos. **Obligatoria.** |
 | `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<primera>_interseccion.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<primera>_interseccion.gpkg. |
 
 ### hipso difference
 
@@ -1925,7 +1925,7 @@ Diferencia de dos capas de polígonos: lo de la primera que no cubre la segunda 
 | `FIRST` | archivo o carpeta | ninguno | La primera capa de polígonos. **Obligatoria.** |
 | `SECOND` | archivo o carpeta | ninguno | La segunda capa de polígonos, la que se quita. **Obligatoria.** |
 | `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<primera>_diferencia.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<primera>_diferencia.gpkg. |
 
 ### hipso sym-difference
 
@@ -1938,7 +1938,7 @@ Diferencia simétrica de dos capas de polígonos: lo que está en una y no en la
 | `FIRST` | archivo o carpeta | ninguno | La primera capa de polígonos. **Obligatoria.** |
 | `SECOND` | archivo o carpeta | ninguno | La segunda capa de polígonos. **Obligatoria.** |
 | `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile; por defecto: <resultados>/<primera>_difsimetrica.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<primera>_difsimetrica.gpkg. |
 
 ### hipso centroids
 
@@ -2002,7 +2002,7 @@ Polígonos de Voronoi (y, con --delaunay, las aristas de Delaunay) de una capa d
 | `INPUT` | archivo o carpeta | ninguno | Una capa de puntos. **Obligatoria.** |
 | `--clip` | texto o número | ninguno | Las celdas se cortan por `bbox` (la caja de los puntos, algo mayor) o por una capa de polígonos; sin ello, se dejan fuera las celdas de los puntos del borde. |
 | `--delaunay` | casilla | desactivada | Escribe también las aristas de la triangulación de Delaunay. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Los polígonos: `.shp`, `.gpkg` o `.geojson`; por defecto: <resultados>/<entrada>_voronoi.shp. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Los polígonos: `.shp`, `.gpkg` o `.geojson`; por defecto: <resultados>/<entrada>_voronoi.gpkg. |
 
 ### hipso merge
 
@@ -2051,8 +2051,8 @@ Convierte una capa vectorial entre shapefile y GeoJSON (según la extensión de 
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | Un .shp (da un .geojson) o un .geojson (da un .shp) **Obligatoria.** |
-| `-o`, `--output` | archivo o carpeta | ninguno | Salida; por defecto: <resultados>/<entrada>.geojson o .shp (nunca un archivo existente) |
+| `INPUT` | archivo o carpeta | ninguno | Una capa (da un .geojson) o un .geojson (da un .gpkg) **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Salida; por defecto: <resultados>/<entrada>_convertido.geojson o .gpkg (nunca un archivo existente) |
 
 ## Vectorial · Consultas
 
@@ -2067,7 +2067,7 @@ Consulta SQL (SELECT con JOIN, WHERE, GROUP BY, ORDER BY y LIMIT) sobre una o va
 | `SQL` | texto o número | ninguno | La consulta, por ejemplo: SELECT p.nombre, count(*) AS n FROM parcelas p JOIN arboles a ON p.id = a.parcela GROUP BY p.nombre. **Obligatoria.** |
 | `--layer` | archivo o carpeta | ninguno | Las capas que se consultan (.shp, .gpkg, .geojson…); cada una se llama como su archivo, sin la extensión. **Obligatoria.** Se puede repetir. |
 | `--relation` | texto o número | ninguno | Una relación de uno a muchos para las funciones rel_* y parent, como NOMBRE=PADRE.campo>HIJA.campo. Se puede repetir. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Salida: un .csv o, si la consulta pide la geometría (SELECT *, …), una capa (.shp, .gpkg o .geojson); por defecto: <resultados>/consulta.csv. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Salida: un .csv o, si la consulta pide la geometría (SELECT *, …), una capa (.gpkg, .shp o .geojson); por defecto: <resultados>/consulta.csv. |
 
 ### hipso group-stats
 
@@ -2077,7 +2077,7 @@ Estadísticas por grupos de una capa: número, suma, media, mínimo, máximo… 
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | La capa (.shp, .gpkg o .geojson) **Obligatoria.** |
+| `INPUT` | archivo o carpeta | ninguno | La capa (.gpkg, .shp o .geojson) **Obligatoria.** |
 | `--by` | texto o número | ninguno | Campos por los que agrupar (uno por cada valor distinto o combinación) Se puede repetir. |
 | `--values` | texto o número | ninguno | Campos numéricos que se resumen. **Obligatoria.** Se puede repetir. |
 | `--stats` | texto | `count,sum,avg,min,max` | Estadísticas: count, sum, avg, min, max, stddev, median, variance. Se puede repetir. |
@@ -2091,7 +2091,7 @@ Tabla dinámica de una capa: filas por unos campos, columnas por los valores de 
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUT` | archivo o carpeta | ninguno | La capa (.shp, .gpkg o .geojson) **Obligatoria.** |
+| `INPUT` | archivo o carpeta | ninguno | La capa (.gpkg, .shp o .geojson) **Obligatoria.** |
 | `--rows` | texto o número | ninguno | Campos de las filas. **Obligatoria.** Se puede repetir. |
 | `--cols` | texto o número | ninguno | Campo cuyos valores forman las columnas. **Obligatoria.** |
 | `--value` | texto o número | ninguno | Campo que se agrega en cada celda (sin él, se cuentan los elementos) |

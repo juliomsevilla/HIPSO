@@ -74,7 +74,7 @@ impl App {
             } else {
                 (Kind::Ridge, "crestas")
             };
-            let out = paths::unique(&paths::product(&dtm, tag, "shp"));
+            let out = paths::unique(&paths::product(&dtm, tag, hipso_core::paths::vector_ext()));
             let mut job = LinesJob::new(dtm, kind, out.clone());
             job.min_area = t.min_area;
             job.min_length = t.min_length;

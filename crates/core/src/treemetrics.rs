@@ -418,7 +418,7 @@ pub fn run(job: &TreeMetricsJob) -> Result<String> {
                 parts: vec![vec![[t.x, t.y]]],
             });
         }
-        let p = paths::swap_ext(&job.output, "shp");
+        let p = paths::vector_path(&job.output);
         let prj = epsg.and_then(crate::vector::prj_for_epsg);
         crate::vector::write_layer(&p, &d, GeomKind::Point, prj.as_deref())?;
         lines.push(format!("  árboles (puntos): {}", p.display()));

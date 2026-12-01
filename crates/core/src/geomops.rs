@@ -90,7 +90,7 @@ pub fn read_polygons_with(path: &Path, opts: &vector::ReadOptions) -> Result<Pol
             attrs: r.attrs.clone(),
         })
         .collect();
-    let prj = std::fs::read_to_string(path.with_extension("prj")).ok();
+    let prj = crate::vecops::prj_of(path);
     Ok(PolyLayer { features, prj })
 }
 

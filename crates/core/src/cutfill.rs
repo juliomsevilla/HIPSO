@@ -379,10 +379,9 @@ pub fn run(job: &CutFillJob) -> Result<String> {
                 }
             })
             .collect();
-        let prj = std::fs::read_to_string(src.with_extension("prj"))
-            .ok()
+        let prj = crate::vecops::prj_of(src)
             .or_else(|| epsg.and_then(vector::prj_for_epsg));
-        let shp = crate::paths::swap_ext(&job.output, "shp");
+        let shp = crate::paths::vector_path(&job.output);
         geomops::write_polygons(&PolyLayer { features, prj }, &shp)?;
         lines.push(format!("  polígonos: {}", shp.display()));
     }

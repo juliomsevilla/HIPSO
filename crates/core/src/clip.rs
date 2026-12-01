@@ -565,7 +565,7 @@ fn write_metrics(m: &SampleMetrics, job: &ClipJob, rows: &[(usize, Vec<String>)]
         };
         if table.is_none() {
             table = Some(crate::vector::PolyTable::create(
-                &crate::paths::swap_ext(&m.csv, "shp"),
+                &crate::paths::vector_path(&m.csv),
                 &columns,
                 &values,
                 prj.as_deref(),

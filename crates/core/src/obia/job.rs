@@ -108,16 +108,17 @@ impl ObiaJob {
             base.with_file_name(format!("{stem}_{tag}.tif"))
         };
         Outputs {
-            polygons: (f.vector || self.gpkg).then(|| paths::swap_ext(&self.output, "shp")),
+            polygons: (f.vector || self.gpkg).then(|| paths::vector_path(&self.output)),
             table: f.csv.then(|| paths::swap_ext(&self.output, "csv")),
             objects: raster("objetos"),
             classes: (self.classify != ClassifyBy::Nothing).then(|| raster("clases")),
             strata_polygons: (self.strata.is_some() && (f.vector || self.gpkg)).then(|| {
-                let b = paths::swap_ext(&self.output, "shp");
+                let b = paths::vector_path(&self.output);
                 let stem = b
                     .file_stem()
                     .map_or(String::new(), |s| s.to_string_lossy().into_owned());
-                b.with_file_name(format!("{stem}_estratos.shp"))
+                let ext = b.extension().map_or_else(|| paths::vector_ext().into(), |e| e.to_string_lossy().into_owned());
+                b.with_file_name(format!("{stem}_estratos.{ext}"))
             }),
             strata_table: self.strata.is_some().then(|| {
                 let b = paths::swap_ext(&self.output, "csv");
@@ -310,13 +311,26 @@ fn pack_gpkg(j: &ObiaJob, out: &Outputs) -> Result<String> {
         })
         .collect();
     crate::gpkg::write(&path, &tables)?;
-    if !j.formats.vector {
-        for (.., shp) in &layers {
-            for ext in ["shp", "shx", "dbf", "prj", "cpg"] {
-                let _ = std::fs::remove_file(shp.with_extension(ext));
+    // las capas que quedan reunidas no se dejan además por separado
+    for (.., source) in &layers {
+        if paths::is_gpkg(source) {
+            let (file, table) = crate::gpkg::target(source);
+            if file != path {
+                // si su archivo no tiene otra capa, sobra entero
+                if crate::gpkg::layers(&file)?.len() <= 1 {
+                    std::fs::remove_file(&file)?;
+                } else {
+                    crate::gpkg::drop_table(&file, &table)?;
+                }
+            } else if !["objetos", "estratos"].contains(&table.as_str()) {
+                crate::gpkg::drop_table(&file, &table)?;
             }
-            let stem = paths::stem(shp);
-            let _ = std::fs::remove_file(shp.with_file_name(format!("{stem}_campos.txt")));
+        } else if !j.formats.vector {
+            for ext in ["shp", "shx", "dbf", "prj", "cpg"] {
+                let _ = std::fs::remove_file(source.with_extension(ext));
+            }
+            let stem = paths::stem(source);
+            let _ = std::fs::remove_file(source.with_file_name(format!("{stem}_campos.txt")));
         }
     }
     Ok(format!("  GeoPackage (objetos y estratos): {}", path.display()))

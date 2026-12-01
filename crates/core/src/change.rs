@@ -82,7 +82,7 @@ impl ChangeJob {
         Outputs {
             difference: named("dchm", "tif"),
             classes: named("cambio", "tif"),
-            patches: f.vector.then(|| named("perturbaciones", "shp")),
+            patches: f.vector.then(|| named("perturbaciones", crate::paths::vector_ext())),
             patches_table: f.csv.then(|| named("perturbaciones", "csv")),
             stands: self.regions.is_some().then(|| named("unidades", "csv")),
             trees: self.trees.is_some().then(|| named("arboles", "csv")),

@@ -268,8 +268,7 @@ pub fn run_layer(job: &VolumeJob, source: &Path, output: &Path) -> Result<String
             Feature { geom: geomops::multipolygon_of(&geomops::rings_of(region)), attrs }
         })
         .collect();
-    let prj = std::fs::read_to_string(source.with_extension("prj"))
-        .ok()
+    let prj = crate::vecops::prj_of(source)
         .or_else(|| crate::crs::epsg_of(source).and_then(vector::prj_for_epsg));
     crate::paths::ensure_parent(output)?;
     geomops::write_polygons(&PolyLayer { features, prj }, output)?;

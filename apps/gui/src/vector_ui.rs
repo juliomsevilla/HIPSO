@@ -206,7 +206,7 @@ impl App {
             .refs
             .iter()
             .filter(|r| matches!(r.kind, RefKind::Vector { .. }))
-            .map(|r| (r.name.clone(), r.path.clone()))
+            .map(|r| (r.name.clone(), r.source()))
             .collect();
         let rasters = self.loaded_rasters();
         let weak = self.tokens().weak;
@@ -398,7 +398,7 @@ impl App {
                     // ya atendida arriba: no escribe ningún archivo
                     Op::Validate => return,
                 };
-                let out = paths::unique(&paths::product(&layer, tag, "shp"));
+                let out = paths::unique(&paths::product(&layer, tag, hipso_core::paths::vector_ext()));
                 let (raster, second) = (t.raster.clone(), t.second.clone());
                 let (prefix, distance, field, repair, positions) = (t.prefix.clone(), t.distance, t.field.trim().to_string(), t.repair_first, t.positions);
                 let (rel, join_mode) = (t.rel, t.join_mode);
