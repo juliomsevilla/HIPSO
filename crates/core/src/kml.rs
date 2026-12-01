@@ -448,7 +448,7 @@ pub fn write_vector(path: &Path, d: &VectorData, kind: GeomKind, epsg: Option<u1
             let inside = b.iter().all(|v| v.is_finite()) && b[0] >= -180.0 && b[2] <= 180.0 && b[1] >= -90.0 && b[3] <= 90.0;
             if !d.features.is_empty() && !inside {
                 return Err(Error::Param(
-                    "la capa no declara su sistema de coordenadas y KML necesita longitud y latitud; guárdala como shapefile o asígnale uno".into(),
+                    "la capa no declara su sistema de coordenadas y KML necesita longitud y latitud; guárdala como GeoPackage o asígnale uno".into(),
                 ));
             }
             d

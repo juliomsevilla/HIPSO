@@ -429,7 +429,7 @@ MDT como GeoTIFF, uno por hoja. Por defecto: la clase de suelo (2) que ya trae l
 | `--smooth` | número | `0` | Suaviza el MDT con una ventana de este tamaño en unidades del mapa (0: nada) |
 | `--smoothing` | una de las opciones | `mean` | Suavizado del modelo: media, mediana o gaussiano. Valores: `mean`: Media de la ventana; `median`: Mediana de la ventana; `gaussian`: Suavizado gaussiano. |
 | `--mosaic` | casilla | desactivada | Une además los MDT de las hojas en un mosaico (por defecto cada hoja conserva el suyo) |
-| `--breaklines` | archivo o carpeta | ninguno | Líneas de ruptura que debe seguir el MDT (shapefile de líneas o polígonos): con elevaciones (PolylineZ) fijan la altura; sin ellas, toman el suelo más bajo a su lado. |
+| `--breaklines` | archivo o carpeta | ninguno | Líneas de ruptura que debe seguir el MDT (capa de líneas o polígonos): con elevaciones (PolylineZ) fijan la altura; sin ellas, toman el suelo más bajo a su lado. |
 | `--neighbors` | número | `0` | Hace el MDT de cada hoja con las hojas que estén a menos de tantos metros de ella, recortado a su propia extensión: sin costura en los bordes de las hojas (0: cada hoja por separado) |
 | `--ground` | una de las opciones | ninguno | Cómo se encuentran los puntos de suelo (classify: kraus; dtm: classes, la clase 2 que ya trae la nube) Valores: `kraus`: Filtro iterativo de Kraus y Pfeifer (por defecto); `mcc`: Multiscale Curvature Classification (Evans & Hudak 2007); `csf`: Cloth Simulation Filter (Zhang et al. 2016); `pmf`: Progressive Morphological Filter (Zhang et al. 2003); `smrf`: Simple Morphological Filter (Pingel et al. 2013); `axelsson`: Progressive TIN densification (Axelsson 2000); `classes`: Puntos ya clasificados como suelo (clase 2). |
 | `--filter-cell` | número | `5` | Kraus-Pfeifer: tamaño de celda de las superficies intermedias del filtro. |
@@ -567,7 +567,7 @@ Cambio forestal entre dos fechas a partir de dos modelos de altura de copas sobr
 | `--ws-b` | número | `0.1` | Coeficiente de la altura (b) del diámetro de la ventana de búsqueda de cimas. |
 | `--smooth` | número | `0` | Árboles: suaviza antes los dos modelos con una ventana de este tamaño (0: nada) |
 | `--match-dist` | número | `3` | Árboles: es el mismo árbol cuando están más cerca que esto. |
-| `--format` | una de las opciones | ninguno | Formato de salida: shapefile, tabla de texto o ambos. Valores: `vector`: Solo shapefile; `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
+| `--format` | una de las opciones | ninguno | Formato de salida: capa vectorial, tabla de texto o ambos. Valores: `vector`: Solo la capa vectorial (GeoPackage; shapefile con --shapefile); `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
 
 ### hipso hillshade
 
@@ -584,7 +584,7 @@ PNG de sombreado de un MDT o un CHM
 
 ### hipso contour
 
-Curvas de nivel de un MDT o un CHM como shapefile de polilíneas 3D
+Curvas de nivel de un MDT o un CHM como capa de líneas 3D
 
 **En la interfaz:** Vista → Herramientas → Curvas de nivel (en pantalla). El método se explica en el apartado 5.
 
@@ -639,7 +639,7 @@ Recorta nubes con polígonos, parcelas o rectángulos
 | `--max-open` | número | `64` | Archivos abiertos a la vez con --mode each. |
 | `--metrics` | archivo o carpeta | ninguno | Escribe además las CloudMetrics de cada región en este CSV. |
 | `--above` | número | `2` | Métricas: altura de corte para la cobertura. |
-| `--metrics-format` | una de las opciones | ninguno | Formato de la tabla de métricas: shapefile de las regiones, tabla de texto o ambos. Valores: `vector`: Solo shapefile; `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
+| `--metrics-format` | una de las opciones | ninguno | Formato de la tabla de métricas: capa de las regiones, tabla de texto o ambos. Valores: `vector`: Solo la capa vectorial (GeoPackage; shapefile con --shapefile); `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
 | `--minht` | número | `0` | Métricas: solo los retornos por encima de esta altura. |
 | `--metrics-columns` | texto o número | ninguno | Métricas: las columnas que se escriben, por nombre (`Elev P90,Elev mean,Int mean`); por defecto: todas. Se puede repetir. |
 
@@ -653,7 +653,7 @@ Métricas por celda de la rejilla: elevación y, opcionalmente, intensidad y est
 |---|---|---|---|
 | `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ de las que se calculan las métricas. **Obligatoria.** Se puede repetir. |
 | `--dtm` | archivo o carpeta | ninguno | Modelo del suelo (GeoTIFF o rejilla ASCII); por defecto: el MDT más reciente hecho con esta misma nube Con varias nubes puede repetirse, un MDT por hoja: se emparejan por el nombre. Se puede repetir. |
-| `-o`, `--output` | archivo o carpeta | ninguno | Shapefile de celdas de salida (o .csv si se da uno); por defecto: <resultados>/<entrada>_metricas_<celda>m.gpkg. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de celdas de salida (o .csv si se da uno); por defecto: <resultados>/<entrada>_metricas_<celda>m.gpkg. |
 | `--cell` | número | `15` | Lado de las celdas en las que se calculan las métricas (m) |
 | `--heightbreak` | número | `2` | Altura de corte para las métricas de cobertura. |
 | `--neighbors` | número | `0` | Con varias hojas, da a las celdas del borde de cada hoja los puntos de las vecinas a menos de tantos metros (al menos una celda) y escribe cada celda una sola vez. |
@@ -670,7 +670,7 @@ Métricas por celda de la rejilla: elevación y, opcionalmente, intensidad y est
 | `--extinction` | número | `0.5` | Estructura: coeficiente de extinción del índice de área foliar. |
 | `--cbh-floor` | número | `2` | Estructura: la base de la copa se busca por encima de esta altura. |
 | `--cbh-share` | número | `0.1` | Estructura: una capa es copa cuando guarda esta proporción de los retornos de la capa más llena. |
-| `--format` | una de las opciones | ninguno | Formato de salida: shapefile de celdas, tabla de texto o ambos (por defecto: según el nombre de la salida) Valores: `vector`: Solo shapefile; `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
+| `--format` | una de las opciones | ninguno | Formato de salida: capa de celdas, tabla de texto o ambos (por defecto: según el nombre de la salida) Valores: `vector`: Solo la capa vectorial (GeoPackage; shapefile con --shapefile); `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
 | `--raster` | casilla | desactivada | Escribe las métricas como rásteres multibanda (GeoTIFF): una banda por métrica, con su nombre como descripción de la banda, para llevarlas a un modelo de aprendizaje automático. Hay un ráster por grupo: la salida (elevación) y, con --intensity, --strata y --structure, <salida>_intensity, <salida>_strata y <salida>_estructura. Una salida .tif lo activa por sí sola. |
 
 ### hipso model
@@ -714,8 +714,8 @@ Modelo de transición (por área): regresión de una variable de campo (volumen,
 | `--margin` | número | `30` | Hasta dónde (m) se mira en las hojas vecinas. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Cimas de los árboles (.gpkg o .shp, o .csv si se da uno); por defecto: <resultados>/<chm>_arboles_<método>.gpkg (nunca un archivo existente) |
 | `--crowns` | casilla | desactivada | Escribe además el ráster de copas (identificadores de árbol) |
-| `--crowns-shp` | casilla | desactivada | Escribe además los polígonos de copa (shapefile) |
-| `--tops-shp` | casilla | desactivada | Escribe además las cimas de los árboles (shapefile PointZ) |
+| `--crowns-shp` | casilla | desactivada | Escribe además los polígonos de copa como capa. |
+| `--tops-shp` | casilla | desactivada | Escribe además las cimas de los árboles como puntos 3D. |
 | `--cloud` | archivo o carpeta | ninguno | Copia esta nube añadiendo un atributo treeID (LAS/LAZ), en <resultados>/<nube>_treeid. |
 | `--tops-file` | archivo o carpeta | ninguno | Cimas dadas a mano: CSV con líneas x,y (en lugar de buscarlas) |
 | `--hmin` | número | `2` | Altura mínima (m) de una cima para contarla como árbol. |
@@ -741,7 +741,7 @@ Modelo de transición (por área): regresión de una variable de campo (volumen,
 | `--plot-x` | texto | `X_Muestra` | Columna del inventario de campo con la coordenada X del centro de la parcela. |
 | `--plot-y` | texto | `Y_Muestra` | Columna del inventario de campo con la coordenada Y del centro de la parcela. |
 | `--plot-radius` | número | `10` | Radio de la parcela para la comprobación. |
-| `--format` | una de las opciones | ninguno | Formato de salida: shapefile de cimas, tabla de texto o ambos. Valores: `vector`: Solo shapefile; `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
+| `--format` | una de las opciones | ninguno | Formato de salida: capa de cimas, tabla de texto o ambos. Valores: `vector`: Solo la capa vectorial (GeoPackage; shapefile con --shapefile); `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
 | `--match-dist` | número | `3` | Una detección coincide con un árbol de campo a esta distancia como máximo. |
 
 ### hipso trees3d
@@ -825,7 +825,7 @@ Análisis basado en objetos: agrupa las celdas de varias capas (altura de copas,
 | `--trees` | número | `100` | Número de árboles del bosque aleatorio. |
 | `--seed` | número | `1` | Semilla del bosque aleatorio: la misma semilla da el mismo resultado. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados (.gpkg, .shp o .csv); por defecto: <resultados>/<ráster>_objetos.gpkg. |
-| `--format` | una de las opciones | ninguno | Formato de salida: shapefile de objetos, tabla de texto o ambos. Valores: `vector`: Solo shapefile; `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
+| `--format` | una de las opciones | ninguno | Formato de salida: capa de objetos, tabla de texto o ambos. Valores: `vector`: Solo la capa vectorial (GeoPackage; shapefile con --shapefile); `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
 | `--simplify` | número | `0` | Simplifica los polígonos en tantas unidades del mapa (0: contornos exactos) |
 
 ### hipso canopy-gaps
@@ -842,7 +842,7 @@ Huecos del dosel: las manchas conectadas de un CHM por debajo de una altura, cad
 | `--max-area` | número | `10000` | Descarta los huecos mayores que esto (m²): no son huecos del dosel sino claros. |
 | `--include-edge` | casilla | desactivada | Conserva los huecos cortados por el borde del ráster o por celdas sin dato. |
 | `--raster` | casilla | desactivada | Escribe también el ráster de huecos (identificadores) |
-| `--gpkg` | casilla | desactivada | Escribe además un GeoPackage. |
+| `--gpkg` | casilla | desactivada | Escribe el GeoPackage (el formato por defecto de los polígonos) |
 | `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<CHM>_huecos.gpkg. |
 
 ### hipso voxel-metrics
@@ -869,7 +869,7 @@ Métricas de vóxeles: la estructura vertical del dosel en columnas de celdas y 
 
 ### hipso stem-volume
 
-Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima el volumen de cada individuo con la fórmula de Smalian (un shapefile o CSV de árboles, un CSV de trozas y, opcionalmente, nubes por árbol)
+Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima el volumen de cada individuo con la fórmula de Smalian (una capa o CSV de árboles, un CSV de trozas y, opcionalmente, nubes por árbol)
 
 **En la interfaz:** LiDAR → TLS → Medición de troncos. El método se explica en el apartado 7.6.
 
@@ -877,7 +877,7 @@ Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima e
 |---|---|---|---|
 | `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ de escáner terrestre; cada una es una unidad de muestreo. **Obligatoria.** Se puede repetir. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Tabla de árboles (.gpkg, .shp o .csv); por defecto: <resultados>/<entrada>_volumen.gpkg. |
-| `--csv` | casilla | desactivada | Escribe una tabla de texto además del shapefile. |
+| `--csv` | casilla | desactivada | Escribe una tabla de texto además de la capa. |
 | `--normalized` | casilla | desactivada | Las z de la nube ya son alturas sobre el suelo. |
 | `--base-height` | número | `0.1` | Altura sobre el suelo (m) donde empieza la primera troza. |
 | `--top-diameter` | número | `0.07` | Diámetro (m) en el que termina el fuste comercial. |
@@ -923,7 +923,7 @@ Corredores de líneas eléctricas: conductores reconstruidos a partir de los pun
 | `--min-height` | número | `2` | La vegetación más baja que esto sobre el suelo se ignora. |
 | `--vegetation` | texto | `3,4,5` | Clases de vegetación. |
 | `--pole-reach` | número | `8` | Un poste a más de esta distancia de un conductor no es uno de sus apoyos. |
-| `--format` | una de las opciones | ninguno | Formato de salida: shapefile, tabla de texto o ambos. Valores: `vector`: Solo shapefile; `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
+| `--format` | una de las opciones | ninguno | Formato de salida: capa vectorial, tabla de texto o ambos. Valores: `vector`: Solo la capa vectorial (GeoPackage; shapefile con --shapefile); `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
 
 ## Ráster · Imagen y geoprocesos
 
@@ -1258,7 +1258,7 @@ Charcas: donde queda agua en un MDT. El modelo se rellena hasta que drena, y cad
 | `--max-slope` | texto o número | ninguno | Descarta las charcas en suelo con una pendiente media mayor que esta (grados) |
 | `--min-catchment` | texto o número | ninguno | Descarta las charcas que drenan menos superficie que esta (m²) |
 | `--depth-raster` | casilla | desactivada | Escribe también la profundidad del agua como ráster. |
-| `--gpkg` | casilla | desactivada | Escribe además un GeoPackage. |
+| `--gpkg` | casilla | desactivada | Escribe el GeoPackage (el formato por defecto de los polígonos) |
 
 ### hipso flood
 
@@ -1708,7 +1708,7 @@ Añade a cada polígono de una capa sus índices de forma: área, perímetro, co
 
 ### hipso drape
 
-Pone altura a una capa: cada vértice toma el valor de un ráster (un MDT) en su posición, interpolado entre las cuatro celdas más próximas, y la capa se escribe como shapefile 3D
+Pone altura a una capa: cada vértice toma el valor de un ráster (un MDT) en su posición, interpolado entre las cuatro celdas más próximas, y la capa se escribe en 3D
 
 **En la interfaz:** Vectorial → Geometría → Modificar la forma → Poner altura. El método se explica en el apartado 9.4.
 
@@ -1849,7 +1849,7 @@ Quita y renombra campos de la tabla de una capa, conservando los demás con sus 
 
 ### hipso zonal
 
-Estadísticas de un ráster (un CHM, un índice, un MDT) dentro de cada polígono. El resultado es una capa de polígonos (shapefile) con los atributos propios de los polígonos más un campo nuevo por estadístico: count, min, max, mean, sum, stddev, median. Una celda cuenta cuando su centro está en el polígono
+Estadísticas de un ráster (un CHM, un índice, un MDT) dentro de cada polígono. El resultado es una capa de polígonos con los atributos propios de los polígonos más un campo nuevo por estadístico: count, min, max, mean, sum, stddev, median. Una celda cuenta cuando su centro está en el polígono
 
 **En la interfaz:** Vectorial → Geoprocesos → Estadística zonal → Estadística zonal. El método se explica en el apartado 9.6.
 
@@ -2045,7 +2045,7 @@ Estadísticas de resumen de campos numéricos de una capa o tabla, por grupos de
 
 ### hipso geojson
 
-Convierte una capa vectorial entre shapefile y GeoJSON (según la extensión de la entrada). El GeoJSON recibe el sistema de coordenadas del shapefile como miembro `crs`
+Convierte una capa vectorial a GeoJSON, o un GeoJSON a GeoPackage (según la extensión de la entrada). El GeoJSON recibe el sistema de coordenadas de la capa como miembro `crs`
 
 **En la interfaz:** sin botón propio (la línea de comandos y el constructor de flujos). El método se explica en el apartado 10.
 

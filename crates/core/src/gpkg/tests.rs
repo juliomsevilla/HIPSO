@@ -163,6 +163,24 @@ fn renaming_and_dropping_a_table_carries_its_index_and_styles() -> Result<()> {
 }
 
 #[test]
+fn a_style_travels_with_its_table() -> Result<()> {
+    let dir = Dir::new("style")?;
+    let path = dir.file("a.gpkg");
+    write(&path, &[table("uno", &layer())])?;
+    assert_eq!(style(&path, "uno")?, None);
+    set_style(&path, "uno", "{\"a\":1}")?;
+    set_style(&path, "uno", "{\"a\":2}")?;
+    assert!(set_style(&path, "otra", "{}").is_err());
+    // sustituir la tabla conserva su simbología, y renombrarla la lleva consigo
+    put_table(&path, &table("uno", &layer()), Put::Replace)?;
+    rename_table(&path, "uno", "dos")?;
+    assert_eq!(style(&path, "dos")?.as_deref(), Some("{\"a\":2}"));
+    drop_table(&path, "dos")?;
+    assert_eq!(query::<i64>(&path, "SELECT count(*) FROM hipso_styles")?, 0);
+    Ok(())
+}
+
+#[test]
 fn saving_without_changes_writes_nothing() -> Result<()> {
     let dir = Dir::new("same")?;
     let path = dir.file("a.gpkg");
@@ -602,4 +620,60 @@ fn a_new_table_may_go_into_the_file_it_was_read_from() {
     assert!(guard_output(&[p("x.gpkg:a")], p("x.gpkg:A")).is_err());
     assert!(guard_output(&[p("x.gpkg:a")], p("x.gpkg")).is_err());
     assert!(guard_output(&[p("x.shp")], p("x.shp")).is_err());
+}
+
+/// Un archivo de varios GB: escritura en flujo, índice, ventana, tabla añadida, cambio de nombre y
+/// borrado. `HIPSO_GPKG_DIR` elige el disco y `HIPSO_GPKG_FILAS` el tamaño.
+#[test]
+#[ignore = "escribe varios GB: cargo test --release -p hipso-core --lib several_gigabytes -- --ignored --nocapture"]
+fn several_gigabytes_are_written_and_managed() -> Result<()> {
+    let rows: usize = std::env::var("HIPSO_GPKG_FILAS").ok().and_then(|v| v.parse().ok()).unwrap_or(30_000_000);
+    let base = std::env::var("HIPSO_GPKG_DIR").map_or_else(|_| std::env::temp_dir(), PathBuf::from);
+    let dir = base.join(format!("hipso_gpkg_grande_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("grande.gpkg");
+    let clock = |what: &str, t: std::time::Instant| println!("{what}: {:.2} s", t.elapsed().as_secs_f64());
+    let t = std::time::Instant::now();
+    let columns = vec![("clase".to_string(), FieldType::Integer), ("nota".to_string(), FieldType::Text)];
+    let mut w = Stream::create(&path, GeomKind::Point, None, &columns, true)?;
+    for i in 0..rows {
+        let (x, y) = ((i % 10_000) as f64, (i / 10_000) as f64);
+        w.push_xyz(&[[x, y, 1.0]], &["2", "punto de prueba con un texto de relleno para que pese"])?;
+    }
+    w.finish()?;
+    clock("escritura", t);
+    println!("filas {rows}, archivo {:.2} GB", std::fs::metadata(&path)?.len() as f64 / 1e9);
+    let t = std::time::Instant::now();
+    assert_eq!(query::<String>(&path, "SELECT rtreecheck('rtree_grande_geom')")?, "ok");
+    clock("comprobación del índice", t);
+    let t = std::time::Instant::now();
+    assert_eq!(query::<i64>(&path, "SELECT count(*) FROM rtree_grande_geom WHERE minx >= 100 AND maxx <= 199 AND miny >= 5 AND maxy <= 14")?, 1000);
+    clock("consulta de una ventana", t);
+    let t = std::time::Instant::now();
+    put_table(&path, &table("pequena", &layer()), Put::Add)?;
+    clock("añadir una tabla", t);
+    let t = std::time::Instant::now();
+    rename_table(&path, "pequena", "otra")?;
+    drop_table(&path, "otra")?;
+    clock("renombrar y borrar", t);
+    assert_eq!(layers(&path)?.len(), 1);
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+#[test]
+fn a_streamed_copy_keeps_the_identifiers_instead_of_repeating_the_column() -> Result<()> {
+    let dir = Dir::new("stream_fid")?;
+    let path = dir.file("a.gpkg");
+    let columns = vec![("fid".to_string(), FieldType::Integer), ("nombre".to_string(), FieldType::Text)];
+    let mut w = Stream::create(&path, GeomKind::Point, None, &columns, true)?;
+    for (fid, name) in [("3", "a"), ("7", "b"), ("7", "c"), ("", "d")] {
+        w.push_xyz(&[[0.0, 0.0, 1.0]], &[fid, name])?;
+    }
+    w.finish()?;
+    let d = read_vector(&path, None)?;
+    assert_eq!(d.fields, ["fid", "nombre"]);
+    let rows: Vec<(&str, &str)> = d.text.iter().map(|r| (r[0].as_str(), r[1].as_str())).collect();
+    assert_eq!(rows, [("3", "a"), ("7", "b"), ("8", "c"), ("9", "d")]);
+    Ok(())
 }

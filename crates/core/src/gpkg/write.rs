@@ -375,6 +375,11 @@ pub struct Stream {
     z: bool,
     rows: Rows,
     count: i64,
+    /// La columna `fid` de números enteros que traen los datos: es el identificador de la fila,
+    /// no una columna más.
+    ident: Option<usize>,
+    /// El último identificador usado.
+    last: i64,
     single: bool,
     multi: bool,
 }
@@ -409,6 +414,8 @@ impl Stream {
             z,
             rows: Rows::new(columns.len()),
             count: 0,
+            ident: columns.iter().position(|(n, t)| n.trim().eq_ignore_ascii_case("fid") && *t == FieldType::Integer),
+            last: 0,
             single: false,
             multi: false,
         };
@@ -422,7 +429,9 @@ impl Stream {
         ensure_core(con).map_err(|e| sql_err(&out.path, e))?;
         make_room(con, &out.path, &out.table, Put::Replace)?;
         out.srs = srs_of_text(con, prj).map_err(|e| sql_err(&out.path, e))?;
-        define(con, &out.path, &out.table, columns)?;
+        let own: Vec<(String, FieldType)> = columns.iter().enumerate().filter(|(k, _)| Some(*k) != out.ident).map(|(_, c)| c.clone()).collect();
+        out.rows = Rows::new(own.len());
+        define(con, &out.path, &out.table, &own)?;
         Ok(out)
     }
 
@@ -455,7 +464,7 @@ impl Stream {
         self.add(geometry, n, values)
     }
 
-    fn add(&mut self, geometry: Option<(Vec<u8>, [f64; 4])>, shapes: usize, values: Vec<Value>) -> Result<()> {
+    fn add(&mut self, geometry: Option<(Vec<u8>, [f64; 4])>, shapes: usize, mut values: Vec<Value>) -> Result<()> {
         let Some(con) = &self.con else {
             return Ok(());
         };
@@ -467,7 +476,14 @@ impl Stream {
         if self.count % 100_000 == 0 {
             check_cancel()?;
         }
-        self.rows.insert(con, &self.path, &self.table, self.count, geometry, values.into_iter())
+        // el identificador que traen los datos se respeta mientras crezca; uno repetido o que
+        // falte (un elemento partido en varios, uno nuevo) toma el siguiente libre
+        let own = self.ident.map(|k| values.remove(k));
+        self.last = match own {
+            Some(Value::Integer(v)) if v > self.last => v,
+            _ => self.last + 1,
+        };
+        self.rows.insert(con, &self.path, &self.table, self.last, geometry, values.into_iter())
     }
 
     /// Cierra la tabla: metadatos, índice y confirmación.
@@ -543,13 +559,14 @@ fn exists(con: &Connection, name: &str) -> rusqlite::Result<bool> {
 }
 
 /// Las tablas de metadatos que nombran capas y la columna con la que las nombran.
-const REFERENCES: [(&str, &str); 7] = [
+const REFERENCES: [(&str, &str); 8] = [
     ("gpkg_geometry_columns", "table_name"),
     ("gpkg_extensions", "table_name"),
     ("gpkg_data_columns", "table_name"),
     ("gpkg_metadata_reference", "table_name"),
     ("gpkg_ogr_contents", "table_name"),
     ("layer_styles", "f_table_name"),
+    ("hipso_styles", "table_name"),
     // la última: las demás la referencian
     ("gpkg_contents", "table_name"),
 ];
@@ -562,7 +579,7 @@ fn remove_table(con: &Connection, table: &str, keep_styles: bool) -> rusqlite::R
     }
     con.execute(&format!("DROP TABLE {}", quote(table)), [])?;
     for (t, c) in REFERENCES {
-        if keep_styles && t == "layer_styles" {
+        if keep_styles && t.ends_with("_styles") {
             continue;
         }
         if exists(con, t)? {

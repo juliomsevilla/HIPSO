@@ -2305,3 +2305,31 @@ fn a_geopackage_layer_saves_over_its_table_and_a_new_table_keeps_the_rest() {
     assert_eq!((rows("uno"), rows("dos")), (1, 2));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_new_layer_goes_into_a_geopackage_and_reopens_with_its_symbology() {
+    let dir = std::env::temp_dir().join(format!("hipso_gui_estilo_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("capas.gpkg");
+    let mut app = editing_app(view::GeomKind::Point, Vec::new());
+    app.vedit.snap_on = false;
+    app.digitize_click((1.0, 1.0));
+    if let RefKind::Vector(v) = &mut app.refs[0].kind {
+        v.color = [10, 20, 30];
+        v.point_size = 9.0;
+    }
+    app.write_gpkg_table(0, path.clone(), "uno", hipso_core::gpkg::Put::Add);
+    assert!(hipso_core::gpkg::style(&path, "uno").is_ok_and(|s| s.is_some()));
+    let mut again = App::default();
+    again.add_vector_table(&path, Some("uno"));
+    let seen = again.refs.first().and_then(|r| match &r.kind {
+        RefKind::Vector(v) => Some((v.color, v.point_size)),
+        _ => None,
+    });
+    assert_eq!(seen, Some(([10, 20, 30], 9.0)));
+    // la ventana de tablas ve la capa abierta
+    again.manage_gpkg(path.clone());
+    assert!(again.gpkg_manage.as_ref().is_some_and(|m| m.path == path));
+    let _ = std::fs::remove_dir_all(&dir);
+}

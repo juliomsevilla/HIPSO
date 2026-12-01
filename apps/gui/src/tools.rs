@@ -733,8 +733,8 @@ fn describe(tool: ToolId) -> &'static str {
         ToolId::Classify => "Clasifica el ruido, el suelo y los edificios, y si se pide la vegetación, los cables y los postes, hoja a hoja y en paralelo por teselas, y escribe los puntos con su clase en una copia nueva. Las clases se aplican en un orden fijo (solape, ruido, suelo, edificios, carreteras y agua, vegetación, cables y postes, reglas) y cada paso solo ve lo que dejaron los anteriores. Las hojas no se unen: se clasifica una a una y cada una se escribe en su propio archivo. Se puede partir de una receta y guardar la propia.",
         ToolId::Dtm => "Calcula el modelo digital del terreno (MDT) a partir de los puntos de suelo de la nube: una rejilla con la cota del suelo en cada celda, por promedio de las celdas, por TIN o por ponderación inversa de la distancia (IDW), con líneas de rotura opcionales y relleno de huecos. Hace falta que la nube tenga el suelo clasificado (clase 2): clasifícala antes si no lo tiene. Se escribe un GeoTIFF en el sistema de la nube, uno por hoja.",
         ToolId::Chm => "Superficie de lo más alto que ve el sensor (copas, tejados). Con el MDT se resta y sale la altura sobre el suelo (CHM); sin él, la elevación absoluta (MDS).",
-        ToolId::Metrics => "Calcula métricas de altura y de densidad de la vegetación por celda a partir de las alturas sobre el suelo de los puntos: percentiles de altura, media, desviación y cobertura sobre una altura de corte, y si se piden las métricas de intensidad, por estratos y de estructura (huecos, índice de área foliar, complejidad vertical, base de la copa). Escribe una capa (shapefile) y/o una tabla (CSV) con una fila por celda. Hace falta un MDT de la nube para normalizar las alturas.",
-        ToolId::Trees => "Detecta los individuos y sus copas en un modelo de alturas (CHM) en cinco pasos: suavizado del CHM, búsqueda de las cimas (máximos locales o un archivo de ápices), delimitación de las copas (Dalponte y Coomes, Silva o cuencas), filtros y comprobación con un inventario de campo. Escribe los individuos como capa (shapefile) y/o tabla (CSV) y, si se pide, etiqueta los puntos de la nube con el número de cada uno.",
+        ToolId::Metrics => "Calcula métricas de altura y de densidad de la vegetación por celda a partir de las alturas sobre el suelo de los puntos: percentiles de altura, media, desviación y cobertura sobre una altura de corte, y si se piden las métricas de intensidad, por estratos y de estructura (huecos, índice de área foliar, complejidad vertical, base de la copa). Escribe una capa (GeoPackage) y/o una tabla (CSV) con una fila por celda. Hace falta un MDT de la nube para normalizar las alturas.",
+        ToolId::Trees => "Detecta los individuos y sus copas en un modelo de alturas (CHM) en cinco pasos: suavizado del CHM, búsqueda de las cimas (máximos locales o un archivo de ápices), delimitación de las copas (Dalponte y Coomes, Silva o cuencas), filtros y comprobación con un inventario de campo. Escribe los individuos como capa (GeoPackage) y/o tabla (CSV) y, si se pide, etiqueta los puntos de la nube con el número de cada uno.",
         ToolId::Clip => "Corta las nubes por unidades de muestreo (parcelas) y calcula sus métricas. Las unidades pueden venir de un archivo vectorial, generarse al azar o en malla, o tomarse de los polígonos dibujados, y ser circulares o cuadradas. Escribe una nube por unidad, la capa con su ubicación si se generaron, y la tabla de métricas.",
         ToolId::Export => "Saca los puntos a otro formato: LAZ, LAS, texto con las columnas que se elijan o shapefile 3D, con filtro por clases, uno de cada n puntos y, si se marca Normalizar, alturas sobre el suelo. Con puntos seleccionados en pantalla, exporta solo la selección.",
         ToolId::Crs => "Da a las nubes cargadas que no tienen sistema de coordenadas el de otra nube, o un código EPSG. Se escribe una copia nueva (…_crs); los puntos no cambian.",
@@ -822,7 +822,7 @@ impl Tools {
     fn formats_row(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label("Formato de salida");
-            ui.checkbox(&mut self.fmt_vector, "Vectorial (shapefile)");
+            ui.checkbox(&mut self.fmt_vector, "Vectorial (GeoPackage)");
             ui.checkbox(&mut self.fmt_csv, "CSV")
                 .on_hover_text("Más rápido y ligero en procesos muy grandes");
             if !self.fmt_vector && !self.fmt_csv {
@@ -1752,8 +1752,8 @@ impl Tools {
                     &mut self.crowns_tif,
                     "Ráster de copas (identificador de individuo)",
                 );
-                ui.checkbox(&mut self.crowns_shp, "Polígonos de copa (shapefile)");
-                ui.checkbox(&mut self.tops_shp, "Ápices (shapefile PointZ)");
+                ui.checkbox(&mut self.crowns_shp, "Polígonos de copa");
+                ui.checkbox(&mut self.tops_shp, "Ápices (puntos 3D)");
                 ui.checkbox(
                     &mut self.trees_gpkg,
                     "GeoPackage: ápices y copas en un solo archivo (.gpkg)",

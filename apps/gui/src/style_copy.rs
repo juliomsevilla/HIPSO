@@ -420,6 +420,16 @@ fn apply_vector(v: &mut layers::VecLayer, j: &Json, values: Values, notes: &mut 
     }
 }
 
+/// Aplica a una capa vectorial recién abierta la simbología que lleva guardada su archivo.
+pub fn apply_saved(v: &mut layers::VecLayer, text: &str) -> Vec<String> {
+    let mut notes = Vec::new();
+    match Json::parse(text) {
+        Ok(j) if get_str(&j, "kind") == Some("vector") => apply_vector(v, &j, Values::Saved, &mut notes),
+        _ => notes.push("el estilo guardado en el archivo no se entiende".into()),
+    }
+    notes
+}
+
 impl App {
     /// La simbología de la capa `k` como objeto JSON (con su opacidad); `None` en las escenas, que
     /// guardan sus ajustes aparte.

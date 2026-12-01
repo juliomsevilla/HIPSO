@@ -249,6 +249,34 @@ pub(crate) fn read_layer(path: &Path, table: Option<&str>) -> Result<Layer> {
     Ok(layer)
 }
 
+/// Los vértices de una tabla de elementos con sus alturas; la primera cuando `table` es `None`.
+pub(crate) fn drawing(path: &Path, table: Option<&str>) -> Result<crate::vector::Drawing> {
+    let con = open_read(path)?;
+    let info = info_of(&con, path, table)?;
+    let sql = format!("SELECT {} FROM {}", quote(&info.geometry_column), quote(&info.table));
+    let mut st = con.prepare(&sql).map_err(|e| sql_err(path, e))?;
+    let mut rows = st.query([]).map_err(|e| sql_err(path, e))?;
+    let mut d = crate::vector::Drawing::default();
+    let mut read = 0usize;
+    while let Some(row) = rows.next().map_err(|e| sql_err(path, e))? {
+        read += 1;
+        if read.is_multiple_of(100_000) {
+            crate::check_cancel()?;
+        }
+        let blob = row.get_ref(0).map_err(|e| sql_err(path, e))?;
+        let Ok(blob) = blob.as_blob() else { continue };
+        for (kind, part) in super::geom::parts_xyz(blob) {
+            d.has_z |= part.iter().any(|p| p[2].is_finite());
+            match kind {
+                GeomKind::Point => d.points.extend(part),
+                GeomKind::Line => d.lines.push((part, false)),
+                GeomKind::Polygon => d.lines.push((part, true)),
+            }
+        }
+    }
+    Ok(d)
+}
+
 /// El tipo que declara una tabla, para una que está vacía.
 fn declared_kind(name: &str) -> GeomKind {
     if name.contains("POLYGON") || name.contains("SURFACE") {

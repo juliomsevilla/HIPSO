@@ -605,6 +605,9 @@ impl App {
                                     }
                                     if is_vec {
                                         item(ui, "Tabla de atributos", LayerCmd::Table);
+                                        if own_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gpkg")) && own_path.is_file() {
+                                            item(ui, "Tablas del GeoPackage…", LayerCmd::GpkgTables);
+                                        }
                                         item(ui, if editing { "Parar edición" } else { "Editar" }, LayerCmd::Edit);
                                         item(ui, "Guardar cambios", LayerCmd::Save);
                                         item(ui, "Guardar como…", LayerCmd::SaveAs);

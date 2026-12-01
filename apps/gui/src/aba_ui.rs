@@ -314,7 +314,7 @@ impl App {
                     &mut t.field,
                     &[("Tabla (una fila por unidad de muestreo)", &["csv", "txt", "xlsx"])],
                 );
-                ui.label(egui::RichText::new("La capa de unidades de muestreo es la que da «Extraer muestras» (modo solo métricas, formato shapefile): un polígono por unidad de muestreo con sus métricas; puede estar ya cargada en el programa. El campo, un Excel o CSV con una fila por unidad de muestreo y su nombre igual al de la unidad de muestreo.").color(weak).size(11.0));
+                ui.label(egui::RichText::new("La capa de unidades de muestreo es la que da «Extraer muestras» (modo solo métricas, capa vectorial): un polígono por unidad de muestreo con sus métricas; puede estar ya cargada en el programa. El campo, un Excel o CSV con una fila por unidad de muestreo y su nombre igual al de la unidad de muestreo.").color(weak).size(11.0));
                 refresh(&mut t.plots_cols, &t.plots);
                 refresh(&mut t.field_cols, &t.field);
                 if t.plot_key.is_empty() || !t.plots_cols.1.contains(&t.plot_key) {

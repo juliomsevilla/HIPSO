@@ -506,7 +506,7 @@ impl Tools {
             );
         }
         self.formats_row(ui);
-        ui.label(weak("Resultado: puntos en la base de cada tronco con diámetro a 1,30 m, alturas, volumen, nº de trozas, inclinación y calidad (.shp y/o .csv) y <nombre>_trozas.csv con el detalle de cada troza."));
+        ui.label(weak("Resultado: puntos en la base de cada tronco con diámetro a 1,30 m, alturas, volumen, nº de trozas, inclinación y calidad (.gpkg y/o .csv) y <nombre>_trozas.csv con el detalle de cada troza."));
     }
 
     fn reference_row(ui: &mut egui::Ui, text: &mut String) {

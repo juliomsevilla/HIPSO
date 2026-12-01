@@ -21,7 +21,7 @@ pub struct Breaklines {
 }
 
 impl Breaklines {
-    /// Lee las líneas (y los anillos de polígonos) de un shapefile.
+    /// Lee las líneas (y los anillos de polígonos) de una capa vectorial.
     pub fn read(path: &Path) -> Result<Self> {
         crate::check_vector_format(path)?;
         let d = crate::vector::read_drawing(path)?;
@@ -133,6 +133,22 @@ impl Breaklines {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_geopackage_line_keeps_its_heights() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("hipso_rotura_{}.gpkg", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let columns = [("n".to_string(), crate::fieldtype::FieldType::Integer)];
+        let mut w = crate::gpkg::Stream::create(&path, crate::view::GeomKind::Line, None, &columns, true)?;
+        w.push_xyz(&[[0.0, 25.5, 103.0], [50.0, 25.5, 104.0]], &["1"])?;
+        w.finish()?;
+        let b = Breaklines::read(&path);
+        let _ = std::fs::remove_file(&path);
+        let b = b?;
+        assert!(b.has_z());
+        assert_eq!(b.lines, vec![vec![[0.0, 25.5, 103.0], [50.0, 25.5, 104.0]]]);
+        Ok(())
+    }
 
     #[test]
     fn a_3d_line_sets_the_heights_along_it() -> Result<()> {

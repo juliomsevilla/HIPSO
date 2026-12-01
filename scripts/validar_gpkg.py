@@ -131,5 +131,69 @@ with tempfile.TemporaryDirectory() as tmp:
             comprobar(cuenta is None or cuenta[0] == len(ahora), "el recuento de GDAL está al día")
         comprobar(len(elementos(copia, "hipso_copia")) == len(ahora), "GDAL lee entera la tabla nueva de HIPSO")
 
+    # ---- a la vez que otro programa (el motor GDAL, con su Python)
+    recursos = GDAL.parent / "Resources"
+    python_gdal = next(GDAL.glob("python3.[0-9]*"), None)
+    if python_gdal is None:
+        print("Uso simultáneo: sin el Python de GDAL, no se comprueba")
+    else:
+        print("Uso simultáneo con GDAL")
+        version = python_gdal.name.removeprefix("python")
+        libs = recursos / f"python{version}"
+        entorno = {
+            **os.environ,
+            "PYTHONHOME": str(recursos),
+            "PYTHONPATH": os.pathsep.join(str(p) for p in (libs, libs / "lib-dynload", libs / "site-packages")),
+            "PROJ_LIB": str(recursos / "proj"),
+        }
+        otro = (
+            "import sys\n"
+            "from osgeo import ogr\n"
+            "ogr.UseExceptions()\n"
+            "ds = ogr.Open(sys.argv[1], 1)\n"
+            "capa = ds.GetLayerByName('ejes')\n"
+            "ds.StartTransaction()\n"
+            "f = capa.GetFeature(5); f.SetField('nombre', 'de GDAL'); capa.SetFeature(f)\n"
+            "n = ogr.Feature(capa.GetLayerDefn()); n.SetField('nombre', 'nueva de GDAL')\n"
+            "n.SetGeometry(ogr.CreateGeometryFromWkt('LINESTRING Z (1 1 1,2 2 2)')); capa.CreateFeature(n)\n"
+            "print('listo', flush=True)\n"
+            "sys.stdin.readline()\n"
+            "ds.CommitTransaction(); ds = None\n"
+            "print('hecho', flush=True)\n"
+        )
+
+        def editar(archivo):
+            return subprocess.run(
+                ["cargo", "test", "-q", "-p", "hipso-core", "--lib", "edit_the_file_named", "--", "--ignored", "--nocapture"],
+                cwd=RAIZ, capture_output=True, text=True, env={**os.environ, "HIPSO_GPKG": str(archivo), "HIPSO_GPKG_CAPA": "ejes"},
+            )
+
+        copia = tmp / "a_la_vez.gpkg"
+        shutil.copy(archivo, copia)
+        hijo = subprocess.Popen([str(python_gdal), "-c", otro, str(copia)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=entorno)
+        listo = hijo.stdout.readline().strip() == "listo"
+        comprobar(listo, "GDAL abre una transacción de edición")
+        if listo:
+            r = editar(copia)
+            comprobar(r.returncode != 0 and "bloqueado" in r.stdout + r.stderr, "mientras GDAL edita, HIPSO avisa de que está bloqueado")
+            hijo.stdin.write("sigue\n")
+            hijo.stdin.flush()
+            comprobar(hijo.stdout.readline().strip() == "hecho", "GDAL confirma sus cambios")
+        hijo.wait()
+        ahora = elementos(copia, "ejes")
+        comprobar(len(ahora) == 7 and "de GDAL" in ahora[5], "quedan los cambios de GDAL y ninguno de HIPSO")
+        r = editar(copia)
+        despues = elementos(copia, "ejes")
+        comprobar(r.returncode == 0 and "de GDAL" in despues[5] and any("nueva de GDAL" in v for v in despues.values()), "después, HIPSO guarda sin deshacer lo de GDAL")
+        # un archivo con diario WAL, como los que deja a veces QGIS
+        wal = tmp / "wal.gpkg"
+        shutil.copy(archivo, wal)
+        con = sqlite3.connect(wal)
+        con.execute("PRAGMA journal_mode = WAL")
+        r = editar(wal)
+        comprobar(r.returncode == 0, "con otra conexión abierta en modo WAL, HIPSO guarda")
+        con.close()
+        comprobar(any("añadido" in v for v in elementos(wal, "ejes").values()), "GDAL ve lo guardado en modo WAL")
+
 print(f"\n{len(fallos)} fallo(s)")
 sys.exit(1 if fallos else 0)

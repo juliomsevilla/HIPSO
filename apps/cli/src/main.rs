@@ -439,7 +439,7 @@ enum SegArg {
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum FormatArg {
-    /// Solo shapefile
+    /// Solo la capa vectorial (GeoPackage; shapefile con --shapefile)
     Vector,
     /// Solo tabla de texto (lo mejor para ejecuciones muy grandes)
     Csv,
@@ -1044,7 +1044,7 @@ enum Cmd {
         /// Une además los MDT de las hojas en un mosaico (por defecto cada hoja conserva el suyo)
         #[arg(long)]
         mosaic: bool,
-        /// Líneas de ruptura que debe seguir el MDT (shapefile de líneas o polígonos): con
+        /// Líneas de ruptura que debe seguir el MDT (capa de líneas o polígonos): con
         /// elevaciones (PolylineZ) fijan la altura; sin ellas, toman el suelo más bajo a su lado
         #[arg(long)]
         breaklines: Option<PathBuf>,
@@ -1160,10 +1160,10 @@ enum Cmd {
         /// Escribe además el ráster de copas (identificadores de árbol)
         #[arg(long)]
         crowns: bool,
-        /// Escribe además los polígonos de copa (shapefile)
+        /// Escribe además los polígonos de copa como capa
         #[arg(long)]
         crowns_shp: bool,
-        /// Escribe además las cimas de los árboles (shapefile PointZ)
+        /// Escribe además las cimas de los árboles como puntos 3D
         #[arg(long)]
         tops_shp: bool,
         /// Copia esta nube añadiendo un atributo treeID (LAS/LAZ), en <resultados>/<nube>_treeid
@@ -1242,7 +1242,7 @@ enum Cmd {
         /// Radio de la parcela para la comprobación
         #[arg(long, default_value_t = 10.0)]
         plot_radius: f64,
-        /// Formato de salida: shapefile de cimas, tabla de texto o ambos
+        /// Formato de salida: capa de cimas, tabla de texto o ambos
         #[arg(long, value_enum)]
         format: Option<FormatArg>,
         /// Una detección coincide con un árbol de campo a esta distancia como máximo
@@ -1345,15 +1345,15 @@ enum Cmd {
         /// <resultados>/<ráster>_objetos.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
-        /// Formato de salida: shapefile de objetos, tabla de texto o ambos
+        /// Formato de salida: capa de objetos, tabla de texto o ambos
         #[arg(long, value_enum)]
         format: Option<FormatArg>,
         /// Simplifica los polígonos en tantas unidades del mapa (0: contornos exactos)
         #[arg(long, default_value_t = 0.0)]
         simplify: f64,
     },
-    /// Convierte una capa vectorial entre shapefile y GeoJSON (según la extensión de la entrada).
-    /// El GeoJSON recibe el sistema de coordenadas del shapefile como miembro `crs`
+    /// Convierte una capa vectorial a GeoJSON, o un GeoJSON a GeoPackage (según la extensión de la
+    /// entrada). El GeoJSON recibe el sistema de coordenadas de la capa como miembro `crs`
     Geojson {
         /// Una capa (da un .geojson) o un .geojson (da un .gpkg)
         input: PathBuf,
@@ -1409,7 +1409,7 @@ enum Cmd {
         /// Árboles: es el mismo árbol cuando están más cerca que esto
         #[arg(long, default_value_t = 3.0)]
         match_dist: f64,
-        /// Formato de salida: shapefile, tabla de texto o ambos
+        /// Formato de salida: capa vectorial, tabla de texto o ambos
         #[arg(long, value_enum)]
         format: Option<FormatArg>,
     },
@@ -1558,7 +1558,7 @@ enum Cmd {
         /// Un poste a más de esta distancia de un conductor no es uno de sus apoyos
         #[arg(long, default_value_t = 8.0)]
         pole_reach: f64,
-        /// Formato de salida: shapefile, tabla de texto o ambos
+        /// Formato de salida: capa vectorial, tabla de texto o ambos
         #[arg(long, value_enum)]
         format: Option<FormatArg>,
     },
@@ -1674,7 +1674,7 @@ enum Cmd {
         /// Métricas: altura de corte para la cobertura
         #[arg(long, default_value_t = 2.0)]
         above: f64,
-        /// Formato de la tabla de métricas: shapefile de las regiones, tabla de texto o ambos
+        /// Formato de la tabla de métricas: capa de las regiones, tabla de texto o ambos
         #[arg(long, value_enum)]
         metrics_format: Option<FormatArg>,
         /// Métricas: solo los retornos por encima de esta altura
@@ -1772,7 +1772,7 @@ enum Cmd {
         #[arg(long, default_value_t = 45.0)]
         altitude: f64,
     },
-    /// Curvas de nivel de un MDT o un CHM como shapefile de polilíneas 3D
+    /// Curvas de nivel de un MDT o un CHM como capa de líneas 3D
     Contour {
         /// El MDT o el CHM (GeoTIFF)
         input: PathBuf,
@@ -1895,7 +1895,7 @@ enum Cmd {
         output: Option<PathBuf>,
     },
     /// Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima el volumen de
-    /// cada individuo con la fórmula de Smalian (un shapefile o CSV de árboles, un CSV de trozas y,
+    /// cada individuo con la fórmula de Smalian (una capa o CSV de árboles, un CSV de trozas y,
     /// opcionalmente, nubes por árbol)
     #[command(alias = "cubicar")]
     StemVolume {
@@ -1905,7 +1905,7 @@ enum Cmd {
         /// Tabla de árboles (.gpkg, .shp o .csv); por defecto: <resultados>/<entrada>_volumen.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
-        /// Escribe una tabla de texto además del shapefile
+        /// Escribe una tabla de texto además de la capa
         #[arg(long)]
         csv: bool,
         /// Las z de la nube ya son alturas sobre el suelo
@@ -2684,7 +2684,7 @@ enum Cmd {
         /// Escribe también la profundidad del agua como ráster
         #[arg(long)]
         depth_raster: bool,
-        /// Escribe además un GeoPackage
+        /// Escribe el GeoPackage (el formato por defecto de los polígonos)
         #[arg(long)]
         gpkg: bool,
     },
@@ -2745,7 +2745,7 @@ enum Cmd {
         /// Escribe también el ráster de huecos (identificadores)
         #[arg(long)]
         raster: bool,
-        /// Escribe además un GeoPackage
+        /// Escribe el GeoPackage (el formato por defecto de los polígonos)
         #[arg(long)]
         gpkg: bool,
         /// Ruta base de los resultados; por defecto: <resultados>/<CHM>_huecos.gpkg
@@ -2889,7 +2889,7 @@ enum Cmd {
         output: Option<PathBuf>,
     },
     /// Estadísticas de un ráster (un CHM, un índice, un MDT) dentro de cada polígono. El resultado
-    /// es una capa de polígonos (shapefile) con los atributos propios de los polígonos más un campo
+    /// es una capa de polígonos con los atributos propios de los polígonos más un campo
     /// nuevo por estadístico: count, min, max, mean, sum, stddev, median. Una celda cuenta cuando
     /// su centro está en el polígono
     Zonal {
@@ -3111,7 +3111,7 @@ enum Cmd {
         output: Option<PathBuf>,
     },
     /// Pone altura a una capa: cada vértice toma el valor de un ráster (un MDT) en su posición,
-    /// interpolado entre las cuatro celdas más próximas, y la capa se escribe como shapefile 3D
+    /// interpolado entre las cuatro celdas más próximas, y la capa se escribe en 3D
     Drape {
         /// La capa (puntos, líneas o polígonos), en el sistema del ráster
         input: PathBuf,
@@ -4133,7 +4133,7 @@ enum Cmd {
         /// Con varias nubes puede repetirse, un MDT por hoja: se emparejan por el nombre
         #[arg(long)]
         dtm: Vec<PathBuf>,
-        /// Shapefile de celdas de salida (o .csv si se da uno); por defecto:
+        /// Capa de celdas de salida (o .csv si se da uno); por defecto:
         /// <resultados>/<entrada>_metricas_<celda>m.gpkg
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -4192,7 +4192,7 @@ enum Cmd {
         /// más llena
         #[arg(long, default_value_t = 0.1)]
         cbh_share: f64,
-        /// Formato de salida: shapefile de celdas, tabla de texto o ambos (por defecto: según el
+        /// Formato de salida: capa de celdas, tabla de texto o ambos (por defecto: según el
         /// nombre de la salida)
         #[arg(long, value_enum)]
         format: Option<FormatArg>,

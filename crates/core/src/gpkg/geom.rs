@@ -137,6 +137,20 @@ pub(crate) fn heights(blob: &[u8]) -> Vec<Zm> {
     parse(blob).map_or_else(Vec::new, |r| r.zm)
 }
 
+/// Cada parte de una geometría con la altura de sus vértices (`NaN` cuando no la tiene).
+pub(crate) fn parts_xyz(blob: &[u8]) -> Vec<(GeomKind, Vec<[f64; 3]>)> {
+    let Some(read) = parse(blob) else { return Vec::new() };
+    // la altura se busca por la posición del vértice porque los anillos pueden haberse invertido
+    let z: std::collections::HashMap<[u64; 2], f64> =
+        read.zm.iter().map(|(p, h, _)| ([p[0].to_bits(), p[1].to_bits()], *h)).collect();
+    let height = |p: [f64; 2]| z.get(&[p[0].to_bits(), p[1].to_bits()]).copied().unwrap_or(f64::NAN);
+    read.parts
+        .into_iter()
+        .flat_map(|(kind, parts)| parts.into_iter().map(move |p| (kind, p)))
+        .map(|(kind, p)| (kind, p.into_iter().map(|q| [q[0], q[1], height(q)]).collect()))
+        .collect()
+}
+
 /// La extensión (x mínima, y mínima, x máxima, y máxima); `None` para una geometría vacía.
 pub(crate) fn envelope(blob: &[u8]) -> Option<[f64; 4]> {
     let read = parse(blob)?;

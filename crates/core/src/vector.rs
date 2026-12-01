@@ -1212,8 +1212,29 @@ pub struct Drawing {
     pub has_z: bool,
 }
 
-/// Lee cualquier shapefile para mostrarlo, conservando las elevaciones cuando las tiene.
+/// Lee los vértices de una capa vectorial, conservando las elevaciones cuando las tiene (un
+/// shapefile o un GeoPackage; los demás formatos se leen en planta).
 pub fn read_drawing(path: &Path) -> Result<Drawing> {
+    if let Some((file, table)) = crate::paths::gpkg_table(path) {
+        return crate::gpkg::drawing(&file, Some(&table));
+    }
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if ext == "gpkg" {
+        return crate::gpkg::drawing(path, None);
+    }
+    if ext != "shp" {
+        let v = crate::view::read_vector(path)?;
+        let mut d = Drawing::default();
+        for part in v.features.into_iter().flat_map(|f| f.parts) {
+            let part = part.into_iter().map(|p| [p[0], p[1], f64::NAN]);
+            if v.points {
+                d.points.extend(part);
+            } else {
+                d.lines.push((part.collect(), v.polygons));
+            }
+        }
+        return Ok(d);
+    }
     let mut reader = shapefile::ShapeReader::from_path(path).map_err(shp_open_err(path))?;
     let mut d = Drawing::default();
     for shape in reader.iter_shapes() {

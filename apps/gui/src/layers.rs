@@ -599,6 +599,8 @@ pub struct NewLayerDlg {
     pub fields: Vec<(String, hipso_core::fieldtype::FieldType)>,
     pub new_field: String,
     pub new_type: hipso_core::fieldtype::FieldType,
+    /// El GeoPackage en el que se crea la capa; sin él, el archivo se elige al guardarla.
+    pub file: Option<PathBuf>,
 }
 
 fn alpha(c: [u8; 3], a: f32) -> Color32 {
@@ -975,6 +977,7 @@ impl App {
                 if table.is_none() {
                     self.remove_paths(p);
                 }
+                let mut style_notes: Vec<String> = Vec::new();
                 let n = data.features.len();
                 let kind = if data.points {
                     view::GeomKind::Point
@@ -1004,6 +1007,9 @@ impl App {
                             if let Some(t) = &vl.table {
                                 vl.gpkg_fids = hipso_core::gpkg::fids(p, t, &vl.data).unwrap_or_default();
                                 vl.gpkg_shared = gpkg_path && hipso_core::gpkg::layers(p).is_ok_and(|l| l.len() > 1);
+                                if let Ok(Some(style)) = hipso_core::gpkg::style(p, t) {
+                                    style_notes = crate::style_copy::apply_saved(&mut vl, &style);
+                                }
                             }
                             vl
                         })),
@@ -1016,6 +1022,9 @@ impl App {
                 self.sel_layer = Some(k);
                 self.active = Some(k);
                 self.log(format!("Capa cargada: {} ({n} elementos)", p.display()));
+                for note in style_notes {
+                    self.log(format!("Simbología de «{}»: {note}", p.display()));
+                }
                 let name = p.file_name().map_or(String::new(), |f| f.to_string_lossy().into_owned());
                 let system = layer_crs.map_or("sistema sin declarar".to_string(), hipso_core::crs::name);
                 self.announce(
@@ -1924,6 +1933,10 @@ impl App {
         match c {
             LayerCmd::Select => self.pick_layer(k),
             LayerCmd::Zoom => self.zoom_to_layer(k),
+            LayerCmd::GpkgTables => {
+                let path = self.refs[k].path.clone();
+                self.manage_gpkg(path);
+            }
             LayerCmd::Table => {
                 self.pick_layer(k);
                 self.table_layer = Some(k);
@@ -2067,6 +2080,25 @@ impl App {
                     }
                 });
                 ui.label(egui::RichText::new(format!("{}: {}", d.new_type.name(), d.new_type.help())).size(11.0).weak());
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("GeoPackage");
+                    match &d.file {
+                        Some(p) => ui.label(p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())).on_hover_text(p.display().to_string()),
+                        None => ui.label(egui::RichText::new("se elige al guardar").weak()),
+                    };
+                    if ui.button("Elegir…").on_hover_text("Crear la capa ya dentro de un GeoPackage, nuevo o existente").clicked()
+                        && let Some(mut p) = crate::prefs::dialog().add_filter("GeoPackage", &["gpkg"]).set_file_name("capas.gpkg").save_file()
+                    {
+                        if !has_ext(&p, "gpkg") {
+                            p.as_mut_os_string().push(".gpkg");
+                        }
+                        d.file = Some(p);
+                    }
+                    if d.file.is_some() && ui.button("Quitar").clicked() {
+                        d.file = None;
+                    }
+                });
                 if ui.button("Crear").clicked() {
                     create = true;
                 }
@@ -2101,6 +2133,10 @@ impl App {
             }
             self.nav = Nav::Digitize;
             self.side = Side::Edit;
+            if let Some(file) = &d.file {
+                let table = hipso_core::gpkg::safe_name(d.name.trim());
+                self.write_gpkg_table(k, file.clone(), &table, hipso_core::gpkg::Put::Add);
+            }
             self.log(format!(
                 "Capa «{}» creada: digitaliza sobre la planta.",
                 d.name
@@ -2263,6 +2299,9 @@ impl App {
                 v.saved();
                 r.path = path.clone();
                 r.name = path.file_name().map_or(r.name.clone(), |n| n.to_string_lossy().into_owned());
+                if v.gpkg_shared {
+                    r.name = format!("{} · {table}", r.name);
+                }
                 format!("Capa guardada en la tabla «{table}» de {}", path.display())
             }
             Err(e) => {
@@ -2270,7 +2309,28 @@ impl App {
                 format!("No se pudo guardar la capa: {e}")
             }
         };
+        let saved = msg.starts_with("Capa guardada");
         self.log(msg);
+        // la simbología va con la capa
+        if saved {
+            self.save_gpkg_style(k, false);
+        }
+    }
+
+    /// Guarda la simbología de la capa `k` dentro de su GeoPackage.
+    pub fn save_gpkg_style(&mut self, k: usize, say: bool) {
+        let style = self.style_json(k);
+        let Some(r) = self.refs.get(k) else { return };
+        let RefKind::Vector(v) = &r.kind else { return };
+        let (Some(table), Some(style)) = (v.table.clone(), style) else { return };
+        match hipso_core::gpkg::set_style(&r.path, &table, &style) {
+            Ok(()) => {
+                if say {
+                    self.log(format!("Simbología guardada en la tabla «{table}» de {}", self.refs[k].path.display()));
+                }
+            }
+            Err(e) => self.log(format!("No se pudo guardar la simbología: {e}")),
+        }
     }
 
     /// Escribe la capa en `path`, que pasa a ser su archivo.
@@ -2369,6 +2429,8 @@ pub enum LayerCmd {
     Select,
     Zoom,
     Table,
+    /// La ventana de las tablas de su GeoPackage.
+    GpkgTables,
     Edit,
     Save,
     SaveAs,

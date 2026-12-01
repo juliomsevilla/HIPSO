@@ -219,20 +219,11 @@ pub fn run(job: &VecJob) -> Result<String> {
     let data = vectorize(&g, job)?;
     paths::ensure_parent(&job.output)?;
     let prj = epsg.and_then(crate::vector::prj_for_epsg);
-    let gpkg = job
-        .output
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("gpkg"));
-    if gpkg {
-        crate::gpkg::write(
-            &job.output,
-            &[crate::gpkg::Table {
-                name: "poligonos",
-                data: &data,
-                kind: GeomKind::Polygon,
-                epsg,
-            }],
-        )?;
+    // en un GeoPackage la tabla es la que nombre la salida (o el nombre del archivo) y las demás
+    // no se tocan
+    if let Some(code) = epsg.filter(|_| paths::is_gpkg(&job.output)) {
+        let (file, name) = crate::gpkg::target(&job.output);
+        crate::gpkg::write(&file, &[crate::gpkg::Table { name: &name, data: &data, kind: GeomKind::Polygon, epsg: Some(code) }])?;
     } else {
         crate::vector::write_layer(&job.output, &data, GeomKind::Polygon, prj.as_deref())?;
     }

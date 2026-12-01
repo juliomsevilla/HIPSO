@@ -298,14 +298,15 @@ const NAME_FIELDS: &[&str] = &["treeid", "tree_id", "id", "fid", "nombre", "name
 
 /// Lee regiones de un archivo vectorial para una ejecución de volúmenes.
 pub fn read_regions(path: &Path) -> Result<Vec<Region>> {
-    let name_field = shapefile::dbase::Reader::from_path(path.with_extension("dbf"))
-        .ok()
-        .and_then(|r| {
-            let names: Vec<String> = r.fields().iter().map(|f| f.name().to_string()).collect();
-            NAME_FIELDS
-                .iter()
-                .find_map(|w| names.iter().find(|n| n.eq_ignore_ascii_case(w)).cloned())
-        });
+    // los campos de la capa, sea cual sea su formato; un identificador interno de GeoPackage
+    // (`fid`) no cuenta si hay otro que nombre las filas
+    let names: Vec<String> = crate::vecops::field_list(path)
+        .map(|f| f.into_iter().map(|f| f.name).collect())
+        .unwrap_or_default();
+    let name_field = NAME_FIELDS
+        .iter()
+        .filter(|w| !(crate::paths::is_gpkg(path) && **w == "fid"))
+        .find_map(|w| names.iter().find(|n| n.eq_ignore_ascii_case(w)).cloned());
     let opts = vector::ReadOptions {
         name_field,
         ..Default::default()

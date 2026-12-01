@@ -37,6 +37,7 @@ mod histo;
 mod icons;
 mod layer_tabs;
 mod layers;
+mod gpkg_ui;
 mod identify;
 mod manual;
 mod seltext;
@@ -702,6 +703,8 @@ struct App {
     new_layer: Option<layers::NewLayerDlg>,
     /// Un GeoPackage con varias tablas: cuál de ellas abrir.
     gpkg_pick: Option<(PathBuf, Vec<(String, bool)>)>,
+    /// La ventana de las tablas de un GeoPackage.
+    gpkg_manage: Option<gpkg_ui::Manage>,
     /// Escenas de Gaussian Splatting que se están leyendo, cada una en su hilo.
     splat_loading: Vec<layers::SplatJob>,
     /// La escena cuya ventana está abierta, por su ruta.
@@ -932,6 +935,7 @@ impl Default for App {
             edit_confirm: None,
             new_layer: None,
             gpkg_pick: None,
+            gpkg_manage: None,
             splat_loading: Vec::new(),
             splat_win: None,
             splat_bench: None,
@@ -1324,6 +1328,12 @@ impl App {
                     }
                 }
                 "--rs" => self.rs.open = true,
+                // la ventana de tablas de un GeoPackage
+                "--gpkg-tables" => {
+                    if let Some(p) = it.next() {
+                        self.manage_gpkg(PathBuf::from(p));
+                    }
+                }
                 "--histogram" => self.ed.hist.open = true,
                 "--charts" => self.ch.open = true,
                 "--window-png" => {
@@ -6779,6 +6789,7 @@ impl eframe::App for App {
         self.edit_confirm_window(&ctx);
         self.vecmore_windows(&ctx);
         self.gpkg_window(&ctx);
+        self.gpkg_manage_window(&ctx);
         self.splat_window(&ctx);
         self.web_dialog(&ctx);
         self.sql_window(&ctx);

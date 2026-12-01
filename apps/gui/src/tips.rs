@@ -63,7 +63,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Factor de visión del cielo" => "Fracción de cielo que ve cada celda, de 0 a 1: 1 con el cielo entero a la vista, hacia 0 en un barranco estrecho.",
         "Curva hipsométrica" => "Qué fracción del área de un MDT (o de cada polígono de una capa) queda por encima de cada altura, y la integral hipsométrica. Escribe una tabla CSV.",
         "Métricas de forma" => "Añade a cada polígono su área, perímetro, compacidad, dimensión fractal, ejes del rectángulo mínimo, elongación y radio de giro.",
-        "Poner altura" => "Da altura a cada vértice de una capa con el valor de un ráster (un MDT) y escribe un shapefile 3D.",
+        "Poner altura" => "Da altura a cada vértice de una capa con el valor de un ráster (un MDT) y escribe una capa 3D.",
         "Celdas a puntos" => "Un punto en el centro de cada celda con valor de un ráster, con el valor como atributo.",
         "Celdas a polígonos" => "Un cuadrado por cada celda con valor de un ráster, con el valor como atributo.",
         "Tejados solares" => "Los planos de los tejados de una nube con edificios clasificados y la energía solar que recibe cada uno: pendiente, orientación, superficie real, irradiación y energía eléctrica estimada.",

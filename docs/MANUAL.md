@@ -25,7 +25,7 @@ Los requisitos son Windows 10/11, macOS 12 o superior, o un Linux con X11 o Wayl
 
 El flujo de trabajo normal tiene cuatro momentos, y conviene conocerlos en orden porque cada uno condiciona el siguiente.
 
-El primero es abrir los datos. El icono de la carpeta de la cabecera (Ctrl+O), el botón *Añadir nubes y capas* de *Archivo*, o arrastrar los archivos a la ventana, admiten nubes de puntos, rásteres e imágenes, shapefiles, GeoJSON, GeoPackage y KML/KMZ, varios a la vez, y los añaden a lo que ya está abierto (*Cerrar todo* empieza de nuevo). Cada nube es una hoja. *Recientes*, en *Archivo*, guarda los diez últimos archivos, y todos los diálogos de archivo empiezan en la carpeta del último abierto; el programa lo recuerda entre sesiones en `preferencias.txt`, dentro de la carpeta de configuración del sistema. Lo abierto aparece en el panel *Contenido*, a la izquierda.
+El primero es abrir los datos. El icono de la carpeta de la cabecera (Ctrl+O), el botón *Añadir nubes y capas* de *Archivo*, o arrastrar los archivos a la ventana, admiten nubes de puntos, rásteres e imágenes, GeoPackage, shapefiles, GeoJSON y KML/KMZ, varios a la vez, y los añaden a lo que ya está abierto (*Cerrar todo* empieza de nuevo). Cada nube es una hoja. *Recientes*, en *Archivo*, guarda los diez últimos archivos, y todos los diálogos de archivo empiezan en la carpeta del último abierto; el programa lo recuerda entre sesiones en `preferencias.txt`, dentro de la carpeta de configuración del sistema. Lo abierto aparece en el panel *Contenido*, a la izquierda.
 
 El segundo es revisar. La nube se dibuja en la planta (y, si se elige en *Vista → Visualización → Ventanas*, también en el perfil y en 3D). La rueda del ratón acerca y aleja, el botón central desplaza y *Vista → Visualización → Color* cambia el atributo con el que se colorean los puntos. El apartado 4.4 explica cada botón de la pestaña *Vista*.
 
@@ -135,15 +135,16 @@ Añade archivos a lo abierto, igual que *Abrir* de la cabecera. Al cargar varios
 
 ##### Nueva capa
 
-Crea una capa vacía de puntos, líneas o polígonos, con los campos y los tipos que se le den (texto, entero, decimal, sí/no, fecha o hipervínculo). Se rellena después con *Digitalizar* en el panel *Edición*. Método: apartado 9.1, *Nueva capa*.
+Crea una capa vacía de puntos, líneas o polígonos, con los campos y los tipos que se le den (texto, entero, decimal, sí/no, fecha o hipervínculo). Se rellena después con *Dibujar* en el panel *Edición*. Método: apartado 9.1, *Nueva capa*.
 
 | Control | Qué hace |
 |---|---|
 | Nombre | Nombre de la capa y del archivo. |
 | Tipo | *Puntos*, *Líneas* o *Polígonos*. |
 | Campos de la tabla | Lista de campos con su nombre y su tipo (texto, entero, decimal, sí/no, fecha o hipervínculo); se añaden y se quitan antes de crear la capa. |
+| GeoPackage | Con *Elegir…* la capa nace ya como tabla de un GeoPackage, nuevo o existente; *Quitar* deja la elección para el primer guardado. |
 
-La capa se crea vacía y se rellena con *Digitalizar* en el panel *Edición*. Los tipos de campo se explican en el apartado 9.1, *Tipos de campo*.
+La capa se crea vacía y se rellena con *Dibujar* en el panel *Edición*. Los tipos de campo se explican en el apartado 9.1, *Tipos de campo*.
 
 ##### Servicio web
 
@@ -636,7 +637,7 @@ Encuentra las líneas de vuelo de una nube aérea a partir de los huecos del tie
 | Hueco que separa dos líneas (s) | El tiempo GPS sin puntos a partir del cual se corta una línea (30 s por defecto). |
 | Puntos mínimos de una línea | Un tramo con menos puntos no es una línea (1 000). |
 | Escribir el número de línea en | *ninguna parte*, *ID de fuente* (hasta 65 535) o *dato de usuario* (hasta 255). |
-| Capa de polígonos con el contorno de cada línea | Escribe un shapefile con la huella de cada línea. |
+| Capa de polígonos con el contorno de cada línea | Escribe una capa con la huella de cada línea. |
 | Tabla de las líneas (CSV) | Escribe la tabla con inicio, fin, duración, puntos, caja y ángulo medio de cada línea. |
 
 La orden es `hipso flightlines`.
@@ -751,7 +752,7 @@ La ventana se divide en dos partes, *1 · De dónde salen las unidades de muestr
 |---|---|
 | Archivo vectorial | Usa un archivo: polígonos (se usan tal cual) o puntos con el centro de cada unidad, cuya forma y tamaño se dan abajo. |
 | Generarlas (muestreo) | Las crea el programa, al azar o en malla, y guarda su ubicación como capa vectorial. |
-| AOI dibujadas | Usa los polígonos de las capas vectoriales de polígonos que están visibles (el número entre paréntesis dice cuántos hay), por ejemplo una capa creada con *Nueva capa* y dibujada con *Digitalizar* en el panel *Edición*. |
+| AOI dibujadas | Usa los polígonos de las capas vectoriales de polígonos que están visibles (el número entre paréntesis dice cuántos hay), por ejemplo una capa creada con *Nueva capa* y dibujada con *Dibujar* en el panel *Edición*. |
 | Forma | *Circular* o *Cuadrada / rectangular*. |
 | Campo con el número de unidad de muestreo | Campo que nombra cada unidad. |
 | Campo con el lado X, lado Y, o lado fijo (m) | Cómo se da el tamaño de las unidades cuadradas o rectangulares cuando las regiones son puntos. |
@@ -767,7 +768,7 @@ La ventana se divide en dos partes, *1 · De dónde salen las unidades de muestr
 
 | Control | Qué hace |
 |---|---|
-| Capa vectorial con las unidades de muestreo y sus métricas | Escribe la capa de unidades con sus métricas, en el *Formato de salida* *Vectorial (shapefile)* y/o *CSV*. |
+| Capa vectorial con las unidades de muestreo y sus métricas | Escribe la capa de unidades con sus métricas, en el *Formato de salida* *Vectorial (GeoPackage)* y/o *CSV*. |
 | Nubes recortadas | *ninguna*, *una por unidad de muestreo* o *una con todas*. |
 | Clases, Retornos | Qué puntos se usan (2,5 o ~7,18; F, L, A o números). |
 | Filtros y opciones | Sección plegable con *Clases* y *Retornos* (campos de texto), *Z mín* y *Z máx* (rango de cota de los puntos que se usan) y las opciones siguientes. |
@@ -783,7 +784,7 @@ Métricas de altura y densidad de la vegetación por celda. Método: apartado 7.
 
 | Control | Qué hace |
 |---|---|
-| Formato de salida | *Vectorial (shapefile)* (marcado por defecto) y *CSV*, que se pueden marcar a la vez, o *Ráster multibanda (GeoTIFF)*, que los sustituye: una banda por métrica, para llevarlas a un modelo de aprendizaje automático. |
+| Formato de salida | *Vectorial (GeoPackage)* (marcado por defecto) y *CSV*, que se pueden marcar a la vez, o *Ráster multibanda (GeoTIFF)*, que los sustituye: una banda por métrica, para llevarlas a un modelo de aprendizaje automático. |
 | Celda | Lado de las celdas en las que se calculan las métricas (15 m por defecto). |
 | Altura de corte (cobertura) | Altura a partir de la cual un retorno cuenta para las métricas de cobertura (2 m). |
 | Métricas de intensidad (_intensity) | Escribe además un archivo con las métricas de la intensidad. |
@@ -802,7 +803,7 @@ Relaciona una variable medida en campo (volumen, biomasa, área basimétrica…)
 
 | Control | Qué hace |
 |---|---|
-| Capa o tabla de unidades de muestreo | La capa que da *Extraer muestras* (modo solo métricas, shapefile): un polígono por unidad con sus métricas. Puede estar ya cargada. |
+| Capa o tabla de unidades de muestreo | La capa que da *Extraer muestras* (modo solo métricas): un polígono por unidad con sus métricas. Puede estar ya cargada. |
 | Datos de campo | Excel o CSV con una fila por unidad de muestreo; su nombre debe coincidir con el de la unidad. |
 | Muestra en métricas, en campo | Columnas que nombran la unidad en cada tabla. |
 | Variable a estimar | Columna de la tabla de campo que se estima. |
@@ -831,7 +832,7 @@ La ventana se organiza en cinco pasos.
 |---|---|
 | CHM | El modelo de alturas que se segmenta, con un botón *…* para elegirlo; si la nube no tiene CHM, la ventana avisa de que hay que generarlo antes o elegir uno a mano. Con varias nubes cargadas, se segmenta el de cada una y cada hoja da su resultado. |
 | Individuos (base del nombre) | Nombre de los archivos de salida. |
-| Formato de salida | *Vectorial (shapefile)* y/o *CSV*. |
+| Formato de salida | *Vectorial (GeoPackage)* y/o *CSV*. |
 | 1 · Ventana del suavizado (m, 0 = sin suavizar) | Suaviza el CHM antes de buscar cimas, con *Media*, *Mediana* o *Gauss*. |
 | 2 · Origen | *Buscar en el CHM* (máximos locales) o *Archivo de ápices (x,y)…* (cimas dadas a mano). |
 | Altura mínima | Altura mínima de una cima para contarla como árbol (2 m). |
@@ -840,7 +841,7 @@ La ventana se organiza en cinco pasos.
 | th_seed, th_cr, max_cr | Dalponte: proporción de la altura de la cima y de la altura media de la copa por encima de la cual un píxel se une, y alcance de la copa en píxeles. |
 | max_cr_factor, exclusión | Silva: radio de la copa como proporción de la altura, y proporción de la altura por debajo de la cual se descartan los píxeles. |
 | tolerancia (m), ext (píxeles) | Cuenca: escalón mínimo de altura entre copas y radio de búsqueda de picos. |
-| 4 · Resultados | Marca qué se escribe además de las cimas: *Ráster de copas*, *Polígonos de copa*, *Ápices (shapefile PointZ)*, *GeoPackage* (ápices y copas en un archivo), *Métricas de la nube en cada copa* (más lento, con alturas normalizadas) y *Nube LAS/LAZ con atributo treeID por punto*. |
+| 4 · Resultados | Marca qué se escribe además de las cimas: *Ráster de copas*, *Polígonos de copa*, *Ápices (puntos 3D)*, *GeoPackage: ápices y copas en un solo archivo*, *Métricas de la nube en cada copa* (más lento, con alturas normalizadas) y *Nube LAS/LAZ con atributo treeID por punto*. |
 | Margen hacia las vecinas (m) | Con varias hojas, cada árbol una sola vez: se busca con lo que tienen las vecinas y se deja a la hoja de su cima. |
 | 5 · Inventario de campo | Archivo con X_arbol, Y_arbol, Ht, Muestra, X_Muestra e Y_Muestra, para comprobar la detección; con *Radio de la unidad de muestreo (m)* y *Distancia de emparejado (m)* (una detección coincide con un árbol de campo a esa distancia como máximo). |
 
@@ -864,12 +865,12 @@ Agrupa el modelo de alturas en objetos y los clasifica (OBIA). Método: apartado
 | Peso de la rugosidad | 1 pesa como las demás capas; 0 la deja fuera. |
 | 2 · Rango de valores del CHM | Alternativa a la fusión: un objeto es el conjunto de celdas contiguas del CHM entre dos valores (*Entre*), con *unir en diagonal*. |
 | Objeto mínimo (celdas) | Los objetos menores se unen a un vecino. |
-| 3 · Clasificación | *Solo describir*, *Con reglas* (archivo de texto), *Con muestras (bosque aleatorio)* (shapefile con el campo de la clase) o *Agrupar por similitud* (con *Número de estratos*; el estrato 1 es el más bajo). |
-| Campo de la clase | Campo del shapefile de muestras que nombra la clase. Un objeto cuenta como muestra si los polígonos cubren al menos la mitad de sus celdas. |
+| 3 · Clasificación | *Solo describir*, *Con reglas* (archivo de texto), *Con muestras (bosque aleatorio)* (capa de polígonos con el campo de la clase) o *Agrupar por similitud* (con *Número de estratos*; el estrato 1 es el más bajo). |
+| Campo de la clase | Campo de la capa de muestras que nombra la clase. Un objeto cuenta como muestra si los polígonos cubren al menos la mitad de sus celdas. |
 | 4 · Unir los objetos vecinos de la misma clase en estratos | Estratos homogéneos. *Estrato mínimo (celdas)*: los menores toman la clase de sus vecinos. |
 | Unidades de muestreo a repartir | Reparto de unidades por estrato (asignación de Neyman); 0 no reparte. |
 | Cobertura desde | Altura a partir de la cual una celda cuenta como cubierta vegetal. |
-| Salida | Polígonos (shp), tabla (csv) o GeoPackage (gpkg), con *Simplificar* y la base del nombre. |
+| Salida | *polígonos*, *tabla (csv)* y *objetos y estratos en un solo GeoPackage*, con *Simplificar* y la base del nombre. |
 
 La orden es `hipso obia`.
 
@@ -920,7 +921,7 @@ Encuentra y mide los huecos de un CHM. Método: apartado 7.5, *Huecos del dosel*
 | Área mínima, Área máxima (m²) | Los huecos fuera de este intervalo se descartan (1 y 10 000 por defecto). |
 | Conservar los cortados por el borde | Conserva los huecos que tocan el borde del ráster o una celda sin dato. |
 | Escribir el ráster de huecos | Escribe también el número de hueco de cada celda. |
-| Escribir también GeoPackage | Además del shapefile. |
+| Escribir GeoPackage | Los huecos salen en GeoPackage de todos modos; marcada, la tabla se llama `huecos`. |
 
 La orden es `hipso canopy-gaps`.
 
@@ -950,7 +951,7 @@ Mide los troncos en nubes de escáner terrestre, móvil o fotogramétrico, estim
 | Control | Qué hace |
 |---|---|
 | Secciones plegables | Los parámetros avanzados están en tres secciones que se despliegan con su flecha: *Búsqueda de troncos*, *Secciones y suelo* y *Cepas y bifurcaciones (rebrotes)*. La tabla siguiente indica a qué sección pertenece cada control por el orden en que aparecen. |
-| Formato de salida | *Vectorial (shapefile)* y/o *CSV*. |
+| Formato de salida | *Vectorial (GeoPackage)* y/o *CSV*. |
 | Equipo | *Terrestre estático (vóxel 3 cm)*: escáner sobre trípode, nubes densas y de poco ruido. *Móvil o SLAM (vóxel 5 cm)*: escáner de mano o de mochila, con ruido de varios centímetros. |
 | Altura de la base sobre el suelo (cm) | Donde empieza la primera troza (10 cm). |
 | Diámetro en punta delgada (cm) | Donde termina el fuste comercial (7 cm). |
@@ -974,7 +975,7 @@ Mide los troncos en nubes de escáner terrestre, móvil o fotogramétrico, estim
 | Guardar la nube con troncos (clase 64) y ramas (clase 65) | Para editar: los puntos dentro del círculo medido pasan a la clase 64 y los demás próximos a un tronco a la 65, hasta la *Distancia máxima al eje (m)*. |
 | Guardar también la nube de puntos de cada individuo | Escribe una nube por árbol. |
 
-El resultado son puntos en la base de cada tronco con diámetro a 1,30 m, alturas, volumen, número de trozas, inclinación y calidad (`.shp` o `.csv`), y `<nombre>_trozas.csv` con el detalle de cada troza. La orden es `hipso stem-volume`.
+El resultado son puntos en la base de cada tronco con diámetro a 1,30 m, alturas, volumen, número de trozas, inclinación y calidad (`.gpkg` o `.csv`), y `<nombre>_trozas.csv` con el detalle de cada troza. La orden es `hipso stem-volume`.
 
 #### LiDAR → Infraestructuras
 
@@ -1191,7 +1192,7 @@ Opciones de la ventana (orden `hipso clip-vector`):
 
 ##### Poner altura
 
-Da a cada vértice de una capa de puntos, líneas o polígonos la altura de un ráster (un MDT, por ejemplo) y la escribe como shapefile 3D. Sirve para llevar a 3D tendidos, troncos o parcelas. Método: apartado 9.4, *Poner altura*.
+Da a cada vértice de una capa de puntos, líneas o polígonos la altura de un ráster (un MDT, por ejemplo) y la escribe como una capa en 3D. Sirve para llevar a 3D tendidos, troncos o parcelas. Método: apartado 9.4, *Poner altura*.
 
 Opciones de la ventana (orden `hipso drape`):
 
@@ -1709,7 +1710,6 @@ Convierte un ráster en polígonos con el valor como atributo. Método: apartado
 | Celdas mínimas por polígono | Los polígonos menores se descartan. |
 | Simplificar | En unidades del mapa; 0 sigue las celdas. |
 | Las celdas se tocan también por las esquinas (8 vecinas) | Cuenta también las conexiones diagonales. |
-| Guardar como GeoPackage | Si no, shapefile. |
 
 Los polígonos llevan el valor, el área y las celdas como atributos. La orden es `hipso vectorize`.
 
@@ -1894,7 +1894,7 @@ Opciones de la ventana (orden `hipso solar-roofs`; las del Sol son las de *Radia
 | Pérdidas del sistema (0–1) | `--losses` | 0 a menos de 1 | `0,14` | Cables, inversor y suciedad. |
 | Alcance de la sombra (m) | `--radius` | metros | `150` | Hasta dónde se busca lo que da sombra. |
 
-Escribe un shapefile con un polígono por plano (`area_m2`, `pend_gr`, `orient_gr`, `puntos`, `kwh_m2`, `util_m2` y `kwh_pv`) y, junto a él, `…_kwh.tif` con la irradiación de las celdas de tejado.
+Escribe una capa con un polígono por plano (`area_m2`, `pend_gr`, `orient_gr`, `puntos`, `kwh_m2`, `util_m2` y `kwh_pv`) y, junto a él, `…_kwh.tif` con la irradiación de las celdas de tejado.
 
 ###### Exposición al viento
 
@@ -2039,7 +2039,7 @@ Un clic selecciona la fila y un doble clic hace zoom a ella. Con el ratón encim
 
 | Fila | Opciones del botón derecho |
 |---|---|
-| Capa vectorial | *Zoom a la capa*, *Tabla de atributos*, *Editar esta capa*, *Guardar*, *Guardar como…*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
+| Capa vectorial | *Zoom a la capa*, *Tabla de atributos*, *Tablas del GeoPackage…* (en una capa de GeoPackage), *Editar* o *Parar edición*, *Guardar cambios*, *Guardar como…*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Imagen | *Zoom a la capa*, *Bandas e índices…*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Ráster de una banda | *Zoom a la capa*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Escena de Gaussian Splatting | *Abrir el visor*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
@@ -2047,7 +2047,7 @@ Un clic selecciona la fila y un doble clic hace zoom a ella. Con el ratón encim
 | Una nube | *Zoom a esta tesela*, *Ver solo esta nube*, *Ver en el visor de splats*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Cerrar esta nube*. |
 | Varias capas seleccionadas | *Mostrar*, *Ocultar*, *Zoom a las capas*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo*, *Quitar* y las dos formas de *Pegar simbología*, sobre todas a la vez. |
 
-Un aviso (⚠) delante del nombre indica que la capa o la nube está en otro sistema de coordenadas, y al dejar el ratón encima se dice cuál. Un lápiz (✎) marca la capa que se está editando.
+Un aviso (⚠) delante del nombre indica que la capa o la nube está en otro sistema de coordenadas, y al dejar el ratón encima se dice cuál. Un lápiz (✎) marca la capa que se está editando, y cambia a un tono anaranjado cuando quedan cambios sin guardar.
 
 ##### Copiar y pegar la simbología
 
@@ -2154,9 +2154,9 @@ Debajo del gráfico se ven el número de puntos, el mínimo, el máximo, la medi
 
 Con una capa vectorial el panel tiene cuatro grupos.
 
-*Capa* tiene *Nueva capa*, *Guardar* (con un asterisco si hay cambios sin guardar) y *Guardar como…*.
+*Capa* tiene *Editar* (que pasa a *Parar edición*), *Guardar cambios* (activo cuando hay cambios sin guardar), *Guardar como…* y *Nueva capa*. *Dibujar*, *Vértices*, *Mover* y *Reformar* solo se activan con la capa en edición; cualquier otro cambio (en la tabla de atributos, o en la geometría de los elementos seleccionados) la pone en edición por sí mismo. En *Contenido*, la capa en edición lleva un lápiz.
 
-*Edición* tiene tres herramientas, *Digitalizar* (dibuja elementos nuevos; sobre una capa de polígonos, un trazo además los adosa o los corta), *Vértices* (se arrastra un vértice, el doble clic sobre un lado crea uno nuevo y el botón derecho sobre un vértice lo quita) y *Mover* (se arrastran los elementos seleccionados, o el que está bajo el cursor). El ajuste del cursor se controla con la casilla *Ajuste* y el desplegable *A qué se ajusta* (vértices, extremos de las líneas, intersecciones, puntos medios, centros y bordes, y a qué capas: todas las visibles, solo la activa o las que se marquen), y un marcador con el nombre de a qué se ajusta sigue al cursor. *Forma* cambia lo que se dibuja con *Digitalizar* en capas de líneas y de polígonos: libre, rectángulo, rectángulo girado o círculo. *Reformar*, con *Digitalizar* sobre polígonos, sustituye el tramo más corto del contorno por un trazo que lo cruza dos o más veces (corta una esquina o añade un saliente). *Deshacer* y *Rehacer* recorren las ediciones de la capa.
+*Edición* tiene tres herramientas, *Dibujar* (traza elementos nuevos; sobre una capa de polígonos, un trazo además los adosa o los corta), *Vértices* (se arrastra un vértice, el doble clic sobre un lado crea uno nuevo y el botón derecho sobre un vértice lo quita) y *Mover* (se arrastran los elementos seleccionados, o el que está bajo el cursor). El ajuste del cursor se controla con la casilla *Ajuste* y el desplegable *A qué se ajusta* (vértices, extremos de las líneas, intersecciones, puntos medios, centros y bordes, y a qué capas: todas las visibles, solo la activa o las que se marquen), y un marcador con el nombre de a qué se ajusta sigue al cursor. *Forma* cambia lo que se dibuja con *Dibujar* en capas de líneas y de polígonos: libre, rectángulo, rectángulo girado o círculo. *Reformar*, con *Dibujar* sobre polígonos, sustituye el tramo más corto del contorno por un trazo que lo cruza dos o más veces (corta una esquina o añade un saliente). *Deshacer* y *Rehacer* recorren las ediciones de la capa.
 
 *Selección* tiene *Seleccionar* (por rectángulo), *Seleccionar todo*, *Invertir selección*, *Limpiar selección*, *Seleccionar por localización* (los elementos que intersectan, están dentro de, contienen, tocan o cruzan a los de otra capa) y *Seleccionar por expresión* (una expresión sobre los campos).
 
@@ -2538,7 +2538,7 @@ Además, el mismo clic identifica todas las capas visibles en ese lugar y las li
 
 *TIN* (*Vista → Herramientas → TIN*, tecla T) sustituye los puntos por una superficie triangulada y sombreada de la nube, coloreada con el mismo atributo y la misma rampa que los puntos (*Vista → Visualización → Color*), con la luz fija a 315° y 45°. Mientras está activo, los puntos se ocultan. El engranaje contiguo fija con qué puntos se construye el TIN: *suelo* (solo la clase 2, para ver el terreno) o *todas las clases* (para ver el dosel y los edificios). Se calcula sobre una rejilla de hasta 1400 píxeles de lado y se rehace cuando cambian la nube, las clases o los colores. 
 
-*Curvas de nivel* (*Vista → Herramientas → Curvas de nivel*) dibuja las curvas de esa misma superficie, con la *Equidistancia* (de 0,1 a 500 m, 5 por defecto) que se fija en el engranaje del TIN. Se pueden usar solas o sobre el TIN. Son solo una ayuda visual en pantalla: para escribir las curvas de nivel de un MDT o un CHM como shapefile de polilíneas 3D, la herramienta es `hipso contour`, y para un PNG de sombreado, `hipso hillshade`.
+*Curvas de nivel* (*Vista → Herramientas → Curvas de nivel*) dibuja las curvas de esa misma superficie, con la *Equidistancia* (de 0,1 a 500 m, 5 por defecto) que se fija en el engranaje del TIN. Se pueden usar solas o sobre el TIN. Son solo una ayuda visual en pantalla: para escribir las curvas de nivel de un MDT o un CHM como capa de líneas 3D, la herramienta es `hipso contour`, y para un PNG de sombreado, `hipso hillshade`.
 
 ### Perfil
 
@@ -3112,7 +3112,7 @@ La herramienta sirve cuando el ID de fuente no separa las pasadas, y también pa
 
 La nube necesita tiempo GPS (formatos de punto 1 y 3 en adelante), y los puntos con tiempo 0 no pertenecen a ninguna línea. Si el tiempo es el de la semana (no ajustado) y el vuelo cruza el domingo a medianoche, el tiempo salta hacia atrás. El informe lo avisa y no lo corrige, de modo que las líneas posteriores pueden salir mal cortadas.
 
-El resultado es una tabla CSV (`…_lineas_de_vuelo.csv`) con, por línea, `Linea`, `T_inicio`, `T_fin`, `Duracion_s`, `Puntos`, la caja (`X_min`, `Y_min`, `X_max`, `Y_max`) y `Angulo_medio` de barrido, y una capa de polígonos con el contorno de cada línea (`…_lineas_de_vuelo.shp`, con los campos `linea`, `t_inicio`, `t_fin`, `duracion`, `puntos` y `angulo`). Si se pide, se escriben además copias de las nubes (`…_lineas.laz`) con el número de línea en el ID de fuente (hasta 65 535) o en el dato de usuario (hasta 255).
+El resultado es una tabla CSV (`…_lineas_de_vuelo.csv`) con, por línea, `Linea`, `T_inicio`, `T_fin`, `Duracion_s`, `Puntos`, la caja (`X_min`, `Y_min`, `X_max`, `Y_max`) y `Angulo_medio` de barrido, y una capa de polígonos con el contorno de cada línea (`…_lineas_de_vuelo.gpkg`, con los campos `linea`, `t_inicio`, `t_fin`, `duracion`, `puntos` y `angulo`). Si se pide, se escriben además copias de las nubes (`…_lineas.laz`) con el número de línea en el ID de fuente (hasta 65 535) o en el dato de usuario (hasta 255).
 
 La nube se lee dos veces, una para encontrar los tramos y otra para saber a cuál pertenece cada punto, y la memoria sigue al tiempo registrado (un número por décima de segundo) y no al número de puntos. En la línea de comandos: `hipso flightlines nube.laz --gap 30 --assign source-id`.
 
@@ -3166,7 +3166,7 @@ El ponderado por distancia (IDW) toma en cada celda la media de los 8 puntos de 
 
 La media por celda calcula la media de las elevaciones de los puntos de suelo de cada celda, en una sola pasada y sin cargar la nube. Es la más rápida y la que menos memoria usa, pero deja huecos donde no hay puntos (se rellenan al final), de modo que solo conviene para comprobaciones rápidas o nubes inmensas en un equipo justo de memoria.
 
-Las líneas de rotura (con TIN o IDW) son un shapefile de líneas o polígonos que el MDT debe seguir en lugar de redondear: bordes de camino, taludes, cunetas, orillas. Cada línea se densifica a vértices separados media celda, que entran en la triangulación con los puntos de suelo, y los puntos de suelo pegados a la línea se apartan, así que los triángulos siguen la línea en vez de cruzarla. Las líneas con cotas (PolylineZ, PolygonZ) fijan la altura y son líneas duras, como las de un levantamiento topográfico. Las líneas sin cotas (un cauce o una cuneta dibujados sobre la ortofoto) toman en cada vértice el punto de suelo más bajo a menos de una celda, lo que hunde el cauce en el modelo; donde bajo las copas no hay suelo tan cerca, ese punto puede quedar algo más alto que la superficie que daba la triangulación sola. Contrastado en una hoja PNOA, una línea 3D deja el MDT exactamente a su altura y no cambia ninguna celda a más de 3 m de ella. En la línea de comandos: `hipso dtm nube.laz --breaklines lineas.shp`.
+Las líneas de rotura (con TIN o IDW) son una capa de líneas o polígonos que el MDT debe seguir en lugar de redondear: bordes de camino, taludes, cunetas, orillas. Cada línea se densifica a vértices separados media celda, que entran en la triangulación con los puntos de suelo, y los puntos de suelo pegados a la línea se apartan, así que los triángulos siguen la línea en vez de cruzarla. Las líneas con cotas (en un GeoPackage o en un shapefile 3D) fijan la altura y son líneas duras, como las de un levantamiento topográfico. Las líneas sin cotas (un cauce o una cuneta dibujados sobre la ortofoto) toman en cada vértice el punto de suelo más bajo a menos de una celda, lo que hunde el cauce en el modelo; donde bajo las copas no hay suelo tan cerca, ese punto puede quedar algo más alto que la superficie que daba la triangulación sola. Contrastado en una hoja PNOA, una línea 3D deja el MDT exactamente a su altura y no cambia ninguna celda a más de 3 m de ella. En la línea de comandos: `hipso dtm nube.laz --breaklines lineas.gpkg`.
 
 #### MDS / CHM
 
@@ -3190,7 +3190,7 @@ Como recomendación, una celda de 1 m para el MDT en terreno con vegetación con
 
 #### Cambio de la cubierta vegetal
 
-Compara los modelos de alturas (CHM) de dos fechas que coinciden celda a celda (si no coinciden, se igualan antes con *Ráster → Igualar rásteres*) y produce cuatro resultados. El primero es la diferencia de alturas (GeoTIFF) y un ráster de clases por celda: 1 estable, 2 crece, 3 baja, 4 pierde la cubierta (era cubierta vegetal y deja de serlo) y 5 gana cubierta. Un cambio de altura menor que el cambio mínimo (1 m por defecto) se considera ruido, y la cubierta empieza a una altura que se elige (2 m por defecto). El segundo son las perturbaciones: manchas conexas de pérdida de cubierta de al menos un tamaño mínimo (10 celdas por defecto), como polígonos (con sus alturas antes y después) y como tabla. El tercero es el resumen por unidad de gestión, si se da un archivo de polígonos (shapefile o GeoJSON): superficie, cobertura de la vegetación en cada fecha, cambio medio de altura y hectáreas que crecen, bajan, pierden o ganan cubierta. El cuarto, opcional, es el crecimiento de cada individuo: se detectan las cimas en las dos fechas con la ventana variable de la segmentación de árboles y se emparejan por distancia (el par más próximo primero, hasta una distancia máxima), y se obtiene la tabla de crecimiento (por año si se indican los años) y el recuento de árboles perdidos y nuevos.
+Compara los modelos de alturas (CHM) de dos fechas que coinciden celda a celda (si no coinciden, se igualan antes con *Ráster → Igualar rásteres*) y produce cuatro resultados. El primero es la diferencia de alturas (GeoTIFF) y un ráster de clases por celda: 1 estable, 2 crece, 3 baja, 4 pierde la cubierta (era cubierta vegetal y deja de serlo) y 5 gana cubierta. Un cambio de altura menor que el cambio mínimo (1 m por defecto) se considera ruido, y la cubierta empieza a una altura que se elige (2 m por defecto). El segundo son las perturbaciones: manchas conexas de pérdida de cubierta de al menos un tamaño mínimo (10 celdas por defecto), como polígonos (con sus alturas antes y después) y como tabla. El tercero es el resumen por unidad de gestión, si se da una capa de polígonos (GeoPackage, shapefile o GeoJSON): superficie, cobertura de la vegetación en cada fecha, cambio medio de altura y hectáreas que crecen, bajan, pierden o ganan cubierta. El cuarto, opcional, es el crecimiento de cada individuo: se detectan las cimas en las dos fechas con la ventana variable de la segmentación de árboles y se emparejan por distancia (el par más próximo primero, hasta una distancia máxima), y se obtiene la tabla de crecimiento (por año si se indican los años) y el recuento de árboles perdidos y nuevos.
 
 Si se indican los años entre fechas, los resultados incluyen la tasa anual. Los límites son estos. La diferencia de dos modelos solo vale lo que valga su acuerdo vertical, y un MDT distinto, o con error de decímetros entre fechas, desplaza todas las celdas; el informe mide ese acuerdo (la mediana de la diferencia donde las dos fechas son suelo) y avisa si es comparable al cambio mínimo. Con solo LiDAR no se distingue una corta de un incendio o un viento, porque se mide la pérdida de altura y de cubierta vegetal, no su causa. Y el emparejado de árboles falla donde las copas se juntan (varias cimas por copa) o donde cambia la ventana de cimas entre fechas.
 
@@ -3218,7 +3218,7 @@ La herramienta cuadricula la nube en celdas (15 m por defecto; la rejilla está 
 
 Estas métricas son las variables explicativas del enfoque por área (*area-based approach*, Næsset, 2002): percentiles de altura, cobertura de la vegetación y momentos, con los que se modelan volumen, área basimétrica, biomasa o altura dominante a partir de unidades de muestreo de campo (White et al., 2013). Su ventaja es la robustez, porque no dependen de detectar árboles, y la rapidez, que permite cubrir territorios enormes. Son las mismas métricas que da FUSION (McGaughey) y coinciden con sus columnas, y los momentos L siguen a Hosking (1990). Sus límites son tres: dependen de la densidad de puntos y del tamaño de la celda (que debe ser el de la unidad de muestreo de campo), de la fecha del vuelo y de un buen MDT, y en celdas con agua, edificios o pocos puntos no son fiables.
 
-Las opciones son el *límite de altura* de cobertura (2 m), la *intensidad* (los mismos estadísticos aplicados a la intensidad), los *estratos* (estadísticos por franjas de altura: por defecto hasta 0,15, 1,37, 5, 10, 20 y 30 m) y la *memoria* máxima, porque se procesa por bandas de filas que caben en ella y la nube se lee una vez por banda. Además de la capa vectorial y la tabla CSV, las métricas se pueden escribir como un ráster multibanda (`--raster`): una banda por métrica, con su nombre como descripción de la banda, para integrarlas en modelos de aprendizaje automático sin pasar por una tabla. Hay un ráster por grupo de métricas, como hay un shapefile por grupo.
+Las opciones son el *límite de altura* de cobertura (2 m), la *intensidad* (los mismos estadísticos aplicados a la intensidad), los *estratos* (estadísticos por franjas de altura: por defecto hasta 0,15, 1,37, 5, 10, 20 y 30 m) y la *memoria* máxima, porque se procesa por bandas de filas que caben en ella y la nube se lee una vez por banda. Además de la capa vectorial y la tabla CSV, las métricas se pueden escribir como un ráster multibanda (`--raster`): una banda por métrica, con su nombre como descripción de la banda, para integrarlas en modelos de aprendizaje automático sin pasar por una tabla. Hay un ráster por grupo de métricas, como hay una capa por grupo.
 
 ##### Qué es cada métrica
 
@@ -3254,9 +3254,9 @@ En la tabla, `h` son las alturas de los puntos de la celda y `n` su número.
 
 La metodología es la de los estadísticos de altura habituales en inventario con LiDAR (percentiles, cobertura, momentos), que son las variables que se usan en los modelos de volumen, biomasa o altura dominante.
 
-##### Nombres de los campos del shapefile
+##### Nombres de los campos
 
-El formato dBASE de un shapefile limita los nombres a 10 caracteres, y por eso se abrevian. El CSV conserva los nombres largos, y junto al shapefile se escribe `<nombre>_campos.txt` con la correspondencia exacta de esa ejecución. Las abreviaturas son las de la tabla siguiente, con límite de cobertura de 2 m (el número cambia con el límite elegido).
+En un GeoPackage las columnas llevan los nombres largos de las métricas, los mismos del CSV, y no hace falta ningún archivo de correspondencias. El formato dBASE de un shapefile, en cambio, limita los nombres a 10 caracteres, y por eso, cuando la salida se pide en ese formato, se abrevian y junto a él se escribe `<nombre>_campos.txt` con la correspondencia exacta de esa ejecución. Las abreviaturas son las de la tabla siguiente, con límite de cobertura de 2 m (el número cambia con el límite elegido).
 
 | Campo del shapefile | Columna del CSV (métrica) |
 |---|---|
@@ -3335,7 +3335,7 @@ El formato dBASE de un shapefile limita los nombres a 10 caracteres, y por eso s
 
 Con *intensidad*, los campos de `TRN` a `ECmMn` salen con `I` en lugar de `E` (por ejemplo `IMn`, `IP95`, `ISd`), y la columna del CSV empieza por `Int` en lugar de `Elev`.
 
-Las columnas de estratos se llaman `ES<n><estadístico>` (altura, *Elev*) e `IS<n><estadístico>` (intensidad), donde `<n>` es el número del estrato (0 es el primero, el de menor altura) y el estadístico va abreviado (`TRN` recuento de puntos, `Rpro` proporción sobre el total de la celda, `Min`, `Max`, `Mn` media, `Mo` moda, `Med` mediana, `Sd` desviación, `Cv` coeficiente de variación, `Skw` asimetría, `Kur` curtosis; por ejemplo `ES0Mn` es la media de las alturas del primer estrato). El `_campos.txt` dice qué franja es cada número.
+Las columnas de estratos se llaman `ES<n><estadístico>` (altura, *Elev*) e `IS<n><estadístico>` (intensidad), donde `<n>` es el número del estrato (0 es el primero, el de menor altura) y el estadístico va abreviado (`TRN` recuento de puntos, `Rpro` proporción sobre el total de la celda, `Min`, `Max`, `Mn` media, `Mo` moda, `Med` mediana, `Sd` desviación, `Cv` coeficiente de variación, `Skw` asimetría, `Kur` curtosis; por ejemplo `ES0Mn` es la media de las alturas del primer estrato). En el shapefile, el `_campos.txt` dice qué franja es cada número.
 
 ##### Métricas de estructura
 
@@ -3349,7 +3349,7 @@ Relaciona una variable medida en campo (volumen, área basimétrica, biomasa, n�
 
 ##### Qué necesita
 
-Las métricas de las unidades de muestreo son la capa de unidades de muestreo que da *Extraer muestras* (modo solo métricas, formato shapefile), con un polígono por unidad de muestreo y sus métricas; puede ser una capa ya cargada (*De las capas cargadas*) o un archivo, y también vale la tabla de texto (.csv) de esa misma herramienta. Los datos de campo son un Excel (.xlsx), .csv o .txt con una fila por unidad de muestreo y una columna con el mismo nombre de unidad de muestreo que la tabla de métricas (`1`, `1.0` y `001` cuentan como la misma). Si en lugar de eso se dispone de la lista de árboles, hay que sumarla o promediarla antes por unidad de muestreo, porque la herramienta se niega si una unidad de muestreo sale en varias filas. La variable a estimar es una columna de la tabla de campo. El mapa es opcional y se hace con las tablas de texto de *Métricas por celda* (una por hoja), calculadas con las mismas opciones que las unidades de muestreo.
+Las métricas de las unidades de muestreo son la capa de unidades de muestreo que da *Extraer muestras* (modo solo métricas), con un polígono por unidad de muestreo y sus métricas; puede ser una capa ya cargada (*De las capas cargadas*) o un archivo, y también vale la tabla de texto (.csv) de esa misma herramienta. Los datos de campo son un Excel (.xlsx), .csv o .txt con una fila por unidad de muestreo y una columna con el mismo nombre de unidad de muestreo que la tabla de métricas (`1`, `1.0` y `001` cuentan como la misma). Si en lugar de eso se dispone de la lista de árboles, hay que sumarla o promediarla antes por unidad de muestreo, porque la herramienta se niega si una unidad de muestreo sale en varias filas. La variable a estimar es una columna de la tabla de campo. El mapa es opcional y se hace con las tablas de texto de *Métricas por celda* (una por hoja), calculadas con las mismas opciones que las unidades de muestreo.
 
 ##### Análisis previo y variables del modelo
 
@@ -3395,7 +3395,7 @@ Conviene saber que todos se deducen de que la segmentación trabaja sobre el CHM
 
 ##### Enlace con los volúmenes
 
-Los árboles, las cimas y las copas comparten el número `id` (campo `TREEID` en los shapefiles). Para el volumen de cada copa se usa el shapefile de copas como zonas de *Volumen sobre MDT* (apartado 8.3), y la tabla de volúmenes lleva ese mismo `TREEID`, por el que se une a la de árboles. Un árbol sin polígono de copa (por tener menos de tres celdas) no aparece en el shapefile de copas, pero sí en la tabla de árboles.
+Los árboles, las cimas y las copas comparten el número `id` (campo `TREEID` en las capas). Para el volumen de cada copa se usa la capa de copas como zonas de *Volumen sobre MDT* (apartado 8.3), y la tabla de volúmenes lleva ese mismo `TREEID`, por el que se une a la de árboles. Un árbol sin polígono de copa (por tener menos de tres celdas) no aparece en la capa de copas, pero sí en la tabla de árboles.
 
 #### Segmentar con puntos
 
@@ -3417,7 +3417,7 @@ Con los puntos de cada árbol (el atributo `treeID`), se miden por árbol:
 - La **superficie y el radio de la copa**: el área de la envolvente convexa en planta de los puntos de la copa, y el radio del círculo de esa área.
 - El **volumen de la copa** de dos maneras: el de la envolvente convexa, y el de la forma alfa tridimensional (Edelsbrunner y Mücke, 1994), que sigue el contorno real de la copa y deja fuera los huecos entre ramas. También se da la superficie de la forma alfa. La forma alfa suma los tetraedros de la triangulación de Delaunay en 3D (Bowyer, 1981; Watson, 1981) cuya esfera circunscrita tiene un radio menor que el radio alfa (2 m por defecto): un radio pequeño sigue de cerca el contorno y uno muy grande es la envolvente convexa. El radio adecuado depende de la densidad: debe ser mayor que la separación entre puntos, o la copa se rompe en islas.
 
-Para que el cálculo sea rápido, una copa de más de 2 500 puntos se reduce a un punto por vóxel antes de triangularla, lo que acorta algo la envolvente. Los árboles con menos de 20 puntos no se miden. Los puntos de todos los árboles se guardan en memoria mientras se leen (24 bytes por punto de árbol), así que una zona muy grande se divide en hojas. Se escriben una tabla (`…_metricas_arboles.csv`) y la capa de cimas con las mismas columnas. En la línea de comandos: `hipso tree-metrics nube_con_treeid.laz --dtm mdt.tif --alpha 2`. La tabla incluye el DAP (diámetro a 1,3 m): se ajusta un círculo por mínimos cuadrados a los puntos del árbol entre 1,2 y 1,4 m de altura, quitando los que se alejan de él, y solo se da si hay al menos 12 puntos, el radio queda entre 2 y 60 cm y los puntos rodean el tronco (ningún hueco de más de 200°); si no, la casilla queda vacía (en el shapefile, 0). En una nube aérea casi nunca hay DAP. Con `--dim` se indica otro atributo adicional que numere los individuos, por ejemplo el de un segmentador externo; por defecto es `treeID`.
+Para que el cálculo sea rápido, una copa de más de 2 500 puntos se reduce a un punto por vóxel antes de triangularla, lo que acorta algo la envolvente. Los árboles con menos de 20 puntos no se miden. Los puntos de todos los árboles se guardan en memoria mientras se leen (24 bytes por punto de árbol), así que una zona muy grande se divide en hojas. Se escriben una tabla (`…_metricas_arboles.csv`) y la capa de cimas con las mismas columnas. En la línea de comandos: `hipso tree-metrics nube_con_treeid.laz --dtm mdt.tif --alpha 2`. La tabla incluye el DAP (diámetro a 1,3 m): se ajusta un círculo por mínimos cuadrados a los puntos del árbol entre 1,2 y 1,4 m de altura, quitando los que se alejan de él, y solo se da si hay al menos 12 puntos, el radio queda entre 2 y 60 cm y los puntos rodean el tronco (ningún hueco de más de 200°); si no, la casilla queda vacía (en un shapefile, 0). En una nube aérea casi nunca hay DAP. Con `--dim` se indica otro atributo adicional que numere los individuos, por ejemplo el de un segmentador externo; por defecto es `treeID`.
 
 #### Análisis por objetos
 
@@ -3429,7 +3429,7 @@ Los objetos se obtienen con dos métodos. La fusión de regiones (Baatz y Schäp
 
 Los atributos de cada objeto son `area`, `perimetro`, `compacidad` (4π·área/perímetro²: un cuadrado vale 0,79), `alargamiento` (0 redondo, cerca de 1 una línea), el centroide `x`/`y` y, para cada capa, su `_media`, `_desv`, `_min` y `_max`.
 
-La clasificación admite tres vías. Las reglas se escriben en un archivo de texto, una por línea (`vegetacion_arborea: chm_media >= 5 and area < 400`); vale la primera regla que cumple un objeto, y un objeto con un valor vacío no cumple condiciones sobre él. Agrupar por similitud no necesita reglas ni muestras: se indica cuántos estratos se quieren y los objetos se agrupan con k-means (Lloyd, 1982; arranque de Arthur y Vassilvitskii, 2007) a partir de la media de cada capa, el percentil 95 de la altura y la cobertura de la vegetación, estandarizados y con más peso para los objetos grandes; el estrato 1 es el más bajo, y con una semilla fija el resultado se repite. Las muestras son un shapefile de polígonos con un campo que nombra la clase (se crea con *Vectorial → Nueva capa* de polígonos), y un bosque aleatorio (Breiman, 2001; 100 árboles por defecto) aprende de los objetos que las muestras cubren (al menos la mitad de sus celdas). La exactitud se mide con los objetos que cada árbol no vio durante el entrenamiento, y se da la exactitud global, el índice kappa (Congalton, 1991), la precisión del usuario y del productor de cada clase y los atributos que más pesan. También aquí, con semilla fija, el resultado se repite.
+La clasificación admite tres vías. Las reglas se escriben en un archivo de texto, una por línea (`vegetacion_arborea: chm_media >= 5 and area < 400`); vale la primera regla que cumple un objeto, y un objeto con un valor vacío no cumple condiciones sobre él. Agrupar por similitud no necesita reglas ni muestras: se indica cuántos estratos se quieren y los objetos se agrupan con k-means (Lloyd, 1982; arranque de Arthur y Vassilvitskii, 2007) a partir de la media de cada capa, el percentil 95 de la altura y la cobertura de la vegetación, estandarizados y con más peso para los objetos grandes; el estrato 1 es el más bajo, y con una semilla fija el resultado se repite. Las muestras son una capa de polígonos con un campo que nombra la clase (se crea con *Vectorial → Nueva capa* de polígonos), y un bosque aleatorio (Breiman, 2001; 100 árboles por defecto) aprende de los objetos que las muestras cubren (al menos la mitad de sus celdas). La exactitud se mide con los objetos que cada árbol no vio durante el entrenamiento, y se da la exactitud global, el índice kappa (Congalton, 1991), la precisión del usuario y del productor de cada clase y los atributos que más pesan. También aquí, con semilla fija, el resultado se repite.
 
 Los estratos homogéneos son opcionales y necesitan una clasificación. Los objetos vecinos de la misma clase se unen en un solo polígono, y las áreas menores que el *estrato mínimo* toman la clase del vecino con el que más lindan (las que no tienen vecino grande se quedan como están). Se obtiene el polígono de cada estrato, un ráster de estratos y una tabla resumen con, por clase, el número de áreas, la superficie en hectáreas, la media y la desviación del CHM y el coeficiente de variación (cuanto menor, más homogéneo). Si se indica un número de unidades de muestreo, se reparten entre los estratos por asignación de Neyman (1934): más unidades de muestreo a los estratos grandes y variables, con un mínimo de dos por estrato cuando alcanzan. La cobertura (`cobertura`, en %) es la proporción de celdas del objeto cuyo CHM llega a la altura indicada (2 m por defecto), y también se calculan `<capa>_p50` y `<capa>_p95` del CHM.
 
@@ -3447,7 +3447,7 @@ Un hueco es una mancha conectada (por las aristas de las celdas) en la que el CH
 
 Un hueco que toca el borde del ráster o una celda sin dato está cortado, y su tamaño real no se conoce. Se deja fuera salvo que se marque *Conservar los cortados por el borde*. Las celdas sin dato nunca cuentan como hueco. El resumen da la fracción del terreno con dato que son huecos y, aparte, la que son celdas bajas de cualquier tamaño (que incluye los claros grandes y las manchas menores que el área mínima), y los huecos por hectárea.
 
-La altura que define el hueco depende del bosque: 2 m para ver los claros de un monte alto, 5 o 10 m en una masa joven o en una selva. Se guardan los polígonos (`…_huecos.shp`, y un GeoPackage si se pide), la tabla y, si se pide, el ráster con el número de cada hueco. En la línea de comandos: `hipso canopy-gaps chm.tif --height 5 --min-area 10`.
+La altura que define el hueco depende del bosque: 2 m para ver los claros de un monte alto, 5 o 10 m en una masa joven o en una selva. Se guardan los polígonos (`…_huecos.gpkg`), la tabla y, si se pide, el ráster con el número de cada hueco. En la línea de comandos: `hipso canopy-gaps chm.tif --height 5 --min-area 10`.
 
 #### Métricas de vóxeles
 
@@ -3499,7 +3499,7 @@ Por defecto cada punto va al tronco cuyo eje queda más cerca. Con `--crowns` (c
 
 En un árbol bien medido de la nube de prueba el resultado es limpio, con el tronco entero en la clase 64 y la copa en la 65. Pero la clasificación es tan buena como la medición: donde el tronco no se midió (los pinos más altos de esa misma nube, por ejemplo) el tronco sale como rama, y un tronco que el análisis no detectó, si está cerca de otro árbol, también. El análisis completo de esa nube, con la clasificación, tarda unos 30 s. Por su tamaño, `…_troncos.laz` no se abre solo al terminar (se abre con *Abrir*). Una vez abierto, editar un árbol es ocultar la clase 64, rodear las ramas con el lazo en 3D y eliminarlas.
 
-El resultado consta de tres archivos. Un shapefile (y/o CSV) con un punto en la base de cada árbol lleva `DIAM_130_CM`, `ALT_TOT`, `ALT_LIBRE_RAMAS` (altura hasta la punta delgada), `VOL_M3`, `NTROZAS`, `D_BASE_CM`, `D_TOP_CM`, `AB_M2` (área basimétrica), `INCLIN`, `PUNTOS`, `CALIDAD`, `AVISOS`, `Date`, `CEPA` (número de cepa), `BROTES` (número de árboles de esa cepa; 1 si va solo) y `H_BIF` (altura de la bifurcación, solo en árboles bifurcados). El archivo `…_trozas.csv` recoge cada troza de cada árbol, con alturas, diámetros, longitud y volumen, donde `RAMA` es 0 para el tronco y 1, 2… para cada rama de un árbol bifurcado. Si se marca *Guardar también la nube de cada árbol*, se crea una carpeta `…_arboles` con un archivo por árbol, y cada punto va al eje de tronco más cercano dentro de la distancia indicada. Los árboles se escriben por tandas de 150, con una lectura de la nube por tanda, porque el sistema limita los archivos abiertos a la vez (256 por defecto en macOS) y los 471 de la nube de prueba lo superaban.
+El resultado consta de tres archivos. Una capa (y/o un CSV) con un punto en la base de cada árbol lleva `DIAM_130_CM`, `ALT_TOT`, `ALT_LIBRE_RAMAS` (altura hasta la punta delgada), `VOL_M3`, `NTROZAS`, `D_BASE_CM`, `D_TOP_CM`, `AB_M2` (área basimétrica), `INCLIN`, `PUNTOS`, `CALIDAD`, `AVISOS`, `Date`, `CEPA` (número de cepa), `BROTES` (número de árboles de esa cepa; 1 si va solo) y `H_BIF` (altura de la bifurcación, solo en árboles bifurcados). El archivo `…_trozas.csv` recoge cada troza de cada árbol, con alturas, diámetros, longitud y volumen, donde `RAMA` es 0 para el tronco y 1, 2… para cada rama de un árbol bifurcado. Si se marca *Guardar también la nube de cada árbol*, se crea una carpeta `…_arboles` con un archivo por árbol, y cada punto va al eje de tronco más cercano dentro de la distancia indicada. Los árboles se escriben por tandas de 150, con una lectura de la nube por tanda, porque el sistema limita los archivos abiertos a la vez (256 por defecto en macOS) y los 471 de la nube de prueba lo superaban.
 
 Con esto se cierra el capítulo de procesos. El hilo común de todas las herramientas es el mismo: leer la nube como un flujo, producir un archivo nuevo junto al original y dejar en el informe la cifra que permite juzgar si el resultado es fiable.
 
@@ -3566,7 +3566,7 @@ Funciona tanto en nubes de puntos (LAS y LAZ) como en rásteres y capas vectoria
 
 El **destino** puede darse de tres maneras: un *código EPSG*; el *sistema de un ráster* de referencia (se toma su EPSG, y los archivos conservan su extensión); o las *celdas de un ráster* de referencia, en cuyo caso los rásteres toman también su extensión, su origen y su celda y coinciden con él celda a celda (las nubes solo toman su sistema). Para los rásteres hay además el mismo *remuestreo* que en *Igualar rásteres*, con su ayuda, y la *celda del resultado*, que por defecto es la del original (o su equivalente en el sistema nuevo si las unidades cambian). La reproyección de rásteres es una sola pasada por franjas, que no depende del tamaño del ráster.
 
-También reproyecta **capas vectoriales** (shapefile, GeoPackage, GeoJSON y KML): se transforman todos los vértices de cada elemento, se conservan los atributos y se escribe la capa en el mismo formato, y su sistema nuevo escrito. El destino puede ser WGS 84, ETRS89, ED50, Web Mercator (3857) o una zona UTM de ETRS89, WGS 84 o ED50; con otro, la herramienta lo dice y no escribe nada. Un KML solo puede estar en 4326. Si la capa no declara su sistema, hay que dar el de origen (`--from`).
+También reproyecta **capas vectoriales** (GeoPackage, shapefile, GeoJSON y KML): se transforman todos los vértices de cada elemento, se conservan los atributos y se escribe la capa en el mismo formato, y su sistema nuevo escrito. El destino puede ser WGS 84, ETRS89, ED50, Web Mercator (3857) o una zona UTM de ETRS89, WGS 84 o ED50; con otro, la herramienta lo dice y no escribe nada. Un KML solo puede estar en 4326. Si la capa no declara su sistema, hay que dar el de origen (`--from`).
 
 La herramienta es estricta por defecto. Una transformación puede no hacerse con la mejor operación por tres motivos: no existe ajuste de datum entre los dos sistemas (solo se mueven las proyecciones), no hay modelo de geoide que cubra el punto (la altura se queda sin corregir) o la mejor operación necesita una rejilla que falta o que no cubre el punto, y se usa una menos precisa. Cada uno puede suponer metros de error, y por eso se rechaza con un error explícito, que dice cuál ha sido, en lugar de entregar un valor que parezca bueno. Las dos casillas finales de la ventana (en la línea de comandos, `--allow-ballpark` y `--allow-fallback`, o las variables `HIPSO_ALLOW_BALLPARK=YES` y `HIPSO_ONLY_BEST=NO`) aceptan las aproximaciones, y entonces el informe cuenta cuántos puntos pasaron por cada una. Las rejillas de España (ED50 a ETRS89 y los geoides EGM08-REDNAP de la Península y Canarias) van dentro del programa; las demás se buscan en la carpeta `HIPSO_GRID_DIR`, en `PROJ_DATA` y en `PROJ_LIB`, y con `HIPSO_NETWORK=ON` se descargan bajo demanda a la caché del usuario.
 
@@ -3586,7 +3586,7 @@ La expresión se compila una vez y se evalúa por franjas de filas en paralelo, 
 
 #### Cortar por máscara
 
-Deja sin datos lo que queda fuera de una máscara y, si se quiere, corta el ráster a la caja de la máscara (`hipso clip-raster ráster.tif --mask máscara`). La máscara es una capa de polígonos (shapefile, GeoPackage, GeoJSON o KML), que se pasa al sistema del ráster si declara otro, o **un ráster**, en cuyo caso se conservan las celdas donde tiene datos distintos de cero (si está en otro sistema se transforma celda a celda, más despacio). Una celda se conserva si su centro cae dentro de un polígono, y las celdas son siempre las del ráster original: no se remuestrea nada. *Cortar el ráster a la caja de la máscara* ajusta el tamaño a celdas enteras del original, y *Conservar lo que queda fuera* invierte la máscara (no se corta en ese caso). El valor de las celdas vaciadas es el que declara el archivo o, si no declara ninguno, 0 en los rásteres enteros y −9999 en los decimales; se puede fijar a mano. Si la máscara no toca el ráster, la herramienta lo dice y recuerda comprobar que estén en el mismo sistema. Los rásteres de varias bandas se cortan completos, y conservan sus nombres de banda.
+Deja sin datos lo que queda fuera de una máscara y, si se quiere, corta el ráster a la caja de la máscara (`hipso clip-raster ráster.tif --mask máscara`). La máscara es una capa de polígonos (GeoPackage, shapefile, GeoJSON o KML), que se pasa al sistema del ráster si declara otro, o **un ráster**, en cuyo caso se conservan las celdas donde tiene datos distintos de cero (si está en otro sistema se transforma celda a celda, más despacio). Una celda se conserva si su centro cae dentro de un polígono, y las celdas son siempre las del ráster original: no se remuestrea nada. *Cortar el ráster a la caja de la máscara* ajusta el tamaño a celdas enteras del original, y *Conservar lo que queda fuera* invierte la máscara (no se corta en ese caso). El valor de las celdas vaciadas es el que declara el archivo o, si no declara ninguno, 0 en los rásteres enteros y −9999 en los decimales; se puede fijar a mano. Si la máscara no toca el ráster, la herramienta lo dice y recuerda comprobar que estén en el mismo sistema. Los rásteres de varias bandas se cortan completos, y conservan sus nombres de banda.
 
 #### Reclasificar
 
@@ -3616,7 +3616,7 @@ El relleno implementa exactamente su fórmula (media ponderada por el inverso de
 
 Convierte un ráster en polígonos. Forman un polígono las celdas contiguas que comparten una clase (el mismo valor entero, que es lo normal), que caen en un rango de valores (`--range desde,hasta`) o que están entre dos cortes (`--breaks 0,5,10`, con un polígono por intervalo). El contorno sigue los bordes de las celdas, o se simplifica con *Simplificar* (`--simplify`, en unidades del mapa; 0 conserva los escalones).
 
-Cada polígono lleva `valor`, `area_m2` y `celdas`, y además `lim_inf` y `lim_sup` si se agrupa por rango o por cortes. *Celdas mínimas por polígono* descarta las manchas pequeñas, y *Las celdas se tocan también por las esquinas* (`--diagonal`) une las que solo se tocan en un vértice. El resultado es un shapefile o, si se marca, un GeoPackage (`…_poligonos.shp`).
+Cada polígono lleva `valor`, `area_m2` y `celdas`, y además `lim_inf` y `lim_sup` si se agrupa por rango o por cortes. *Celdas mínimas por polígono* descarta las manchas pequeñas, y *Las celdas se tocan también por las esquinas* (`--diagonal`) une las que solo se tocan en un vértice. El resultado es un GeoPackage (`…_poligonos.gpkg`).
 
 Sirve para pasar a polígonos una clasificación, una máscara de agua o el resultado de la calculadora. En la línea de comandos: `hipso vectorize clases.tif --classes --min-cells 4`.
 
@@ -3686,7 +3686,7 @@ Traza las líneas de cresta o de drenaje de un MDT como líneas 3D. La red de dr
 
 La red se corta en tramos, de una cabecera o una confluencia a la siguiente, y cada tramo es una línea con las cotas del MDT y los campos `ID`, `ORDEN`, `LONG` (m) y `PEND_MED` (pendiente media, en %). El orden es el de Strahler: las cabeceras son 1 y dos tramos del mismo orden que se juntan dan el siguiente.
 
-Se ajustan la superficie mínima que recoge, la longitud mínima de un tramo y el suavizado (pasadas de Chaikin; 0 sigue las celdas). En una cresta o un cauce perfectamente llano, con cotas iguales a lo largo de la línea, el flujo se reparte por el centro y la línea sale en dos mitades que se tocan allí. El resultado es `…_crestas.shp` o `…_drenaje.shp`. En la línea de comandos: `hipso ridges mdt.tif --drainage --min-area 1000`.
+Se ajustan la superficie mínima que recoge, la longitud mínima de un tramo y el suavizado (pasadas de Chaikin; 0 sigue las celdas). En una cresta o un cauce perfectamente llano, con cotas iguales a lo largo de la línea, el flujo se reparte por el centro y la línea sale en dos mitades que se tocan allí. El resultado es `…_crestas.gpkg` o `…_drenaje.gpkg`. En la línea de comandos: `hipso ridges mdt.tif --drainage --min-area 1000`.
 
 ##### Curva hipsométrica
 
@@ -3734,7 +3734,7 @@ Se elige el MDT y el tipo de terreno, que fija los valores de partida. *Nivelado
 
 Además se pueden descartar las balsas y las zanjas con un área máxima y una profundidad máxima. *Suavizar el MDT antes* (gauss, en metros; 0 es no suavizar) alisa el ruido de un MDT fotogramétrico o de pocos retornos, pero en un campo con caballones no conviene, porque borra las calles. Si el MDT no declara el valor de 'sin datos' y trae ceros, los toma por tal solo cuando cubren buena parte del modelo y los demás valores están bien por encima de 0 (`--nodata` lo fija).
 
-Los resultados son el ráster de charcos (`…_charcos.tif`, con el número de cada charco), la profundidad del agua (`…_charcos_profundidad.tif`), los polígonos (`…_charcos.shp`) y un GeoPackage (tabla `charcos`). En la línea de comandos: `hipso ponds mdt.tif --min-depth 0.05 --min-area 1`. Allí, `--method local` encuentra también los huecos que no son depresiones cerradas (el fondo de un surco bajo la cresta del modelo suavizado), con la pendiente y la superficie que vierte comprobadas celda a celda, y `--min-volume`, `--min-catchment` y `--max-slope` descartan charcos por volumen, por superficie que vierte y por pendiente.
+Los resultados son el ráster de charcos (`…_charcos.tif`, con el número de cada charco), la profundidad del agua (`…_charcos_profundidad.tif`), y los polígonos (`…_charcos.gpkg`). En la línea de comandos: `hipso ponds mdt.tif --min-depth 0.05 --min-area 1`. Allí, `--method local` encuentra también los huecos que no son depresiones cerradas (el fondo de un surco bajo la cresta del modelo suavizado), con la pendiente y la superficie que vierte comprobadas celda a celda, y `--min-volume`, `--min-catchment` y `--max-slope` descartan charcos por volumen, por superficie que vierte y por pendiente.
 
 En resumen, el resultado depende de los mínimos elegidos, y por eso conviene fijarlos con el tipo de terreno antes de medir.
 
@@ -3764,7 +3764,7 @@ El coste puede ser la pendiente, el tiempo de marcha a pie, nada o un ráster pr
 
 Se puede fijar una pendiente máxima que no se cruza, una capa de polígonos de barreras y una capa de zonas preferidas, donde el coste se multiplica por un factor (0,5 por defecto). Con varios destinos y *Varios destinos: ir al más barato*, la ruta va al que cuesta menos. Las coordenadas son las del mapa.
 
-La ruta es una línea 3D (`…_ruta.shp`) con `ID`, `LONG_2D`, `LONG_3D` (sobre el terreno), `COSTE`, `PEND_MED`, `PEND_MAX`, `ASCENSO` y `DESCENSO`, y con Tobler el informe da el tiempo en horas y minutos. *Guardar también el ráster de coste acumulado desde el origen* escribe `…_ruta_coste.tif`. En la línea de comandos: `hipso leastcost mdt.tif --from 500000,4500000 --to 501000,4501000 --model tobler`.
+La ruta es una línea 3D (`…_ruta.gpkg`) con `ID`, `LONG_2D`, `LONG_3D` (sobre el terreno), `COSTE`, `PEND_MED`, `PEND_MAX`, `ASCENSO` y `DESCENSO`, y con Tobler el informe da el tiempo en horas y minutos. *Guardar también el ráster de coste acumulado desde el origen* escribe `…_ruta_coste.tif`. En la línea de comandos: `hipso leastcost mdt.tif --from 500000,4500000 --to 501000,4501000 --model tobler`.
 
 #### Sol y viento
 
@@ -3804,7 +3804,7 @@ Calcula el volumen entre una superficie y el terreno, celda a celda: V = Σ (alt
 
 La altura mínima que cuenta descarta las celdas más cerca del terreno que ese valor, y quita así el ruido de la superficie. Las zonas son todo el ráster, las AOI dibujadas (un volumen por AOI) o los polígonos de un archivo vectorial; si se solapan, se miden una a una.
 
-Para el volumen de copas segmentadas se eligen como zonas el shapefile de copas que da *Segmentar con CHM* (`…_individuos.shp`) y como superficie el CHM (no el ráster de copas, que guarda los números de árbol y no alturas). La columna `Region` de la tabla lleva el `TREEID` de cada copa, el mismo número que la columna `id` de la tabla de árboles y que el campo `TREEID` del shapefile de copas, y por él se une el volumen de cada árbol a su altura, su área de copa y su posición.
+Para el volumen de copas segmentadas se eligen como zonas la capa de copas que da *Segmentar con CHM* (`…_individuos.gpkg`) y como superficie el CHM (no el ráster de copas, que guarda los números de árbol y no alturas). La columna `Region` de la tabla lleva el `TREEID` de cada copa, el mismo número que la columna `id` de la tabla de árboles y que el campo `TREEID` de la capa de copas, y por él se une el volumen de cada árbol a su altura, su área de copa y su posición.
 
 El resultado es un único `…_volumen.csv` (con una columna `Hoja` si hay varias nubes) con, por zona, `Area_m2`, `Vol_sobre_m3`, `Vol_bajo_m3`, `Vol_neto_m3`, `H_media_m` y `H_max_m` (de las celdas sobre el terreno) y `Celdas_sin_MDT`. La precisión es la del ráster, y cuando es posible conviene usar la misma celda para el MDS y el MDT. El volumen de una copa por este método es el volumen envolvente bajo la superficie del CHM, no el de madera.
 
@@ -3820,7 +3820,7 @@ La base se construye para cada pila de una de seis formas: un plano ajustado al 
 
 El volumen se decide por el centro de cada celda. Su error es del orden del perímetro por media celda por la altura del borde, y baja con celdas más finas.
 
-Se guardan una capa de polígonos con el contorno de cada pila (`…_pilas.shp`), con los campos `area_2d`, `area_3d` (sobre la pendiente), `base_z`, `vol_sobre`, `vol_bajo`, `h_media`, `h_max`, `perimetro` y `masa_t`, y la tabla `…_pilas.csv` (`Id`, `Nombre`, `Area_2D_m2`, `Area_3D_m2`, `Cota_base_m`, `Volumen_m3`, `Vol_bajo_m3`, `H_media_m`, `H_max_m`, `Perimetro_m`, `X`, `Y` y `Masa_t`). Si se marca, se escriben también la superficie base y la altura sobre la base como rásteres. En la línea de comandos: `hipso piles mds.tif --piles pilas.shp --base plane --density 1.6`.
+Se guardan una capa de polígonos con el contorno de cada pila (`…_pilas.gpkg`), con los campos `area_2d`, `area_3d` (sobre la pendiente), `base_z`, `vol_sobre`, `vol_bajo`, `h_media`, `h_max`, `perimetro` y `masa_t`, y la tabla `…_pilas.csv` (`Id`, `Nombre`, `Area_2D_m2`, `Area_3D_m2`, `Cota_base_m`, `Volumen_m3`, `Vol_bajo_m3`, `H_media_m`, `H_max_m`, `Perimetro_m`, `X`, `Y` y `Masa_t`). Si se marca, se escriben también la superficie base y la altura sobre la base como rásteres. En la línea de comandos: `hipso piles mds.tif --piles pilas.gpkg --base plane --density 1.6`.
 
 En resumen, el volumen de una pila depende de la base y del contorno, y el contorno debe rodear su pie.
 
@@ -3830,7 +3830,7 @@ Calcula la tierra que hay que quitar (desmonte) y la que hay que añadir (terrap
 
 El terreno existente es un ráster (un MDT). El diseño puede ser otro ráster (un MDT de diseño), un plano horizontal a una cota o un plano inclinado, que se define con la cota en un punto de origen, la pendiente en % y la orientación hacia la que baja (grados desde el norte, en sentido horario, como correría el agua).
 
-Con una capa de polígonos opcional se mide además cada polígono por separado, y el total del ráster entero se da siempre. El resultado es el ráster de la diferencia (`…_cutfill.tif`), una tabla (`…_cutfill.csv`) con una fila `Total` y una por polígono (`Desmonte_m3`, `Terraplen_m3`, `Neto_m3`, `Area_desmonte_m2`, `Area_terraplen_m2` y `Area_sin_cambio_m2`) y, si se pide, un ráster de clases (`…_cutfill_clases.tif`, con 1 para desmonte, 2 para terraplén y 0 para sin cambio). En la línea de comandos: `hipso cutfill existente.tif --design level:152.5 --regions parcelas.shp`.
+Con una capa de polígonos opcional se mide además cada polígono por separado, y el total del ráster entero se da siempre. El resultado es el ráster de la diferencia (`…_cutfill.tif`), una tabla (`…_cutfill.csv`) con una fila `Total` y una por polígono (`Desmonte_m3`, `Terraplen_m3`, `Neto_m3`, `Area_desmonte_m2`, `Area_terraplen_m2` y `Area_sin_cambio_m2`) y, si se pide, un ráster de clases (`…_cutfill_clases.tif`, con 1 para desmonte, 2 para terraplén y 0 para sin cambio). En la línea de comandos: `hipso cutfill existente.tif --design level:152.5 --regions parcelas.gpkg`.
 
 El volumen neto indica si la obra necesita aportar tierra (positivo) o retirarla (negativo), y las áreas dicen dónde.
 
@@ -3840,13 +3840,13 @@ El tratamiento vectorial cubre lo necesario para acompañar a las nubes LiDAR: a
 
 ### 9.1 Capas
 
-Las capas se abren con *Abrir* de la cabecera (o *Archivo → Añadir nubes y capas*), y admiten imágenes y rásteres (GeoTIFF, JPEG 2000, PNG y JPEG con archivo de coordenadas, ENVI, SRTM), shapefiles, GeoJSON, GeoPackage y KML/KMZ; también se pueden arrastrar a la ventana.
+Las capas se abren con *Abrir* de la cabecera (o *Archivo → Añadir nubes y capas*), y admiten imágenes y rásteres (GeoTIFF, JPEG 2000, PNG y JPEG con archivo de coordenadas, ENVI, SRTM), GeoPackage, shapefiles, GeoJSON y KML/KMZ; también se pueden arrastrar a la ventana.
 
 La simbología puede ser de color único, por categorías (cada valor tiene su botón de color, que se cambia uno a uno), por rampa o de tamaño proporcional, con clasificación y etiquetas, y se describe en el apartado 4.9. Las capas de polígonos visibles alimentan además la herramienta de unidades de muestreo (apartado 7.5, *Extraer muestras*).
 
 #### Nueva capa
 
-*Archivo → Archivos → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Digitalizar* (apartado 9.3), y se guarda como shapefile, GeoJSON o GeoPackage, según la extensión que se elija, con la proyección de la nube.
+*Archivo → Archivos → Nueva capa* crea una capa vacía de puntos, líneas o polígonos, con los campos de su tabla y el tipo de cada uno. Se rellena después con *Dibujar* (apartado 9.3), y se guarda con la proyección de la nube como GeoPackage o, si se elige otra extensión al guardar, como shapefile, GeoJSON, GML o KML/KMZ. Con *Elegir…* la capa queda asignada desde el principio a un GeoPackage, que puede ser uno existente al que se añade como tabla.
 
 #### Crear malla
 
@@ -3883,17 +3883,35 @@ Los tipos se conservan al guardar. En un *shapefile* los campos son numéricos (
 
 #### Guardar capas
 
-Una capa editada se guarda sobre sí misma (*Guardar*, o el botón *Guardar* al terminar de editar) o como capa nueva (*Guardar como…* / *Guardar como capa nueva…*). En un GeoPackage se escribe sobre la tabla de la que se leyó la capa y se conservan las demás tablas de objetos del archivo; si el archivo tiene datos que no se conservan (estilos guardados por QGIS, tablas solo de atributos, teselas) el programa lo avisa y deja elegir entre guardar igualmente o guardar como capa nueva. La capa vuelve a escribirse en el sistema de coordenadas en que estaba la tabla. Un KML o KMZ no se sobrescribe: se guarda siempre como archivo nuevo, para no perder sus estilos. Un shapefile o un GeoJSON se escribe primero aparte y sustituye al anterior solo cuando está completo, de modo que un fallo a mitad de escritura conserva la capa. Los textos de un shapefile admiten hasta 254 bytes, que es el límite del formato; si alguno es más largo, el programa no lo recorta, sino que lo dice y deja el archivo como estaba (un GeoPackage o un GeoJSON no tienen ese límite). Las herramientas de edición (*Digitalizar*, *Vértices*, *Mover*) se activan y desactivan con el mismo botón; al desactivarlas tras hacer cambios, el programa pregunta si se guardan, se descartan o se dejan sin guardar.
+Una capa se guarda sobre su archivo (*Guardar cambios*, que no interrumpe la edición) o en otro (*Guardar como…*). El formato lo da la extensión: GeoPackage, que es el propuesto, shapefile, GeoJSON, GML, KML o KMZ.
 
-Al dejar de editar una capa con cambios, la ventana *Cambios en la capa* ofrece cinco salidas.
+En un GeoPackage guardar no es reescribir. HIPSO compara la capa con lo que leyó e inserta, cambia o borra solo las filas que difieren, dentro de una única transacción, de modo que las demás tablas, los estilos de otros programas, las filas sin geometría o de otro tipo y las alturas de los vértices que no se han movido quedan como estaban, y un corte a mitad del guardado deja el archivo con su contenido anterior. Un vértice movido o nuevo toma la altura del vértice original más próximo. La capa se escribe en el sistema de coordenadas en que estaba la tabla. Si otro programa tiene el archivo en edición, el guardado no se hace y el programa lo dice, para repetirlo cuando lo suelte.
+
+*Guardar como…* sobre un GeoPackage que ya existe no lo borra: la ventana *Tabla del GeoPackage* pide el nombre de la tabla, que se añade (*Añadir la tabla*) o, si se elige una de las que tiene, la sustituye (*Sustituir la tabla*). En la tabla `hipso_styles` del propio archivo va la simbología de HIPSO, y por ello la capa se abre igual desde cualquier proyecto; los estilos de otros programas no se tocan, pero tampoco ellos leen los de HIPSO.
+
+En los demás formatos la capa se escribe entera. Un shapefile o un GeoJSON se escriben aparte y sustituyen al anterior solo cuando están completos, de modo que un fallo a mitad de escritura conserva la capa. Antes de escribir sobre un GML, un KML o un KMZ leídos, el programa avisa de lo que se perdería (estilos, carpetas, elementos de otro tipo) y deja *Reescribir* o *Guardar como…*. Los textos de un shapefile admiten hasta 254 bytes, que es el límite del formato; si alguno es más largo, el programa no lo recorta, sino que lo dice y deja el archivo como estaba (un GeoPackage o un GeoJSON no tienen ese límite).
+
+*Editar* pone la capa en edición y *Parar edición* la cierra; varias capas pueden estar en edición a la vez. Si al parar hay cambios sin guardar, la ventana *Cambios en la capa* ofrece cinco salidas.
 
 | Botón | Qué hace |
 |---|---|
-| Guardar | Escribe sobre la capa editada (en un GeoPackage, sobre su tabla). |
-| Guardar como capa nueva… | Escribe los cambios en otro archivo. |
+| Guardar | Escribe sobre la capa editada (en un GeoPackage, solo las filas que cambian de su tabla). |
+| Guardar como capa nueva… | Escribe los cambios en otro archivo u otra tabla. |
 | Descartar los cambios | Devuelve la capa a como estaba al empezar a editar. |
 | Dejar sin guardar | Mantiene los cambios en la capa, marcada con un asterisco. |
 | Seguir editando | Cierra la ventana y vuelve a la herramienta. |
+
+#### Tablas de un GeoPackage
+
+Un GeoPackage puede guardar muchas capas. Al abrir uno con varias, el programa pregunta cuáles se cargan. Después, *Tablas del GeoPackage…* (botón derecho sobre la capa en *Contenido*) abre una ventana con todas sus tablas de objetos.
+
+| Botón | Qué hace |
+|---|---|
+| Abrir | Carga la tabla como capa. |
+| Cambiar nombre | Renombra la tabla, con su índice y sus estilos. No se permite con cambios sin guardar. |
+| Borrar… | Borra la tabla y sus datos, previa confirmación. No se puede deshacer. |
+| Guardar simbología | Guarda en el archivo el aspecto actual de la capa abierta. |
+| Nueva capa en este archivo… | Abre *Nueva capa* con este GeoPackage ya elegido. |
 
 #### Capas grandes
 
@@ -3960,15 +3978,15 @@ Para hacer lo mismo sobre un archivo, o sobre muchos desde un flujo, está *Quit
 
 #### Guardar los cambios
 
-Las ediciones de la tabla modifican la capa abierta, no el archivo, hasta que se guardan con el icono de guardar de la tabla o desde el panel *Edición*. Una capa con cambios sin guardar se marca con un asterisco.
+Las ediciones de la tabla modifican la capa abierta, no el archivo, hasta que se guardan con el icono de guardar de la tabla o con *Guardar cambios* en el panel *Edición*. Una capa con cambios sin guardar se marca con un asterisco.
 
 ### 9.3 Edición de elementos
 
 Dibujar, seleccionar y retocar elementos se hace sobre la capa abierta, desde el panel *Edición*, y todo se puede deshacer.
 
-#### Digitalizar, mover y editar vértices
+#### Dibujar, mover y editar vértices
 
-La edición de elementos está en el panel lateral, pestaña *Edición*, con la capa vectorial elegida en *Contenido*. *Digitalizar* dibuja elementos nuevos en la capa activa, un clic por vértice, con ajuste a los vértices de las capas visibles; Intro termina el elemento, Retroceso quita el último vértice y Esc cancela el trazo. *Vértices* permite arrastrar un vértice, crear uno nuevo con un doble clic sobre un lado y quitarlo con el botón derecho. Ctrl+Z deshace y Ctrl+Y rehace. Los controles del panel se listan en el apartado 4.9.
+La edición de elementos está en el panel lateral, pestaña *Edición*, con la capa vectorial elegida en *Contenido* y puesta en edición con *Editar*. *Dibujar* traza elementos nuevos en la capa activa, un clic por vértice, con ajuste a los vértices de las capas visibles; Intro termina el elemento, Retroceso quita el último vértice y Esc cancela el trazo. *Vértices* permite arrastrar un vértice, crear uno nuevo con un doble clic sobre un lado y quitarlo con el botón derecho. Ctrl+Z deshace y Ctrl+Y rehace. Los controles del panel se listan en el apartado 4.9.
 
 #### Ajuste del cursor
 
@@ -3987,15 +4005,15 @@ Entre varios puntos a tiro gana el más cercano; si empatan, el de la clase que 
 
 #### Rectángulo, rectángulo girado y círculo
 
-El desplegable *Forma* de *Edición* cambia lo que hace *Digitalizar* en capas de líneas y de polígonos (en una de puntos, cada clic es un punto). El rectángulo se dibuja con dos clics en esquinas opuestas, el rectángulo girado con tres (los dos extremos de un lado y un punto que da el ancho, a uno u otro lado de ese lado) y el círculo con dos (el centro y un punto de la circunferencia). Mientras se dibuja se ve la forma con el cursor; un doble clic en el mismo punto no cuenta, y el botón derecho o Esc la cancelan. El círculo es un polígono de 96 lados con sus vértices sobre la circunferencia, y sus clics se ajustan como cualquier otro punto.
+El desplegable *Forma* de *Edición* cambia lo que hace *Dibujar* en capas de líneas y de polígonos (en una de puntos, cada clic es un punto). El rectángulo se dibuja con dos clics en esquinas opuestas, el rectángulo girado con tres (los dos extremos de un lado y un punto que da el ancho, a uno u otro lado de ese lado) y el círculo con dos (el centro y un punto de la circunferencia). Mientras se dibuja se ve la forma con el cursor; un doble clic en el mismo punto no cuenta, y el botón derecho o Esc la cancelan. El círculo es un polígono de 96 lados con sus vértices sobre la circunferencia, y sus clics se ajustan como cualquier otro punto.
 
 #### Adosar y cortar polígonos
 
-Con una capa de polígonos en edición y *Digitalizar* activo, un trazo que empieza y termina dentro de polígonos (del mismo o de varios distintos) añade, como elemento nuevo y pegado a todos ellos, lo que cubre fuera de los polígonos. Cualquier otro trazo que atraviese polígonos corta todos los que parte de una vez (cada parte conserva los atributos del original), empiece y termine donde empiece y termine.
+Con una capa de polígonos en edición y *Dibujar* activo, un trazo que empieza y termina dentro de polígonos (del mismo o de varios distintos) añade, como elemento nuevo y pegado a todos ellos, lo que cubre fuera de los polígonos. Cualquier otro trazo que atraviese polígonos corta todos los que parte de una vez (cada parte conserva los atributos del original), empiece y termine donde empiece y termine.
 
 #### Reformar
 
-*Reformar* vale para capas de polígonos y actúa con *Digitalizar*. Un trazo que cruza el contorno de un polígono al menos dos veces sustituye el tramo de borde más corto entre el primer y el último cruce por el trazo: si pasa por dentro, corta una esquina, y si sale y vuelve a entrar, añade un saliente. Se reforman los polígonos seleccionados o, si no hay selección, los que toca el trazo. Mientras el botón está activo, el trazo nunca crea un polígono nuevo.
+*Reformar* vale para capas de polígonos y actúa con *Dibujar*. Un trazo que cruza el contorno de un polígono al menos dos veces sustituye el tramo de borde más corto entre el primer y el último cruce por el trazo: si pasa por dentro, corta una esquina, y si sale y vuelve a entrar, añade un saliente. Se reforman los polígonos seleccionados o, si no hay selección, los que toca el trazo. Mientras el botón está activo, el trazo nunca crea un polígono nuevo.
 
 #### Unir, separar y agrupar
 
@@ -4025,7 +4043,7 @@ Las expresiones, la selección por expresión, las etiquetas y las consultas SQL
 
 #### Comprobar topología
 
-*Comprobar topología* abre una ventana que revisa la capa activa. En polígonos busca los **solapes** (superficie común a dos polígonos), los **huecos** (zonas rodeadas de polígonos que ninguno cubre) y las **autointersecciones** (contornos que se cruzan consigo mismos); en líneas, los **cabos sueltos**, es decir, extremos que no tocan ningún otro extremo ni línea. La tolerancia fija la superficie mínima que cuenta como solape o hueco y, en líneas, la distancia a la que dos extremos se tienen por unidos. Pulsar un incumplimiento de la lista selecciona los elementos implicados y acerca el mapa. En la línea de comandos, `hipso topology capa.shp` escribe el informe en un CSV (regla, elementos, coordenadas y superficie).
+*Comprobar topología* abre una ventana que revisa la capa activa. En polígonos busca los **solapes** (superficie común a dos polígonos), los **huecos** (zonas rodeadas de polígonos que ninguno cubre) y las **autointersecciones** (contornos que se cruzan consigo mismos); en líneas, los **cabos sueltos**, es decir, extremos que no tocan ningún otro extremo ni línea. La tolerancia fija la superficie mínima que cuenta como solape o hueco y, en líneas, la distancia a la que dos extremos se tienen por unidos. Pulsar un incumplimiento de la lista selecciona los elementos implicados y acerca el mapa. En la línea de comandos, `hipso topology capa.gpkg` escribe el informe en un CSV (regla, elementos, coordenadas y superficie).
 
 ### 9.4 Geometría
 
@@ -4082,7 +4100,7 @@ El rectángulo mínimo se busca con los calibres rotatorios sobre la envolvente 
 
 #### Poner altura
 
-Cada vértice toma el valor del ráster en su posición, interpolado entre los cuatro centros de celda más próximos (bilineal), más el desplazamiento que se pida; con `--nearest`, el de la celda que lo contiene, que es lo que hace QGIS y da escalones en un ráster de celda grande. Un vértice fuera del ráster o sobre una celda vacía queda sin dato (`-10³⁸`, el valor de «sin dato» del formato). La capa se escribe como shapefile 3D (`PointZ`, `PolyLineZ` o `PolygonZ`) con los mismos atributos; en otros formatos no se guardan alturas por vértice. La capa y el ráster han de estar en el mismo sistema de coordenadas.
+Cada vértice toma el valor del ráster en su posición, interpolado entre los cuatro centros de celda más próximos (bilineal), más el desplazamiento que se pida; con `--nearest`, el de la celda que lo contiene, que es lo que hace QGIS y da escalones en un ráster de celda grande. Un vértice fuera del ráster o sobre una celda vacía queda sin dato (`-10³⁸`, el valor de «sin dato» del formato). La capa se escribe en 3D, como GeoPackage o como shapefile (`PointZ`, `PolyLineZ` o `PolygonZ`), con los mismos atributos; en otros formatos no se guardan alturas por vértice. La capa y el ráster han de estar en el mismo sistema de coordenadas.
 
 #### Casco cóncavo
 
@@ -4166,7 +4184,7 @@ El *búfer* amplía cada polígono la distancia indicada, o lo reduce si es nega
 
 Las celdas de los puntos del borde del conjunto no tienen fin. Sin recorte se dejan fuera, y con *Una caja algo mayor que los puntos* o con una capa de polígonos se cortan por ella. Los puntos repetidos (mismas x e y) cuentan como uno, de modo que el primero conserva la celda y los demás no tienen.
 
-Con *Guardar también las aristas de Delaunay* (`--delaunay`) se escribe otra capa (`…_voronoi_delaunay.shp`) con las líneas entre los puntos vecinos de la triangulación. El resultado es un shapefile, un GeoPackage o un GeoJSON, según la extensión.
+Con *Guardar también las aristas de Delaunay* (`--delaunay`) se escribe otra capa (`…_voronoi_delaunay.gpkg`) con las líneas entre los puntos vecinos de la triangulación. El resultado es un GeoPackage, un shapefile o un GeoJSON, según la extensión.
 
 #### Combinar capas
 
@@ -4236,11 +4254,11 @@ En la línea de comandos: `hipso query` (con `--layer` por cada capa, que se lla
 
 Este capítulo reúne las reglas de dónde se escribe cada resultado y qué formatos se leen y se escriben, porque de ambas cosas depende que un flujo de trabajo sea repetible.
 
-Los resultados van a la misma carpeta que la entrada, con otro nombre, salvo que se elija otra: todas las ventanas de herramientas tienen la fila *Guardar en*, con una carpeta de resultados que es la misma para todas (vacía, significa junto al original), y en la línea de comandos se indica con `--results-dir`. Una ejecución nunca hereda la ruta de otra ni sobrescribe sin avisar. Si se elige a mano una ruta que ya existe, la ventana pide confirmación o pide otro nombre, y una salida que coincida con una de las entradas se rechaza siempre. Las tablas (métricas, árboles, unidades de muestreo) se escriben como capa vectorial (shapefile, con el `.prj` de la nube), CSV o ambos. Los nombres de campo de un shapefile tienen como mucho 10 caracteres, y `<nombre>_campos.txt` explica cada uno. Toda salida de métricas lleva la fecha de captura (`Date`), sacada del tiempo GPS de los puntos (o de la hora Unix, si el escáner la usa, como GeoSLAM: una fecha futura no puede ser la de captura).
+Los resultados van a la misma carpeta que la entrada, con otro nombre, salvo que se elija otra: todas las ventanas de herramientas tienen la fila *Guardar en*, con una carpeta de resultados que es la misma para todas (vacía, significa junto al original), y en la línea de comandos se indica con `--results-dir`. Una ejecución nunca hereda la ruta de otra ni sobrescribe sin avisar. Si se elige a mano una ruta que ya existe, la ventana pide confirmación o pide otro nombre, y una salida que coincida con una de las entradas se rechaza siempre. Las tablas (métricas, árboles, unidades de muestreo) se escriben como capa vectorial, con el sistema de coordenadas de la nube, como CSV o como ambos. Las capas de resultados son GeoPackage, un archivo por resultado, con los nombres de campo completos y sin límite práctico de tamaño. Quien necesite shapefile lo pide dando a la salida la extensión `.shp` (o con `--shapefile`), y entonces los nombres de campo se acortan a 10 caracteres y `<nombre>_campos.txt` explica cada uno. Toda salida de métricas lleva la fecha de captura (`Date`), sacada del tiempo GPS de los puntos (o de la hora Unix, si el escáner la usa, como GeoSLAM: una fecha futura no puede ser la de captura).
 
 ### Formatos que se leen
 
-Las nubes admitidas son LAS/LAZ (incluido COPC, que además se lee solo en la parte que hace falta), PLY (ASCII o binario) y E57, el formato de intercambio de los escáneres terrestres y móviles. En E57 cada escaneo se coloca con su pose, las coordenadas esféricas se pasan a cartesianas, el color y la intensidad se guardan en 16 bits y cada punto lleva el número de su escaneo como ID de fuente. PLY y E57 se convierten a LAZ, con *Abrir* en el programa o con `hipso import`. También se leen ASCII `x y z` y, entre los vectores, shapefile y GeoJSON. Un PLY con las propiedades de escala, giro, opacidad y color de grado cero (`scale_0`, `rot_0`, `opacity`, `f_dc_0`) no es una nube de puntos, sino una escena de Gaussian Splatting, y se abre en el visor de escenas en lugar de convertirse a LAZ; lo mismo ocurre con el formato `.splat` (32 bytes por gaussiana).
+Las nubes admitidas son LAS/LAZ (incluido COPC, que además se lee solo en la parte que hace falta), PLY (ASCII o binario) y E57, el formato de intercambio de los escáneres terrestres y móviles. En E57 cada escaneo se coloca con su pose, las coordenadas esféricas se pasan a cartesianas, el color y la intensidad se guardan en 16 bits y cada punto lleva el número de su escaneo como ID de fuente. PLY y E57 se convierten a LAZ, con *Abrir* en el programa o con `hipso import`. También se leen ASCII `x y z` y, entre los vectores, GeoPackage, shapefile y GeoJSON. Un PLY con las propiedades de escala, giro, opacidad y color de grado cero (`scale_0`, `rot_0`, `opacity`, `f_dc_0`) no es una nube de puntos, sino una escena de Gaussian Splatting, y se abre en el visor de escenas en lugar de convertirse a LAZ; lo mismo ocurre con el formato `.splat` (32 bytes por gaussiana).
 
 Entre los rásteres, el GeoTIFF se lee también en sus variantes Cloud Optimized y BigTIFF, y el ASCII grid. El JPEG 2000 (`.jp2`, `.j2k`, `.j2c`) es la forma en que vienen las bandas de Sentinel-2, y se lee con código propio en Rust, sin librerías externas: se admiten la georreferencia GMLJP2 (la de Sentinel-2) y GeoJP2, las bandas de 8 a 16 bits y el color de las imágenes TCI. Solo se decodifican las teselas de la ventana pedida, y se usan las vistas reducidas que el propio archivo lleva (cada nivel divide el tamaño por dos), de modo que abrir una banda de 10 m es inmediato. Los valores salen tal cual vienen (en Sentinel-2, el número digital; el 0 es 'sin dato' pero no se enmascara).
 
@@ -4264,19 +4282,19 @@ Se leen archivos GML 2 y GML 3 (3.1 y 3.2, el de INSPIRE) con colecciones de ele
 
 ### KML y KMZ
 
-Se leen y se escriben `.kml` y `.kmz` (un zip con un `doc.kml`). KML va siempre en longitud y latitud (WGS 84, EPSG:4326), así que al abrirlo se pasa al sistema de la nube como cualquier otra capa, y al guardar se pasan los vértices a longitud y latitud. Se leen los *Placemark* con puntos, líneas y polígonos (con huecos), también dentro de *MultiGeometry*; `name` y `description` pasan a campos con esos nombres, y los datos de `ExtendedData` (`Data` y `SimpleData`) a un campo cada uno. Como una capa tiene un solo tipo de geometría, se queda con el del primer elemento y cuenta los demás como omitidos. Las altitudes, los estilos, las carpetas, las superposiciones y los modelos 3D no se leen ni se escriben. Una capa sin sistema de coordenadas conocido y con coordenadas proyectadas no se puede guardar como KML: se guarda como shapefile o se le asigna antes un sistema.
+Se leen y se escriben `.kml` y `.kmz` (un zip con un `doc.kml`). KML va siempre en longitud y latitud (WGS 84, EPSG:4326), así que al abrirlo se pasa al sistema de la nube como cualquier otra capa, y al guardar se pasan los vértices a longitud y latitud. Se leen los *Placemark* con puntos, líneas y polígonos (con huecos), también dentro de *MultiGeometry*; `name` y `description` pasan a campos con esos nombres, y los datos de `ExtendedData` (`Data` y `SimpleData`) a un campo cada uno. Como una capa tiene un solo tipo de geometría, se queda con el del primer elemento y cuenta los demás como omitidos. Las altitudes, los estilos, las carpetas, las superposiciones y los modelos 3D no se leen ni se escriben. Una capa sin sistema de coordenadas conocido y con coordenadas proyectadas no se puede guardar como KML: se guarda como GeoPackage o se le asigna antes un sistema.
 
 ### Formatos que se escriben
 
-Se escriben LAS/LAZ, COPC (*Exportar puntos* en formato COPC, o `hipso copc`), escenas de Gaussian Splatting en `.splat` (*Exportar puntos* en formato *Gaussian Splatting*), GeoTIFF y shapefile, GeoPackage (guardando una capa con extensión `.gpkg`), GeoJSON, KML/KMZ, CSV y PNG. Para el GeoTIFF, *Mosaico*, *Crear multibanda*, *Igualar rásteres* y `hipso cog` escriben Cloud Optimized GeoTIFF, con teselas de 512 y vistas reducidas con todos los directorios al principio del archivo, y `cog` acepta también imágenes de varias bandas, de cualquier tamaño. La compresión del COG es JPEG (imágenes de 8 bits y tres bandas) o deflate (todo lo demás). **No se admiten zstd ni LERC**: ambas exigirían una dependencia escrita en C, y HIPSO está escrito en Rust sin ellas para que se compile y se distribuya en cualquier sistema sin bibliotecas externas. Un COG con zstd o LERC se puede producir fuera de HIPSO a partir del GeoTIFF que escribe.
+Se escriben LAS/LAZ, COPC (*Exportar puntos* en formato COPC, o `hipso copc`), escenas de Gaussian Splatting en `.splat` (*Exportar puntos* en formato *Gaussian Splatting*), GeoTIFF, GeoPackage, shapefile, GeoJSON, GML, KML/KMZ, CSV y PNG. Para el GeoTIFF, *Mosaico*, *Crear multibanda*, *Igualar rásteres* y `hipso cog` escriben Cloud Optimized GeoTIFF, con teselas de 512 y vistas reducidas con todos los directorios al principio del archivo, y `cog` acepta también imágenes de varias bandas, de cualquier tamaño. La compresión del COG es JPEG (imágenes de 8 bits y tres bandas) o deflate (todo lo demás). **No se admiten zstd ni LERC**: ambas exigirían una dependencia escrita en C, y HIPSO está escrito en Rust sin ellas para que se compile y se distribuya en cualquier sistema sin bibliotecas externas. Un COG con zstd o LERC se puede producir fuera de HIPSO a partir del GeoTIFF que escribe.
 
-El GeoJSON se obtiene guardando una capa con esa extensión, o con `hipso geojson` para convertir entre shapefile y GeoJSON, y lleva el sistema de coordenadas en el miembro `crs`.
+El GeoJSON se obtiene guardando una capa con esa extensión, o con `hipso geojson`, que convierte una capa a GeoJSON y un GeoJSON a GeoPackage, y lleva el sistema de coordenadas en el miembro `crs`.
 
 Los archivos que están solo en la nube (OneDrive, iCloud) y no se han descargado no se pueden leer, y el programa lo indica; hay que descargarlos antes.
 
 ### Sistemas de coordenadas
 
-Si lo que se combina está en sistemas distintos (nubes entre sí, con el MDT, con rásteres o con unidades de muestreo y muestras en shapefile o GeoJSON), HIPSO lo pasa al sistema de la primera nube y lo dice en el informe: '"mdt.tif" estaba en ETRS89 / UTM 29N (EPSG:25829) y se ha pasado a ETRS89 / UTM 30N (EPSG:25830)'. Las nubes y los rásteres se convierten en copias temporales (que se borran al acabar) y las unidades de muestreo en memoria, y si todo está ya en un sistema no se hace nada. Las transformaciones son las de PROJ, con las mallas del IGN y del ICGC para ED50 a ETRS89 (Península, Baleares y Cataluña) y el geoide EGM08-REDNAP (Península y Canarias) incluidos en el programa. El motor es global, y fuera de España se comprueba contra PROJ con `scripts/check_world_crs.py` (Estados Unidos, Canadá, Portugal, Francia, Alemania, Reino Unido, Japón, Chile y Australia, con diferencias de 0,001 m como máximo en los casos que no necesitan rejillas adicionales). Cuando una transformación no puede hacerse con la mejor operación (falta una rejilla, el punto cae fuera de su cobertura, no hay ajuste de datum), no entrega un valor aproximado en silencio: se detiene con un error, salvo que se acepten las aproximaciones.
+Si lo que se combina está en sistemas distintos (nubes entre sí, con el MDT, con rásteres o con unidades de muestreo y muestras en GeoPackage, shapefile o GeoJSON), HIPSO lo pasa al sistema de la primera nube y lo dice en el informe: '"mdt.tif" estaba en ETRS89 / UTM 29N (EPSG:25829) y se ha pasado a ETRS89 / UTM 30N (EPSG:25830)'. Las nubes y los rásteres se convierten en copias temporales (que se borran al acabar) y las unidades de muestreo en memoria, y si todo está ya en un sistema no se hace nada. Las transformaciones son las de PROJ, con las mallas del IGN y del ICGC para ED50 a ETRS89 (Península, Baleares y Cataluña) y el geoide EGM08-REDNAP (Península y Canarias) incluidos en el programa. El motor es global, y fuera de España se comprueba contra PROJ con `scripts/check_world_crs.py` (Estados Unidos, Canadá, Portugal, Francia, Alemania, Reino Unido, Japón, Chile y Australia, con diferencias de 0,001 m como máximo en los casos que no necesitan rejillas adicionales). Cuando una transformación no puede hacerse con la mejor operación (falta una rejilla, el punto cae fuera de su cobertura, no hay ajuste de datum), no entrega un valor aproximado en silencio: se detiene con un error, salvo que se acepten las aproximaciones.
 
 **Por defecto solo cambian X e Y**, y las alturas se conservan; para cambiarlas se pide expresamente una referencia vertical (apartado 8.2, *Reproyectar*, con `--vertical-in` y `--vertical-out`). Entre husos, un ráster mantiene su celda (por ejemplo 1 m) y se remuestrea con el método elegido (por defecto, bilineal, o vecino más cercano si sus valores son enteros: clases), por franjas y con todas las bandas. Una nube convertida cuesta una pasada sobre ella, de modo que para trabajar mucho con ella conviene convertirla una vez con `hipso reproject nube.laz -o nube_25830.laz --to 25830` (también vale para rásteres; con `--from` se indica el sistema de un archivo que no lo declara). En las nubes LAS 1.4 con formato de punto 6 o superior, cuando se pide una referencia vertical, el sistema se escribe como WKT compuesto (horizontal y vertical, con el bit de WKT de la cabecera), que es lo que ese formato prevé; en los formatos anteriores se declara en las claves GeoTIFF, como hasta ahora.
 
@@ -4427,6 +4445,8 @@ Cada nodo ejecuta el programa `hipso` con las opciones del nodo, de modo que un 
 
 `hipso` hace lo mismo que la interfaz, por lotes, y con `--help` se ve la lista completa de comandos y de opciones. Son 87 órdenes, y todas, con cada una de sus opciones, sus valores por defecto y el botón de la cinta donde viven, están en la *Referencia de herramientas* de la web (`docs/CLI.md`).
 
+Las capas de resultados salen como GeoPackage. Cuando una entrada o una salida es un GeoPackage con varias tablas, `archivo.gpkg:tabla` nombra la que interesa (sin tabla, se lee la primera). `--append` permite escribir en un GeoPackage que ya existe, añadiendo una tabla sin tocar las demás (una tabla que ya existe solo se sustituye con `--force`), y `--shapefile` deja como shapefile los resultados cuya salida no diga su formato. Un guion escrito para una versión anterior a la 0.9 que espere archivos `.shp` ha de añadir `--shapefile` o nombrar la salida con esa extensión.
+
 ```
 hipso info nube.laz
 hipso thin nube.laz --method density --density 1
@@ -4442,28 +4462,28 @@ hipso terrain mdt.tif --product viewshed --observer 504000 4405000 --max-distanc
 hipso metrics nube.laz
 hipso trees chm.tif --method silva --crowns
 hipso obia chm.tif --cloud nube.laz --roughness 2 --scale 8 --rules reglas.txt
-hipso obia chm.tif --cloud nube.laz --samples muestras.shp --class-field clase
+hipso obia chm.tif --cloud nube.laz --samples muestras.gpkg --class-field clase
 hipso obia chm.tif --cloud nube.laz --scale 12 --min-cells 200 --kmeans 4 --strata --plots 30
 hipso clip nube.laz --regions muestras.geojson --mode each
 hipso metrics nube.laz --cell 20 --structure
-hipso change chm_2019.tif chm_2024.tif --years 5 --stands unidades.shp --trees
+hipso change chm_2019.tif chm_2024.tif --years 5 --stands unidades.gpkg --trees
 hipso corridor nube_clasificada.laz --dtm mdt.tif --min-distance 4
 hipso reproject nube.laz --to 25830 --vertical-in ellipsoidal --vertical-out 5782 -o nube_orto.laz
-hipso reproject rodales.shp --to 4326
-hipso fix-topology rodales.shp --snap 0.05 --max-gap 25 --overlaps larger
-hipso simplify rodales.shp --tolerance 2
-hipso parallel eje.shp --distance 5
-hipso fields rodales.shp --drop OBJECTID --rename ESP=especie
-hipso zonal chm.tif --regions rodales.shp --prefix chm_
-hipso buffer rodales.shp --distance 25
-hipso dissolve rodales.shp --field especie
-hipso union rodales.shp zonas.shp
-hipso intersect rodales.shp zonas.shp
-hipso is-valid rodales.shp
+hipso reproject rodales.gpkg --to 4326
+hipso fix-topology rodales.gpkg --snap 0.05 --max-gap 25 --overlaps larger
+hipso simplify rodales.gpkg --tolerance 2
+hipso parallel eje.gpkg --distance 5
+hipso fields rodales.gpkg --drop OBJECTID --rename ESP=especie
+hipso zonal chm.tif --regions rodales.gpkg --prefix chm_
+hipso buffer rodales.gpkg --distance 25
+hipso dissolve rodales.gpkg --field especie
+hipso union rodales.gpkg zonas.gpkg
+hipso intersect rodales.gpkg zonas.gpkg
+hipso is-valid rodales.gpkg
 hipso sieve clases.tif --threshold 5 --eight
 hipso proximity clases.tif --values 3 --max-distance 200
 hipso fill-nodata mdt.tif --max-distance 50
-hipso clip nube.laz --regions rodales.shp --buffer 10 --mode each --name-field nombre
+hipso clip nube.laz --regions rodales.gpkg --buffer 10 --mode each --name-field nombre
 hipso classify nube.laz --noise elm
 hipso import escaneo.ply --epsg 25830 -o escaneo.laz
 hipso catalog hojas/ --tolerance 1
@@ -4478,8 +4498,8 @@ hipso colorize nube.laz --image ortofoto.tif
 hipso intensity nube.laz --trajectory trayectoria.txt
 hipso intensity nube.laz --altitude 3200 --exponent 2
 hipso copc nube.laz
-hipso dtm nube.laz --cell 1 --breaklines bordes_camino.shp
-hipso geojson capa.shp
+hipso dtm nube.laz --cell 1 --breaklines bordes_camino.gpkg
+hipso geojson capa.gpkg
 hipso cog chm.tif
 hipso --results-dir D:/resultados chm nube.laz --dtm mdt.tif
 hipso stem-volume muestra_tls.laz --csv --tree-clouds --log-length 0.5 --top-diameter 0.07
