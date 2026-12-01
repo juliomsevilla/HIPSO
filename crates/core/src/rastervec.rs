@@ -224,9 +224,9 @@ pub fn run(job: &VecJob) -> Result<String> {
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("gpkg"));
     if gpkg {
-        crate::gpkg_write::write(
+        crate::gpkg::write(
             &job.output,
-            &[crate::gpkg_write::Table {
+            &[crate::gpkg::Table {
                 name: "poligonos",
                 data: &data,
                 kind: GeomKind::Polygon,

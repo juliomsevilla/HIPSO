@@ -246,7 +246,7 @@ pub(crate) fn parse(text: &str) -> Result<Layer> {
     if members.is_empty() {
         return Err(Error::Format("el GML no contiene elementos (featureMember)".into()));
     }
-    let mut layer = Layer { kind: GeomKind::Point, feats: Vec::new(), epsg: None, skipped: 0, types: Vec::new() };
+    let mut layer = Layer { kind: GeomKind::Point, feats: Vec::new(), epsg: None, skipped: 0, types: Vec::new(), fields: Vec::new() };
     let mut first = true;
     for f in members {
         let mut props: Vec<(String, String)> = Vec::new();

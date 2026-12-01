@@ -1042,21 +1042,21 @@ fn trees_run(j: &TreesJob) -> Result<String> {
                 .collect(),
             false,
         );
-        let mut tables = vec![crate::gpkg_write::Table {
+        let mut tables = vec![crate::gpkg::Table {
             name: "apices",
             data: &tops,
             kind: crate::view::GeomKind::Point,
             epsg,
         }];
         if let Some(d) = &crown_layer {
-            tables.push(crate::gpkg_write::Table {
+            tables.push(crate::gpkg::Table {
                 name: "copas",
                 data: d,
                 kind: crate::view::GeomKind::Polygon,
                 epsg,
             });
         }
-        crate::gpkg_write::write(&path, &tables)?;
+        crate::gpkg::write(&path, &tables)?;
         lines.push(format!("  GeoPackage (ápices y copas): {}", path.display()));
     }
     // el shapefile de cimas ya es el resultado principal cuando la salida vectorial está activada

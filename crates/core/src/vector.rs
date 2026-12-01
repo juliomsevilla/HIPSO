@@ -2147,19 +2147,10 @@ pub fn write_layer_z(
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("gpkg"))
     {
-        let name: String = crate::paths::stem(path)
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        return crate::gpkg_write::write(
+        let name = crate::gpkg::safe_name(&crate::paths::stem(path));
+        return crate::gpkg::write(
             path,
-            &[crate::gpkg_write::Table {
+            &[crate::gpkg::Table {
                 name: &name,
                 data: d,
                 kind,

@@ -300,16 +300,16 @@ fn pack_gpkg(j: &ObiaJob, out: &Outputs) -> Result<String> {
             layers.push((name, data, kind, epsg, shp.clone()));
         }
     }
-    let tables: Vec<crate::gpkg_write::Table> = layers
+    let tables: Vec<crate::gpkg::Table> = layers
         .iter()
-        .map(|(name, data, kind, epsg, _)| crate::gpkg_write::Table {
+        .map(|(name, data, kind, epsg, _)| crate::gpkg::Table {
             name,
             data,
             kind: *kind,
             epsg: *epsg,
         })
         .collect();
-    crate::gpkg_write::write(&path, &tables)?;
+    crate::gpkg::write(&path, &tables)?;
     if !j.formats.vector {
         for (.., shp) in &layers {
             for ext in ["shp", "shx", "dbf", "prj", "cpg"] {

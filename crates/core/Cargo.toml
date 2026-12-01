@@ -21,6 +21,7 @@ e57.workspace = true
 roxmltree.workspace = true
 ureq.workspace = true
 geo = "0.33"
+rusqlite.workspace = true
 
 [lints]
 workspace = true

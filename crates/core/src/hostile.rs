@@ -129,43 +129,16 @@ fn a_jp2_box_whose_length_wraps_around() -> Result<()> {
     Ok(())
 }
 
-/// Una base de datos de una página de 512 bytes; `page` rellena lo que sigue a la cabecera.
-fn sqlite(page: impl FnOnce(&mut [u8])) -> Vec<u8> {
+#[test]
+fn a_geopackage_that_is_not_a_database() -> Result<()> {
+    let d = Dir::new("gpkg")?;
     let mut f = vec![0u8; 512];
     f[..16].copy_from_slice(b"SQLite format 3\0");
-    f[16..18].copy_from_slice(&512u16.to_be_bytes());
-    page(&mut f);
-    f
-}
-
-#[test]
-fn a_sqlite_page_that_points_at_itself() -> Result<()> {
-    // página interior sin celdas cuyo hijo derecho es ella misma
-    let db = crate::sqlite::Db::new(sqlite(|f| {
-        f[100] = 0x05;
-        f[108..112].copy_from_slice(&1u32.to_be_bytes());
-    }))?;
-    assert!(
-        db.schema()
-            .is_err_and(|e| e.to_string().contains("dos veces"))
-    );
-    Ok(())
-}
-
-#[test]
-fn a_sqlite_cell_larger_than_the_file() -> Result<()> {
-    // una hoja con una celda que declara 2^34 bytes, en una cadena de desbordamiento que se
-    // apunta a sí misma
-    let db = crate::sqlite::Db::new(sqlite(|f| {
-        f[100] = 0x0d;
-        f[103..105].copy_from_slice(&1u16.to_be_bytes());
-        f[108..110].copy_from_slice(&200u16.to_be_bytes());
-        f[200..206].copy_from_slice(&[0xc0, 0x80, 0x80, 0x80, 0x00, 0x01]);
-    }))?;
-    assert!(
-        db.schema()
-            .is_err_and(|e| e.to_string().contains("mayor que el archivo"))
-    );
+    for (name, bytes) in [("cabecera.gpkg", f), ("texto.gpkg", b"no es una base de datos".repeat(40))] {
+        let p = d.file(name, &bytes)?;
+        assert!(crate::gpkg::layers(&p).is_err());
+        assert!(crate::gpkg::read_vector(&p, None).is_err());
+    }
     Ok(())
 }
 

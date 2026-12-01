@@ -446,9 +446,9 @@ pub fn run(job: &PondJob) -> Result<String> {
         }
         if job.gpkg {
             let path = paths::swap_ext(&job.output, "gpkg");
-            crate::gpkg_write::write(
+            crate::gpkg::write(
                 &path,
-                &[crate::gpkg_write::Table {
+                &[crate::gpkg::Table {
                     name: "charcos",
                     data: &data,
                     kind: GeomKind::Polygon,

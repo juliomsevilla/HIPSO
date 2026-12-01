@@ -154,7 +154,7 @@ struct Placemark {
 
 /// La capa de un texto KML.
 fn parse(xml: &str) -> Layer {
-    let mut layer = Layer { kind: GeomKind::Point, feats: Vec::new(), epsg: Some(4326), skipped: 0, types: Vec::new() };
+    let mut layer = Layer { kind: GeomKind::Point, feats: Vec::new(), epsg: Some(4326), skipped: 0, types: Vec::new(), fields: Vec::new() };
     let mut first = true;
     let mut stack: Vec<&str> = Vec::new();
     let mut cur: Option<Placemark> = None;

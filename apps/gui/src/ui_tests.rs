@@ -2277,3 +2277,31 @@ fn the_view_detail_store_gets_its_heights_above_ground() {
     let hag = app.vdet.data.as_ref().map(|d| d.0.hag.clone()).unwrap_or_default();
     assert_eq!(hag, vec![0.0, 12.0]);
 }
+
+#[test]
+fn a_geopackage_layer_saves_over_its_table_and_a_new_table_keeps_the_rest() {
+    let dir = std::env::temp_dir().join(format!("hipso_gui_gpkg_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("montes.gpkg");
+    let mut app = editing_app(view::GeomKind::Point, Vec::new());
+    app.vedit.snap_on = false;
+    app.digitize_click((1.0, 1.0));
+    app.write_gpkg_table(0, path.clone(), "uno", hipso_core::gpkg::Put::Add);
+    app.write_gpkg_table(0, path.clone(), "dos", hipso_core::gpkg::Put::Add);
+    let names = || hipso_core::gpkg::layers(&path).map(|l| l.into_iter().map(|l| l.table).collect::<Vec<_>>()).unwrap_or_default();
+    assert_eq!(names(), ["uno", "dos"]);
+    // la capa es ahora la tabla «dos»: dos guardados seguidos no repiten filas
+    app.digitize_click((2.0, 2.0));
+    app.partial_save(0);
+    app.digitize_click((3.0, 3.0));
+    app.partial_save(0);
+    assert!(app.active_vec().is_some_and(|v| !v.dirty && v.gpkg_fids.len() == 3));
+    let rows = |t: &str| hipso_core::gpkg::read_vector(&path, Some(t)).map(|d| d.features.len()).unwrap_or(0);
+    assert_eq!((rows("uno"), rows("dos")), (1, 3));
+    // deshacer el último punto y guardar lo borra de la tabla
+    app.vec_undo(false);
+    app.partial_save(0);
+    assert_eq!((rows("uno"), rows("dos")), (1, 2));
+    let _ = std::fs::remove_dir_all(&dir);
+}

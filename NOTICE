@@ -54,8 +54,8 @@ published methods or documented behaviour, or because its structure builds on a 
   the tile servers' terms are at https://operations.osmfoundation.org/policies/tiles/) and from the
   IGN (ortophoto PNOA and base map © Instituto Geográfico Nacional, CC BY 4.0 scne.es). The credit
   is drawn on the map. Tiles are cached for a week in the user's cache folder.
-- GeoPackage reading follows the OGC GeoPackage 1.x format and the SQLite file format, both public;
-  its page reader is shaped after the one in terrio (above).
+- GeoPackage reading and writing follow the OGC GeoPackage 1.x specification; the database engine is
+  SQLite (public domain), built into the program through rusqlite (MIT).
 - SMRF follows Pingel, Clarke and McBride (2013); the height above ground uses a TIN of the cloud's
   ground points.
 - COPC writing follows the COPC 1.0 specification (Hobu Inc. and contributors,

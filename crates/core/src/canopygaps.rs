@@ -287,9 +287,9 @@ pub fn run(job: &GapJob) -> Result<String> {
     lines.push(format!("  huecos (polígonos): {}", shp.display()));
     if job.gpkg {
         let path = paths::swap_ext(&job.output, "gpkg");
-        crate::gpkg_write::write(
+        crate::gpkg::write(
             &path,
-            &[crate::gpkg_write::Table {
+            &[crate::gpkg::Table {
                 name: "huecos",
                 data: &data,
                 kind: GeomKind::Polygon,

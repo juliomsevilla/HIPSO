@@ -28,6 +28,8 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 e57 = "0.11"
 roxmltree = "0.21"
+# SQLite incluido en el programa: transacciones, diario y R-tree para GeoPackage
+rusqlite = { version = "0.40", default-features = false, features = ["bundled", "functions", "cache"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

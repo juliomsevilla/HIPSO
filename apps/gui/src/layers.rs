@@ -55,6 +55,9 @@ pub struct VecLayer {
     pub rewrite_ok: bool,
     /// La tabla del GeoPackage de la que se leyó la capa: al guardar se escribe sobre esa tabla.
     pub table: Option<String>,
+    /// Los identificadores de las filas que se leyeron de la tabla: al guardar, solo se borran de
+    /// ella las que están aquí y ya no están en la capa.
+    pub gpkg_fids: HashSet<i64>,
     /// El sistema en que estaba el archivo antes de llevar la capa al del trabajo, que es en el que
     /// se vuelve a escribir cuando se guarda sobre su propia tabla.
     pub file_epsg: Option<u16>,
@@ -197,6 +200,7 @@ impl VecLayer {
             stop_pending: false,
             rewrite_ok: false,
             table: None,
+            gpkg_fids: HashSet::new(),
             file_epsg: None,
             geom: Geom::default(),
             rev: 0,
@@ -976,6 +980,9 @@ impl App {
                                     .map(|l| l.table)
                             });
                             vl.file_epsg = layer_crs;
+                            if let Some(t) = &vl.table {
+                                vl.gpkg_fids = hipso_core::gpkg::fids(p, t, &vl.data).unwrap_or_default();
+                            }
                             vl
                         })),
                         visible: true,
@@ -2097,8 +2104,8 @@ impl App {
         })
     }
 
-    /// Escribe una capa sobre su propia tabla de su GeoPackage, en el sistema en que estaba la
-    /// tabla.
+    /// Guarda una capa sobre su propia tabla de su GeoPackage, en el sistema en que estaba la
+    /// tabla: solo se escriben las filas y las columnas que han cambiado.
     pub fn save_gpkg_over(&mut self, k: usize) {
         let (work, prj) = (self.project_crs(), self.work_prj());
         let work = work.or_else(|| prj.as_deref().and_then(hipso_core::vector::epsg_from_prj));
@@ -2112,6 +2119,7 @@ impl App {
                 match hipso_core::reproject::vector_data(&mut d, w, t) {
                     Ok(()) => Some(d),
                     Err(e) => {
+                        v.stop_pending = false;
                         let msg = format!("No se pudo devolver la capa al sistema EPSG:{t} de la tabla: {e}");
                         self.log(msg);
                         return;
@@ -2120,13 +2128,30 @@ impl App {
             }
             _ => None,
         };
-        let res = hipso_core::gpkg_write::replace_table(&r.path, &table, moved.as_ref().unwrap_or(&v.data), v.kind, target);
+        let res = hipso_core::gpkg::save_layer(&r.path, &table, moved.as_ref().unwrap_or(&v.data), v.kind, &v.gpkg_fids);
         let msg = match res {
-            Ok(()) => {
+            Ok(done) => {
+                if let Ok(pk) = hipso_core::gpkg::primary_key(&r.path, &table) {
+                    set_fids(&mut v.data, &pk, &done.fids);
+                }
+                v.gpkg_fids = done.fids.iter().copied().collect();
                 v.saved();
-                format!("Capa guardada en la tabla «{table}» de {}", r.path.display())
+                let mut msg = format!(
+                    "Capa guardada en la tabla «{table}» de {}: {} filas nuevas, {} cambiadas y {} borradas",
+                    r.path.display(),
+                    done.inserted,
+                    done.updated,
+                    done.deleted
+                );
+                if !done.columns.is_empty() {
+                    msg.push_str(&format!(" ({})", done.columns.join(", ")));
+                }
+                msg
             }
-            Err(e) => format!("No se pudo guardar sobre la tabla «{table}»: {e}"),
+            Err(e) => {
+                v.stop_pending = false;
+                format!("No se pudo guardar sobre la tabla «{table}»: {e}")
+            }
         };
         self.log(msg);
     }
@@ -2145,14 +2170,7 @@ impl App {
         match SAVE_FORMATS[format].1 {
             // una capa leída de un GeoPackage se guarda sobre su propia tabla, conservando las
             // otras tablas
-            "gpkg" if v.table.is_some() => {
-                let path = path.clone();
-                match hipso_core::gpkg_write::lost_on_rewrite(&path) {
-                    Ok(lost) if lost.is_empty() => self.save_gpkg_over(k),
-                    Ok(lost) => self.vm.gpkg_loss = Some((k, lost)),
-                    Err(e) => self.log(format!("No se puede leer el GeoPackage para guardar sobre él: {e}")),
-                }
-            }
+            "gpkg" if v.table.is_some() => self.save_gpkg_over(k),
             "kml" | "kmz" | "gml" if !v.rewrite_ok => self.vm.rewrite_loss = Some(k),
             _ => {
                 let path = path.clone();
@@ -2185,7 +2203,17 @@ impl App {
                 if !has_ext(&p, ext) {
                     p.as_mut_os_string().push(format!(".{ext}"));
                 }
-                self.write_layer_to(k, p);
+                // en un GeoPackage que ya existe se elige la tabla: el resto no se toca
+                if ext == "gpkg" && p.is_file() {
+                    let tables = hipso_core::gpkg::layers(&p).map(|l| l.into_iter().map(|l| l.table).collect()).unwrap_or_default();
+                    let name = hipso_core::gpkg::safe_name(&stem);
+                    self.vm.gpkg_target = Some(crate::vecmore::GpkgTarget { layer: k, path: p, tables, name });
+                } else if ext == "gpkg" {
+                    let name = hipso_core::gpkg::safe_name(&hipso_core::paths::stem(&p));
+                    self.write_gpkg_table(k, p, &name, hipso_core::gpkg::Put::Add);
+                } else {
+                    self.write_layer_to(k, p);
+                }
             }
             None => {
                 if let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) {
@@ -2193,6 +2221,33 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Escribe la capa como la tabla `table` de un GeoPackage, que pasa a ser la suya.
+    pub fn write_gpkg_table(&mut self, k: usize, path: PathBuf, table: &str, mode: hipso_core::gpkg::Put) {
+        let prj = self.work_prj();
+        let epsg = prj.as_deref().and_then(hipso_core::vector::epsg_from_prj);
+        let Some(r) = self.refs.get_mut(k) else { return };
+        let RefKind::Vector(v) = &mut r.kind else { return };
+        let fids = hipso_core::gpkg::new_fids(&v.data);
+        let res = hipso_core::gpkg::put_table(&path, &hipso_core::gpkg::Table { name: table, data: &v.data, kind: v.kind, epsg }, mode);
+        let msg = match res {
+            Ok(()) => {
+                set_fids(&mut v.data, "fid", &fids);
+                v.gpkg_fids = fids.into_iter().collect();
+                v.table = Some(table.to_string());
+                v.file_epsg = epsg;
+                v.saved();
+                r.path = path.clone();
+                r.name = path.file_name().map_or(r.name.clone(), |n| n.to_string_lossy().into_owned());
+                format!("Capa guardada en la tabla «{table}» de {}", path.display())
+            }
+            Err(e) => {
+                v.stop_pending = false;
+                format!("No se pudo guardar la capa: {e}")
+            }
+        };
+        self.log(msg);
     }
 
     /// Escribe la capa en `path`, que pasa a ser su archivo.
@@ -2213,14 +2268,8 @@ impl App {
                     .map_or(r.name.clone(), |n| n.to_string_lossy().into_owned());
                 v.saved();
                 v.rewrite_ok = true;
-                // el archivo escrito es ahora el de la propia capa: un GeoPackage tiene la tabla
-                // con ese nombre
-                v.table = has_ext(&path, "gpkg").then(|| {
-                    hipso_core::paths::stem(&path)
-                        .chars()
-                        .map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' })
-                        .collect()
-                });
+                v.table = None;
+                v.gpkg_fids.clear();
                 v.file_epsg = prj.as_deref().and_then(hipso_core::vector::epsg_from_prj);
                 let msg = if prj.is_some() {
                     format!("Capa guardada: {}", path.display())
@@ -2250,6 +2299,23 @@ pub const SAVE_FORMATS: [(&str, &str); 6] = [
     ("KML", "kml"),
     ("KMZ", "kmz"),
 ];
+
+/// Deja en el campo identificador `pk` de la capa (que se añade si no lo tiene) los
+/// identificadores con que ha quedado guardada.
+fn set_fids(data: &mut view::VectorData, pk: &str, fids: &[i64]) {
+    let c = match data.fields.iter().position(|f| f.trim().eq_ignore_ascii_case(pk)) {
+        Some(c) => c,
+        None => data.add_field(pk, hipso_core::fieldtype::FieldType::Integer),
+    };
+    for (i, id) in fids.iter().enumerate() {
+        if let Some(t) = data.text.get_mut(i).and_then(|r| r.get_mut(c)) {
+            *t = id.to_string();
+        }
+        if let Some(n) = data.num.get_mut(i).and_then(|r| r.get_mut(c)) {
+            *n = *id as f64;
+        }
+    }
+}
 
 fn has_ext(p: &Path, ext: &str) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))

@@ -26,6 +26,9 @@ pub(crate) struct Layer {
     /// Tipos que declara el archivo para algunos de sus campos (por nombre); los demás se tipifican
     /// por sus valores.
     pub(crate) types: Vec<(String, crate::fieldtype::FieldType)>,
+    /// Los campos que declara el archivo, en su orden, también cuando no hay elementos; los que
+    /// solo aparecen en las propiedades se añaden detrás.
+    pub(crate) fields: Vec<String>,
 }
 
 pub(crate) fn signed_area(r: &[[f64; 2]]) -> f64 {
@@ -153,6 +156,7 @@ fn read_layer(path: &Path) -> Result<Layer> {
         }
     };
     let mut layer = Layer {
+        fields: Vec::new(),
         kind: GeomKind::Point,
         feats: Vec::new(),
         epsg,
@@ -209,7 +213,7 @@ pub fn read_vector(path: &Path) -> Result<(VectorData, GeomKind, Option<u16>, us
 
 /// Una capa de cualquier origen como los datos que dibuja el visor.
 pub(crate) fn vector_of(layer: Layer) -> (VectorData, GeomKind, Option<u16>, usize) {
-    let mut fields: Vec<String> = Vec::new();
+    let mut fields: Vec<String> = layer.fields.clone();
     for f in &layer.feats {
         for (k, _) in &f.props {
             if !fields.contains(k) {

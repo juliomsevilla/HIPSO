@@ -6,6 +6,15 @@ use super::*;
 use hipso_core::{fieldcalc, geomops, vecops};
 use std::collections::HashSet;
 
+/// Dónde guardar una capa dentro de un GeoPackage que ya existe.
+pub struct GpkgTarget {
+    pub layer: usize,
+    pub path: PathBuf,
+    /// Las capas que ya tiene el archivo.
+    pub tables: Vec<String>,
+    pub name: String,
+}
+
 #[derive(Default)]
 pub struct CalcDlg {
     pub field: String,
@@ -35,8 +44,8 @@ pub struct State {
     pub calc: Option<CalcDlg>,
     pub expr: Option<ExprDlg>,
     pub loc: Option<LocDlg>,
-    /// Una capa que guardar sobre su GeoPackage y lo que contiene el archivo que se perdería.
-    pub gpkg_loss: Option<(usize, Vec<String>)>,
+    /// Una capa que se va a guardar en un GeoPackage existente, a falta del nombre de la tabla.
+    pub gpkg_target: Option<GpkgTarget>,
     /// La capa de «Guardar como» y el formato elegido en `layers::SAVE_FORMATS`.
     pub save_as: Option<(usize, usize)>,
     /// Una capa cuyo archivo KML o GML se va a reescribir, a falta de confirmación.
@@ -180,7 +189,7 @@ impl App {
         self.calc_window(ctx);
         self.expr_window(ctx);
         self.loc_window(ctx);
-        self.gpkg_loss_window(ctx);
+        self.gpkg_target_window(ctx);
         self.save_as_window(ctx);
         self.rewrite_loss_window(ctx);
         self.transform_window(ctx);
@@ -515,31 +524,61 @@ impl App {
         }
     }
 
-    fn gpkg_loss_window(&mut self, ctx: &egui::Context) {
-        let Some((k, lost)) = self.vm.gpkg_loss.take() else { return };
-        let Some(name) = self.refs.get(k).map(|r| r.name.clone()) else { return };
-        let (mut over, mut new, mut cancel) = (false, false, false);
-        egui::Window::new("Guardar sobre el GeoPackage")
+    fn gpkg_target_window(&mut self, ctx: &egui::Context) {
+        let Some(mut d) = self.vm.gpkg_target.take() else { return };
+        let (mut go, mut cancel) = (false, false);
+        let name = d.name.trim().to_string();
+        let replaces = d.tables.iter().find(|t| t.eq_ignore_ascii_case(&name)).cloned();
+        let valid = !name.is_empty() && hipso_core::gpkg::safe_name(&name) == name;
+        egui::Window::new("Tabla del GeoPackage")
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.label(format!("Para guardar «{name}» sobre su tabla hay que reescribir el archivo, y este contiene datos que HIPSO no conserva:"));
-                ui.label(egui::RichText::new(lost.join(", ")).strong());
-                ui.label("Las demás tablas de objetos sí se conservan.");
+                ui.set_max_width(420.0);
+                let file = d.path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                ui.label(format!("«{file}» ya existe. No se borra: solo se escribe la tabla que indiques y el resto se queda como está."));
+                if !d.tables.is_empty() {
+                    ui.add_space(4.0);
+                    ui.label("Capas que ya tiene (pulsa una para sustituirla):");
+                    ui.horizontal_wrapped(|ui| {
+                        for t in &d.tables {
+                            if ui.selectable_label(d.name == *t, t).clicked() {
+                                d.name = t.clone();
+                            }
+                        }
+                    });
+                }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label("Tabla");
+                    ui.add(egui::TextEdit::singleline(&mut d.name).desired_width(240.0));
+                });
+                if !valid {
+                    ui.label(egui::RichText::new("Usa letras, cifras y «_».").color(Color32::from_rgb(200, 60, 40)));
+                }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    over = ui.button("Guardar y perder esos datos").clicked();
-                    new = ui.button("Guardar como capa nueva…").clicked();
+                    let label = match &replaces {
+                        Some(t) => format!("Sustituir la tabla «{t}»"),
+                        None => "Añadir la tabla".to_string(),
+                    };
+                    go = ui.add_enabled(valid, egui::Button::new(label)).clicked();
                     cancel = ui.button("Cancelar").clicked();
                 });
             });
-        if over {
-            self.save_gpkg_over(k);
-        } else if new {
-            self.save_layer(k, true);
-        } else if !cancel {
-            self.vm.gpkg_loss = Some((k, lost));
+        if go {
+            let (mode, table) = match replaces {
+                Some(t) => (hipso_core::gpkg::Put::Replace, t),
+                None => (hipso_core::gpkg::Put::Add, name),
+            };
+            self.write_gpkg_table(d.layer, d.path, &table, mode);
+        } else if cancel {
+            if let Some(RefKind::Vector(v)) = self.refs.get_mut(d.layer).map(|r| &mut r.kind) {
+                v.stop_pending = false;
+            }
+        } else {
+            self.vm.gpkg_target = Some(d);
         }
     }
 }
