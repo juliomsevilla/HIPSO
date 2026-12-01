@@ -29,16 +29,24 @@ pub(super) fn sql_err(path: &Path, e: rusqlite::Error) -> Error {
 }
 
 /// Abre un archivo solo para leerlo.
+///
+/// Si un guardado quedó cortado, junto al archivo hay un diario que hay que deshacer antes de leer,
+/// y eso pide escribir: entonces se abre para escritura, lo justo para que SQLite lo recupere.
 pub(super) fn open_read(path: &Path) -> Result<Connection> {
     // un archivo que no existe debe decirlo así, no como un error de SQLite
     std::fs::metadata(path)?;
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let con = Connection::open_with_flags(path, flags).map_err(|e| sql_err(path, e))?;
-    con.busy_timeout(BUSY).map_err(|e| sql_err(path, e))?;
-    con.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
-        .map_err(|e| sql_err(path, e))?;
-    register(&con).map_err(|e| sql_err(path, e))?;
-    Ok(con)
+    let probe = |flags: OpenFlags| -> rusqlite::Result<Connection> {
+        let con = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        con.busy_timeout(BUSY)?;
+        con.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))?;
+        register(&con)?;
+        Ok(con)
+    };
+    match probe(OpenFlags::SQLITE_OPEN_READ_ONLY) {
+        Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ReadOnly) => probe(OpenFlags::SQLITE_OPEN_READ_WRITE),
+        other => other,
+    }
+    .map_err(|e| sql_err(path, e))
 }
 
 /// Abre un archivo existente para modificarlo, sin cambiar su modo de diario.
@@ -47,6 +55,8 @@ pub(super) fn open_write(path: &Path) -> Result<Connection> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let con = Connection::open_with_flags(path, flags).map_err(|e| sql_err(path, e))?;
     con.busy_timeout(BUSY).map_err(|e| sql_err(path, e))?;
+    // 64 MiB de páginas en memoria: con los 2 MiB de serie, un guardado grande va y viene al disco
+    con.execute_batch("PRAGMA cache_size = -65536").map_err(|e| sql_err(path, e))?;
     register(&con).map_err(|e| sql_err(path, e))?;
     Ok(con)
 }

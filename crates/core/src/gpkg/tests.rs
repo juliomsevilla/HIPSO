@@ -360,6 +360,35 @@ fn many_rows_and_long_values_survive() -> Result<()> {
     Ok(())
 }
 
+/// La comprobación de integridad de SQLite para un índice espacial, y una ventana contra el
+/// cálculo directo.
+#[test]
+fn the_bulk_loaded_index_is_sound_and_finds_the_same_rows() -> Result<()> {
+    let dir = Dir::new("rtree")?;
+    for n in [0usize, 1, 50, 51, 2601, 30_000] {
+        let path = dir.file(&format!("{n}.gpkg"));
+        let d = VectorData {
+            features: (0..n).map(|i| Feature { parts: vec![vec![[(i % 173) as f64, (i / 173) as f64]]] }).collect(),
+            points: true,
+            fields: vec!["n".into()],
+            text: vec![vec![String::new()]; n],
+            num: vec![vec![f64::NAN]; n],
+            ..VectorData::default()
+        };
+        write(&path, &[Table { name: "p", data: &d, kind: GeomKind::Point, epsg: None }])?;
+        assert_eq!(query::<String>(&path, "SELECT rtreecheck('rtree_p_geom')")?, "ok", "{n}");
+        let found: i64 = query(&path, "SELECT count(*) FROM rtree_p_geom WHERE minx >= 10 AND maxx <= 20 AND miny >= 2 AND maxy <= 7")?;
+        let expected = d.features.iter().filter(|f| (10.0..=20.0).contains(&f.parts[0][0][0]) && (2.0..=7.0).contains(&f.parts[0][0][1])).count();
+        assert_eq!(found as usize, expected, "{n}");
+        // el árbol cargado de una vez admite después cambios sueltos
+        if n > 0 {
+            sql(&path, "DELETE FROM p WHERE fid % 3 = 0; INSERT INTO p (geom, n) SELECT geom, n FROM p LIMIT 100")?;
+            assert_eq!(query::<String>(&path, "SELECT rtreecheck('rtree_p_geom')")?, "ok", "{n}");
+        }
+    }
+    Ok(())
+}
+
 /// El archivo de ejemplo escrito por otro programa.
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/parcelas.gpkg")
@@ -449,4 +478,85 @@ fn edit_the_file_named_in_the_environment() -> Result<()> {
     println!("{r:?}");
     let epsg = epsg_of_table(&path, &name);
     put_table(&path, &Table { name: "hipso_copia", data: &d, kind, epsg }, Put::Add)
+}
+
+/// Mata el proceso en distintos momentos de un guardado grande y comprueba que el archivo queda
+/// entero, con el contenido de antes o con el de después. `HIPSO_GPKG_DIR` elige el disco.
+#[test]
+#[ignore = "tarda y mata procesos: cargo test -p hipso-core --lib killed -- --ignored --nocapture"]
+fn a_killed_save_leaves_the_file_whole() -> Result<()> {
+    const ROWS: usize = 200_000;
+    // el hijo: cambia todas las filas de la tabla
+    if let Ok(path) = std::env::var("HIPSO_GPKG_VICTIMA") {
+        let path = PathBuf::from(path);
+        let (mut d, ids) = open(&path, "p")?;
+        for r in &mut d.text {
+            r[1] = "despues".into();
+        }
+        for f in &mut d.features {
+            f.parts[0][0][0] += 1.0;
+        }
+        println!("GUARDANDO");
+        let t = std::time::Instant::now();
+        save_layer(&path, "p", &d, GeomKind::Point, &ids)?;
+        eprintln!("guardado entero en {:.2} s", t.elapsed().as_secs_f64());
+        return Ok(());
+    }
+    let base = std::env::var("HIPSO_GPKG_DIR").map_or_else(|_| std::env::temp_dir(), PathBuf::from);
+    let dir = base.join(format!("hipso_gpkg_corte_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let original = dir.join("original.gpkg");
+    let d = VectorData {
+        features: (0..ROWS).map(|i| Feature { parts: vec![vec![[i as f64, 0.0]]] }).collect(),
+        points: true,
+        fields: vec!["estado".into()],
+        text: vec![vec!["antes".into()]; ROWS],
+        num: vec![vec![f64::NAN]; ROWS],
+        ..VectorData::default()
+    };
+    write(&original, &[Table { name: "p", data: &d, kind: GeomKind::Point, epsg: None }])?;
+    let (mut before, mut after) = (0, 0);
+    for wait in [5u64, 50, 150, 300, 500, 700, 900, 1200, 1600, 2500, 4000, 6000, 9000, 15000, 30000] {
+        let path = dir.join(format!("{wait}.gpkg"));
+        std::fs::copy(&original, &path)?;
+        let mut child = std::process::Command::new(std::env::current_exe()?)
+            .args(["a_killed_save_leaves_the_file_whole", "--ignored", "--nocapture"])
+            .env("HIPSO_GPKG_VICTIMA", &path)
+            .stdout(std::process::Stdio::piped())
+            .spawn()?;
+        // se espera a que empiece a guardar y entonces se cuenta
+        if let Some(out) = child.stdout.take() {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(out).lines() {
+                if line?.contains("GUARDANDO") {
+                    break;
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        let _ = child.kill();
+        child.wait()?;
+        // quien abre el archivo después deshace lo que quedara a medias
+        let rows = read_vector(&path, Some("p"))?;
+        assert_eq!(rows.features.len(), ROWS, "{wait} ms");
+        let changed = rows.text.iter().filter(|r| r[1] == "despues").count();
+        assert!(changed == 0 || changed == ROWS, "{wait} ms: {changed} filas cambiadas");
+        let moved = rows.features.iter().enumerate().filter(|(i, f)| f.parts[0][0][0] != *i as f64).count();
+        assert_eq!(moved, changed, "{wait} ms");
+        // escribir de nuevo recupera el diario y deja la base sana
+        let ids = fids(&path, "p", &rows)?;
+        save_layer(&path, "p", &rows, GeomKind::Point, &ids)?;
+        assert_eq!(query::<String>(&path, "PRAGMA integrity_check")?, "ok", "{wait} ms");
+        assert_eq!(query::<String>(&path, "SELECT rtreecheck('rtree_p_geom')")?, "ok", "{wait} ms");
+        println!("corte a los {wait} ms: {}", if changed == 0 { "como antes" } else { "guardado completo" });
+        if changed == 0 {
+            before += 1;
+        } else {
+            after += 1;
+        }
+        std::fs::remove_file(&path)?;
+    }
+    println!("{before} cortes dejaron el archivo como antes y {after} con el guardado completo");
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
 }

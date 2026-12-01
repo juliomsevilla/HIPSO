@@ -477,6 +477,8 @@ fn write_features(path: &Path, d: &VectorData, kind: GeomKind, epsg: Option<u16>
         )?;
     }
     writeln!(out, ",\"features\":[")?;
+    // el tipo de un campo sin declarar sale de mirar todos sus valores: se averigua una vez
+    let types: Vec<crate::fieldtype::FieldType> = (0..d.fields.len()).map(|k| d.field_type(k)).collect();
     let mut first = true;
     for (i, f) in d.features.iter().enumerate() {
         if f.parts.iter().all(|p| p.is_empty()) {
@@ -504,7 +506,7 @@ fn write_features(path: &Path, d: &VectorData, kind: GeomKind, epsg: Option<u16>
                     .copied()
                     .unwrap_or(f64::NAN);
                 use crate::fieldtype::FieldType;
-                let value = match d.field_type(k) {
+                let value = match types[k] {
                     FieldType::Integer | FieldType::Real if n.is_finite() && !t.is_empty() => {
                         if n.fract() == 0.0 && n.abs() < 1e15 {
                             format!("{}", n as i64)

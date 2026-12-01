@@ -17,6 +17,7 @@ mod db;
 pub(crate) mod edit;
 pub(crate) mod geom;
 mod read;
+mod rtree;
 mod write;
 
 #[cfg(test)]

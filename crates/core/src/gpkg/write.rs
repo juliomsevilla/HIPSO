@@ -128,7 +128,7 @@ fn create(path: &Path, tables: &[Table]) -> Result<()> {
         // el archivo es nuevo y no ocupa su sitio hasta estar completo: sin diario se escribe
         // mucho más deprisa y no se arriesga nada
         con.execute_batch(
-            "PRAGMA page_size = 8192; PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA application_id = 1196444487; PRAGMA user_version = 10400;",
+            "PRAGMA page_size = 8192; PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA cache_size = -65536; PRAGMA application_id = 1196444487; PRAGMA user_version = 10400;",
         )
         .map_err(|e| sql_err(path, e))?;
         register(&con).map_err(|e| sql_err(path, e))?;
@@ -280,10 +280,7 @@ fn spatial_index(con: &Connection, table: &str, geom: &str, pk: &str, boxes: &[(
     let tree = format!("rtree_{table}_{geom}");
     let rq = quote(&tree);
     con.execute(&format!("CREATE VIRTUAL TABLE {rq} USING rtree(id, minx, maxx, miny, maxy)"), [])?;
-    let mut put = con.prepare(&format!("INSERT INTO {rq} VALUES (?1, ?2, ?3, ?4, ?5)"))?;
-    for (id, e) in boxes {
-        put.execute(params![id, e[0], e[2], e[1], e[3]])?;
-    }
+    super::rtree::bulk_load(con, &tree, boxes)?;
     for sql in triggers(table, &tree, geom, pk) {
         con.execute(&sql, [])?;
     }

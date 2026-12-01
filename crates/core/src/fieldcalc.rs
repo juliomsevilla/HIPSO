@@ -944,6 +944,17 @@ impl<'a> Ctx<'a> {
 
 fn eval_rows<'a>(env: &'a Env<'a>, d: &'a VectorData, kind: GeomKind, expr: &str, only: Option<&HashSet<usize>>) -> Result<Vec<(usize, V)>> {
     let e = parse(expr)?;
+    // el tipo de un campo sin declarar sale de mirar todos sus valores: se fija antes de recorrer
+    // las filas, o cada fila volvería a mirarlos todos
+    let typed;
+    let d = if d.types.len() < d.fields.len() {
+        let mut copy = d.clone();
+        copy.fix_types();
+        typed = copy;
+        &typed
+    } else {
+        d
+    };
     let mut out = Vec::new();
     for row in 0..d.features.len() {
         if only.is_some_and(|s| !s.contains(&row)) {
