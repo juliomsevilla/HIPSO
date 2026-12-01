@@ -4231,7 +4231,6 @@ fn xy(text: &str, option: &str) -> std::result::Result<[f64; 2], hipso_core::Err
     Ok([n(x)?, n(y)?])
 }
 
-/// La extensión de capa de salida: la de la entrada si es un formato que se escribe, si no shapefile.
 /// La tolerancia con que se unen puntos y líneas casi coincidentes: 1 mm, que es 0,001 en un sistema
 /// métrico y 0,00000001° en uno geográfico (el de la capa, o el que sugiere su extensión).
 fn snap_tolerance(input: &Path, d: &hipso_core::view::VectorData) -> f64 {
@@ -4242,9 +4241,11 @@ fn snap_tolerance(input: &Path, d: &hipso_core::view::VectorData) -> f64 {
     if geographic { 1e-8 } else { 1e-3 }
 }
 
+/// La extensión de la capa de salida: GeoJSON si la entrada lo es y, si no, la de los resultados
+/// vectoriales (GeoPackage, o shapefile con `--shapefile`).
 fn layer_ext(p: &Path) -> String {
     match p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()) {
-        Some(e) if matches!(e.as_str(), "shp" | "gpkg" | "geojson") => e,
+        Some(e) if e == "geojson" => e,
         _ => hipso_core::paths::vector_ext().into(),
     }
 }

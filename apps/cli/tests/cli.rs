@@ -537,8 +537,11 @@ fn results_are_geopackages_and_a_table_can_be_added_without_touching_the_rest() 
     run(&["buffer", &cells, "--distance", "1", "-o", &wide])?;
     assert!(run(&["buffer", &wide, "--distance", "1", "-o", &wide, "--force"]).is_err());
     // por defecto, GeoPackage; con --shapefile, shapefile
-    run(&["--results-dir", &d.s("res"), "centroids", &boxed])?;
-    run(&["--results-dir", &d.s("res"), "--shapefile", "centroids", &boxed])?;
+    run(&["--results-dir", &d.s("res"), "centroids", &cells])?;
+    run(&["--results-dir", &d.s("res"), "--shapefile", "centroids", &cells])?;
+    // un GeoJSON sigue dando un GeoJSON, también en una carpeta que aún no existe
+    run(&["--results-dir", &d.s("otra"), "centroids", &boxed])?;
+    assert!(files(&d.join("otra"))?.iter().any(|n| n.ends_with(".geojson")));
     let made = files(&d.join("res"))?;
     assert!(made.iter().any(|n| n.ends_with(".gpkg")) && made.iter().any(|n| n.ends_with(".shp")), "{made:?}");
     Ok(())
