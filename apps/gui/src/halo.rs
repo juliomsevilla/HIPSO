@@ -66,12 +66,3 @@ pub fn text(
     }
     painter.text(pos, anchor, texto, font, legible(color))
 }
-
-/// Un cuadrado de color con un borde blanco fino y algo transparente, para que no se confunda con
-/// los puntos de detrás sin pesar más que el propio color.
-pub fn swatch(painter: &Painter, rect: Rect, color: Color32) {
-    if !is_dark() {
-        painter.rect_filled(rect.expand(0.9), 2.4, Color32::from_white_alpha(150));
-    }
-    painter.rect_filled(rect, 1.8, color);
-}

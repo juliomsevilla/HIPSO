@@ -1245,7 +1245,14 @@ pub fn prj_for_epsg(code: u16) -> Option<String> {
             r#"GEOGCS["ED50",DATUM["European_Datum_1950",SPHEROID["International 1924",6378388,297,AUTHORITY["EPSG","7022"]],AUTHORITY["EPSG","6230"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4230"]]"#,
             false,
         ),
-        _ => return None,
+        // los demás sistemas, de la base de sistemas de coordenadas; solo si el texto que da se
+        // vuelve a leer como el mismo código
+        _ => {
+            return hipso_crs::SpatialRef::from_epsg(u32::from(code))
+                .ok()
+                .and_then(|s| s.to_wkt())
+                .filter(|w| epsg_from_prj(w) == Some(code));
+        }
     };
     let cm = i32::from(zone) * 6 - 183;
     let hemi = if south { "S" } else { "N" };
@@ -1257,6 +1264,15 @@ pub fn prj_for_epsg(code: u16) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn any_known_system_gets_a_prj_that_reads_back() {
+        // Lambert CC47, British National Grid, ETRS89-LAEA: ninguno está entre los escritos a mano
+        for code in [3947u16, 27700, 3035, 2154] {
+            let prj = super::prj_for_epsg(code);
+            assert_eq!(prj.as_deref().and_then(super::epsg_from_prj), Some(code), "{code}");
+        }
+    }
+
     fn sq(x: f64, y: f64, side: f64) -> Vec<[f64; 2]> {
         vec![[x, y], [x, y + side], [x + side, y + side], [x + side, y]]
     }
@@ -2163,6 +2179,12 @@ pub fn write_layer_z(
     {
         return crate::geojson::write_vector(path, d, kind, prj.and_then(epsg_from_prj));
     }
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gml"))
+    {
+        return crate::gml::write_vector(path, d, kind, prj.and_then(epsg_from_prj));
+    }
     // el shapefile son varios archivos: se escriben aparte y sustituyen a los anteriores cuando
     // están completos
     let name = path
@@ -2172,10 +2194,7 @@ pub fn write_layer_z(
     std::fs::create_dir_all(&dir)?;
     let done = write_shapefile(&dir.join(name), d, kind, prj, z).and_then(|()| {
         let beside = path.parent().unwrap_or(Path::new(""));
-        for e in std::fs::read_dir(&dir)? {
-            let e = e?;
-            std::fs::rename(e.path(), beside.join(e.file_name()))?;
-        }
+        crate::paths::move_contents(&dir, beside)?;
         // un `<nombre>_tipos.txt` anterior sobra si la capa ya no tiene enlaces
         if !(0..d.fields.len()).any(|c| d.field_type(c) == crate::fieldtype::FieldType::Link) {
             let _ = std::fs::remove_file(crate::view::types_sidecar(path));

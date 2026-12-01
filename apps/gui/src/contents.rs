@@ -42,6 +42,8 @@ struct RowSpec<'a> {
     arrow: Option<bool>,
     check: Option<Check>,
     icon: Option<(&'a str, Color32)>,
+    /// Un icono pequeño tras el nombre, con su color (el lápiz de una capa en edición).
+    badge: Option<(&'a str, Color32)>,
     /// Una muestra de color en lugar de un icono (las clases de una simbología).
     swatch: Option<Color32>,
     label: String,
@@ -172,7 +174,8 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
             right -= 20.0;
         }
     }
-    let width = (right - x - 4.0).max(20.0);
+    let badge_w = if s.badge.is_some() { 20.0 } else { 0.0 };
+    let width = (right - x - 4.0 - badge_w).max(20.0);
     let mut job = egui::text::LayoutJob::simple_singleline(
         s.label.clone(),
         if s.bold {
@@ -185,11 +188,16 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
     job.wrap = egui::text::TextWrapping::truncate_at_width(width);
     let color = if s.dim { t.weak } else { t.text };
     let galley = ui.painter().layout_job(job);
+    let name_w = galley.size().x;
     ui.painter().galley(
         Pos2::new(x + 2.0, rect.center().y - galley.size().y / 2.0),
         galley,
         color,
     );
+    if let Some((icon, tint)) = s.badge {
+        let at = Pos2::new(x + 2.0 + name_w + 12.0, rect.center().y);
+        ribbon::draw_icon(ui.painter(), at, 13.0, icon, tint);
+    }
     out.row = Some(main);
     out
 }
@@ -317,6 +325,7 @@ impl App {
                             Check::Off
                         }),
                         icon: Some(("@layers", t.accent)),
+                        badge: None,
                         swatch: None,
                         label: "Mapa".to_string(),
                         bold: true,
@@ -377,7 +386,6 @@ impl App {
                         Item::Layer(k) => {
                             let (name, icon, tint, legend, visible, is_vec) = {
                                 let r = &self.refs[k];
-                                let dirty = matches!(&r.kind, RefKind::Vector(v) if v.dirty);
                                 let (icon, tint, legend) = match &r.kind {
                                     RefKind::Vector(v) => (
                                         match v.kind {
@@ -397,30 +405,11 @@ impl App {
                                         },
                                     ),
                                     RefKind::Splat(_) => ("@lsplat", t.text, Vec::new()),
-                                    // las bandas que se están pintando, con su nombre
-                                    RefKind::Image(il) if il.work.bands.len() > 1 => (
-                                        "@lraster",
-                                        t.text,
-                                        match il.pseudo {
-                                            Some((ramp, invert)) => vec![(
-                                                il.pyr.band_label(il.bands[0]),
-                                                crate::symbology::ramp_rgb(ramp, 0.6, invert),
-                                            )],
-                                            None if il.bands == [il.bands[0]; 3] => vec![(
-                                                il.pyr.band_label(il.bands[0]),
-                                                [150, 150, 150],
-                                            )],
-                                            None => [[220, 60, 60], [60, 170, 80], [60, 110, 220]]
-                                                .into_iter()
-                                                .zip(il.bands)
-                                                .map(|(c, b)| (il.pyr.band_label(b), c))
-                                                .collect(),
-                                        },
-                                    ),
-                                    _ => ("@lraster", t.text, Vec::new()),
+                                    RefKind::Image(il) => ("@lraster", t.text, il.legend()),
+                                    RefKind::Raster { style, .. } => ("@lraster", t.text, style.legend()),
                                 };
                                 (
-                                    format!("{}{}", r.name, if dirty { " *" } else { "" }),
+                                    r.name.clone(),
                                     icon,
                                     tint,
                                     legend,
@@ -459,7 +448,10 @@ impl App {
                             );
                             let lid = egui::Id::new(("contents_layer", k));
                             let open = memory_flag(ui, lid.with("open"), true);
-                            let editing = self.active == Some(k) && self.edit_layer_on();
+                            let (editing, dirty) = match &self.refs[k].kind {
+                                RefKind::Vector(v) => (v.editing, v.dirty),
+                                _ => (false, false),
+                            };
                             // tabla (solo capas vectoriales), zoom y quitar
                             let is_splat = matches!(self.refs[k].kind, RefKind::Splat(_));
                             let actions: &[(&str, &str)] = if is_vec {
@@ -482,13 +474,14 @@ impl App {
                                     arrow: (!legend.is_empty()).then_some(open),
                                     check: Some(if visible { Check::On } else { Check::Off }),
                                     icon: Some((icon, tint)),
+                                    // el lápiz: en edición, y en otro color si quedan cambios sin
+                                    // guardar
+                                    badge: (editing || dirty).then_some((
+                                        "@pencil",
+                                        if dirty { Color32::from_rgb(230, 80, 40) } else { t.weak },
+                                    )),
                                     swatch: None,
-                                    label: format!(
-                                        "{}{}{}",
-                                        if mismatch { "⚠ " } else { "" },
-                                        name,
-                                        if editing { "  ✎" } else { "" }
-                                    ),
+                                    label: format!("{}{}", if mismatch { "⚠ " } else { "" }, name),
                                     bold: false,
                                     selected: self.sel_layer == Some(k) || self.sel_layers.contains(&k),
                                     dim: !visible,
@@ -612,8 +605,8 @@ impl App {
                                     }
                                     if is_vec {
                                         item(ui, "Tabla de atributos", LayerCmd::Table);
-                                        item(ui, "Editar esta capa", LayerCmd::Edit);
-                                        item(ui, "Guardar", LayerCmd::Save);
+                                        item(ui, if editing { "Parar edición" } else { "Editar" }, LayerCmd::Edit);
+                                        item(ui, "Guardar cambios", LayerCmd::Save);
                                         item(ui, "Guardar como…", LayerCmd::SaveAs);
                                     }
                                     if is_img {
@@ -646,16 +639,17 @@ impl App {
                             }
                             // la simbología, como hijos de la capa
                             if open {
-                                for (text, c) in legend.iter().take(14) {
+                                for (n, (text, c)) in legend.iter().take(14).enumerate() {
                                     let r = row(
                                         ui,
                                         &t,
-                                        lid.with(("class", text.as_str(), *c)),
+                                        lid.with(("class", n)),
                                         &RowSpec {
                                             depth: 2,
                                             arrow: None,
                                             check: None,
                                             icon: None,
+                                            badge: None,
                                             swatch: Some(color32(*c)),
                                             label: text.clone(),
                                             bold: false,
@@ -707,6 +701,7 @@ impl App {
                                     arrow: Some(open),
                                     check: Some(state),
                                     icon: Some(("@lcloud", t.accent)),
+                                    badge: None,
                                     swatch: None,
                                     label: format!("Nubes de puntos ({n_clouds})"),
                                     bold: true,
@@ -762,6 +757,58 @@ impl App {
                                 });
                             }
                             let mut bottom = header.map_or(0.0, |r| r.bottom());
+                            // la leyenda es de todas las nubes: va encima de la pila y se pliega
+                            // aparte, de modo que cientos de teselas plegadas no la esconden
+                            let legend = if self.show_points { self.cloud_legend() } else { Vec::new() };
+                            if !legend.is_empty() {
+                                let lid = egui::Id::new("contents_cloud_legend");
+                                let legend_open = memory_flag(ui, lid, true);
+                                let l = row(
+                                    ui,
+                                    &t,
+                                    lid.with("row"),
+                                    &RowSpec {
+                                        depth: 2,
+                                        arrow: Some(legend_open),
+                                        check: None,
+                                        icon: None,
+                                        badge: None,
+                                        swatch: None,
+                                        label: format!("Leyenda · {}", colormodes::title(self.style.color_by)),
+                                        bold: false,
+                                        selected: false,
+                                        dim: false,
+                                        actions: &[],
+                                    },
+                                );
+                                bottom = l.row.as_ref().map_or(bottom, |r| r.rect.bottom());
+                                if l.arrow || l.row.as_ref().is_some_and(|r| r.clicked()) {
+                                    set_flag(ui, lid, !legend_open);
+                                }
+                                if legend_open {
+                                    for (n, (text, c)) in legend.into_iter().enumerate() {
+                                        let r = row(
+                                            ui,
+                                            &t,
+                                            lid.with(n),
+                                            &RowSpec {
+                                                depth: 3,
+                                                arrow: None,
+                                                check: None,
+                                                icon: None,
+                                                badge: None,
+                                                swatch: Some(color32(c)),
+                                                label: text,
+                                                bold: false,
+                                                selected: false,
+                                                dim: false,
+                                                actions: &[],
+                                            },
+                                        );
+                                        bottom = r.row.map_or(bottom, |r| r.rect.bottom());
+                                    }
+                                }
+                            }
                             if open {
                                 for (place, &k) in stack.iter().enumerate() {
                                     let p = self.clouds[k].clone();
@@ -794,6 +841,7 @@ impl App {
                                             arrow: None,
                                             check: Some(if on { Check::On } else { Check::Off }),
                                             icon: Some(("@lcloud", t.accent)),
+                                            badge: None,
                                             swatch: None,
                                             label: format!(
                                                 "{}{}",
@@ -1080,6 +1128,7 @@ impl App {
                     arrow: None,
                     check: Some(if on { Check::On } else { Check::Off }),
                     icon: Some(("@basemap", t.accent)),
+                    badge: None,
                     swatch: None,
                     label: format!("Mapa base: {name}"),
                     bold: false,
@@ -1117,6 +1166,7 @@ impl App {
                         arrow: None,
                         check: Some(if on { Check::On } else { Check::Off }),
                         icon: Some(("@basemap", t.accent)),
+                        badge: None,
                         swatch: None,
                         label: bm.web[k].name.clone(),
                         bold: false,

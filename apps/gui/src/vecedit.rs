@@ -258,15 +258,15 @@ impl App {
 
     pub fn digitize_hint(&self) -> String {
         match self.active_vec().map(|v| v.kind) {
-            None => "Digitalizar: crea una capa (Nueva capa) o elige una capa vectorial en el panel de capas".to_string(),
-            Some(view::GeomKind::Point) => "Digitalizar puntos: clic = añadir un punto".to_string(),
+            None => "Dibujar: crea una capa (Nueva capa) o elige una capa vectorial en el panel de capas".to_string(),
+            Some(view::GeomKind::Point) => "Dibujar puntos: clic = añadir un punto".to_string(),
             Some(_) if self.vm.shape != vecmore::DrawShape::Free => match self.vm.shape {
                 vecmore::DrawShape::Rectangle => "Rectángulo: clic = una esquina, segundo clic = la esquina opuesta · botón derecho o Esc = cancelar".to_string(),
                 vecmore::DrawShape::RotatedRectangle => "Rectángulo girado: dos clics para un lado, un tercero para el ancho · botón derecho o Esc = cancelar".to_string(),
                 _ => "Círculo: clic = el centro, segundo clic = un punto de la circunferencia · botón derecho o Esc = cancelar".to_string(),
             },
             Some(k) => format!(
-                "Digitalizar {}: clic = vértice ({} puestos) · botón derecho, doble clic o Intro = terminar · Retroceso = quitar el último · Esc = cancelar{}",
+                "Dibujar {}: clic = vértice ({} puestos) · botón derecho, doble clic o Intro = terminar · Retroceso = quitar el último · Esc = cancelar{}",
                 if k == view::GeomKind::Line { "líneas" } else { "polígonos" },
                 self.dig_draft.len(),
                 if k == view::GeomKind::Polygon {
@@ -464,39 +464,52 @@ impl App {
         v.selected.insert(i);
     }
 
-    /// Activa o desactiva una herramienta de edición. Desactivar una termina la sesión de edición
-    /// de la capa: si cambió, se pregunta al usuario qué hacer con los cambios.
+    /// Activa o desactiva una herramienta de edición. Una que cambia la capa la pone en edición;
+    /// desactivarla no la cierra: eso lo hace «Parar edición».
     pub fn toggle_edit_tool(&mut self, n: Nav) {
         self.dig_draft.clear();
         if self.nav == n {
-            self.end_edit_session();
+            self.nav = Nav::Zoom;
             return;
         }
         if n != Nav::VecSelect
             && let Some(v) = self.active_vec_mut()
-            && v.edit_base.is_none()
         {
-            v.edit_base = Some((v.data.clone(), v.dirty));
-            v.edit_touched = false;
+            v.start_editing();
         }
         self.nav = n;
     }
 
-    /// Sale de las herramientas de edición; pregunta por los cambios si los hay.
-    pub fn end_edit_session(&mut self) {
-        let was = self.nav;
-        self.nav = Nav::Zoom;
-        self.dig_draft.clear();
-        let Some(k) = self.active else { return };
-        let touched = self.active_vec().is_some_and(|v| v.edit_touched);
-        if matches!(was, Nav::Digitize | Nav::VecVertex | Nav::VecMove) && touched {
-            self.edit_confirm = Some((k, was));
-        } else if let Some(v) = self.active_vec_mut() {
-            v.edit_base = None;
+    /// El botón «Editar» / «Parar edición» de la capa `k`. Varias capas pueden estar en edición a
+    /// la vez. Al parar con cambios sin guardar se pregunta qué hacer con ellos.
+    pub fn toggle_editing(&mut self, k: usize) {
+        let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) else {
+            return;
+        };
+        if !v.editing {
+            v.start_editing();
+            self.active = Some(k);
+            self.sel_layer = Some(k);
+            self.dig_draft.clear();
+            self.nav = Nav::Digitize;
+            return;
+        }
+        let dirty = v.dirty;
+        if !dirty {
+            v.finish_editing();
+        }
+        // la herramienta se suelta si es de la capa que se cierra
+        let tool = self.nav;
+        if self.active == Some(k) && matches!(tool, Nav::Digitize | Nav::VecVertex | Nav::VecMove) {
+            self.nav = Nav::Zoom;
+            self.dig_draft.clear();
+        }
+        if dirty {
+            self.edit_confirm = Some((k, tool));
         }
     }
 
-    /// La pregunta que se hace cuando se desactiva una herramienta de edición tras hacer cambios.
+    /// La pregunta que se hace al parar la edición de una capa con cambios sin guardar.
     pub fn edit_confirm_window(&mut self, ctx: &egui::Context) {
         let Some((k, tool)) = self.edit_confirm else { return };
         let Some(r) = self.refs.get(k) else {
@@ -504,35 +517,34 @@ impl App {
             return;
         };
         let name = r.name.clone();
-        let (mut save, mut save_new, mut discard, mut keep, mut back) = (false, false, false, false, false);
+        let (mut save, mut save_new, mut discard, mut back) = (false, false, false, false);
         egui::Window::new("Cambios en la capa")
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.label(format!("Has modificado la capa «{name}» en esta sesión de edición."));
+                ui.label(format!("La capa «{name}» tiene cambios sin guardar."));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     save = ui.button("Guardar").on_hover_text("Sobre la capa que has editado (en un GeoPackage, sobre su tabla)").clicked();
                     save_new = ui.button("Guardar como capa nueva…").clicked();
-                    discard = ui.button("Descartar los cambios").clicked();
-                    keep = ui.button("Dejar sin guardar").on_hover_text("Los cambios siguen en la capa, marcada con *").clicked();
+                    discard = ui.button("Descartar los cambios").on_hover_text("La capa vuelve a como estaba en el último guardado").clicked();
                     back = ui.button("Seguir editando").clicked();
                 });
             });
+        if !(save || save_new || discard || back) {
+            return;
+        }
+        self.edit_confirm = None;
+        let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) else {
+            return;
+        };
         if back {
-            self.nav = tool;
-            self.edit_confirm = None;
-        } else if save || save_new {
-            self.save_layer(k, save_new);
-            if let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) {
-                v.edit_base = None;
+            if self.active == Some(k) {
+                self.nav = tool;
             }
-            self.edit_confirm = None;
         } else if discard {
-            if let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind)
-                && let Some((data, dirty)) = v.edit_base.take()
-            {
+            if let Some((data, dirty)) = v.edit_base.take() {
                 v.data = data;
                 v.undo.clear();
                 v.redo.clear();
@@ -541,12 +553,10 @@ impl App {
                 v.reclassify();
                 v.dirty = dirty;
             }
-            self.edit_confirm = None;
-        } else if keep {
-            if let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) {
-                v.edit_base = None;
-            }
-            self.edit_confirm = None;
+            v.finish_editing();
+        } else {
+            v.stop_pending = true;
+            self.save_layer(k, save_new);
         }
     }
 
@@ -711,6 +721,14 @@ impl App {
     }
 
     /// El trabajo con el puntero de las herramientas vectoriales en la planta.
+    /// «Guardar cambios»: guarda la capa y la deja como estaba, en edición o no.
+    pub fn partial_save(&mut self, k: usize) {
+        if let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) {
+            v.stop_pending = false;
+        }
+        self.save_layer(k, false);
+    }
+
     pub fn vector_tool(&mut self, resp: &egui::Response, rect: Rect, w: usize, h: usize) {
         let to_map = |s: &Self, p: Pos2| {
             s.plan.to_map(
@@ -1086,6 +1104,7 @@ impl App {
         let name = self.refs[k].name.clone();
         let (mut open, mut save, mut zoom, mut delete) = (true, false, false, false);
         let mut undo = 0u8;
+        let mut calc = false;
         let RefKind::Vector(v) = &mut self.refs[k].kind else {
             return;
         };
@@ -1220,8 +1239,11 @@ impl App {
                             undo = 2;
                         }
                     });
+                    if crate::ribbon::icon_button(ui, &t, "@calc", "Calculadora de campos").clicked() {
+                        calc = true;
+                    }
                     ui.add_enabled_ui(v.dirty, |ui| {
-                        if crate::ribbon::icon_button(ui, &t, "@save", "Guardar los cambios de la capa").clicked() {
+                        if crate::ribbon::icon_button(ui, &t, "@saveedits", "Guardar los cambios de la capa").clicked() {
                             save = true;
                         }
                     });
@@ -1672,7 +1694,11 @@ impl App {
             self.zoom_to_bounds(b);
         }
         if save {
-            self.save_layer(k, false);
+            self.partial_save(k);
+        }
+        if calc {
+            self.pick_layer(k);
+            self.vm.calc = Some(crate::vecmore::CalcDlg::default());
         }
         if !open {
             self.table_layer = None;

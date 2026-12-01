@@ -522,6 +522,48 @@ impl WindowShot {
     }
 }
 
+/// «Guardar vista PNG»: lo que muestran las vistas (planta, perfil y 3D), sea lo que sea lo que
+/// haya cargado.
+pub struct ViewShot {
+    path: std::path::PathBuf,
+    /// Fotogramas que faltan para que se cierre lo que tapaba las vistas.
+    wait: u8,
+    requested: bool,
+}
+
+impl ViewShot {
+    pub fn new(path: std::path::PathBuf) -> Self {
+        Self { path, wait: 3, requested: false }
+    }
+
+    /// Avanza un fotograma; devuelve el mensaje para el registro cuando ha terminado.
+    pub fn advance(&mut self, ctx: &egui::Context, views: Option<Rect>) -> Option<String> {
+        ctx.request_repaint();
+        if self.wait > 0 {
+            self.wait -= 1;
+            return None;
+        }
+        if !self.requested {
+            self.requested = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            return None;
+        }
+        let image = ctx.input(|i| {
+            i.events.iter().find_map(|ev| match ev {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        })?;
+        let saved = views
+            .ok_or_else(|| "no hay ninguna vista".to_string())
+            .and_then(|r| save_crop(&image, r, ctx.pixels_per_point(), &self.path).map_err(|e| e.to_string()));
+        Some(match saved {
+            Ok([w, h]) => format!("Imagen guardada ({w} × {h}): {}", self.path.display()),
+            Err(e) => format!("No se pudo guardar la imagen: {e}"),
+        })
+    }
+}
+
 /// Hace avanzar el guardado de una imagen: espera unos fotogramas, pide la captura de la ventana y
 /// cuando llega recorta el gráfico y lo escribe.
 fn advance_export(ctx: &egui::Context, st: &mut Charts) {

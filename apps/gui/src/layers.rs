@@ -44,11 +44,15 @@ pub struct VecLayer {
     pub dirty: bool,
     pub undo: Vec<view::VectorData>,
     pub redo: Vec<view::VectorData>,
-    /// Los datos tal como estaban cuando se activó una herramienta de edición, y si `dirty` estaba
-    /// fijado entonces: a lo que vuelve el descarte de los cambios de la sesión.
+    /// La capa está en edición.
+    pub editing: bool,
+    /// Los datos de la capa en edición tal como estaban al empezar o en el último guardado, y si
+    /// `dirty` estaba fijado entonces: a lo que vuelve el descarte de los cambios.
     pub edit_base: Option<(view::VectorData, bool)>,
-    /// Se hizo un cambio desde que empezó la sesión de edición.
-    pub edit_touched: bool,
+    /// La edición termina en cuanto la capa quede guardada.
+    pub stop_pending: bool,
+    /// Ya se ha aceptado reescribir su archivo (KML o GML) solo con lo que la capa contiene.
+    pub rewrite_ok: bool,
     /// La tabla del GeoPackage de la que se leyó la capa: al guardar se escribe sobre esa tabla.
     pub table: Option<String>,
     /// El sistema en que estaba el archivo antes de llevar la capa al del trabajo, que es en el que
@@ -188,8 +192,10 @@ impl VecLayer {
             dirty: false,
             undo: Vec::new(),
             redo: Vec::new(),
+            editing: false,
             edit_base: None,
-            edit_touched: false,
+            stop_pending: false,
+            rewrite_ok: false,
             table: None,
             file_epsg: None,
             geom: Geom::default(),
@@ -419,9 +425,37 @@ impl VecLayer {
         self.sym.classify(&self.data);
     }
 
+    /// Pone la capa en edición, si no lo estaba.
+    pub fn start_editing(&mut self) {
+        if !self.editing {
+            self.editing = true;
+            self.edit_base = Some((self.data.clone(), self.dirty));
+        }
+        self.stop_pending = false;
+    }
+
+    /// Cierra la edición sin tocar los datos.
+    pub fn finish_editing(&mut self) {
+        self.editing = false;
+        self.edit_base = None;
+        self.stop_pending = false;
+    }
+
+    /// La capa acaba de quedar guardada: no hay cambios pendientes y, si se esperaba a ello, la
+    /// edición termina.
+    pub fn saved(&mut self) {
+        self.dirty = false;
+        if self.stop_pending {
+            self.finish_editing();
+        } else if self.editing {
+            self.edit_base = Some((self.data.clone(), false));
+        }
+    }
+
     /// Recuerda los datos antes de un cambio, para poder deshacerlo.
     pub fn push_undo(&mut self) {
-        self.edit_touched = true;
+        // cualquier cambio abre la edición de la capa, con lo que había antes como punto de vuelta
+        self.start_editing();
         let keep = if self.data.features.len() > 50_000 {
             3
         } else {
@@ -460,13 +494,17 @@ impl VecLayer {
 
     /// El primer elemento en un punto del mapa (a menos de `tol` para puntos y líneas).
     pub fn feature_at(&self, x: f64, y: f64, tol: f64) -> Option<usize> {
-        let near =
-            |b: &[f64; 4]| x >= b[0] - tol && x <= b[2] + tol && y >= b[1] - tol && y <= b[3] + tol;
-        // el último dibujado es el que está encima
+        self.features_at(x, y, tol).next()
+    }
+
+    /// Los elementos que hay en un punto, empezando por el que está encima (el último dibujado).
+    pub fn features_at(&self, x: f64, y: f64, tol: f64) -> impl Iterator<Item = usize> + '_ {
         self.in_window([x - tol, y - tol, x + tol, y + tol])
             .into_iter()
             .rev()
-            .find(|&i| {
+            .filter(move |&i| {
+                let near =
+                    |b: &[f64; 4]| x >= b[0] - tol && x <= b[2] + tol && y >= b[1] - tol && y <= b[3] + tol;
                 near(&self.geom.bbox[i])
                     && self.data.features[i].parts.iter().any(|p| {
                         if p.len() == 1 {
@@ -545,6 +583,71 @@ fn alpha(c: [u8; 3], a: f32) -> Color32 {
 /// Del mapa a la pantalla para un fotograma.
 /// El punto de una polilínea a la distancia `d` de su principio y el ángulo del trazo ahí, de modo
 /// que un texto escrito con él se lea siempre de izquierda a derecha.
+/// Cuántos elementos de una capa se listan como mucho en una consulta.
+const MAX_IDENTIFIED: usize = 100;
+
+/// Cuántas etiquetas se prueban como mucho en cada capa y fotograma.
+const MAX_LABELS: usize = 6000;
+
+fn path_length(pts: &[Pos2]) -> f32 {
+    pts.windows(2).map(|w| (w[1] - w[0]).length()).sum()
+}
+
+/// El tramo continuo más largo de la polilínea que cae dentro de `rect`, con los segmentos que lo
+/// cruzan recortados en el borde.
+fn visible_run(pts: &[Pos2], rect: Rect) -> Vec<Pos2> {
+    let (mut best, mut run): (Vec<Pos2>, Vec<Pos2>) = Default::default();
+    let mut best_len = -1.0;
+    let mut close = |run: &mut Vec<Pos2>| {
+        let l = path_length(run);
+        if run.len() > 1 && l > best_len {
+            best_len = l;
+            std::mem::swap(&mut best, run);
+        }
+        run.clear();
+    };
+    for w in pts.windows(2) {
+        // recorte de Liang-Barsky
+        let (a, d) = (w[0], w[1] - w[0]);
+        let (mut t0, mut t1) = (0.0f32, 1.0f32);
+        let inside = [
+            (-d.x, a.x - rect.left()),
+            (d.x, rect.right() - a.x),
+            (-d.y, a.y - rect.top()),
+            (d.y, rect.bottom() - a.y),
+        ]
+        .into_iter()
+        .all(|(p, q)| {
+            if p == 0.0 {
+                return q >= 0.0;
+            }
+            let t = q / p;
+            if p < 0.0 {
+                t0 = t0.max(t);
+            } else {
+                t1 = t1.min(t);
+            }
+            t0 <= t1
+        });
+        if !inside {
+            close(&mut run);
+            continue;
+        }
+        if t0 > 0.0 {
+            close(&mut run);
+        }
+        if run.is_empty() {
+            run.push(a + d * t0);
+        }
+        run.push(a + d * t1);
+        if t1 < 1.0 {
+            close(&mut run);
+        }
+    }
+    close(&mut run);
+    best
+}
+
 fn along(pts: &[Pos2], d: f32) -> Option<(Pos2, f32)> {
     let mut left = d;
     for w in pts.windows(2) {
@@ -1292,17 +1395,19 @@ impl App {
             self.plan.to_map(w as f64, 0.0, w, h),
         );
         let view = [lo.0, lo.1, hi.0, hi.1];
+        // de arriba abajo: cuando dos capas compiten por un sitio gana la que está encima
         for r in self
             .refs
             .iter()
             .enumerate()
+            .rev()
             .filter(|(k, r)| r.visible && range.contains(k))
             .map(|(_, r)| r)
         {
             let RefKind::Vector(v) = &r.kind else {
                 continue;
             };
-            if v.is_heavy() || !v.labels.active() {
+            if !v.labels.active() {
                 continue;
             }
             let visible: Vec<usize> = v.in_window(view);
@@ -1321,7 +1426,7 @@ impl App {
         }
         let font = FontId::proportional(lb.size);
         // los elementos, en el orden en que compiten por el sitio
-        let mut order: Vec<usize> = visible.iter().copied().take(6000).collect();
+        let mut order: Vec<usize> = visible.to_vec();
         let key = |i: usize| -> f64 {
             if let Some(c) = lb.priority {
                 return v.data.num.get(i).and_then(|r| r.get(c)).copied().filter(|x| x.is_finite()).unwrap_or(f64::NEG_INFINITY);
@@ -1334,6 +1439,16 @@ impl App {
         };
         if lb.priority.is_some() || (lb.largest_first && v.kind == view::GeomKind::Polygon) {
             order.sort_by(|&a, &b| key(b).total_cmp(&key(a)));
+        }
+        // no se prueban más de MAX_LABELS por capa: sin prioridad se toman repartidos por toda la
+        // capa, no los primeros, para que no quede una zona entera sin etiquetas
+        if order.len() > MAX_LABELS {
+            if lb.priority.is_some() || (lb.largest_first && v.kind == view::GeomKind::Polygon) {
+                order.truncate(MAX_LABELS);
+            } else {
+                let step = order.len().div_ceil(MAX_LABELS);
+                order = order.into_iter().step_by(step).collect();
+            }
         }
         // el texto: un campo o una expresión
         let texts: std::collections::HashMap<usize, String> = if lb.expr.trim().is_empty() {
@@ -1366,27 +1481,31 @@ impl App {
             let at = xf.s(&v.geom.anchor[i]);
             match v.kind {
                 view::GeomKind::Point => {
-                    let r = v.point_size + 3.0;
+                    // la primera posición es la esquina superior derecha, pegada al símbolo
+                    let r = v.sym.size_of(&v.data, i, v.point_size) * 0.7;
                     let (dx, dy) = (r + size.x / 2.0, r + size.y / 2.0);
-                    for (ox, oy) in [(dx, 0.0), (-dx, 0.0), (0.0, -dy), (0.0, dy), (dx, -dy), (-dx, -dy), (dx, dy), (-dx, dy)] {
+                    for (ox, oy) in [(dx, -dy), (-dx, -dy), (dx, dy), (-dx, dy), (dx, 0.0), (-dx, 0.0), (0.0, -dy), (0.0, dy)] {
                         spots.push((at + Vec2::new(ox, oy), 0.0));
                     }
                 }
                 view::GeomKind::Line => {
-                    // a lo largo de la parte más larga
-                    let part = v.data.features[i].parts.iter().max_by_key(|p| p.len());
-                    let pts: Vec<Pos2> = part.map(|p| p.iter().map(|q| xf.s(q)).collect()).unwrap_or_default();
-                    let total: f32 = pts.windows(2).map(|w| (w[1] - w[0]).length()).sum();
-                    if lb.follow_line && total >= size.x * 0.8 {
-                        for f in [0.5, 0.35, 0.65, 0.2, 0.8] {
-                            if let Some(s) = along(&pts, total * f) {
-                                spots.push(s);
-                            }
+                    // en el tramo visible más largo: el punto medio de la línea puede quedar fuera
+                    // de la vista al acercarse
+                    let pts: Vec<Pos2> = v.data.features[i]
+                        .parts
+                        .iter()
+                        .map(|p| visible_run(&p.iter().map(|q| xf.s(q)).collect::<Vec<_>>(), rect))
+                        .max_by(|a, b| path_length(a).total_cmp(&path_length(b)))
+                        .unwrap_or_default();
+                    let total = path_length(&pts);
+                    // el texto se apoya en la línea
+                    let lift = size.y / 2.0 + v.width / 2.0;
+                    for f in [0.5, 0.35, 0.65, 0.2, 0.8] {
+                        if let Some((p, a)) = along(&pts, total * f) {
+                            let angle = if lb.follow_line && total >= size.x * 0.8 { a } else { 0.0 };
+                            // la normal hacia arriba de la pantalla
+                            spots.push((p + Vec2::new(angle.sin(), -angle.cos()) * lift, angle));
                         }
-                    } else {
-                        spots.push((at, 0.0));
-                        spots.push((at + Vec2::new(0.0, -size.y * 1.1), 0.0));
-                        spots.push((at + Vec2::new(0.0, size.y * 1.1), 0.0));
                     }
                 }
                 view::GeomKind::Polygon => {
@@ -1419,8 +1538,11 @@ impl App {
             }
             let Some((c, angle, r)) = placed else { continue };
             boxes.1.push(r);
+            // `TextShape` sitúa el texto por su esquina superior izquierda: se le resta el centro
+            // para que, girado o no, quede centrado en `pos`
+            let centre = galley.rect.center().to_vec2();
             let shape = |pos: Pos2, color: Color32| {
-                egui::epaint::TextShape::new(pos, galley.clone(), color).with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER)
+                egui::epaint::TextShape::new(pos - centre, galley.clone(), color).with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER)
             };
             if lb.halo && !crate::halo::is_dark() {
                 let dark = clip.layout_no_wrap(text.clone(), font.clone(), Color32::from_black_alpha(220));
@@ -1432,11 +1554,12 @@ impl App {
         }
     }
 
-    /// Lo que hay en un punto del mapa: los atributos de los elementos vectoriales y el valor de
-    /// los rásteres, como líneas de texto.
-    pub fn identify(&self, x: f64, y: f64, tol: f64) -> Vec<String> {
+    /// Lo que hay en un punto del mapa, de la capa de arriba a la de abajo: cada elemento
+    /// vectorial a menos de `tol` y el valor de cada ráster.
+    pub fn identify(&self, x: f64, y: f64, tol: f64) -> Vec<crate::identify::Found> {
+        use crate::identify::Found;
         let mut out = Vec::new();
-        for r in self.refs.iter().filter(|r| r.visible) {
+        for r in self.refs.iter().rev().filter(|r| r.visible) {
             match &r.kind {
                 RefKind::Raster { grid, .. } => {
                     if let Some(v) = grid
@@ -1444,25 +1567,21 @@ impl App {
                         .and_then(|i| grid.data.get(i))
                         .filter(|v| !v.is_nan())
                     {
-                        out.push(format!("{}: {v:.3}", r.name));
+                        out.push(Found { title: r.name.clone(), lines: vec![format!("Valor = {v:.3}")] });
                     }
                 }
                 RefKind::Image(il) => {
                     if let Some(vals) = il.values_at(x, y) {
-                        out.push(format!("{}: {}", r.name, vals));
+                        out.push(Found { title: r.name.clone(), lines: vec![format!("Valores = {vals}")] });
                     }
                 }
                 RefKind::Vector(v) => {
-                    if let Some(k) = v.feature_at(x, y, tol) {
-                        out.push(format!("{} · elemento {}", r.name, k + 1));
-                        if let Some(row) = v.data.text.get(k) {
-                            for (name, val) in v.data.fields.iter().zip(row).take(14) {
-                                out.push(format!("   {name} = {val}"));
-                            }
-                            if v.data.fields.len() > 14 {
-                                out.push(format!("   … {} campos más", v.data.fields.len() - 14));
-                            }
-                        }
+                    // una capa densa vista desde lejos pondría miles de elementos bajo el cursor
+                    for k in v.features_at(x, y, tol).take(MAX_IDENTIFIED) {
+                        let lines = v.data.text.get(k).map_or_else(Vec::new, |row| {
+                            v.data.fields.iter().zip(row).map(|(name, val)| format!("{name} = {val}")).collect()
+                        });
+                        out.push(Found { title: format!("{} · elemento {}", r.name, k + 1), lines });
                     }
                 }
                 // una escena no tiene lugar en el mapa
@@ -1532,36 +1651,6 @@ impl App {
             out.push(l.join("\n"));
         }
         out.join("\n\n")
-    }
-
-    /// Dibuja la ficha de lo que encontró la herramienta de consulta en las capas; devuelve su
-    /// lugar.
-    pub fn paint_ident(&self, painter: &egui::Painter, rect: Rect) -> Option<Rect> {
-        if self.ident.is_empty() {
-            return None;
-        }
-        let wrap = (rect.width() - 40.0).clamp(120.0, 520.0);
-        let galleys: Vec<_> = self
-            .ident
-            .iter()
-            .map(|l| {
-                painter.layout(l.clone(), FontId::monospace(11.0), Color32::WHITE, wrap)
-            })
-            .collect();
-        let w = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + 16.0;
-        let h = 10.0 + galleys.iter().map(|g| g.size().y + 2.0).sum::<f32>();
-        let b = Rect::from_min_size(
-            rect.left_bottom() + Vec2::new(10.0, -h - 34.0),
-            Vec2::new(w, h),
-        );
-        painter.rect_filled(b, 4.0, Color32::from_black_alpha(200));
-        let mut y = 5.0;
-        for g in galleys {
-            let dy = g.size().y + 2.0;
-            painter.galley(b.min + Vec2::new(8.0, y), g, Color32::WHITE);
-            y += dy;
-        }
-        Some(b)
     }
 
     /// Los polígonos de las capas de polígonos visibles, para las herramientas que cortan con
@@ -1782,29 +1871,40 @@ impl App {
         }
     }
 
+    /// Selecciona una capa; una vectorial pasa a ser la activa. Una herramienta de edición no se
+    /// lleva a una capa que no está en edición.
+    pub fn pick_layer(&mut self, k: usize) {
+        self.sel_layer = Some(k);
+        let Some(RefKind::Vector(v)) = self.refs.get(k).map(|r| &r.kind) else {
+            return;
+        };
+        let editing = v.editing;
+        if self.active != Some(k) {
+            self.dig_draft.clear();
+            if !editing && matches!(self.nav, Nav::Digitize | Nav::VecVertex | Nav::VecMove) {
+                self.nav = Nav::Zoom;
+            }
+        }
+        self.active = Some(k);
+    }
+
     pub fn layer_command(&mut self, ctx: &egui::Context, k: usize, c: LayerCmd) {
         if k >= self.refs.len() {
             return;
         }
         match c {
-            LayerCmd::Select => {
-                self.sel_layer = Some(k);
-                if matches!(self.refs[k].kind, RefKind::Vector(_)) {
-                    self.active = Some(k);
-                }
-            }
+            LayerCmd::Select => self.pick_layer(k),
             LayerCmd::Zoom => self.zoom_to_layer(k),
             LayerCmd::Table => {
-                self.sel_layer = Some(k);
-                self.active = Some(k);
+                self.pick_layer(k);
                 self.table_layer = Some(k);
             }
             LayerCmd::Edit => {
-                self.sel_layer = Some(k);
-                self.active = Some(k);
+                self.pick_layer(k);
                 self.side = Side::Edit;
+                self.toggle_editing(k);
             }
-            LayerCmd::Save => self.save_layer(k, false),
+            LayerCmd::Save => self.partial_save(k),
             LayerCmd::SaveAs => self.save_layer(k, true),
             LayerCmd::Bands => {
                 self.rs.open = true;
@@ -1967,6 +2067,9 @@ impl App {
             self.sel_layer = Some(k);
             // una capa vacía no tiene extensión que ajustar: la vista se queda donde está
             self.plan_fit = self.plan_fit && self.refs.len() > 1;
+            if let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) {
+                v.start_editing();
+            }
             self.nav = Nav::Digitize;
             self.side = Side::Edit;
             self.log(format!(
@@ -2020,7 +2123,7 @@ impl App {
         let res = hipso_core::gpkg_write::replace_table(&r.path, &table, moved.as_ref().unwrap_or(&v.data), v.kind, target);
         let msg = match res {
             Ok(()) => {
-                v.dirty = false;
+                v.saved();
                 format!("Capa guardada en la tabla «{table}» de {}", r.path.display())
             }
             Err(e) => format!("No se pudo guardar sobre la tabla «{table}»: {e}"),
@@ -2028,61 +2131,78 @@ impl App {
         self.log(msg);
     }
 
-    /// Guarda una capa vectorial como shapefile con la proyección de la nube: en su sitio cuando ya
-    /// tiene un archivo y `ask` es falso.
+    /// Guarda una capa vectorial con la proyección de la nube: sobre su archivo (o su tabla) si
+    /// tiene uno y `ask` es falso; si no, pregunta antes el formato y el nombre.
     pub fn save_layer(&mut self, k: usize, ask: bool) {
-        // una capa leída de un GeoPackage se guarda sobre su propia tabla, conservando las otras
-        // tablas
-        if !ask
-            && let Some(RefLayer { path, kind: RefKind::Vector(v), .. }) = self.refs.get(k)
-            && v.table.is_some()
-            && path.is_file()
-            && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gpkg"))
-        {
-            let path = path.clone();
-            match hipso_core::gpkg_write::lost_on_rewrite(&path) {
-                Ok(lost) if lost.is_empty() => self.save_gpkg_over(k),
-                Ok(lost) => self.vm.gpkg_loss = Some((k, lost)),
-                Err(e) => self.log(format!("No se puede leer el GeoPackage para guardar sobre él: {e}")),
-            }
+        let Some(RefLayer { path, kind: RefKind::Vector(v), .. }) = self.refs.get(k) else {
             return;
+        };
+        let format = SAVE_FORMATS.iter().position(|f| has_ext(path, f.1) || (f.1 == "geojson" && has_ext(path, "json")));
+        let (Some(format), false) = (format, ask || !path.is_file() && v.table.is_some()) else {
+            self.vm.save_as = Some((k, format.unwrap_or(0)));
+            return;
+        };
+        match SAVE_FORMATS[format].1 {
+            // una capa leída de un GeoPackage se guarda sobre su propia tabla, conservando las
+            // otras tablas
+            "gpkg" if v.table.is_some() => {
+                let path = path.clone();
+                match hipso_core::gpkg_write::lost_on_rewrite(&path) {
+                    Ok(lost) if lost.is_empty() => self.save_gpkg_over(k),
+                    Ok(lost) => self.vm.gpkg_loss = Some((k, lost)),
+                    Err(e) => self.log(format!("No se puede leer el GeoPackage para guardar sobre él: {e}")),
+                }
+            }
+            "kml" | "kmz" | "gml" if !v.rewrite_ok => self.vm.rewrite_loss = Some(k),
+            _ => {
+                let path = path.clone();
+                self.write_layer_to(k, path);
+            }
         }
-        let prj = self.work_prj();
+    }
+
+    /// Pide el nombre del archivo para el formato elegido en «Guardar como» y escribe la capa.
+    pub fn save_layer_dialog(&mut self, k: usize, format: usize) {
+        let (name, ext) = SAVE_FORMATS[format.min(SAVE_FORMATS.len() - 1)];
         let dir = self
             .clouds
             .first()
             .map_or_else(|| PathBuf::from("."), |c| hipso_core::paths::results_dir(c));
+        let Some(RefLayer { path, name: layer, kind: RefKind::Vector(v), .. }) = self.refs.get(k) else {
+            return;
+        };
+        let stem = v.table.clone().unwrap_or_else(|| hipso_core::paths::stem(Path::new(layer)));
+        let chosen = crate::prefs::dialog()
+            .add_filter(name, &[ext])
+            .set_directory(match path.parent().filter(|p| p.is_dir()) {
+                Some(p) => p.to_path_buf(),
+                None => dir,
+            })
+            .set_file_name(format!("{stem}.{ext}"))
+            .save_file();
+        match chosen {
+            Some(mut p) => {
+                if !has_ext(&p, ext) {
+                    p.as_mut_os_string().push(format!(".{ext}"));
+                }
+                self.write_layer_to(k, p);
+            }
+            None => {
+                if let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) {
+                    v.stop_pending = false;
+                }
+            }
+        }
+    }
+
+    /// Escribe la capa en `path`, que pasa a ser su archivo.
+    fn write_layer_to(&mut self, k: usize, path: PathBuf) {
+        let prj = self.work_prj();
         let Some(r) = self.refs.get_mut(k) else {
             return;
         };
         let RefKind::Vector(v) = &mut r.kind else {
             return;
-        };
-        let path = if !ask
-            && r.path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("shp") || e.eq_ignore_ascii_case("geojson"))
-        {
-            r.path.clone()
-        } else {
-            let stem = v.table.clone().unwrap_or_else(|| hipso_core::paths::stem(Path::new(&r.name)));
-            let Some(p) = crate::prefs::dialog()
-                .add_filter("Shapefile", &["shp"])
-                .add_filter("GeoJSON", &["geojson"])
-                .add_filter("GeoPackage", &["gpkg"])
-                .add_filter("KML", &["kml"])
-                .add_filter("KMZ", &["kmz"])
-                .set_directory(if r.path.parent().is_some_and(|p| p.is_dir()) {
-                    r.path.parent().map_or(dir.clone(), Path::to_path_buf)
-                } else {
-                    dir
-                })
-                .set_file_name(format!("{stem}.shp"))
-                .save_file()
-            else {
-                return;
-            };
-            p
         };
         let res = hipso_core::vector::write_layer(&path, &v.data, v.kind, prj.as_deref());
         match res {
@@ -2091,32 +2211,48 @@ impl App {
                 r.name = path
                     .file_name()
                     .map_or(r.name.clone(), |n| n.to_string_lossy().into_owned());
-                v.dirty = false;
+                v.saved();
+                v.rewrite_ok = true;
                 // el archivo escrito es ahora el de la propia capa: un GeoPackage tiene la tabla
                 // con ese nombre
-                v.table = path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("gpkg"))
-                    .then(|| {
-                        hipso_core::paths::stem(&path)
-                            .chars()
-                            .map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' })
-                            .collect()
-                    });
+                v.table = has_ext(&path, "gpkg").then(|| {
+                    hipso_core::paths::stem(&path)
+                        .chars()
+                        .map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' })
+                        .collect()
+                });
                 v.file_epsg = prj.as_deref().and_then(hipso_core::vector::epsg_from_prj);
                 let msg = if prj.is_some() {
                     format!("Capa guardada: {}", path.display())
                 } else {
                     format!(
-                        "Capa guardada sin .prj (la nube no declara su sistema de coordenadas): {}",
+                        "Capa guardada sin sistema de coordenadas (la nube no declara el suyo): {}",
                         path.display()
                     )
                 };
                 self.log(msg);
             }
-            Err(e) => self.log(format!("No se pudo guardar la capa: {e}")),
+            Err(e) => {
+                v.stop_pending = false;
+                self.log(format!("No se pudo guardar la capa: {e}"));
+            }
         }
     }
+}
+
+/// Los formatos en los que se guarda una capa vectorial (nombre y extensión): los mismos que se
+/// leen.
+pub const SAVE_FORMATS: [(&str, &str); 6] = [
+    ("Shapefile", "shp"),
+    ("GeoPackage", "gpkg"),
+    ("GeoJSON", "geojson"),
+    ("GML", "gml"),
+    ("KML", "kml"),
+    ("KMZ", "kmz"),
+];
+
+fn has_ext(p: &Path, ext: &str) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 /// Un elemento del orden de dibujo: una capa o las nubes de puntos juntas.

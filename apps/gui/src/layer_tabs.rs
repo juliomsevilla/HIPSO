@@ -23,12 +23,17 @@ fn percent(v: &mut f32, ui: &mut egui::Ui) -> egui::Response {
     )
 }
 
-fn ramp_combo(ui: &mut egui::Ui, id: &str, ramp: &mut usize, width: f32) -> bool {
+/// El desplegable de paletas; con `categories` ofrece además la de colores distintos.
+fn ramp_combo(ui: &mut egui::Ui, id: &str, ramp: &mut usize, width: f32, categories: bool) -> bool {
     let mut changed = false;
     egui::ComboBox::from_id_salt(id)
         .width(width)
-        .selected_text(RAMPS[(*ramp).min(RAMPS.len() - 1)].0)
+        .selected_text(crate::symbology::ramp_name(*ramp))
         .show_ui(ui, |ui| {
+            if categories {
+                let c = crate::symbology::CATEGORICAL;
+                changed |= ui.selectable_value(ramp, c, crate::symbology::ramp_name(c)).changed();
+            }
             for (k, (name, _)) in RAMPS.iter().enumerate() {
                 changed |= ui.selectable_value(ramp, k, *name).changed();
             }
@@ -64,6 +69,12 @@ impl App {
                         }
                     });
                 if v.sym.kind != before {
+                    // cada visualizador empieza con la paleta que le corresponde
+                    if v.sym.kind == SymKind::Unique {
+                        v.sym.ramp = crate::symbology::CATEGORICAL;
+                    } else if v.sym.ramp >= crate::symbology::CATEGORICAL {
+                        v.sym.ramp = 0;
+                    }
                     if v.sym.kind != SymKind::Single && v.sym.field.is_none() {
                         v.sym.field = if v.sym.kind == SymKind::Unique {
                             (!v.data.fields.is_empty()).then_some(0)
@@ -129,7 +140,7 @@ impl App {
                 let coloured = matches!(v.sym.kind, SymKind::Graduated | SymKind::Unique);
                 ui.add_enabled_ui(coloured, |ui| {
                     ui.horizontal(|ui| {
-                        classify |= ramp_combo(ui, "sym_ramp", &mut v.sym.ramp, 120.0);
+                        classify |= ramp_combo(ui, "sym_ramp", &mut v.sym.ramp, 120.0, v.sym.kind == SymKind::Unique);
                         classify |= ui.checkbox(&mut v.sym.invert, "Invertir").changed();
                     });
                 });
@@ -265,37 +276,41 @@ impl App {
     fn vector_edit_tab(&mut self, ui: &mut egui::Ui, t: &Tokens, k: usize) {
         self.active = Some(k);
         let mut toggle: Option<Nav> = None;
-        let (has_sel, can_undo, can_redo, dirty) =
-            self.active_vec().map_or((false, false, false, false), |v| {
+        let (has_sel, can_undo, can_redo, dirty, editing) =
+            self.active_vec().map_or((false, false, false, false, false), |v| {
                 (
                     !v.selected.is_empty(),
                     !v.undo.is_empty(),
                     !v.redo.is_empty(),
                     v.dirty,
+                    v.editing,
                 )
             });
         let polygons = self.active_vec().is_some_and(|v| v.kind == view::GeomKind::Polygon);
         ribbon::group(ui, t, "Capa", |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ribbon::small_button(ui, t, "@newlayer", "Nueva capa", false).clicked() {
-                    self.new_layer = Some(layers::NewLayerDlg::default());
+                if ribbon::small_button(ui, t, "@pencil", if editing { "Parar edición" } else { "Editar" }, editing).clicked() {
+                    self.toggle_editing(k);
                 }
-                if ribbon::small_button(ui, t, "@save", if dirty { "Guardar *" } else { "Guardar" }, dirty).clicked() {
-                    self.save_layer(k, false);
+                if ribbon::small_button_on(ui, t, "@saveedits", "Guardar cambios", false, dirty).clicked() {
+                    self.partial_save(k);
                 }
                 if ribbon::small_button(ui, t, "@save", "Guardar como…", false).clicked() {
                     self.save_layer(k, true);
+                }
+                if ribbon::small_button(ui, t, "@newlayer", "Nueva capa", false).clicked() {
+                    self.new_layer = Some(layers::NewLayerDlg::default());
                 }
             });
         });
         ribbon::group(ui, t, "Edición", |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (icon, name, n) in [
-                    ("@pencil", "Digitalizar", Nav::Digitize),
+                    ("@draw", "Dibujar", Nav::Digitize),
                     ("@vertex", "Vértices", Nav::VecVertex),
                     ("@move", "Mover", Nav::VecMove),
                 ] {
-                    if ribbon::small_button(ui, t, icon, name, self.nav == n).clicked() {
+                    if ribbon::small_button_on(ui, t, icon, name, editing && self.nav == n, editing).clicked() {
                         toggle = Some(n);
                     }
                 }
@@ -366,7 +381,7 @@ impl App {
                 });
             });
             ui.horizontal_wrapped(|ui| {
-                if ribbon::small_button_on(ui, t, "@reshape", "Reformar", self.vm.reshape && self.nav == Nav::Digitize, polygons).clicked() {
+                if ribbon::small_button_on(ui, t, "@reshape", "Reformar", self.vm.reshape && self.nav == Nav::Digitize, polygons && editing).clicked() {
                     self.vm.reshape = !self.vm.reshape;
                     if self.vm.reshape && self.nav != Nav::Digitize {
                         toggle = Some(Nav::Digitize);
@@ -471,10 +486,66 @@ impl App {
         }
     }
 
+    /// El desplegable de capas de la pestaña Edición, para no tener que ir a «Contenido».
+    fn layer_picker(&mut self, ui: &mut egui::Ui) {
+        let vectors: Vec<(usize, String)> = self
+            .refs
+            .iter()
+            .enumerate()
+            .filter_map(|(k, r)| match &r.kind {
+                RefKind::Vector(v) => Some((k, format!("{}{}", r.name, if v.editing { "  (en edición)" } else { "" }))),
+                _ => None,
+            })
+            .collect();
+        if vectors.is_empty() {
+            return;
+        }
+        const CLOUDS: &str = "Nubes de puntos";
+        let current = match self.sel_layer {
+            Some(k) => vectors
+                .iter()
+                .find(|(j, _)| *j == k)
+                .map_or("Elige una capa vectorial".to_string(), |v| v.1.clone()),
+            None if !self.clouds.is_empty() => CLOUDS.to_string(),
+            None => "Elige una capa vectorial".to_string(),
+        };
+        let mut pick = None;
+        ui.horizontal(|ui| {
+            ui.label("Capa");
+            egui::ComboBox::from_id_salt("edit_layer")
+                .width((ui.available_width() - 8.0).max(120.0))
+                .truncate()
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    // de arriba abajo, como en «Contenido»
+                    for (k, name) in vectors.iter().rev() {
+                        if ui.selectable_label(self.sel_layer == Some(*k), name).clicked() {
+                            pick = Some(Some(*k));
+                        }
+                    }
+                    if !self.clouds.is_empty() && ui.selectable_label(self.sel_layer.is_none(), CLOUDS).clicked() {
+                        pick = Some(None);
+                    }
+                });
+        });
+        match pick {
+            Some(Some(k)) => {
+                self.sel_layers.clear();
+                self.pick_layer(k);
+            }
+            Some(None) => {
+                self.sel_layers.clear();
+                self.sel_layer = None;
+            }
+            None => {}
+        }
+    }
+
     /// La pestaña Edición del panel lateral: las herramientas de la capa seleccionada en el
     /// contenido (una capa vectorial) o, si no, las de edición de nubes de puntos.
     pub fn edit_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.tokens();
+        self.layer_picker(ui);
         let Some(k) = self.sel_layer.filter(|k| *k < self.refs.len()) else {
             // las ediciones de puntos valen para todas las nubes cargadas
             match &self.clouds[..] {
@@ -579,7 +650,7 @@ impl App {
                 }
                 if let Some((ramp, invert)) = &mut il.pseudo {
                     ui.horizontal(|ui| {
-                        changed |= ramp_combo(ui, "img_ramp", ramp, 120.0);
+                        changed |= ramp_combo(ui, "img_ramp", ramp, 120.0, false);
                         changed |= ui.checkbox(invert, "Invertir").changed();
                     });
                     ui.label(
@@ -699,7 +770,7 @@ impl App {
                         }
                     });
                 ui.horizontal(|ui| {
-                    changed |= ramp_combo(ui, "grid_ramp", &mut style.ramp, 120.0);
+                    changed |= ramp_combo(ui, "grid_ramp", &mut style.ramp, 120.0, false);
                     changed |= ui.checkbox(&mut style.invert, "Invertir").changed();
                 });
             });

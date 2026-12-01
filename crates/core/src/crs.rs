@@ -68,6 +68,11 @@ pub fn vertical_epsg_of(path: &Path) -> Option<u16> {
     }
 }
 
+/// Si el sistema está en longitud y latitud (grados). Falso también para un código desconocido.
+pub fn is_geographic(epsg: u16) -> bool {
+    hipso_crs::SpatialRef::from_epsg(u32::from(epsg)).is_ok_and(|s| s.is_geographic())
+}
+
 /// Un nombre legible para un código, con el código: `ETRS89 / UTM 30N (EPSG:25830)`.
 pub fn name(epsg: u16) -> String {
     let utm = |datum: &str, zone: u16, south: bool| {

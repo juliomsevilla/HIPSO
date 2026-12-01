@@ -107,6 +107,15 @@ pub const PALETTE: [[u8; 3]; 12] = [
     [217, 217, 217],
 ];
 
+/// El valor de `ramp` con el que los valores únicos toman los colores distintos de [`PALETTE`]
+/// en vez de repartirse por una rampa.
+pub const CATEGORICAL: usize = RAMPS.len();
+
+/// El nombre de una paleta, también el de la de categorías.
+pub fn ramp_name(ramp: usize) -> &'static str {
+    RAMPS.get(ramp).map_or("Categorías", |r| r.0)
+}
+
 /// El color de la rampa `ramp` en `t` de 0…1 (invertida cuando `invert`).
 pub fn ramp_rgb(ramp: usize, t: f64, invert: bool) -> [u8; 3] {
     let stops = &RAMPS[ramp.min(RAMPS.len() - 1)].1;
@@ -261,13 +270,15 @@ impl Symbology {
                 cats.sort();
                 cats.dedup();
                 cats.truncate(300);
-                let n = cats.len().max(1);
+                // la última categoría cae en el extremo de la rampa
+                let last = cats.len().saturating_sub(1).max(1);
                 self.colors = (0..cats.len())
                     .map(|k| {
-                        if cats.len() <= PALETTE.len() {
-                            PALETTE[k]
+                        if self.ramp >= CATEGORICAL {
+                            let k = if self.invert { cats.len() - 1 - k } else { k };
+                            PALETTE[k % PALETTE.len()]
                         } else {
-                            ramp_rgb(self.ramp, k as f64 / n as f64, self.invert)
+                            ramp_rgb(self.ramp, k as f64 / last as f64, self.invert)
                         }
                     })
                     .collect();

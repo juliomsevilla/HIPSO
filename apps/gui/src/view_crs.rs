@@ -100,8 +100,7 @@ impl App {
                                 hipso_core::crs::relation(new, *f)
                                     == hipso_core::crs::Relation::Different
                             })
-                            .and_then(|f| hipso_core::reproject::transformer(f, new).ok())
-                            .map(Arc::new);
+                            .and_then(|f| rs::warp_pair(f, new).ok());
                         il.set_warp(warp);
                         done += 1;
                     }

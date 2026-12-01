@@ -180,16 +180,19 @@ impl App {
 
     /// Añade a la ficha de «Consultar punto» las respuestas de los servicios web que han llegado.
     pub fn poll_web_info(&mut self) {
-        let mut got = Vec::new();
+        let mut got: Vec<Vec<String>> = Vec::new();
         self.ident_web.retain(|rx| match rx.try_recv() {
             Ok(lines) => {
-                got.extend(lines);
+                got.push(lines);
                 false
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => true,
             Err(_) => false,
         });
-        self.ident.extend(got);
+        self.ident.items.extend(got.into_iter().map(|mut l| {
+            let title = if l.is_empty() { String::new() } else { l.remove(0) };
+            crate::identify::Found { title, lines: l.into_iter().map(|t| t.trim_start().to_string()).collect() }
+        }));
     }
 
     fn connect_web(&mut self, ctx: &egui::Context) {

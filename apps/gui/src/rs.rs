@@ -93,17 +93,38 @@ pub struct ImageLayer {
     steady_since: Instant,
     /// Lleva las coordenadas de la imagen al sistema del trabajo, cuando difieren.
     pub warp: Option<Arc<hipso_core::reproject::Transformer>>,
+    /// El paso contrario, del sistema del mapa al de la imagen: con él se sabe qué parte del archivo
+    /// hay que leer con detalle y qué píxel está bajo el cursor.
+    unwarp: Option<Arc<hipso_core::reproject::Transformer>>,
 }
 
 impl ImageLayer {
     /// Cambia el paso de la imagen al sistema del mapa (`None`: está en él) y descarta lo que ya
     /// tenía leído, que estaba en el sistema anterior.
-    pub fn set_warp(&mut self, warp: Option<Arc<hipso_core::reproject::Transformer>>) {
-        self.warp = warp;
+    pub fn set_warp(
+        &mut self,
+        warp: Option<(Arc<hipso_core::reproject::Transformer>, Arc<hipso_core::reproject::Transformer>)>,
+    ) {
+        (self.warp, self.unwarp) = match warp {
+            Some((to_map, to_image)) => (Some(to_map), Some(to_image)),
+            None => (None, None),
+        };
         self.view = None;
         self.job = None;
         self.last_plan = (0.0, 0.0, 0.0);
     }
+}
+
+/// Los dos pasos entre el sistema `from` de una imagen y el `to` del mapa: de la imagen al mapa y
+/// del mapa a la imagen.
+pub fn warp_pair(
+    from: u16,
+    to: u16,
+) -> hipso_core::Result<(Arc<hipso_core::reproject::Transformer>, Arc<hipso_core::reproject::Transformer>)> {
+    Ok((
+        Arc::new(hipso_core::reproject::transformer(from, to)?),
+        Arc::new(hipso_core::reproject::transformer(to, from)?),
+    ))
 }
 
 /// Una imagen abierta: su pirámide, la imagen entera reducida y la reducción.
@@ -190,6 +211,7 @@ impl ImageLayer {
             last_plan: (0.0, 0.0, 0.0),
             steady_since: Instant::now(),
             warp: None,
+            unwarp: None,
             pyr,
             work: Arc::new(work),
             reduction,
@@ -236,6 +258,30 @@ impl ImageLayer {
         }
     }
 
+    /// La leyenda: las tres bandas de un compuesto o, con una sola, su nombre y la rampa con los
+    /// valores de los extremos.
+    pub fn legend(&self) -> Vec<(String, [u8; 3])> {
+        let one = self.work.bands.len() == 1 || self.pseudo.is_some() || self.bands == [self.bands[0]; 3];
+        if !one {
+            return [[220, 60, 60], [60, 170, 80], [60, 110, 220]]
+                .into_iter()
+                .zip(self.bands)
+                .map(|(c, b)| (self.pyr.band_label(b), c))
+                .collect();
+        }
+        let st = self.style();
+        let ramp = ramp_legend(st.lo[0], st.hi[0], |t| match self.pseudo {
+            Some((ramp, invert)) => ramp_rgb(ramp, t, invert),
+            None => [(t * 255.0) as u8; 3],
+        });
+        let mut out = Vec::new();
+        if self.work.bands.len() > 1 {
+            out.push((self.pyr.band_label(self.bands[0]), [150, 150, 150]));
+        }
+        out.extend(ramp);
+        out
+    }
+
     /// El estilo cambió: la vista previa se redibuja ahora y la ventana nítida se vuelve a leer.
     pub fn restyle(&mut self, ctx: &egui::Context, name: &str) {
         self.rev += 1;
@@ -257,10 +303,24 @@ impl ImageLayer {
 
     /// Los valores de banda en un punto del mapa, a partir de la imagen reducida.
     pub fn values_at(&self, x: f64, y: f64) -> Option<String> {
-        if self.warp.is_some() {
-            return None;
-        }
-        let w = &self.work;
+        let (x, y) = match &self.unwarp {
+            Some(t) => t.transform(x, y).ok()?,
+            None => (x, y),
+        };
+        // el píxel del archivo; si no se puede leer, el de la copia reducida
+        let exact = {
+            let (cell, ext) = (self.pyr.cell, self.pyr.extent());
+            let inside = x >= ext[0] && x < ext[2] && y > ext[1] && y <= ext[3];
+            inside
+                .then(|| {
+                    let cx = self.pyr.x0 + (((x - self.pyr.x0) / cell).floor() + 0.5) * cell;
+                    let cy = self.pyr.y_top - (((self.pyr.y_top - y) / cell).floor() + 0.5) * cell;
+                    let q = cell * 0.25;
+                    self.pyr.read(0, [cx - q, cy - q, cx + q, cy + q]).ok()
+                })
+                .flatten()
+        };
+        let w: &BandImage = exact.as_ref().unwrap_or(&self.work);
         let c = ((x - w.x0) / w.cell).floor();
         let r = ((w.y0 + w.rows as f64 * w.cell - y) / w.cell).floor();
         if c < 0.0 || r < 0.0 || c as usize >= w.cols || r as usize >= w.rows {
@@ -295,9 +355,6 @@ impl ImageLayer {
     /// Recoge la ventana que terminó y empieza a leer la que necesita la vista, una vez que la
     /// vista ha estado quieta un momento. Devuelve verdadero mientras algo está pendiente.
     pub fn update(&mut self, ctx: &egui::Context, plan: &Plan, w: usize, h: usize) -> bool {
-        if self.warp.is_some() {
-            return false;
-        }
         let finished = self
             .job
             .as_ref()
@@ -329,17 +386,30 @@ impl ImageLayer {
             plan.to_map(w as f64, 0.0, w, h),
         );
         let ext = self.pyr.extent();
+        // lo que se ve, en el sistema de la imagen, y lo que mide ahí un punto de pantalla
+        let (seen, per_px) = match &self.unwarp {
+            Some(t) => {
+                let Ok(b) = t.transform_bounds((lo.0, lo.1, hi.0, hi.1)) else {
+                    return false;
+                };
+                (
+                    [b.0, b.1, b.2, b.3],
+                    ((b.2 - b.0) / w.max(1) as f64).min((b.3 - b.1) / h.max(1) as f64),
+                )
+            }
+            None => ([lo.0, lo.1, hi.0, hi.1], 1.0 / plan.scale),
+        };
         let vis = [
-            lo.0.max(ext[0]),
-            lo.1.max(ext[1]),
-            hi.0.min(ext[2]),
-            hi.1.min(ext[3]),
+            seen[0].max(ext[0]),
+            seen[1].max(ext[1]),
+            seen[2].min(ext[2]),
+            seen[3].min(ext[3]),
         ];
         if vis[2] <= vis[0] || vis[3] <= vis[1] {
             return false;
         }
         let n = self.pyr.levels.len();
-        let mut level = self.pyr.level_for(1.0 / plan.scale);
+        let mut level = self.pyr.level_for(per_px);
         let px = |level: usize, a: f64, b: f64| (b - a) / self.pyr.cell_at(level);
         while level + 1 < n
             && (px(level, vis[0], vis[2]) > 3500.0 || px(level, vis[1], vis[3]) > 3500.0)
@@ -439,18 +509,13 @@ impl ImageLayer {
             )
         };
         if let Some(tf) = &self.warp {
-            crate::warp::paint_warped(
-                painter,
-                self.preview.id(),
-                self.pyr.extent(),
-                tf,
-                plan,
-                rect,
-                w,
-                h,
-                tint,
-                24,
-            );
+            let mesh = |tex, extent| {
+                crate::warp::paint_warped(painter, tex, extent, tf, plan, rect, w, h, tint, 24);
+            };
+            mesh(self.preview.id(), self.pyr.extent());
+            if let Some(v) = self.view.as_ref().filter(|v| v.rev == self.rev) {
+                mesh(v.tex.id(), v.extent);
+            }
             return;
         }
         clip.image(self.preview.id(), at(&self.pyr.extent()), uv, tint);
@@ -514,6 +579,49 @@ impl GridStyle {
             blend: 0.6,
         }
     }
+}
+
+impl GridStyle {
+    /// La leyenda, de arriba (valores altos) abajo: una muestra por clase al clasificar y cinco
+    /// puntos de la rampa en los demás modos. El relieve sin color no tiene leyenda.
+    pub fn legend(&self) -> Vec<(String, [u8; 3])> {
+        let at = |t: f64| f64::from(self.lo) + f64::from(self.hi - self.lo) * t;
+        match self.mode {
+            GridMode::Classified => {
+                let n = self.classes.clamp(2, 20);
+                (0..n)
+                    .rev()
+                    .map(|k| {
+                        let (a, b) = (at(k as f64 / n as f64), at((k + 1) as f64 / n as f64));
+                        (
+                            format!("{} – {}", legend_value(a), legend_value(b)),
+                            ramp_rgb(self.ramp, (k as f64 + 0.5) / n as f64, self.invert),
+                        )
+                    })
+                    .collect()
+            }
+            GridMode::Hillshade if self.blend <= 0.0 => Vec::new(),
+            _ => ramp_legend(self.lo, self.hi, |t| ramp_rgb(self.ramp, t, self.invert)),
+        }
+    }
+}
+
+fn legend_value(v: f64) -> String {
+    if v.abs() >= 1000.0 || v == v.trunc() {
+        format!("{v:.0}")
+    } else if v.abs() < 1.0 {
+        format!("{v:.3}")
+    } else {
+        format!("{v:.2}")
+    }
+}
+
+/// Cinco muestras de una rampa continua entre `lo` y `hi`.
+fn ramp_legend(lo: f32, hi: f32, colour: impl Fn(f64) -> [u8; 3]) -> Vec<(String, [u8; 3])> {
+    [1.0, 0.75, 0.5, 0.25, 0.0]
+        .into_iter()
+        .map(|t| (legend_value(f64::from(lo) + f64::from(hi - lo) * t), colour(t)))
+        .collect()
 }
 
 /// La imagen de una rejilla.
@@ -691,11 +799,11 @@ impl App {
                         && hipso_core::crs::relation(to, from)
                             == hipso_core::crs::Relation::Different
                     {
-                        match hipso_core::reproject::transformer(from, to) {
-                            Ok(t) => {
-                                layer.warp = Some(Arc::new(t));
+                        match warp_pair(from, to) {
+                            Ok(pair) => {
+                                layer.set_warp(Some(pair));
                                 self.log(format!(
-                                    "«{}» está en {}, distinto del de la nube ({}): se coloca en el mapa convertida (a la resolución de la vista previa, sin ventanas nítidas al acercar).",
+                                    "«{}» está en {}, distinto del de la nube ({}): se coloca en el mapa convertida.",
                                     job.path.display(),
                                     hipso_core::crs::name(from),
                                     hipso_core::crs::name(to)
@@ -774,10 +882,6 @@ impl App {
         for k in range.clone() {
             self.paint_refs(painter, rect, w, h, k..k + 1);
             self.paint_vectors(painter, rect, w, h, k..k + 1);
-        }
-        // las etiquetas van sobre todo, así que se dibujan una vez, con el último rango
-        if range.end >= self.refs.len() {
-            self.paint_vector_labels(painter, rect, w, h, 0..self.refs.len());
         }
     }
 

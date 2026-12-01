@@ -1395,7 +1395,7 @@ mod tests {
         // un KML solo admite WGS 84
         assert!(file(&input, &dir.join("x.kml"), 25829, None).is_err());
         // y un código que no se sabe declarar se rechaza antes de escribir nada
-        assert!(file(&input, &dir.join("y.shp"), 3035, None).is_err());
+        assert!(file(&input, &dir.join("y.shp"), 1, None).is_err());
         assert!(!dir.join("y.shp").exists());
         std::fs::remove_dir_all(&dir)?;
         Ok(())

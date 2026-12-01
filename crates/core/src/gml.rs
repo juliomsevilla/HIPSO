@@ -331,6 +331,146 @@ pub fn epsg_hint(path: &Path) -> Option<u16> {
     read_layer(path).ok().and_then(|l| l.epsg)
 }
 
+/// El texto con los caracteres reservados de XML escapados y sin los que XML no admite.
+fn esc(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => o.push_str("&amp;"),
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            '"' => o.push_str("&quot;"),
+            c if (c as u32) < 0x20 && !matches!(c, '\t' | '\n' | '\r') => {}
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// Los nombres de los campos como nombres de elemento XML, sin repetir. Un campo que se llamara
+/// como una geometría (`point`, `polygon`…) se leería como tal: lleva un guion bajo detrás.
+fn element_names(fields: &[String]) -> Vec<String> {
+    let mut used: std::collections::HashSet<String> = ["geometria".to_string()].into();
+    fields
+        .iter()
+        .map(|f| {
+            let mut n: String = f
+                .chars()
+                .map(|c| if c.is_alphanumeric() || matches!(c, '_' | '-' | '.') { c } else { '_' })
+                .collect();
+            if !n.starts_with(|c: char| c.is_alphabetic() || c == '_') {
+                n.insert(0, '_');
+            }
+            let lower = n.to_ascii_lowercase();
+            let geometry = matches!(
+                lower.as_str(),
+                "point" | "linestring" | "curve" | "polygon" | "surface" | "multipoint" | "multicurve" | "multilinestring" | "multisurface" | "multipolygon" | "multigeometry" | "geometrycollection" | "compositecurve" | "compositesurface" | "linearring" | "boundedby"
+            );
+            if geometry || lower.starts_with("xml") {
+                n.push('_');
+            }
+            let base = n.clone();
+            let mut k = 2;
+            while !used.insert(n.clone()) {
+                n = format!("{base}_{k}");
+                k += 1;
+            }
+            n
+        })
+        .collect()
+}
+
+/// La geometría de un elemento; `srs` es el atributo `srsName` ya formado.
+fn geometry_text(parts: &[Vec<[f64; 2]>], kind: GeomKind, srs: &str) -> String {
+    let list = |l: &[[f64; 2]]| l.iter().map(|p| format!("{} {}", p[0], p[1])).collect::<Vec<_>>().join(" ");
+    let (items, multi, member): (Vec<String>, &str, &str) = match kind {
+        GeomKind::Point => (
+            parts.iter().flatten().map(|p| format!("<gml:pos>{} {}</gml:pos>", p[0], p[1])).collect(),
+            "MultiPoint",
+            "pointMember",
+        ),
+        GeomKind::Line => (
+            parts.iter().filter(|l| l.len() >= 2).map(|l| format!("<gml:posList>{}</gml:posList>", list(l))).collect(),
+            "MultiCurve",
+            "curveMember",
+        ),
+        GeomKind::Polygon => (
+            crate::geojson::polygons_of(parts)
+                .iter()
+                .map(|poly| {
+                    poly.iter()
+                        .enumerate()
+                        .map(|(k, r)| {
+                            let side = if k == 0 { "exterior" } else { "interior" };
+                            format!("<gml:{side}><gml:LinearRing><gml:posList>{}</gml:posList></gml:LinearRing></gml:{side}>", list(r))
+                        })
+                        .collect()
+                })
+                .collect(),
+            "MultiSurface",
+            "surfaceMember",
+        ),
+    };
+    let tag = match kind {
+        GeomKind::Point => "Point",
+        GeomKind::Line => "LineString",
+        GeomKind::Polygon => "Polygon",
+    };
+    match items.as_slice() {
+        [] => String::new(),
+        [one] => format!("<gml:{tag}{srs}>{one}</gml:{tag}>"),
+        many => {
+            let members: String = many.iter().map(|g| format!("<gml:{member}><gml:{tag}>{g}</gml:{tag}></gml:{member}>")).collect();
+            format!("<gml:{multi}{srs}>{members}</gml:{multi}>")
+        }
+    }
+}
+
+/// Escribe una capa como GML 3.2. El sistema se nombra en la forma corta (`EPSG:25830`), con las
+/// coordenadas en el orden este y norte (o longitud y latitud). El campo `gml_id`, si está, da el
+/// identificador de cada elemento en lugar de escribirse como atributo.
+pub fn write_vector(path: &Path, d: &VectorData, kind: GeomKind, epsg: Option<u16>) -> Result<()> {
+    use std::io::Write;
+    crate::paths::ensure_parent(path)?;
+    crate::paths::replace_atomic(path, |tmp| -> Result<()> {
+        let mut out = std::io::BufWriter::new(std::fs::File::create(tmp)?);
+        writeln!(out, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>")?;
+        writeln!(out, "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:h=\"urn:hipso\" gml:id=\"capa\">")?;
+        let srs = epsg.map_or(String::new(), |e| format!(" srsName=\"EPSG:{e}\""));
+        let names = element_names(&d.fields);
+        let id_col = d.fields.iter().position(|f| f == "gml_id");
+        let layer = element_names(&[crate::paths::stem(path)]).remove(0);
+        let mut ids = std::collections::HashSet::new();
+        for (i, f) in d.features.iter().enumerate() {
+            let value = |c: usize| d.text.get(i).and_then(|r| r.get(c)).map_or("", String::as_str);
+            let geometry = geometry_text(&f.parts, kind, &srs);
+            if geometry.is_empty() {
+                continue;
+            }
+            // el identificador debe ser un nombre XML y no repetirse
+            let mut id = id_col
+                .map(value)
+                .filter(|v| !v.is_empty())
+                .map(|v| element_names(&[v.to_string()]).remove(0))
+                .unwrap_or_else(|| format!("{layer}.{}", i + 1));
+            while !ids.insert(id.clone()) {
+                id.push('_');
+            }
+            write!(out, "<gml:featureMember><h:{layer} gml:id=\"{}\"><h:geometria>{geometry}</h:geometria>", esc(&id))?;
+            for (c, name) in names.iter().enumerate() {
+                let v = value(c);
+                if Some(c) != id_col && !v.is_empty() {
+                    write!(out, "<h:{name}>{}</h:{name}>", esc(v))?;
+                }
+            }
+            writeln!(out, "</h:{layer}></gml:featureMember>")?;
+        }
+        writeln!(out, "</gml:FeatureCollection>")?;
+        out.flush()?;
+        Ok(())
+    })
+}
+
 /// Convierte un texto GML (la respuesta de un WFS) en un archivo GeoJSON con su sistema de
 /// coordenadas, y devuelve cuántos elementos tiene y cuántos se dejaron fuera.
 pub fn write_geojson(text: &str, path: &Path) -> Result<(usize, usize)> {
@@ -410,6 +550,34 @@ mod tests {
     fn a_service_error_or_empty_collection_is_reported() {
         assert!(parse("<wfs:FeatureCollection xmlns:wfs=\"http://www.opengis.net/wfs/2.0\"/>").is_err());
         assert!(parse("no es xml").is_err());
+    }
+
+    #[test]
+    fn a_written_layer_reads_back_with_its_system_fields_and_holes() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("hipso_gml_write_{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let first = dir.join("in.geojson");
+        write_geojson(GML32, &first)?;
+        let (mut d, kind, epsg, _) = crate::geojson::read_vector(&first)?;
+        // un nombre que se leería como geometría, y caracteres reservados
+        d.fields.push("polygon".into());
+        d.types.push(crate::fieldtype::FieldType::Text);
+        for k in 0..d.text.len() {
+            d.text[k].push("a < b & c".into());
+            d.num[k].push(f64::NAN);
+        }
+        let out = dir.join("2 capa.gml");
+        write_vector(&out, &d, kind, epsg)?;
+        let (v, k2, e2, skipped) = read_vector(&out)?;
+        assert_eq!((k2, e2, skipped, v.features.len()), (kind, epsg, 0, d.features.len()));
+        for (a, b) in v.features.iter().zip(&d.features) {
+            assert_eq!(a.parts, b.parts);
+        }
+        let c = v.fields.iter().position(|f| f == "polygon_");
+        assert_eq!(c.map(|c| v.text[0][c].as_str()), Some("a < b & c"));
+        assert!(v.fields.iter().any(|f| f == "level"));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 
     #[test]

@@ -37,7 +37,9 @@ mod histo;
 mod icons;
 mod layer_tabs;
 mod layers;
+mod identify;
 mod manual;
+mod seltext;
 mod numfield;
 mod obia_ui;
 mod prefs;
@@ -296,7 +298,7 @@ impl Nav {
             Nav::Coords => "Capturar coordenadas",
             Nav::Density => "Densidad",
             Nav::Profile => "Perfil",
-            Nav::Digitize => "Digitalizar",
+            Nav::Digitize => "Dibujar",
             Nav::VecSelect => "Seleccionar elementos",
             Nav::VecVertex => "Editar vértices",
             Nav::VecMove => "Mover elementos",
@@ -583,7 +585,7 @@ struct Added {
 
 struct App {
     ed: editing::Editing,
-    ident: Vec<String>,
+    ident: identify::Results,
     /// Las respuestas pendientes de los servicios web a «Consultar punto».
     ident_web: Vec<std::sync::mpsc::Receiver<Vec<String>>>,
     plan_px: (usize, usize),
@@ -725,6 +727,8 @@ struct App {
     /// Línea de comandos `--view x,y,escala`: la vista que se toma una vez que todo se ha cargado.
     forced_view: Option<Plan>,
     /// Coloreado pedido en la línea de comandos: manda sobre el RGB automático al cargar.
+    /// `--files bits`: qué nubes se ven al cargar.
+    forced_files: Option<u64>,
     forced_color: Option<ColorBy>,
     rs: rs::RsState,
     table_new_field: String,
@@ -742,8 +746,12 @@ struct App {
     /// Lo que encontró la herramienta de consulta en el punto en que se usó por última vez: el
     /// punto y la ficha de texto que muestra, que permanece hasta que se cierra o un clic no
     /// encuentra nada.
-    query_card: Option<([f64; 3], Vec<String>)>,
-    query_view: QueryView,
+    /// El punto de la nube consultado, que se marca en las tres vistas.
+    query_mark: Option<[f64; 3]>,
+    /// El rectángulo que ocupan las vistas, en puntos de pantalla.
+    views_rect: Option<Rect>,
+    /// La imagen de las vistas que se está guardando.
+    view_shot: Option<charts::ViewShot>,
     density: Option<String>,
     drag_start: Option<Pos2>,
     cursor_map: Option<(f64, f64)>,
@@ -836,7 +844,7 @@ impl Default for App {
         prefs::init();
         Self {
             ed: editing::Editing::default(),
-            ident: Vec::new(),
+            ident: identify::Results::default(),
             ident_web: Vec::new(),
             plan_px: (800, 600),
             snap_plan: None,
@@ -936,6 +944,7 @@ impl Default for App {
             vm: vecmore::State::default(),
             select_all_pending: false,
             forced_view: None,
+            forced_files: None,
             forced_color: None,
             rs: rs::RsState::default(),
             table_new_field: String::new(),
@@ -946,8 +955,9 @@ impl Default for App {
             window_png: None,
             shot_wait: None,
             query: None,
-            query_card: None,
-            query_view: QueryView::Plan,
+            query_mark: None,
+            views_rect: None,
+            view_shot: None,
             density: None,
             drag_start: None,
             cursor_map: None,
@@ -1016,36 +1026,6 @@ impl Default for App {
     }
 }
 
-/// Área y perímetro de los puntos medidos tomados como un polígono cerrado (tres puntos o más). Una
-/// pequeña × en la esquina superior derecha de una ficha dibujada en el mapa; verdadero cuando se
-/// pulsa.
-fn close_button(ui: &mut egui::Ui, painter: &egui::Painter, card: Rect, id: &str) -> bool {
-    let r = Rect::from_center_size(card.right_top() + Vec2::new(-11.0, 11.0), Vec2::splat(16.0));
-    let resp = ui.interact(r, egui::Id::new(id), Sense::click());
-    let col = if resp.hovered() { Color32::WHITE } else { Color32::from_gray(170) };
-    if resp.hovered() {
-        painter.rect_filled(r, 3.0, Color32::from_white_alpha(40));
-    }
-    let c = r.center();
-    for (a, b) in [((-3.5, -3.5), (3.5, 3.5)), ((-3.5, 3.5), (3.5, -3.5))] {
-        painter.line_segment(
-            [c + Vec2::new(a.0, a.1), c + Vec2::new(b.0, b.1)],
-            Stroke::new(1.5, col),
-        );
-    }
-    resp.on_hover_text("Cerrar").clicked()
-}
-
-/// En qué vista se hizo la consulta de «Consultar punto»: la tarjeta con los datos sale solo allí,
-/// y el punto se marca en las tres vistas.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-enum QueryView {
-    #[default]
-    Plan,
-    Profile,
-    Scene,
-}
-
 /// Lo que señala el cursor en una vista.
 #[derive(Clone, Copy, PartialEq)]
 enum Hover {
@@ -1055,30 +1035,19 @@ enum Hover {
     Plan([f64; 2]),
 }
 
-/// La tarjeta de «Consultar punto», con una línea por dato y su botón de cerrar; verdadero cuando se
-/// ha cerrado.
-fn paint_query_box(
-    ui: &mut egui::Ui,
-    painter: &egui::Painter,
-    rect: Rect,
-    lines: &[String],
-    id: &str,
-) -> bool {
-    let box_rect = Rect::from_min_size(
-        rect.left_top() + Vec2::new(10.0, 46.0),
-        Vec2::new(330.0, 12.0 + 17.0 * lines.len() as f32),
-    );
-    painter.rect_filled(box_rect, 4.0, Color32::from_black_alpha(190));
-    for (k, l) in lines.iter().enumerate() {
-        painter.text(
-            box_rect.min + Vec2::new(8.0, 6.0 + k as f32 * 17.0),
-            Align2::LEFT_TOP,
-            l,
-            FontId::proportional(12.0),
-            Color32::WHITE,
-        );
-    }
-    close_button(ui, painter, box_rect, id)
+/// Los puntos de una vista en longitud y latitud llevados a metros sobre el elipsoide, alrededor
+/// del primero: bastante para las distancias que se miden a mano (series de Snyder para el largo de
+/// un grado de meridiano y de paralelo).
+fn degrees_to_metres(pts: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    let Some(first) = pts.first() else {
+        return Vec::new();
+    };
+    let lat = (pts.iter().map(|p| p[1]).sum::<f64>() / pts.len() as f64).to_radians();
+    let kx = 111_412.84 * lat.cos() - 93.5 * (3.0 * lat).cos() + 0.118 * (5.0 * lat).cos();
+    let ky = 111_132.92 - 559.82 * (2.0 * lat).cos() + 1.175 * (4.0 * lat).cos();
+    pts.iter()
+        .map(|p| [(p[0] - first[0]) * kx, (p[1] - first[1]) * ky, p[2]])
+        .collect()
 }
 
 fn polygon_text(pts: &[[f64; 3]]) -> String {
@@ -1316,6 +1285,10 @@ impl App {
                 "--cuadrados" => self.style.round_dots = false,
                 "--dist3d" => self.dist3d = it.next().and_then(|v| v.parse().ok()),
                 "--hide-points" => self.show_points = false,
+                // qué nubes se ven: un bit por archivo, en el orden en que se dan
+                "--files" => {
+                    self.forced_files = it.next().and_then(|v| v.parse().ok());
+                }
                 // la vista 3D sigue a la planta (la casilla «Enlazar con la planta»)
                 "--follow-plan" => self.follow_plan = true,
                 "--exag" => {
@@ -2324,7 +2297,9 @@ impl App {
 
     /// Una rejilla como capa ráster, coloreada entre sus percentiles 2 y 98.
     fn add_grid(&mut self, ctx: &egui::Context, name: String, path: PathBuf, g: Grid) {
-        let step = (g.cols.max(g.rows) / 4096).max(1);
+        // cada celda se ve con su tamaño mientras la rejilla quepa en una textura
+        let side = ctx.input(|i| i.max_texture_side).clamp(4096, 8192);
+        let step = g.cols.max(g.rows).div_ceil(side).max(1);
         let shown = if step > 1 {
             let (w, h) = (g.cols / step, g.rows / step);
             let mut s = g.clone();
@@ -2462,6 +2437,7 @@ impl App {
                     } else {
                         ColorBy::Rgb
                     };
+                    st.files = self.forced_files.unwrap_or(st.files);
                     st.point_size = self.style.point_size;
                     st.dot_scale = self.style.dot_scale;
                     st.classes = self.style.classes;
@@ -2491,7 +2467,7 @@ impl App {
                         }
                     }
                     self.tin = None;
-                    self.query = None;
+                    self.clear_query();
                     let old = std::mem::take(&mut self.ed);
                     let hist_open = old.hist.open;
                     self.ed = editing::Editing {
@@ -2694,7 +2670,7 @@ impl App {
         self.ed.ops.clear();
         self.open_edit_session();
         self.tin = None;
-        self.query = None;
+        self.clear_query();
         self.profile = None;
         self.store = Some(Arc::new(s));
         self.rev += 1;
@@ -2966,9 +2942,15 @@ impl App {
                 None => pending = want_hag,
             }
         }
-        for d in [self.detail.as_mut(), self.detail3.as_mut()].into_iter().flatten() {
-            let rev = d.edit_rev + 1;
-            match Arc::get_mut(&mut d.store) {
+        // las ventanas de detalle y el detalle por vista del 3D, que cuando está encendido es lo
+        // único que se dibuja: cada uno es un almacén aparte y necesita sus propias alturas
+        let windows = [self.detail.as_mut(), self.detail3.as_mut()]
+            .into_iter()
+            .flatten()
+            .map(|d| (&mut d.store, d.edit_rev + 1));
+        let by_view = self.vdet.data.as_mut().map(|d| (&mut d.0, rev));
+        for (store, rev) in windows.chain(by_view) {
+            match Arc::get_mut(store) {
                 Some(st) if want_hag => {
                     if st.hag_rev != rev {
                         st.hag_rev = rev;
@@ -3084,7 +3066,7 @@ impl App {
                 self.ed.session = None;
                 self.ed.draft.clear();
                 self.ed.pdraft.clear();
-                self.query = None;
+                self.clear_query();
                 self.class_counts = [0; 256];
                 self.refs.clear();
                 self.cloud_slot = 0;
@@ -3094,27 +3076,14 @@ impl App {
                 self.rev += 1;
             }
             Action::SaveShot => {
-                let Some(s) = self.store.clone() else {
-                    self.log("Guardar vista: abre primero una nube de puntos; la imagen se hace con sus puntos.");
-                    self.show_log = true;
-                    return;
-                };
                 if let Some(p) = crate::prefs::dialog()
                     .add_filter("PNG", &["png"])
                     .set_file_name("vista.png")
                     .save_file()
                 {
-                    let img = view::render_plan(
-                        &s,
-                        &Plan::fit(s.bounds, 1920, 1200),
-                        1920,
-                        1200,
-                        &self.style,
-                    );
-                    match img.write_png(&p) {
-                        Ok(()) => self.log(format!("Imagen guardada: {}", p.display())),
-                        Err(e) => self.log(format!("No se pudo guardar: {e}")),
-                    }
+                    // la imagen es lo que se ve: hay que estar en las vistas, no en «Archivo»
+                    self.backstage = false;
+                    self.view_shot = Some(charts::ViewShot::new(p));
                 }
             }
             Action::ZoomFull => {
@@ -3334,7 +3303,7 @@ impl App {
             Action::ClearMarks => {
                 self.measure.clear();
                 self.density = None;
-                self.query = None;
+                self.clear_query();
                 self.profile = None;
                 self.profile_clicks.clear();
                 self.dig_draft.clear();
@@ -3407,7 +3376,7 @@ impl App {
             ("Herramienta: Densidad de puntos", Action::Nav(Nav::Density)),
             ("Herramienta: Perfil", Action::Nav(Nav::Profile)),
             (
-                "Herramienta: Digitalizar en la capa activa",
+                "Herramienta: Dibujar en la capa activa",
                 Action::Nav(Nav::Digitize),
             ),
             ("Crear capa de puntos, líneas o polígonos", Action::NewLayer),
@@ -3563,10 +3532,10 @@ impl App {
             ("Servicio web: añadir una capa WMS, WMTS, WFS o de teselas XYZ", Action::WebServices),
             ("Sistema del mapa: cambiar el sistema de coordenadas del mapa", Action::ViewCrs),
             ("Ajuste del cursor: activar o desactivar", Action::ToggleSnap),
-            ("Digitalizar: forma libre", Action::DrawShape(0)),
-            ("Digitalizar: rectángulo", Action::DrawShape(1)),
-            ("Digitalizar: rectángulo girado", Action::DrawShape(2)),
-            ("Digitalizar: círculo", Action::DrawShape(3)),
+            ("Dibujar: forma libre", Action::DrawShape(0)),
+            ("Dibujar: rectángulo", Action::DrawShape(1)),
+            ("Dibujar: rectángulo girado", Action::DrawShape(2)),
+            ("Dibujar: círculo", Action::DrawShape(3)),
             ("Consultas: SQL, estadísticas por grupos y tabla dinámica", Action::Sql(0)),
             ("Estadísticas por grupos de una capa (número, suma, media…)", Action::Sql(1)),
             ("Tabla dinámica de una capa", Action::Sql(2)),
@@ -4393,22 +4362,12 @@ ui.menu_button("⚙", |ui| {
                             }
                         });
                         let full = self.info_full();
-                        egui::ScrollArea::both()
+                        // con saltos de línea: nada queda fuera del panel y todo se puede
+                        // seleccionar
+                        egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(&full).monospace().size(11.5),
-                                    )
-                                    .selectable(true)
-                                    .wrap_mode(egui::TextWrapMode::Extend),
-                                )
-                                .context_menu(|ui| {
-                                    if ui.button("Copiar todo").clicked() {
-                                        ctx.copy_text(full.clone());
-                                        ui.close();
-                                    }
-                                });
+                                seltext::selectable_text(ui, "info", &full, FontId::monospace(11.5));
                             });
                     }
                     Side::Layers => self.contents_ui(ui, ctx),
@@ -4568,23 +4527,26 @@ ui.menu_button("⚙", |ui| {
                         .stroke(Stroke::new(1.0, t.border)),
                 )
                 .show(ui, |ui| {
-                    // un cuadro de texto de solo lectura: el texto se puede seleccionar a través de
-                    // varias líneas y copiar
-                    let mut text = self.log.join("\n");
+                    let mut close = false;
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("Registro").strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            close = ribbon::icon_button(ui, &t, "@close", "Cerrar el registro").clicked();
+                        });
+                    });
+                    let text = self.log.join("\n");
                     egui::ScrollArea::vertical()
                         .id_salt("log_scroll")
                         .stick_to_bottom(true)
                         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            ui.add_sized(
-                                ui.available_size(),
-                                egui::TextEdit::multiline(&mut text)
-                                    .font(egui::TextStyle::Monospace)
-                                    .frame(egui::Frame::NONE)
-                                    .desired_width(f32::INFINITY),
-                            );
+                            let font = egui::TextStyle::Monospace.resolve(ui.style());
+                            seltext::selectable_text(ui, "log", &text, font);
                         });
+                    if close {
+                        self.show_log = false;
+                    }
                 });
         }
     }
@@ -4642,6 +4604,7 @@ ui.menu_button("⚙", |ui| {
                 // los gráficos van encima de la tabla, si hay las dos
                 let charts_h = self.charts_height(whole.height() - table_h);
                 let full = Rect::from_min_max(whole.min, Pos2::new(whole.max.x, whole.max.y - table_h - charts_h));
+                self.views_rect = Some(full);
                 let gap = 3.0;
                 let (plan, prof, d3) = match self.layout {
                     Layout::Plan => (Some(full), None, None),
@@ -4943,14 +4906,15 @@ ui.menu_button("⚙", |ui| {
                     self.query = store
                         .as_ref()
                         .and_then(|s| view::nearest_point(s, &self.style, m.0, m.1, tol));
-                    self.query_card = self.query.zip(store.as_ref()).and_then(|(i, store)| {
-                        (i < store.len()).then(|| {
-                            let name = self.ctable.name(store.class[i]).to_string();
-                            (store.xyz(i), store.describe(i, &name))
-                        })
-                    });
-                    self.query_view = QueryView::Plan;
-                    self.ident = self.identify(m.0, m.1, tol);
+                    let mut items = Vec::new();
+                    self.query_mark = None;
+                    if let Some((i, store)) = self.query.zip(store.as_ref()).filter(|(i, s)| *i < s.len()) {
+                        let name = self.ctable.name(store.class[i]).to_string();
+                        self.query_mark = Some(store.xyz(i));
+                        items.push(identify::Found { title: "Punto de la nube".into(), lines: store.describe(i, &name) });
+                    }
+                    items.extend(self.identify(m.0, m.1, tol));
+                    self.ident.set(items);
                     self.query_web_layers(ctx, m, 1.0 / self.plan.scale);
                 }
             }
@@ -5138,6 +5102,8 @@ ui.menu_button("⚙", |ui| {
             Pos2::new(px as f32, py as f32) + origin
         };
         self.paint_layers(&painter, rect, w, h, slot..self.refs.len());
+        // las etiquetas van sobre todas las capas y sobre las nubes
+        self.paint_vector_labels(&painter, rect, w, h, 0..self.refs.len());
         self.paint_draft(&painter, pointer, rect, w, h);
         // la caja marca lo que muestra la ventana del perfil: sin esa ventana no se dibuja
         let profile_shown = matches!(self.layout, Layout::PlanProfile | Layout::All);
@@ -5195,6 +5161,9 @@ ui.menu_button("⚙", |ui| {
             }
         }
         if !self.measure.is_empty() {
+            // en una vista en grados las distancias y el área se calculan en metros
+            let geographic = self.project_crs().is_some_and(hipso_core::crs::is_geographic);
+            let metric = if geographic { degrees_to_metres(&self.measure) } else { self.measure.clone() };
             let (mut total, mut total3) = (0.0, 0.0);
             for k in 0..self.measure.len() {
                 let p = self.measure[k];
@@ -5205,7 +5174,8 @@ ui.menu_button("⚙", |ui| {
                         [m2s(self, q[0], q[1]), m2s(self, p[0], p[1])],
                         Stroke::new(self.line_weight, Color32::from_rgb(120, 255, 120)),
                     );
-                    let d = (p[0] - q[0]).hypot(p[1] - q[1]);
+                    let (a, b) = (metric[k], metric[k - 1]);
+                    let d = (a[0] - b[0]).hypot(a[1] - b[1]);
                     total += d;
                     let dz = if p[2].is_nan() || q[2].is_nan() {
                         0.0
@@ -5227,7 +5197,10 @@ ui.menu_button("⚙", |ui| {
                 let mut lines = vec![
                     format!(
                         "Último tramo {:.2} m   Total {:.2} m",
-                        (l[0] - q[0]).hypot(l[1] - q[1]),
+                        {
+                            let (a, b) = (metric[metric.len() - 1], metric[metric.len() - 2]);
+                            (a[0] - b[0]).hypot(a[1] - b[1])
+                        },
                         total
                     ),
                     format!(
@@ -5240,7 +5213,7 @@ ui.menu_button("⚙", |ui| {
                         }
                     ),
                 ];
-                let area = polygon_text(&self.measure);
+                let area = polygon_text(&metric);
                 if !area.is_empty() {
                     lines.push(area.trim_start_matches([' ', '|']).trim().to_string());
                 }
@@ -5270,15 +5243,8 @@ ui.menu_button("⚙", |ui| {
             }
         }
         self.paint_coords(&painter, |x, y| m2s(self, x, y));
-        if let Some((p, lines)) = self.query_card.clone() {
-            let c = m2s(self, p[0], p[1]);
-            painter.circle_stroke(c, 7.0, Stroke::new(2.0, Color32::WHITE));
-            if self.query_view == QueryView::Plan
-                && paint_query_box(ui, &painter, rect, &lines, "query_card_x")
-            {
-                self.query_card = None;
-                self.query = None;
-            }
+        if let Some(p) = self.query_mark {
+            painter.circle_stroke(m2s(self, p[0], p[1]), 7.0, Stroke::new(2.0, Color32::WHITE));
         }
         if let (Some(a), Some(p), true) = (
             self.drag_start,
@@ -5289,13 +5255,6 @@ ui.menu_button("⚙", |ui| {
             let r = Rect::from_two_pos(a, p);
             painter.rect_stroke(r, 0.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
             painter.rect_filled(r, 0.0, t.accent.gamma_multiply(0.15));
-        }
-        self.poll_web_info();
-        if let Some(b) = self.paint_ident(&painter, rect)
-            && close_button(ui, &painter, b, "ident_card_x")
-        {
-            self.ident.clear();
-            self.ident_web.clear();
         }
         if editing::is_select(self.nav) {
             self.paint_plan_select(&painter, rect, w, h, &resp);
@@ -5333,13 +5292,12 @@ ui.menu_button("⚙", |ui| {
                 colormodes::title(self.style.color_by)
             ),
         );
-        self.paint_legend(&painter, rect, &t);
     }
 
-    /// La leyenda de la planta, y del 3D cuando es la única vista: las clases presentes al colorear por clasificación, o los
-    /// tipos de retorno al colorear por retorno.
-    fn paint_legend(&self, painter: &egui::Painter, rect: Rect, _t: &Tokens) {
-        let entries: Vec<(String, [u8; 3])> = match self.style.color_by {
+    /// La leyenda de las nubes, que se muestra en el contenido: las clases presentes al colorear
+    /// por clasificación, los tipos de retorno o los puntos de la rampa.
+    fn cloud_legend(&self) -> Vec<(String, [u8; 3])> {
+        match self.style.color_by {
             ColorBy::Class | ColorBy::ClassIntensity => (0..256usize)
                 .filter(|c| self.class_counts[*c] > 0)
                 .map(|c| {
@@ -5372,26 +5330,21 @@ ui.menu_button("⚙", |ui| {
                     )
                 })
                 .collect(),
-            _ => return,
-        };
-        let mut y = rect.top() + 26.0;
-        let x = rect.right() - 170.0;
-        for (name, c) in entries {
-            halo::swatch(
-                painter,
-                Rect::from_min_size(Pos2::new(x, y), Vec2::new(12.0, 12.0)),
-                color32(c),
-            );
-            halo::text(
-                painter,
-                Pos2::new(x + 18.0, y + 6.0),
-                Align2::LEFT_CENTER,
-                name,
-                FontId::proportional(11.0),
-                Color32::from_rgb(25, 25, 25),
-            );
-            y += 16.0;
+            _ => Vec::new(),
         }
+    }
+
+    /// Muestra en la ventana de consulta el punto de la nube tocado en el perfil o en el 3D.
+    fn query_found(&mut self, hit: Option<(std::sync::Arc<PointStore>, usize)>) {
+        let mut items = Vec::new();
+        self.query_mark = None;
+        if let Some((store, i)) = hit {
+            let name = self.ctable.name(store.class[i]).to_string();
+            self.query_mark = Some(store.xyz(i));
+            items.push(identify::Found { title: "Punto de la nube".into(), lines: store.describe(i, &name) });
+        }
+        self.ident.set(items);
+        self.ident_web.clear();
     }
 
     fn paint_tin(
@@ -5708,7 +5661,7 @@ ui.menu_button("⚙", |ui| {
                         c,
                     );
                 }
-                if let Some((p, _)) = &self.query_card {
+                if let Some(p) = self.query_mark {
                     let (u, t) = bx.local(p[0], p[1]);
                     if u >= 0.0 && u <= len && t.abs() <= bx.width / 2.0 {
                         painter.circle_stroke(at(&[u, p[2]]), 7.0, Stroke::new(2.0, Color32::WHITE));
@@ -5794,18 +5747,7 @@ ui.menu_button("⚙", |ui| {
                     );
                     let px = (f64::from(pos.x - rect.min.x) * sx, f64::from(pos.y - rect.min.y) * sy);
                     self.query = view::nearest_in_profile(&store, &self.style, &bx, (w, h), (lo, hi), px, 6.0);
-                    self.query_card = self.query.map(|i| {
-                        let name = self.ctable.name(store.class[i]).to_string();
-                        (store.xyz(i), store.describe(i, &name))
-                    });
-                    self.query_view = QueryView::Profile;
-                }
-                if self.query_view == QueryView::Profile
-                    && let Some((_, lines)) = self.query_card.clone()
-                    && paint_query_box(ui, &painter, rect, &lines, "query_card_x_prof")
-                {
-                    self.query_card = None;
-                    self.query = None;
+                    self.query_found(self.query.map(|i| (store.clone(), i)));
                 }
             }
         } else {
@@ -6058,10 +6000,12 @@ ui.menu_button("⚙", |ui| {
                 st.hole = Some(d.3);
             }
             let o = &self.orbit;
+            // quieta, la vista se dibuja con los píxeles de la pantalla; en movimiento, con uno por
+            // punto de pantalla, que cuesta la cuarta parte
+            let ratio = if interactive { 1 } else { (ctx.pixels_per_point().round() as usize).clamp(1, 2) };
             let key = hash_of((
                 self.style_key(),
-                w,
-                h,
+                (w, h, ratio),
                 (st.thin, interactive, self.surf3.as_ref().map(|s| s.key), has_cloud),
                 (o.yaw.to_bits(), o.pitch.to_bits(), o.dist.to_bits()),
                 o.exaggeration.to_bits(),
@@ -6086,6 +6030,8 @@ ui.menu_button("⚙", |ui| {
                     max_quads: quads,
                     shade: s.shade,
                 });
+                st.pixel_ratio = ratio;
+                let (rw, rh) = (w * ratio, h * ratio);
                 let img = match &over {
                     Some((ds, spacing, _, _)) => {
                         let mut dst = st.clone();
@@ -6102,8 +6048,8 @@ ui.menu_button("⚙", |ui| {
                             Some((ds, &dst)),
                             surface.as_ref(),
                             &self.orbit,
-                            w,
-                            h,
+                            rw,
+                            rh,
                         )
                     }
                     None => view::render_3d_surface(
@@ -6112,8 +6058,8 @@ ui.menu_button("⚙", |ui| {
                         None,
                         surface.as_ref(),
                         &self.orbit,
-                        w,
-                        h,
+                        rw,
+                        rh,
                     ),
                 };
                 match &mut self.tex_3d {
@@ -6145,22 +6091,6 @@ ui.menu_button("⚙", |ui| {
                     Color32::WHITE,
                 );
             }
-            halo::text(&painter, 
-                rect.right_top() + Vec2::new(-8.0, 6.0),
-                Align2::RIGHT_TOP,
-                if editing::is_select_3d(self.nav) {
-                    "izq.: seleccionar · central: girar · der.: mover · rueda: zoom · flechas: girar".to_string()
-                } else if rect.width() > 900.0 {
-                    format!(
-                        "izq.: girar · der./central: mover · rueda: zoom · Ctrl+izq.: zoom · flechas: girar · doble clic/Inicio: encuadrar · exageración ×{:.1}",
-                        self.orbit.exaggeration
-                    )
-                } else {
-                    format!("izq.: girar · der.: mover · rueda: zoom · ×{:.1}", self.orbit.exaggeration)
-                },
-                FontId::proportional(11.0),
-                t.weak,
-            );
             if has_cloud && editing::is_select_3d(self.nav) {
                 self.view3d_select(ctx, &painter, &resp, rect, w, h);
             }
@@ -6186,11 +6116,7 @@ ui.menu_button("⚙", |ui| {
                         .and_then(|d| view::nearest_in_view(&d.0, &dst, &cam, px, 6.0).map(|i| (d.0.clone(), i)))
                         .or_else(|| view::nearest_in_view(&store, &st, &cam, px, 6.0).map(|i| (store.clone(), i)));
                     self.query = hit.as_ref().map(|h| h.1);
-                    self.query_card = hit.map(|(s, i)| {
-                        let name = self.ctable.name(s.class[i]).to_string();
-                        (s.xyz(i), s.describe(i, &name))
-                    });
-                    self.query_view = QueryView::Scene;
+                    self.query_found(hit);
                 }
                 if let Some(Hover::Point(p)) = self.hover
                     && let Some((x, y, _)) = cam.apply(p)
@@ -6200,17 +6126,11 @@ ui.menu_button("⚙", |ui| {
                     painter.circle_stroke(c, 6.0, Stroke::new(1.5, col));
                     painter.circle_filled(c, 2.0, col);
                 }
-                if let Some((p, lines)) = self.query_card.clone() {
-                    if let Some((x, y, _)) = cam.apply(p) {
-                        let c = rect.min + Vec2::new((x * sx) as f32, (y * sy) as f32);
-                        painter.circle_stroke(c, 7.0, Stroke::new(2.0, Color32::WHITE));
-                    }
-                    if self.query_view == QueryView::Scene
-                        && paint_query_box(ui, &painter, rect, &lines, "query_card_x_3d")
-                    {
-                        self.query_card = None;
-                        self.query = None;
-                    }
+                if let Some(p) = self.query_mark
+                    && let Some((x, y, _)) = cam.apply(p)
+                {
+                    let c = rect.min + Vec2::new((x * sx) as f32, (y * sy) as f32);
+                    painter.circle_stroke(c, 7.0, Stroke::new(2.0, Color32::WHITE));
                 }
             }
             // flecha del norte: un doble clic en ella pone el norte arriba
@@ -6242,10 +6162,6 @@ ui.menu_button("⚙", |ui| {
                 FontId::proportional(13.0),
                 t.weak,
             );
-        }
-        // Con la planta a la vista la leyenda ya sale allí: no se repite en el 3D.
-        if self.layout == Layout::View3d {
-            self.paint_legend(&painter, rect, &t);
         }
         self.frame_title(ui, rect, "3D");
     }
@@ -6710,6 +6626,7 @@ impl eframe::App for App {
         {
             self.auto_categorize = None;
             v.sym.kind = symbology::SymKind::Unique;
+            v.sym.ramp = symbology::CATEGORICAL;
             v.sym.field = Some(c);
             v.sym.classify(&v.data);
             v.fill_alpha = 0.45;
@@ -6850,6 +6767,13 @@ impl eframe::App for App {
                 self.notice = None;
             }
         }
+        if let Some(shot) = &mut self.view_shot
+            && let Some(msg) = shot.advance(&ctx, self.views_rect)
+        {
+            self.view_shot = None;
+            self.log(msg);
+        }
+        self.identify_window(&ctx);
         self.palette_window(&ctx);
         self.new_layer_window(&ctx);
         self.edit_confirm_window(&ctx);

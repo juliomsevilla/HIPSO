@@ -125,6 +125,7 @@ pub fn expand(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
                 .filter_map(|e| e.ok().map(|e| e.path()))
                 .filter(|f| {
                     f.is_file()
+                        && !crate::paths::is_hidden(f)
                         && f.extension().is_some_and(|e| {
                             e.eq_ignore_ascii_case("las") || e.eq_ignore_ascii_case("laz")
                         })

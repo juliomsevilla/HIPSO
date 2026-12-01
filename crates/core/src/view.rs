@@ -1035,6 +1035,9 @@ pub struct Style {
     /// perspectiva (con la nube densa llega a hacerlos bloques); este tope los mantiene unidos y
     /// pequeños. Nunca baja de `point_size`.
     pub max_dot3: usize,
+    /// Píxeles de la imagen por punto de pantalla en el 3D (2 en una pantalla de alta densidad):
+    /// los tamaños de punto se dan en puntos de pantalla y los huecos se cierran a la misma escala.
+    pub pixel_ratio: usize,
     /// Forma de los puntos de 3 píxeles o más en la vista 3D: redondos (por defecto) o cuadrados.
     /// La planta y el perfil siempre los dibujan redondos.
     pub round_dots: bool,
@@ -1071,6 +1074,7 @@ impl Default for Style {
             fill: true,
             edl: 0.0,
             max_dot3: 4,
+            pixel_ratio: 1,
             round_dots: true,
         }
     }
@@ -1527,7 +1531,8 @@ impl Layer {
     /// depende del rango de la imagen: `strength` 0,4 es el valor habitual. Con profundidades que
     /// pueden ser negativas (la planta) se mide, a uno y dos píxeles, como proporción del rango de
     /// profundidad de la imagen.
-    fn shade_edl(&mut self, strength: f32) {
+    /// `step` es la distancia en píxeles a los vecinos que se comparan: la escala de la pantalla.
+    fn shade_edl(&mut self, strength: f32, step: usize) {
         use rayon::prelude::*;
         use std::sync::atomic::Ordering::Relaxed;
         let (w, h) = (self.w, self.h);
@@ -1567,7 +1572,7 @@ impl Layer {
                     &[(-1, 0), (1, 0), (0, -1), (0, 1), (-2, 0), (2, 0), (0, -2), (0, 2)]
                 };
                 for &(dx, dy) in near {
-                    let (nx, ny) = (x + dx, y + dy);
+                    let (nx, ny) = (x + dx * step as i64, y + dy * step as i64);
                     if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
                         continue;
                     }
@@ -1637,7 +1642,7 @@ fn par_points(
         layer.fill_gaps(fill, any_depth);
     }
     if edl > 0.0 {
-        layer.shade_edl(edl);
+        layer.shade_edl(edl, 1);
     }
     layer.paint_into(img);
 }
@@ -1667,13 +1672,14 @@ fn dot(st: &Style, px_per_unit: f64) -> i64 {
 
 /// Como [`dot`], sin el factor `dot_scale` (el 3D lo aplica después del tope).
 fn unscaled_dot(st: &Style, px_per_unit: f64) -> i64 {
-    ((st.spacing * px_per_unit * 0.9).ceil() as i64).clamp(st.point_size.max(1) as i64, 24)
+    let ratio = st.pixel_ratio.max(1);
+    ((st.spacing * px_per_unit * 0.9).ceil() as i64).clamp((st.point_size.max(1) * ratio) as i64, (24 * ratio) as i64)
 }
 
 /// Un tamaño de punto multiplicado por el factor del estilo (`dot_scale`), en píxeles enteros y sin
 /// bajar de uno: redondeado hacia arriba, para que un punto no desaparezca al reducirlo.
 fn scaled(st: &Style, size: i64) -> i64 {
-    ((size as f64 * f64::from(st.dot_scale)).ceil() as i64).clamp(1, 32)
+    ((size as f64 * f64::from(st.dot_scale)).ceil() as i64).clamp(1, (32 * st.pixel_ratio.max(1)) as i64)
 }
 
 /// Espaciado medio, en píxeles, a partir del cual la vista en planta toma los huecos por huecos de
@@ -2058,6 +2064,11 @@ pub fn render_3d_surface(
     }
     let (mut gap_px, mut thin) = (0.0f64, 1);
     let airborne = s.airborne() || over.is_some_and(|(d, _)| d.airborne());
+    let ratio = st.pixel_ratio.max(1);
+    // una nube aérea es rala: de cerca sus puntos necesitan cubrir toda la separación entre ellos
+    // (el espaciado del estilo supone el doble de densidad) y crecer más que los de un escáner
+    // terrestre, o la superficie se abre en huecos
+    let (cover, reach) = if airborne { (1.6, 3) } else { (1.0, 1) };
     for (s, st) in std::iter::once((s, st)).chain(over) {
         gap_px = gap_px.max(st.spacing * f / o.dist.max(1e-9));
         thin = thin.max(st.thin);
@@ -2104,17 +2115,17 @@ pub fn render_3d_surface(
                 }
                 // los puntos más cercanos parecen mayores: el tamaño sigue la perspectiva
                 let natural = if s.lvl.is_empty() {
-                    unscaled_dot(st, f / depth_axis)
+                    unscaled_dot(st, cover * f / depth_axis)
                 } else {
                     // el tamaño del nivel del punto, no uno común a toda la nube
                     let sp = s.lvl_spacing0 / f64::from(1u32 << u32::from(s.lvl[i]).min(30));
-                    ((sp * f / depth_axis * 0.9).ceil() as i64).clamp(st.point_size.max(1) as i64, 24)
+                    ((sp * f / depth_axis * 0.9).ceil() as i64).clamp((st.point_size.max(1) * ratio) as i64, (24 * ratio) as i64)
                 };
                 layer.splat(
                     px as i64,
                     py as i64,
                     depth_axis as f32,
-                    scaled(st, natural.min(st.max_dot3.max(st.point_size).max(1) as i64)),
+                    scaled(st, natural.min((st.max_dot3.max(st.point_size).max(1) * ratio * reach) as i64)),
                     st.color(s, i),
                     st.round_dots,
                 );
@@ -2123,10 +2134,12 @@ pub fn render_3d_surface(
     // como en la vista en planta: los huecos entre puntos se cierran hasta el doble de su espaciado
     // en pantalla
     if st.fill && thin <= 1 && gap_px >= 0.3 && airborne {
-        layer.fill_gaps((gap_px * 2.0).ceil().clamp(2.0, 8.0) as usize, false);
+        // de cerca los huecos son mayores que los puntos y rellenarlos deja bloques rectangulares:
+        // el relleno no pasa del ancho de un punto pequeño
+        layer.fill_gaps((gap_px * 2.0).ceil().clamp(2.0, 4.0 * ratio as f64) as usize, false);
     }
     if edl_of(st) > 0.0 && thin <= 1 {
-        layer.shade_edl(st.edl);
+        layer.shade_edl(st.edl, ratio);
     }
     layer.paint_into(&mut img);
     img

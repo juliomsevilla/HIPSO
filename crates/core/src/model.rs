@@ -1435,9 +1435,7 @@ pub struct Run<'a> {
 
 /// Un archivo oculto: los que crean los sistemas de archivos (`._nombre` en discos externos)
 /// no son productos.
-pub(crate) fn is_hidden(p: &Path) -> bool {
-    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
-}
+pub(crate) use crate::paths::is_hidden;
 
 pub(crate) fn files_of(path: &Path) -> Result<Vec<PathBuf>> {
     if path.is_dir() {
@@ -1457,7 +1455,7 @@ pub(crate) fn files_of(path: &Path) -> Result<Vec<PathBuf>> {
 /// en cada fotograma y una carpeta puede tener cientos de miles de teselas.
 fn brings(path: &Path, want: Kind) -> bool {
     if path.is_dir() {
-        std::fs::read_dir(path).is_ok_and(|d| d.flatten().any(|e| want.accepts(&e.path())))
+        std::fs::read_dir(path).is_ok_and(|d| d.flatten().any(|e| !is_hidden(&e.path()) && want.accepts(&e.path())))
     } else {
         want.accepts(path)
     }

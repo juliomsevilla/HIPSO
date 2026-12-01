@@ -501,7 +501,7 @@ impl App {
                                     .flatten()
                                     .flatten()
                                     .map(|e| e.path())
-                                    .filter(|f| [Kind::Raster, Kind::Vector].iter().any(|k| k.accepts(f)))
+                                    .filter(|f| !hipso_core::paths::is_hidden(f) && [Kind::Raster, Kind::Vector].iter().any(|k| k.accepts(f)))
                                     .collect();
                                 files.sort();
                                 open.extend(files);

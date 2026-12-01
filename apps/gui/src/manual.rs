@@ -105,6 +105,15 @@ fn plain(color: Color32, size: f32) -> egui::TextFormat {
     }
 }
 
+/// El nivel (de 1 a 6) y el texto de un encabezado: `##### Título` es de nivel 5.
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let level = line.bytes().take_while(|b| *b == b'#').count();
+    if !(1..=6).contains(&level) {
+        return None;
+    }
+    line[level..].strip_prefix(' ').map(|t| (level, t.trim()))
+}
+
 fn cells(line: &str) -> Vec<&str> {
     line.trim()
         .trim_matches('|')
@@ -256,33 +265,29 @@ pub fn render(ui: &mut egui::Ui, lines: &[&str], goto: &mut Option<usize>, needl
             if !needle.is_empty() && !l.to_lowercase().contains(needle) {
                 shown = l.starts_with('#');
             }
-            if let Some(t) = l.strip_prefix("# ") {
-                ui.add_space(4.0);
-                ui.label(RichText::new(t).heading().strong());
-            } else if let Some(t) = l.strip_prefix("## ") {
-                ui.add_space(12.0);
-                let r = ui.label(
-                    RichText::new(t)
-                        .size(19.0)
-                        .strong()
-                        .color(Color32::from_rgb(0xFF, 0x8A, 0x1F)),
-                );
-                if *goto == Some(head_no) {
-                    r.scroll_to_me(Some(Align::TOP));
-                    *goto = None;
+            if let Some((level, t)) = heading(l) {
+                ui.add_space(match level {
+                    2 => 12.0,
+                    3 => 6.0,
+                    _ => 4.0,
+                });
+                let orange = Color32::from_rgb(0xFF, 0x8A, 0x1F);
+                // los asteriscos de énfasis de un título no se escriben
+                let title = RichText::new(t.replace(['*', '`'], "")).strong();
+                let r = ui.label(match level {
+                    1 => title.heading(),
+                    2 => title.size(19.0).color(orange),
+                    3 => title.size(15.5),
+                    4 => title.size(14.0).color(orange),
+                    _ => title.size(13.5),
+                });
+                if level == 2 {
+                    if *goto == Some(head_no) {
+                        r.scroll_to_me(Some(Align::TOP));
+                        *goto = None;
+                    }
+                    head_no += 1;
                 }
-                head_no += 1;
-            } else if let Some(t) = l.strip_prefix("#### ") {
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(t)
-                        .size(14.0)
-                        .strong()
-                        .color(Color32::from_rgb(0xFF, 0x8A, 0x1F)),
-                );
-            } else if let Some(t) = l.strip_prefix("### ") {
-                ui.add_space(6.0);
-                ui.label(RichText::new(t).size(15.5).strong());
             } else if l.trim() == "---" {
                 ui.separator();
             } else if l.trim().is_empty() {
@@ -329,6 +334,15 @@ pub fn markdown(ui: &mut egui::Ui, text: &str, salt: &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_heading_of_the_manual_loses_its_hashes() {
+        assert_eq!(heading("##### Registro"), Some((5, "Registro")));
+        assert_eq!(heading("#sin espacio"), None);
+        for l in TEXT.lines().filter(|l| l.starts_with("# ") || l.starts_with("##")) {
+            assert!(heading(l).is_some(), "{l}");
+        }
+    }
 
     #[test]
     fn emphasis_loses_its_stars_and_products_keep_them() {

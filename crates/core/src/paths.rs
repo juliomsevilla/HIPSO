@@ -125,6 +125,33 @@ pub fn guard_output<P: AsRef<Path>>(inputs: &[P], output: &Path) -> crate::Resul
     Ok(())
 }
 
+/// Si el archivo está oculto: empieza por punto. Entran aquí los `._<nombre>` que macOS crea en los
+/// discos sin atributos extendidos (exFAT, FAT, unidades de red), que no son datos.
+pub fn is_hidden(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
+}
+
+/// Pasa a la carpeta `to` los archivos que se han escrito en la carpeta temporal `from`,
+/// sustituyendo a los que hubiera.
+///
+/// Los `._<nombre>` de macOS no se mueven por su cuenta: el sistema los lleva con su archivo al
+/// renombrarlo, y buscarlos después daba «no existe el archivo» con la capa a medio guardar.
+pub fn move_contents(from: &Path, to: &Path) -> std::io::Result<()> {
+    // la lista se toma entera antes de renombrar: renombrar mientras se recorre la carpeta puede
+    // saltarse entradas
+    let mut files = Vec::new();
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        if !e.file_name().to_string_lossy().starts_with("._") {
+            files.push(e);
+        }
+    }
+    for e in files {
+        std::fs::rename(e.path(), to.join(e.file_name()))?;
+    }
+    Ok(())
+}
+
 /// El nombre temporal hermano de `path` con el que se escribe antes de renombrar.
 pub fn temp_sibling(path: &Path) -> PathBuf {
     let name = path

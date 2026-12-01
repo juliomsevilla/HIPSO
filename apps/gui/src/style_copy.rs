@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::rs::{GridMode, ImageLayer, Stretch, render_grid};
-use crate::symbology::{GREYS, Overlap, SymKind};
+use crate::symbology::{CATEGORICAL, GREYS, Overlap, SymKind};
 use hipso_core::json::{Json, quote};
 
 /// Qué se hace con los valores (cortes, mínimo y máximo) al aplicar un estilo.
@@ -374,7 +374,9 @@ fn apply_vector(v: &mut layers::VecLayer, j: &Json, values: Values, notes: &mut 
         s.kind = SymKind::Single;
     }
     s.field = field;
-    ramp_of(j, "ramp", &mut s.ramp);
+    // una capa vectorial admite además la paleta de categorías
+    get_usize(j, "ramp", &mut s.ramp);
+    s.ramp = s.ramp.min(if s.kind == SymKind::Unique { CATEGORICAL } else { CATEGORICAL - 1 });
     get_bool(j, "invert", &mut s.invert);
     get_usize(j, "classes", &mut s.classes);
     get_bool(j, "quantile", &mut s.quantile);

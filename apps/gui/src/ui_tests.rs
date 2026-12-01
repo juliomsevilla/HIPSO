@@ -2209,3 +2209,71 @@ fn multiband_rasters_are_offered_and_the_selected_layer_prefills_the_tools() {
     assert!(app.fl.dtm.is_none());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn stopping_the_edit_asks_and_discard_returns_to_the_last_partial_save() {
+    let dir = std::env::temp_dir().join(format!("hipso_edit_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let mut app = editing_app(view::GeomKind::Point, Vec::new());
+    app.vedit.snap_on = false;
+    app.nav = Nav::Zoom;
+    // en cada formato que se guarda sobre su propio archivo
+    for ext in ["shp", "geojson", "gml"] {
+        let path = dir.join(format!("capa.{ext}"));
+        let _ = std::fs::write(&path, "");
+        app.refs[0].path = path.clone();
+        if let RefKind::Vector(v) = &mut app.refs[0].kind {
+            v.data.features.clear();
+            v.data.text.clear();
+            v.data.num.clear();
+            v.rewrite_ok = true;
+            v.rebuild();
+        }
+        app.toggle_editing(0);
+        assert!(app.nav == Nav::Digitize && app.active_vec().is_some_and(|v| v.editing));
+        app.digitize_click((1.0, 1.0));
+        app.partial_save(0);
+        assert!(app.active_vec().is_some_and(|v| v.editing && !v.dirty), "{ext}");
+        assert_eq!(hipso_core::view::read_vector(&path).map(|d| d.features.len()).ok(), Some(1), "{ext}");
+        // sin cambios, parar no pregunta
+        app.toggle_editing(0);
+        assert!(app.edit_confirm.is_none() && app.active_vec().is_some_and(|v| !v.editing));
+        app.toggle_editing(0);
+        app.digitize_click((2.0, 2.0));
+        app.toggle_editing(0);
+        assert!(app.edit_confirm.is_some() && app.nav == Nav::Zoom);
+        app.edit_confirm = None;
+        if let RefKind::Vector(v) = &mut app.refs[0].kind {
+            v.finish_editing();
+            v.dirty = false;
+        }
+        app.nav = Nav::Zoom;
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_query_lists_every_feature_under_the_cursor() {
+    let square = vec![vec![[0.0, 0.0], [0.0, 10.0], [10.0, 10.0], [10.0, 0.0], [0.0, 0.0]]];
+    let app = editing_app(view::GeomKind::Polygon, vec![square.clone(), square]);
+    let found = app.identify(5.0, 5.0, 0.1);
+    // el de arriba (el último dibujado) primero
+    assert_eq!(found.iter().map(|f| f.title.as_str()).collect::<Vec<_>>(), ["edicion · elemento 2", "edicion · elemento 1"]);
+}
+
+#[test]
+fn the_view_detail_store_gets_its_heights_above_ground() {
+    let mut store = view::PointStore::default();
+    for (z, class) in [(100.0f32, 2u8), (112.0, 5)] {
+        store.x.push(0.0);
+        store.y.push(0.0);
+        store.z.push(z);
+        store.class.push(class);
+    }
+    let mut app = App::default();
+    app.style.color_by = view::ColorBy::HeightAboveGround;
+    app.vdet.data = Some((std::sync::Arc::new(store), 1, 0));
+    app.ensure_hag(&egui::Context::default());
+    let hag = app.vdet.data.as_ref().map(|d| d.0.hag.clone()).unwrap_or_default();
+    assert_eq!(hag, vec![0.0, 12.0]);
+}

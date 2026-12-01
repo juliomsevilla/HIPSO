@@ -125,7 +125,10 @@ pub fn tip(label: &str) -> Option<&'static str> {
             "Crea una capa vectorial vacía (puntos, líneas o polígonos) para digitalizar sobre la planta."
         }
         "Tabla de atributos" => "Abre la tabla de atributos de la capa vectorial.",
-        "Digitalizar" => "Dibuja elementos nuevos en la capa vectorial activa.",
+        "Dibujar" => "Dibuja elementos nuevos en la capa vectorial en edición.",
+        "Editar" => "Pone la capa en edición: se puede dibujar, mover y cambiar vértices y atributos.",
+        "Parar edición" => "Termina la edición de la capa; si hay cambios sin guardar, pregunta qué hacer con ellos.",
+        "Guardar cambios" => "Guarda en el archivo de la capa lo hecho hasta ahora, sin dejar de editar.",
         "Guardar capa" => "Guarda la capa vectorial activa en su archivo.",
         "Composición de bandas" => {
             "Elige qué bandas de una imagen multibanda dan el rojo, el verde y el azul."

@@ -6,6 +6,7 @@ use super::*;
 use hipso_core::{fieldcalc, geomops, vecops};
 use std::collections::HashSet;
 
+#[derive(Default)]
 pub struct CalcDlg {
     pub field: String,
     pub expr: String,
@@ -36,6 +37,10 @@ pub struct State {
     pub loc: Option<LocDlg>,
     /// Una capa que guardar sobre su GeoPackage y lo que contiene el archivo que se perdería.
     pub gpkg_loss: Option<(usize, Vec<String>)>,
+    /// La capa de «Guardar como» y el formato elegido en `layers::SAVE_FORMATS`.
+    pub save_as: Option<(usize, usize)>,
+    /// Una capa cuyo archivo KML o GML se va a reescribir, a falta de confirmación.
+    pub rewrite_loss: Option<usize>,
     /// La ventana de mover, girar y escalar la selección.
     pub transform: Option<crate::editmore::TransformDlg>,
     /// La ventana de la comprobación de topología.
@@ -176,6 +181,8 @@ impl App {
         self.expr_window(ctx);
         self.loc_window(ctx);
         self.gpkg_loss_window(ctx);
+        self.save_as_window(ctx);
+        self.rewrite_loss_window(ctx);
         self.transform_window(ctx);
         self.topology_window(ctx);
         self.repair_window(ctx);
@@ -447,6 +454,67 @@ impl App {
 
     /// La pregunta que se hace antes de reescribir un GeoPackage: el archivo contiene tablas que
     /// HIPSO no conserva (estilos guardados por QGIS, tablas de atributos, teselas).
+    fn save_as_window(&mut self, ctx: &egui::Context) {
+        let Some((k, mut format)) = self.vm.save_as.take() else { return };
+        let Some(name) = self.refs.get(k).map(|r| r.name.clone()) else { return };
+        let (mut go, mut cancel) = (false, false);
+        egui::Window::new("Guardar la capa como")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(format!("Capa «{name}». Formato:"));
+                for (i, (label, ext)) in layers::SAVE_FORMATS.iter().enumerate() {
+                    ui.radio_value(&mut format, i, format!("{label} (.{ext})"));
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    go = ui.button("Elegir archivo…").clicked();
+                    cancel = ui.button("Cancelar").clicked();
+                });
+            });
+        if go {
+            self.save_layer_dialog(k, format);
+        } else if cancel {
+            if let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) {
+                v.stop_pending = false;
+            }
+        } else {
+            self.vm.save_as = Some((k, format));
+        }
+    }
+
+    fn rewrite_loss_window(&mut self, ctx: &egui::Context) {
+        let Some(k) = self.vm.rewrite_loss.take() else { return };
+        let Some(name) = self.refs.get(k).map(|r| r.name.clone()) else { return };
+        let (mut over, mut other, mut cancel) = (false, false, false);
+        egui::Window::new("Reescribir el archivo")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_max_width(420.0);
+                ui.label(format!("«{name}» se volverá a escribir solo con lo que tiene la capa: sus geometrías de un mismo tipo y sus atributos. Los estilos, las carpetas, la estructura anidada y los elementos de otro tipo que hubiera en el archivo se pierden."));
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    over = ui.button("Reescribir").clicked();
+                    other = ui.button("Guardar como…").clicked();
+                    cancel = ui.button("Cancelar").clicked();
+                });
+            });
+        let Some(RefKind::Vector(v)) = self.refs.get_mut(k).map(|r| &mut r.kind) else { return };
+        if over {
+            v.rewrite_ok = true;
+            self.save_layer(k, false);
+        } else if other {
+            self.save_layer(k, true);
+        } else if cancel {
+            v.stop_pending = false;
+        } else {
+            self.vm.rewrite_loss = Some(k);
+        }
+    }
+
     fn gpkg_loss_window(&mut self, ctx: &egui::Context) {
         let Some((k, lost)) = self.vm.gpkg_loss.take() else { return };
         let Some(name) = self.refs.get(k).map(|r| r.name.clone()) else { return };

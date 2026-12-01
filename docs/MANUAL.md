@@ -2199,7 +2199,7 @@ Se selecciona los elementos para los que la expresión es verdadera. Usa los cam
 
 Se puede deshacer.
 
-##**En la línea de comandos**, lo que hace la tabla y la selección tiene orden propia: `hipso field-calc` (calculadora de campos, con `--where` para limitarla a los elementos que cumplen una expresión y `--layer` para que la expresión vea otras capas), `hipso select-expression` (escribe solo los elementos que cumplen la expresión), `hipso select-by-location` (los que cumplen una relación espacial con los de otra capa, o los que no con `--invert`), `hipso explode` (un elemento por parte) y `hipso transform-features` (mover, girar y escalar alrededor del centro del conjunto, todo o `--where`).
+**En la línea de comandos**, lo que hace la tabla y la selección tiene orden propia: `hipso field-calc` (calculadora de campos, con `--where` para limitarla a los elementos que cumplen una expresión y `--layer` para que la expresión vea otras capas), `hipso select-expression` (escribe solo los elementos que cumplen la expresión), `hipso select-by-location` (los que cumplen una relación espacial con los de otra capa, o los que no con `--invert`), `hipso explode` (un elemento por parte) y `hipso transform-features` (mover, girar y escalar alrededor del centro del conjunto, todo o `--where`).
 
 #### Comprobar topología
 
