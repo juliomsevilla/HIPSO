@@ -2037,7 +2037,7 @@ El árbol tiene tres raíces: *Mapa* (su casilla muestra u oculta todo), las cap
 
 ##### Acciones de una fila
 
-Un clic selecciona la fila y un doble clic hace zoom a ella. Con el ratón encima aparecen sus acciones como iconos: en una capa, *Tabla de atributos* (si es vectorial), *Zoom a la capa* y *Quitar la capa*; en una nube, *Zoom a esta tesela* y *Cerrar esta nube*; en el grupo de nubes, *Zoom a todas las nubes* y *Cerrar todas las nubes*. Al final de cada fila hay siempre un botón de tres puntos (*…*, *Más acciones*) que abre el menú de la fila, que depende de ella; el botón derecho abre el mismo menú, pero no hace falta conocerlo.
+Un clic selecciona la fila y un doble clic hace zoom a ella. Con el ratón encima aparecen sus acciones como iconos: en una capa, *Tabla de atributos* (si es vectorial), *Zoom a la capa* y *Quitar la capa*; en una nube, *Zoom a esta tesela* y *Cerrar esta nube*; en el grupo de nubes, *Zoom a todas las nubes* y *Cerrar todas las nubes*. El botón derecho sobre una fila abre su menú, que depende de ella.
 
 | Fila | Opciones del botón derecho |
 |---|---|

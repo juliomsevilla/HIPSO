@@ -2441,54 +2441,6 @@ fn a_cloud_group_nests_its_clouds_inside_the_clouds_block() {
     assert!(x("b.laz") < x("a.laz"));
 }
 
-/// Todas las acciones de una fila están a la vista: el botón «…» abre el menú con un clic, sin
-/// depender del botón derecho.
-#[test]
-fn the_more_button_opens_the_row_menu_with_a_plain_click() {
-    let mut app = App::default();
-    app.add_ref(named_layer("capa a"), false);
-    app.add_ref(named_layer("capa b"), false);
-    let ctx = egui::Context::default();
-    let texts = |app: &mut App, t: f64, events: Vec<egui::Event>| -> Vec<(String, Pos2)> {
-        let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(500.0, 700.0))),
-            time: Some(t),
-            events,
-            ..egui::RawInput::default()
-        };
-        let out = ctx.run_ui(input, |ui| {
-            let ctx = ui.ctx().clone();
-            app.contents_ui(ui, &ctx);
-        });
-        let mut v = Vec::new();
-        for cs in &out.shapes {
-            match &cs.shape {
-                egui::Shape::Text(t) => v.push((t.galley.text().to_string(), t.pos + t.galley.size() / 2.0)),
-                egui::Shape::Circle(c) if (c.radius - 1.7).abs() < 0.01 => v.push(("…".to_string(), c.center)),
-                _ => {}
-            }
-        }
-        out.drop_without_applying_deltas();
-        v
-    };
-    texts(&mut app, 0.0, vec![]);
-    let before = texts(&mut app, 0.05, vec![]);
-    // cada «…» son tres puntos en vertical: se toma el de en medio de cada fila
-    let mut dots: Vec<&(String, Pos2)> = before.iter().filter(|t| t.0 == "…").collect();
-    dots.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
-    let more: Vec<&(String, Pos2)> = dots.chunks(3).filter_map(|c| c.get(1).copied()).collect();
-    assert_eq!(more.len(), 2, "un «…» en cada capa, sin pasar el ratón: {before:?}");
-    assert!(!before.iter().any(|t| t.0 == "Cambiar el nombre…"));
-    let at = more.iter().max_by(|a, b| a.1.y.total_cmp(&b.1.y)).unwrap().1;
-    let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
-    texts(&mut app, 0.1, vec![mv(at)]);
-    texts(&mut app, 0.15, vec![press(true)]);
-    texts(&mut app, 0.2, vec![press(false)]);
-    let after = texts(&mut app, 0.25, vec![]);
-    assert!(after.iter().any(|t| t.0 == "Cambiar el nombre…"), "el menú sale con un clic: {after:?}");
-    assert!(after.iter().any(|t| t.0 == "Quitar"));
-}
-
 /// Plegar y desplegar las leyendas de varias capas de una vez.
 #[test]
 fn legends_of_several_layers_fold_and_unfold_together() {

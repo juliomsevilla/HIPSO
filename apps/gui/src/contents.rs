@@ -69,8 +69,6 @@ struct RowOut {
     arrow: bool,
     check: bool,
     action: Option<usize>,
-    /// El botón «…»: un clic abre el menú de la fila, sin tener que saber del botón derecho.
-    more: Option<Response>,
 }
 
 fn draw_check(p: &egui::Painter, r: Rect, c: Check, t: &Tokens) {
@@ -159,8 +157,7 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
     let show_actions = hovered || s.selected;
     {
         for (i, (glyph, tip)) in s.actions.iter().enumerate().rev() {
-            // el «…» se ve siempre: es la forma de llegar al menú de la fila
-            if !show_actions && *glyph != "…" {
+            if !show_actions {
                 continue;
             }
             let ar =
@@ -171,12 +168,7 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
                     .rect_filled(ar.shrink2(Vec2::new(1.0, 2.0)), 3.0, t.border);
             }
             let ink = if r.hovered() { t.text } else { t.weak };
-            if *glyph == "…" {
-                let ink = if r.hovered() { t.text } else { t.text.gamma_multiply(0.7) };
-                for dy in [-5.0, 0.0, 5.0] {
-                    ui.painter().circle_filled(ar.center() + Vec2::new(0.0, dy), 1.7, ink);
-                }
-            } else if *glyph == "solo" {
+            if *glyph == "solo" {
                 ui.painter()
                     .circle_stroke(ar.center(), 5.5, Stroke::new(1.4, ink));
                 ui.painter().circle_filled(ar.center(), 2.0, ink);
@@ -184,9 +176,7 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
                 ribbon::draw_icon(ui.painter(), ar.center(), 14.0, glyph, ink);
             }
             let r = r.on_hover_text(*tip);
-            if *glyph == "…" {
-                out.more = Some(r);
-            } else if r.clicked() {
+            if r.clicked() {
                 out.action = Some(i);
             }
             right -= 20.0;
@@ -506,7 +496,6 @@ impl App {
                                         ("@pencil", "Cambiar el nombre del grupo"),
                                         ("@full", "Zoom al grupo"),
                                         ("@close", "Quitar las capas del grupo"),
-                                        ("…", "Más acciones"),
                                     ],
                                 },
                             );
@@ -580,9 +569,6 @@ impl App {
                                     }
                                 };
                                 rr.context_menu(&mut menu);
-                                if let Some(m) = &o.more {
-                                    egui::Popup::menu(m).show(&mut menu);
-                                }
                                 if let Some(h) = header {
                                     rows.push((Item::Layer(lead), h, h.bottom()));
                                 }
@@ -663,12 +649,11 @@ impl App {
                                     ("@table", "Tabla de atributos"),
                                     ("@full", "Zoom a la capa"),
                                     ("@close", "Quitar la capa"),
-                                    ("…", "Más acciones"),
                                 ]
                             } else if is_splat {
-                                &[("@full", "Abrir el visor"), ("@close", "Quitar la capa"), ("…", "Más acciones")]
+                                &[("@full", "Abrir el visor"), ("@close", "Quitar la capa")]
                             } else {
-                                &[("@full", "Zoom a la capa"), ("@close", "Quitar la capa"), ("…", "Más acciones")]
+                                &[("@full", "Zoom a la capa"), ("@close", "Quitar la capa")]
                             };
                             let o = row(
                                 ui,
@@ -766,7 +751,6 @@ impl App {
                                 let n = self.sel_layers.len();
                                 let multi = n > 1 && self.sel_layers.contains(&k);
                                 let mut pasted = None;
-                                let more_resp = o.more.clone();
                                 let mut menu = |ui: &mut egui::Ui| {
                                     if multi {
                                         for (text, c) in [
@@ -845,9 +829,6 @@ impl App {
                                 }
                                 };
                                 rr.context_menu(&mut menu);
-                                if let Some(m) = &more_resp {
-                                    egui::Popup::menu(m).show(&mut menu);
-                                }
                                 if let Some(values) = pasted {
                                     act.push((k, LayerCmd::PasteStyle(values)));
                                 }
@@ -924,7 +905,6 @@ impl App {
                                     actions: &[
                                         ("@full", "Zoom a todas las nubes"),
                                         ("@close", "Cerrar todas las nubes"),
-                                        ("…", "Más acciones"),
                                     ],
                                 },
                             );
@@ -981,9 +961,6 @@ impl App {
                                     }
                                 };
                                 rr.context_menu(&mut menu);
-                                if let Some(m) = &g.more {
-                                    egui::Popup::menu(m).show(&mut menu);
-                                }
                             }
                             let mut bottom = header.map_or(0.0, |r| r.bottom());
                             // la leyenda es de todas las nubes: va encima de la pila y se pliega
@@ -1082,7 +1059,6 @@ impl App {
                                                         ("@pencil", "Cambiar el nombre del grupo"),
                                                         ("@full", "Zoom al grupo"),
                                                         ("@close", "Cerrar las nubes del grupo"),
-                                                        ("…", "Más acciones"),
                                                     ],
                                                 },
                                             );
@@ -1143,9 +1119,6 @@ impl App {
                                                     }
                                                 };
                                                 rr.context_menu(&mut menu);
-                                                if let Some(m) = &h.more {
-                                                    egui::Popup::menu(m).show(&mut menu);
-                                                }
                                             }
                                         }
                                     }
@@ -1194,7 +1167,6 @@ impl App {
                                             actions: &[
                                                 ("@full", "Zoom a esta tesela"),
                                                 ("@close", "Cerrar esta nube"),
-                                                ("…", "Más acciones"),
                                             ],
                                         },
                                     );
@@ -1300,9 +1272,6 @@ impl App {
                                             }
                                         };
                                         rr.context_menu(&mut menu);
-                                        if let Some(m) = &o.more {
-                                            egui::Popup::menu(m).show(&mut menu);
-                                        }
                                     }
                                 }
                                 if let Some((_, st)) = &self.loading {
