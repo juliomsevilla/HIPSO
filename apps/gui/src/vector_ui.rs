@@ -184,29 +184,7 @@ impl VectorTool {
 }
 
 fn pick_vector(slot: &mut Option<PathBuf>, ui: &mut egui::Ui, label: &str, loaded: &[(String, PathBuf)]) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        ui.label(slot.as_ref().map_or("(sin elegir)".to_string(), |p| paths::stem(p)));
-        if ui.button("Archivo…").clicked()
-            && let Some(p) = crate::prefs::dialog()
-                .add_filter("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
-                .pick_file()
-        {
-            *slot = Some(p);
-        }
-        ui.menu_button("De las capas cargadas", |ui| {
-            for (name, path) in loaded {
-                if ui.button(name).clicked() {
-                    *slot = Some(path.clone());
-                    ui.close();
-                }
-            }
-            if loaded.is_empty() {
-                ui.label("No hay capas vectoriales cargadas");
-            }
-        });
-        crate::pick::clear_button(ui, slot);
-    });
+    crate::pick::vector(ui, label, slot, loaded);
 }
 
 impl App {
@@ -245,27 +223,7 @@ impl App {
                     t.layer = Some(p);
                 }
                 if t.op == Op::Zonal {
-                    ui.horizontal(|ui| {
-                        ui.label("Ráster");
-                        ui.label(t.raster.as_ref().map_or("(sin elegir)".to_string(), |p| paths::stem(p)));
-                        if ui.button("Archivo…").clicked()
-                            && let Some(p) = crate::prefs::dialog().add_filter("Ráster", hipso_core::raster::EXTENSIONS).pick_file()
-                        {
-                            t.raster = Some(p);
-                        }
-                        ui.menu_button("De las capas cargadas", |ui| {
-                            for (name, path) in &rasters {
-                                if ui.button(name).clicked() {
-                                    t.raster = Some(path.clone());
-                                    ui.close();
-                                }
-                            }
-                            if rasters.is_empty() {
-                                ui.label("No hay rásteres cargados");
-                            }
-                        });
-                        crate::pick::clear_button(ui, &mut t.raster);
-                    });
+                    crate::pick::raster(ui, "Ráster", &mut t.raster, &rasters);
                     if let Some(path) = &t.raster {
                         // las bandas se leen una vez por archivo, no en cada fotograma
                         let key = egui::Id::new(("zonal_bands", path));

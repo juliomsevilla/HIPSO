@@ -2514,6 +2514,7 @@ type Run = Box<dyn Fn(&mut App, &egui::Context)>;
 fn process_cases() -> Vec<(String, Open, Run)> {
     let mut cases: Vec<(String, Open, Run)> = Vec::new();
     let mut add = |name: &str, open: Open, run: Run| cases.push((name.to_string(), open, run));
+    add("modelos lineales", Box::new(|a| a.mo.open = true), Box::new(|a, c| a.model_window(c)));
     add("corredores", Box::new(|a| a.co.open = true), Box::new(|a, c| a.corridor_window(c)));
     add("desmonte", Box::new(|a| a.cf.open = true), Box::new(|a, c| a.cutfill_window(c)));
     add("obia", Box::new(|a| a.ot.open = true), Box::new(|a, c| a.obia_window(c)));
@@ -2586,6 +2587,14 @@ fn every_process_window_has_the_same_apply_to_row_on_top() {
         let save = texts.iter().position(|t| t == "Guardar en");
         if at.len() != 1 || !first.is_some_and(|f| firsts.contains(&f.as_str())) || save.is_some_and(|s| at[0] > s) {
             bad.push(format!("{name}: {} filas, siguiente {first:?}", at.len()));
+        }
+        let loaded_menus = texts.iter().filter(|t| *t == "De las capas cargadas").count();
+        let file_buttons = texts.iter().filter(|t| *t == "Archivo…" || *t == "Añadir archivos…").count();
+        if loaded_menus > file_buttons {
+            bad.push(format!("{name}: «De las capas cargadas» sin su «Archivo…»"));
+        }
+        if texts.iter().any(|t| t == "…" || t == "Añadir…" || t.ends_with(" *")) {
+            bad.push(format!("{name}: botón o marca de otro estilo"));
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
@@ -2704,7 +2713,7 @@ fn choosing_a_group_leaves_only_the_batch_button_in_every_window_that_admits_it(
     }
     assert!(bad.is_empty(), "{bad:#?}");
     eprintln!("sin modo grupo con ninguno de los tres grupos: {never:?}");
-    assert!(never.iter().all(|n| ["igualar", "obia", "multibanda", "mosaico"].contains(&n.as_str()) || n.starts_with("orden ")), "{never:?}");
+    assert!(never.iter().all(|n| ["igualar", "obia", "multibanda", "mosaico", "modelos lineales"].contains(&n.as_str()) || n.starts_with("orden ")), "{never:?}");
 }
 
 /// La selección de varias capas del explorador se ofrece en «Aplicar a» de las ventanas de capas.
@@ -2792,4 +2801,57 @@ fn one_selected_layer_can_be_taken_as_the_input_from_apply_to() {
     assert_eq!(app.vt[i].layer, Some(PathBuf::from("/tmp/b.shp")));
     assert!(texts.iter().any(|t| t == "Un elemento"), "{texts:?}");
     assert!(!texts.iter().any(|t| t.contains("Procesar el grupo") || t.contains("Procesar la selección")));
+}
+
+/// Vuelca el texto de cada ventana de proceso, en orden, para repasar a ojo que sean homogéneas.
+#[test]
+#[ignore]
+fn dump_every_process_window() {
+    let exe = hipso_exe().expect("hace falta hipso compilado");
+    let json = std::process::Command::new(exe).arg("schema").output().unwrap().stdout;
+    let schema = Arc::new(hipso_core::model::Schema::from_json(std::str::from_utf8(&json).unwrap()).unwrap());
+    let mut report = String::new();
+    for (name, open, run) in &process_cases() {
+        let mut app = App::default();
+        app.flow.started = true;
+        app.flow.schema = Some(Ok(schema.clone()));
+        open(&mut app);
+        let ctx = egui::Context::default();
+        let mut rows: Vec<(f32, f32, String)> = Vec::new();
+        for k in 0..30 {
+            procwin::set_batch_context(Some(schema.clone()), app.batch_groups());
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 1400.0))),
+                time: Some(f64::from(k) * 0.25),
+                ..egui::RawInput::default()
+            };
+            let out = ctx.run_ui(input, |ui| {
+                let c = ui.ctx().clone();
+                run(&mut app, &c);
+            });
+            rows.clear();
+            for cs in &out.shapes {
+                if let egui::Shape::Text(t) = &cs.shape {
+                    rows.push((t.pos.y.round(), t.pos.x.round(), t.galley.text().chars().take(70).collect()));
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let cr = ctx.content_rect();
+        let area: Vec<Rect> = ctx.memory(|m| m.areas().visible_layer_ids().into_iter().filter_map(|l| m.area_rect(l.id)).collect());
+        report.push_str(&format!("\n=== {name}  (y máx {:?}, ventana {:?}, content {:?})\n", rows.last().map(|r| r.0), area, cr));
+        let mut last = f32::MIN;
+        for (y, _x, t) in rows {
+            if (y - last).abs() > 6.0 {
+                report.push_str("\n  | ");
+            } else {
+                report.push_str(" ¦ ");
+            }
+            report.push_str(&t.replace('\n', " "));
+            last = y;
+        }
+        report.push('\n');
+    }
+    std::fs::write("/private/tmp/claude-501/-Users-julio-HIPSO/68c62e02-df3b-4854-b282-52d1334e410e/scratchpad/ventanas.txt", report).unwrap();
 }

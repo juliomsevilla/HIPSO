@@ -139,7 +139,7 @@ impl OutPath {
             {
                 self.manual = true;
             }
-            if ui.button("…").on_hover_text("Elegir a mano").clicked()
+            if ui.button("Guardar como…").clicked()
                 && let Some(p) = pick()
             {
                 self.text = p.display().to_string();
@@ -182,31 +182,15 @@ impl FoundPath {
         t: &Tokens,
         label: &str,
         what: &str,
-        pick: impl FnOnce() -> Option<PathBuf>,
     ) {
-        ui.horizontal(|ui| {
-            ui.label(label);
-            if ui
-                .add(egui::TextEdit::singleline(&mut self.text).desired_width(300.0))
-                .changed()
-            {
-                self.manual = true;
-            }
-            if ui.button("Archivo…").clicked()
-                && let Some(p) = pick()
-            {
-                self.text = p.display().to_string();
-                self.manual = true;
-            }
-            let before = self.text.clone();
-            crate::procwin::layers_menu(ui, crate::procwin::Layers::Raster, &mut self.text);
-            if self.text != before {
-                self.manual = true;
-            }
-            if self.manual && ui.button("auto").clicked() {
-                self.manual = false;
-            }
-        });
+        let before = self.text.clone();
+        crate::pick::path_row(ui, label, &mut self.text, crate::procwin::Layers::Raster, ("Ráster", hipso_core::raster::EXTENSIONS), crate::pick::NONE_CHOSEN);
+        if self.text != before {
+            self.manual = true;
+        }
+        if self.manual && ui.button("auto").clicked() {
+            self.manual = false;
+        }
         if self.text.trim().is_empty() {
             crate::procwin::note(format!("No hay {what} de esta nube: genéralo antes o elige uno a mano."));
         } else if !Path::new(self.text.trim()).exists() {
@@ -1611,9 +1595,7 @@ impl Tools {
     }
 
     fn trees_form(&mut self, ui: &mut egui::Ui, t: &Tokens, inputs: &[PathBuf]) {
-        self.in_chm.row(ui, t, "CHM", "CHM", || {
-            pick_file("Ráster", hipso_core::raster::EXTENSIONS)
-        });
+        self.in_chm.row(ui, t, "CHM", "CHM");
         if inputs.len() > 1 && !self.in_chm.manual {
             ui.label(
                 egui::RichText::new(format!(
@@ -1787,15 +1769,7 @@ impl Tools {
                 }
             });
         crate::collapsing("5 · Comprobar con inventario de campo").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Inventario");
-                ui.add(egui::TextEdit::singleline(&mut self.field).desired_width(300.0));
-                if ui.button("…").clicked()
-                    && let Some(p) = pick_file("Inventario", &["txt", "csv", "tsv"])
-                {
-                    self.field = p.display().to_string();
-                }
-            });
+            crate::pick::plain_text(ui, "Inventario", &mut self.field, ("Inventario", &["txt", "csv", "tsv"]), crate::pick::NONE_CHOSEN);
             ui.label(
                 egui::RichText::new(
                     "Columnas: X_arbol, Y_arbol, Ht, Muestra, X_Muestra, Y_Muestra",
@@ -2260,7 +2234,7 @@ pub fn output_row(ui: &mut egui::Ui, out_dir: &mut String) {
                 .hint_text("carpeta de resultados (vacío: junto al original)")
                 .desired_width(300.0),
         );
-        if ui.button("…").clicked()
+        if ui.button("Carpeta…").clicked()
             && let Some(d) = crate::prefs::dialog()
                 .set_title("Carpeta donde guardar los resultados")
                 .pick_folder()

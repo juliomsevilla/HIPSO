@@ -104,6 +104,7 @@ impl App {
             return;
         }
         let loaded = self.loaded_rasters();
+        let vectors = self.loaded_vectors();
         let clouds = self.clouds.clone();
         let weak = self.tokens().weak;
         let mut open = true;
@@ -118,40 +119,26 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
-                ui.horizontal(|ui| {
-                    ui.label("CHM");
-                    ui.label(t.chm.as_deref().map_or("(elige un CHM)".to_string(), paths::stem));
-                    if ui.button("Archivo…").clicked()
-                        && let Some(p) = crate::prefs::dialog().add_filter("Ráster", hipso_core::raster::EXTENSIONS).pick_file()
-                    {
-                        t.chm = Some(p);
+                crate::pick::raster(ui, "CHM", &mut t.chm, &loaded);
+                let mut added = Vec::new();
+                let mut cleared = false;
+                crate::pick::files_row(ui, "Otras capas ráster", ("Ráster", hipso_core::raster::EXTENSIONS), &loaded, "No hay rásteres cargados", &mut |p| added.push(p), &mut || cleared = true);
+                if cleared {
+                    t.extra.clear();
+                }
+                for p in added {
+                    if !t.extra.contains(&p) {
+                        t.extra.push(p);
                     }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                t.chm = Some(path.clone());
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay rásteres cargados");
-                        }
-                    });
-                    crate::pick::clear_button(ui, &mut t.chm);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Otras capas ráster");
-                    if ui.button("Añadir…").clicked()
-                        && let Some(ps) = crate::prefs::dialog().add_filter("Ráster", hipso_core::raster::EXTENSIONS).pick_files()
-                    {
-                        t.extra.extend(ps);
+                }
+                let mut drop = None;
+                for (k, p) in t.extra.iter().enumerate() {
+                    if crate::pick::list_item(ui, &paths::stem(p), p, |_| {}) {
+                        drop = Some(k);
                     }
-                    if !t.extra.is_empty() && ui.button("Quitar todas").clicked() {
-                        t.extra.clear();
-                    }
-                });
-                for p in &t.extra {
-                    ui.label(egui::RichText::new(format!("   · {}", paths::stem(p))).size(11.0));
+                }
+                if let Some(k) = drop {
+                    t.extra.remove(k);
                 }
                 crate::collapsing("1 · Capas que salen de la nube")
                     .default_open(true)
@@ -244,27 +231,11 @@ impl App {
                             );
                         }
                         if t.classify == 1 {
-                            ui.horizontal(|ui| {
-                                ui.label("Reglas");
-                                ui.label(t.rules.as_deref().map_or("(elige un archivo)".to_string(), paths::stem));
-                                if ui.button("Archivo…").clicked()
-                                    && let Some(p) = crate::prefs::dialog().add_filter("Texto", &["txt"]).pick_file()
-                                {
-                                    t.rules = Some(p);
-                                }
-                            });
+                            crate::pick::plain(ui, "Reglas", &mut t.rules, ("Texto", &["txt"]));
                             ui.label(egui::RichText::new(RULES_HELP).color(weak).size(11.0));
                         }
                         if t.classify == 2 {
-                            ui.horizontal(|ui| {
-                                ui.label("Muestras");
-                                ui.label(t.samples.as_deref().map_or("(elige una capa)".to_string(), paths::stem));
-                                if ui.button("Archivo…").clicked()
-                                    && let Some(p) = crate::prefs::dialog().add_filter("Capa vectorial", &["gpkg", "shp", "geojson", "json", "kml", "kmz", "gml"]).pick_file()
-                                {
-                                    t.samples = Some(p);
-                                }
-                            });
+                            crate::pick::vector(ui, "Muestras", &mut t.samples, &vectors);
                             ui.horizontal(|ui| {
                                 ui.label("Campo de la clase");
                                 match t.samples.as_deref().map(crate::fieldpick::fields_of) {
@@ -336,7 +307,7 @@ impl App {
                     if ui.add(egui::TextEdit::singleline(&mut t.out).desired_width(380.0)).changed() {
                         t.out_manual = true;
                     }
-                    if ui.button("…").clicked()
+                    if ui.button("Guardar como…").clicked()
                         && let Some(p) = crate::prefs::dialog().add_filter("GeoPackage", &["gpkg"]).add_filter("Shapefile", &["shp"]).set_file_name("objetos.gpkg").save_file()
                     {
                         t.out = p.display().to_string();

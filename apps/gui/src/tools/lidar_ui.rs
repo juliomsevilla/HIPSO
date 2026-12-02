@@ -507,16 +507,7 @@ impl Tools {
     }
 
     fn reference_row(ui: &mut egui::Ui, text: &mut String) {
-        ui.horizontal(|ui| {
-            ui.label("Nube de referencia");
-            ui.add(egui::TextEdit::singleline(text).desired_width(330.0));
-            if ui.button("…").clicked()
-                && let Some(p) = pick_file("Nube", &["las", "laz"])
-            {
-                *text = p.display().to_string();
-            }
-            crate::procwin::layers_menu(ui, crate::procwin::Layers::Cloud, text);
-        });
+        crate::pick::path_row(ui, "Nube de referencia", text, crate::procwin::Layers::Cloud, ("Nube", &["las", "laz"]), crate::pick::NONE_CHOSEN);
     }
 
     pub fn dups_form(&mut self, ui: &mut egui::Ui, _t: &Tokens) {
@@ -570,20 +561,7 @@ impl Tools {
 
     pub fn colorize_form(&mut self, ui: &mut egui::Ui, _t: &Tokens) {
         let s = &mut self.lx;
-        ui.horizontal(|ui| {
-            ui.label("Imagen");
-            ui.add(
-                egui::TextEdit::singleline(&mut s.col_image)
-                    .hint_text("ortofoto .tif o .jp2")
-                    .desired_width(260.0),
-            );
-            if ui.button("…").clicked()
-                && let Some(p) = pick_file("Imagen", hipso_core::raster::EXTENSIONS)
-            {
-                s.col_image = p.display().to_string();
-            }
-            crate::procwin::layers_menu(ui, crate::procwin::Layers::Raster, &mut s.col_image);
-        });
+        crate::pick::path_row(ui, "Imagen", &mut s.col_image, crate::procwin::Layers::Raster, ("Imagen", hipso_core::raster::EXTENSIONS), "(ortofoto .tif o .jp2)");
         ui.horizontal(|ui| {
             ui.label("Bandas: rojo");
             ui.add(
@@ -618,19 +596,7 @@ impl Tools {
             "Trayectoria del vuelo (archivo de texto «tiempo x y z», con el tiempo GPS de la nube)",
         );
         if s.int_mode == 0 {
-            ui.horizontal(|ui| {
-                ui.add_space(18.0);
-                ui.add(
-                    egui::TextEdit::singleline(&mut s.int_traj)
-                        .hint_text("trayectoria .txt / .csv")
-                        .desired_width(260.0),
-                );
-                if ui.button("…").clicked()
-                    && let Some(p) = pick_file("Trayectoria", &["txt", "csv", "xyz", "traj"])
-                {
-                    s.int_traj = p.display().to_string();
-                }
-            });
+            crate::pick::plain_text(ui, "Trayectoria", &mut s.int_traj, ("Trayectoria", &["txt", "csv", "xyz", "traj"]), "(trayectoria .txt / .csv)");
         }
         ui.radio_value(
             &mut s.int_mode,
@@ -663,29 +629,9 @@ impl Tools {
     }
 
     pub fn clip_poly_form(&mut self, ui: &mut egui::Ui, t: &Tokens) {
-        let loaded = self.vectors.clone();
         let s = &mut self.lx;
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.label("Capa de polígonos");
-            ui.add(egui::TextEdit::singleline(&mut s.cp_layer).desired_width(260.0));
-            if ui.button("…").clicked()
-                && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
-            {
-                s.cp_layer = p.display().to_string();
-            }
-            ui.menu_button("De las capas cargadas", |ui| {
-                for (name, path) in &loaded {
-                    if ui.button(name).clicked() {
-                        s.cp_layer = path.display().to_string();
-                        ui.close();
-                    }
-                }
-                if loaded.is_empty() {
-                    ui.label("No hay capas vectoriales cargadas");
-                }
-            });
-        });
+        crate::pick::path_row(ui, "Capa de polígonos", &mut s.cp_layer, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]), crate::pick::NONE_CHOSEN);
         ui.horizontal(|ui| {
             ui.radio_value(&mut s.cp_per_record, true, "Una nube por cada polígono");
             ui.radio_value(&mut s.cp_per_record, false, "Una sola nube ajustada al perímetro de todos");
@@ -776,32 +722,12 @@ impl Tools {
     }
 
     pub fn edit_layers_form(&mut self, ui: &mut egui::Ui, _t: &Tokens) {
-        let loaded = self.vectors.clone();
         let s = &mut self.lx;
         ui.radio_value(&mut s.el_source, 2, "A menos de una distancia de unas líneas");
         ui.radio_value(&mut s.el_source, 1, "Dentro de unos polígonos (o parcelas)");
         ui.radio_value(&mut s.el_source, 0, "En toda la nube (solo por clase y cota)");
         if s.el_source != 0 {
-            ui.horizontal(|ui| {
-                ui.label("Capa");
-                ui.add(egui::TextEdit::singleline(&mut s.el_layer).desired_width(330.0));
-                if ui.button("…").clicked()
-                    && let Some(p) = pick_file("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "txt"])
-                {
-                    s.el_layer = p.display().to_string();
-                }
-                ui.menu_button("De las capas cargadas", |ui| {
-                    for (name, path) in &loaded {
-                        if ui.button(name).clicked() {
-                            s.el_layer = path.display().to_string();
-                            ui.close();
-                        }
-                    }
-                    if loaded.is_empty() {
-                        ui.label("No hay capas vectoriales cargadas");
-                    }
-                });
-            });
+            crate::pick::path_row(ui, "Capa", &mut s.el_layer, crate::procwin::Layers::Vector, ("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "txt"]), crate::pick::NONE_CHOSEN);
         }
         if s.el_source == 2 {
             num(ui, "Distancia a cada lado (m)", &mut s.el_distance, 0.01..=10000.0, 0.5);
@@ -1051,20 +977,8 @@ impl Tools {
     /// Un cuadro de texto para una ruta con un selector de archivos; vacío significa «el que se
     /// halla para cada nube».
     pub(super) fn raster_row(ui: &mut egui::Ui, label: &str, text: &mut String, exts: &[&str]) {
-        ui.horizontal(|ui| {
-            ui.label(label);
-            ui.add(
-                egui::TextEdit::singleline(text)
-                    .hint_text("vacío: el de cada nube")
-                    .desired_width(300.0),
-            );
-            if ui.button("…").clicked()
-                && let Some(p) = pick_file("Ráster", exts)
-            {
-                *text = p.display().to_string();
-            }
-            crate::procwin::layers_menu(ui, crate::procwin::Layers::Raster, text);
-        });
+        let exts: Vec<&str> = exts.to_vec();
+        crate::pick::path_row(ui, label, text, crate::procwin::Layers::Raster, ("Ráster", &exts), "(el de cada nube)");
     }
 
     pub fn volume_form(&mut self, ui: &mut egui::Ui, t: &Tokens, inputs: &[PathBuf], aois: &[Aoi]) {
@@ -1157,15 +1071,7 @@ impl Tools {
         );
         ui.radio_value(&mut s.vol_regions, 2, "Polígonos de un archivo vectorial (el resultado es la capa con los volúmenes en su tabla)");
         if s.vol_regions == 2 {
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut s.vol_file).desired_width(330.0));
-                if ui.button("…").clicked()
-                    && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
-                {
-                    s.vol_file = p.display().to_string();
-                }
-                crate::procwin::layers_menu(ui, crate::procwin::Layers::Vector, &mut s.vol_file);
-            });
+            crate::pick::path_row(ui, "Polígonos", &mut s.vol_file, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]), crate::pick::NONE_CHOSEN);
         }
     }
 

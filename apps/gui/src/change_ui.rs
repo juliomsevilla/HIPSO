@@ -55,39 +55,6 @@ impl Default for ChangeTool {
     }
 }
 
-fn pick_raster(
-    ui: &mut egui::Ui,
-    label: &str,
-    slot: &mut Option<PathBuf>,
-    loaded: &[(String, PathBuf)],
-) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        ui.label(
-            slot.as_deref()
-                .map_or("(elige un CHM)".to_string(), paths::stem),
-        );
-        if ui.button("Archivo…").clicked()
-            && let Some(p) = crate::prefs::dialog()
-                .add_filter("Ráster", hipso_core::raster::EXTENSIONS)
-                .pick_file()
-        {
-            *slot = Some(p);
-        }
-        ui.menu_button("De las capas cargadas", |ui| {
-            for (name, path) in loaded {
-                if ui.button(name).clicked() {
-                    *slot = Some(path.clone());
-                    ui.close();
-                }
-            }
-            if loaded.is_empty() {
-                ui.label("No hay rásteres de una banda cargados");
-            }
-        });
-        crate::pick::clear_button(ui, slot);
-    });
-}
 
 impl App {
     pub fn change_window(&mut self, ctx: &egui::Context) {
@@ -95,6 +62,7 @@ impl App {
             return;
         }
         let loaded = self.loaded_grids();
+        let vectors = self.loaded_vectors();
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;
@@ -111,8 +79,8 @@ impl App {
                 if let Some(p) = crate::procwin::take_selected_layer() {
                     t.before = Some(p);
                 }
-                pick_raster(ui, "CHM de la primera fecha", &mut t.before, &loaded);
-                pick_raster(ui, "CHM de la segunda fecha", &mut t.after, &loaded);
+                crate::pick::raster(ui, "CHM de la primera fecha", &mut t.before, &loaded);
+                crate::pick::raster(ui, "CHM de la segunda fecha", &mut t.after, &loaded);
                 ui.horizontal(|ui| {
                     ui.label("Años entre fechas");
                     ui.add(egui::TextEdit::singleline(&mut t.years).desired_width(50.0).hint_text("opcional"));
@@ -126,17 +94,8 @@ impl App {
                     ui.label("Mancha mínima de pérdida");
                     ui.add(NumField::new(&mut t.min_patch).range(1.0..=1.0e6).suffix(" celdas"));
                 });
+                crate::pick::vector(ui, "Unidades de gestión (opcional)", &mut t.stands, &vectors);
                 ui.horizontal(|ui| {
-                    ui.label("Unidades de gestión");
-                    ui.label(t.stands.as_deref().map_or("(opcional)".to_string(), paths::stem));
-                    if ui.button("Archivo…").clicked()
-                        && let Some(p) = crate::prefs::dialog().add_filter("Unidades de gestión", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]).pick_file()
-                    {
-                        t.stands = Some(p);
-                    }
-                    if t.stands.is_some() && ui.button("Quitar").clicked() {
-                        t.stands = None;
-                    }
                     ui.label("Campo del nombre");
                     match t.stands.as_deref().map(crate::fieldpick::fields_of) {
                         Some(Ok(fields)) => {

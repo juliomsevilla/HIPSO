@@ -305,32 +305,7 @@ impl App {
                     t.input = p.display().to_string();
                 }
                 if t.op != Op::Calc {
-                ui.horizontal(|ui| {
-                    ui.label("Ráster");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut t.input)
-                            .hint_text("archivo GeoTIFF")
-                            .desired_width(300.0),
-                    );
-                    if ui.button("Archivo…").clicked()
-                        && let Some(p) = crate::prefs::dialog()
-                            .add_filter("Ráster", &["tif", "tiff"])
-                            .pick_file()
-                    {
-                        t.input = p.display().to_string();
-                    }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                t.input = path.display().to_string();
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay rásteres cargados que valgan aquí");
-                        }
-                    });
-                });
+                crate::pick::raster_text(ui, "Ráster", &mut t.input, &loaded);
                 }
                 ui.separator();
                 let mut problem: Option<String> = None;
@@ -368,38 +343,26 @@ impl App {
                         crate::tools::num(ui, "Pasadas de suavizado", &mut t.smoothing, 0.0..=20.0, 1.0);
                     }
                     Op::Calc => {
-                        ui.horizontal(|ui| {
-                            ui.label("Rásteres");
-                            if ui.button("Archivo…").clicked()
-                                && let Some(v) = crate::prefs::dialog()
-                                    .add_filter("Ráster", &["tif", "tiff"])
-                                    .pick_files()
-                            {
-                                for p in v {
-                                    if !t.calc_inputs.iter().any(|i| i.0 == p) {
-                                        let b = hipso_core::pyramid::Pyramid::open(&p).map_or(1, |y| y.bands);
-                                        t.calc_inputs.push((p, b));
-                                    }
-                                }
+                        let mut added = Vec::new();
+                        let mut cleared = false;
+                        crate::pick::files_row(
+                            ui,
+                            "Rásteres",
+                            ("Ráster", hipso_core::raster::EXTENSIONS),
+                            &loaded,
+                            "No hay rásteres cargados",
+                            &mut |p| added.push(p),
+                            &mut || cleared = true,
+                        );
+                        if cleared {
+                            t.calc_inputs.clear();
+                        }
+                        for p in added {
+                            if !t.calc_inputs.iter().any(|i| i.0 == p) {
+                                let b = hipso_core::pyramid::Pyramid::open(&p).map_or(1, |y| y.bands);
+                                t.calc_inputs.push((p, b));
                             }
-                            ui.menu_button("De las capas cargadas", |ui| {
-                                for (name, path) in &loaded {
-                                    if ui.button(name).clicked() {
-                                        if !t.calc_inputs.iter().any(|i| &i.0 == path) {
-                                            let b = hipso_core::pyramid::Pyramid::open(path).map_or(1, |y| y.bands);
-                                            t.calc_inputs.push((path.clone(), b));
-                                        }
-                                        ui.close();
-                                    }
-                                }
-                                if loaded.is_empty() {
-                                    ui.label("No hay rásteres cargados que valgan aquí");
-                                }
-                            });
-                            if ui.button("Vaciar lista").clicked() {
-                                t.calc_inputs.clear();
-                            }
-                        });
+                        }
                         let names = t.calc_names();
                         let mut remove = None;
                         for (k, (n, bands)) in names.iter().enumerate() {
@@ -524,34 +487,14 @@ impl App {
                         }
                     }
                     Op::Clip => {
-                        ui.horizontal(|ui| {
-                            ui.label("Máscara");
-                            ui.add(
-                                egui::TextEdit::singleline(&mut t.clip_mask)
-                                    .hint_text("capa de polígonos o ráster")
-                                    .desired_width(280.0),
-                            );
-                            if ui.button("Archivo…").clicked()
-                                && let Some(p) = crate::prefs::dialog()
-                                    .add_filter("Polígonos o ráster", &["shp", "gpkg", "geojson", "json", "kml", "kmz", "tif", "tiff", "asc"])
-                                    .pick_file()
-                            {
-                                t.clip_mask = p.display().to_string();
-                            }
-                            ui.menu_button("De las capas cargadas", |ui| {
-                                let mut any = false;
-                                for (name, path) in &mask_layers {
-                                    any = true;
-                                    if ui.button(name).clicked() {
-                                        t.clip_mask = path.display().to_string();
-                                        ui.close();
-                                    }
-                                }
-                                if !any {
-                                    ui.label("No hay capas de polígonos ni rásteres cargados");
-                                }
-                            });
-                        });
+                        crate::pick::text(
+                            ui,
+                            "Máscara",
+                            &mut t.clip_mask,
+                            &mask_layers,
+                            ("Polígonos o ráster", &["shp", "gpkg", "geojson", "json", "kml", "kmz", "tif", "tiff", "asc"]),
+                            "No hay capas de polígonos ni rásteres cargados",
+                        );
                         ui.checkbox(&mut t.clip_crop, "Cortar el ráster a la caja de la máscara (si no, conserva su tamaño)");
                         ui.checkbox(&mut t.clip_invert, "Conservar lo que queda fuera de la máscara (y vaciar lo de dentro)");
                         ui.horizontal(|ui| {

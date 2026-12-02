@@ -68,35 +68,25 @@ impl App {
                     } else {
                         "Une rásteres que se tocan o se solapan en uno solo. Dónde hay píxeles de varios, el valor sale de la regla elegida. Todos deben tener el mismo número de bandas."
                     });
-                ui.horizontal(|ui| {
-                    if ui.button("Añadir archivos…").clicked()
-                        && let Some(v) = crate::prefs::dialog()
-                            .add_filter("Ráster", hipso_core::raster::EXTENSIONS)
-                            .pick_files()
-                    {
-                        for p in v {
-                            if !rt.files.iter().any(|f| f.0 == p) {
-                                rt.files.push((p, String::new()));
-                            }
-                        }
+                let mut added = Vec::new();
+                let mut cleared = false;
+                crate::pick::files_row(
+                    ui,
+                    "Rásteres",
+                    ("Ráster", hipso_core::raster::EXTENSIONS),
+                    &loaded,
+                    "No hay rásteres cargados",
+                    &mut |p| added.push(p),
+                    &mut || cleared = true,
+                );
+                if cleared {
+                    rt.files.clear();
+                }
+                for p in added {
+                    if !rt.files.iter().any(|f| f.0 == p) {
+                        rt.files.push((p, String::new()));
                     }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                if !rt.files.iter().any(|f| &f.0 == path) {
-                                    rt.files.push((path.clone(), String::new()));
-                                }
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay rásteres cargados");
-                        }
-                    });
-                    if ui.button("Vaciar lista").clicked() {
-                        rt.files.clear();
-                    }
-                });
+                }
                 let mut remove = None;
                 let mut swap = None;
                 egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {

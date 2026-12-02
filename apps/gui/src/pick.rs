@@ -4,31 +4,80 @@
 use super::*;
 use hipso_core::paths;
 
-fn pick(
+/// Lo que no hay que elegir mientras no haya nada que elegir: el texto de «sin elegir» de toda fila.
+pub const NONE_CHOSEN: &str = "(sin elegir)";
+
+pub fn pick(
     ui: &mut egui::Ui,
     label: &str,
     slot: &mut Option<PathBuf>,
-    loaded: &[(String, PathBuf)],
+    loaded: Option<&[(String, PathBuf)]>,
     filter: (&str, &[&str]),
     none: &str,
+    empty: &str,
 ) {
     ui.horizontal(|ui| {
         ui.label(label);
-        ui.label(
-            slot.as_deref()
-                .map_or("(sin elegir)".to_string(), paths::stem),
-        );
-        if ui.button("Archivo…").clicked()
-            && let Some(p) = crate::prefs::dialog()
-                .add_filter(filter.0, filter.1)
-                .pick_file()
-        {
-            *slot = Some(p);
+        ui.label(slot.as_deref().map_or(empty.to_string(), paths::stem))
+            .on_hover_text(slot.as_ref().map_or(String::new(), |p| p.display().to_string()));
+        if ui.button("Archivo…").clicked() {
+            let mut d = crate::prefs::dialog();
+            if !filter.1.is_empty() {
+                d = d.add_filter(filter.0, filter.1);
+            }
+            if let Some(p) = d.pick_file() {
+                *slot = Some(p);
+            }
+        }
+        if let Some(loaded) = loaded {
+            ui.menu_button("De las capas cargadas", |ui| {
+                for (name, path) in loaded {
+                    if ui.button(name).clicked() {
+                        *slot = Some(path.clone());
+                        ui.close();
+                    }
+                }
+                if loaded.is_empty() {
+                    ui.label(none);
+                }
+            });
+        }
+        clear_button(ui, slot);
+    });
+}
+
+/// Un archivo que no es una capa del mapa (una tabla de reglas, por ejemplo): su nombre y «Archivo…».
+pub fn plain(ui: &mut egui::Ui, label: &str, slot: &mut Option<PathBuf>, filter: (&str, &[&str])) {
+    pick(ui, label, slot, None, filter, "", NONE_CHOSEN);
+}
+
+/// Una lista de archivos: «Añadir archivos…», las capas cargadas y «Vaciar lista». Cada archivo
+/// nuevo se da a `add`; `clear` vacía la lista. Los elementos de la lista los dibuja quien llama
+/// (véase [`list_item`]).
+pub fn files_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    filter: (&str, &[&str]),
+    loaded: &[(String, PathBuf)],
+    none: &str,
+    add: &mut dyn FnMut(PathBuf),
+    clear: &mut dyn FnMut(),
+) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        if ui.button("Añadir archivos…").clicked() {
+            let mut d = crate::prefs::dialog();
+            if !filter.1.is_empty() {
+                d = d.add_filter(filter.0, filter.1);
+            }
+            for p in d.pick_files().unwrap_or_default() {
+                add(p);
+            }
         }
         ui.menu_button("De las capas cargadas", |ui| {
             for (name, path) in loaded {
                 if ui.button(name).clicked() {
-                    *slot = Some(path.clone());
+                    add(path.clone());
                     ui.close();
                 }
             }
@@ -36,8 +85,21 @@ fn pick(
                 ui.label(none);
             }
         });
-        clear_button(ui, slot);
+        if ui.button("Vaciar lista").clicked() {
+            clear();
+        }
     });
+}
+
+/// La fila de un archivo de una lista: la papelera y el nombre. Devuelve `true` si se pide quitarlo.
+pub fn list_item(ui: &mut egui::Ui, name: &str, path: &Path, extra: impl FnOnce(&mut egui::Ui)) -> bool {
+    let mut remove = false;
+    ui.horizontal(|ui| {
+        remove = ui.small_button("🗑").on_hover_text("Quitar de la lista").clicked();
+        ui.label(name).on_hover_text(path.display().to_string());
+        extra(ui);
+    });
+    remove
 }
 
 pub fn clear_button<T>(ui: &mut egui::Ui, slot: &mut Option<T>) {
@@ -56,9 +118,29 @@ pub fn raster(
         ui,
         label,
         slot,
-        loaded,
+        Some(loaded),
         ("Ráster", hipso_core::raster::EXTENSIONS),
-        "No hay rásteres cargados que valgan aquí",
+        "No hay rásteres cargados",
+        NONE_CHOSEN,
+    );
+}
+
+/// Un ráster que, si no se elige, se busca solo: `empty` dice cuál se usará.
+pub fn raster_or(
+    ui: &mut egui::Ui,
+    label: &str,
+    slot: &mut Option<PathBuf>,
+    loaded: &[(String, PathBuf)],
+    empty: &str,
+) {
+    pick(
+        ui,
+        label,
+        slot,
+        Some(loaded),
+        ("Ráster", hipso_core::raster::EXTENSIONS),
+        "No hay rásteres cargados",
+        empty,
     );
 }
 
@@ -73,12 +155,13 @@ pub fn vector(
         ui,
         label,
         slot,
-        loaded,
+        Some(loaded),
         (
             "Capa vectorial",
             &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"],
         ),
         "No hay capas vectoriales cargadas",
+        NONE_CHOSEN,
     );
 }
 
@@ -114,5 +197,58 @@ impl App {
             .filter(|r| matches!(r.kind, RefKind::Vector { .. }))
             .map(|r| (r.name.clone(), r.source()))
             .collect()
+    }
+}
+
+/// Como [`raster`], para una ventana que guarda la ruta como texto (vacío = sin elegir).
+pub fn raster_text(ui: &mut egui::Ui, label: &str, slot: &mut String, loaded: &[(String, PathBuf)]) {
+    text(ui, label, slot, loaded, ("Ráster", hipso_core::raster::EXTENSIONS), "No hay rásteres cargados");
+}
+
+/// Una ruta guardada como texto, con el filtro y las capas que se ofrecen a elegir.
+pub fn text(
+    ui: &mut egui::Ui,
+    label: &str,
+    slot: &mut String,
+    loaded: &[(String, PathBuf)],
+    filter: (&str, &[&str]),
+    none: &str,
+) {
+    let mut path = (!slot.is_empty()).then(|| PathBuf::from(slot.as_str()));
+    let before = path.clone();
+    pick(ui, label, &mut path, Some(loaded), filter, none, NONE_CHOSEN);
+    if path != before {
+        *slot = path.map_or_else(String::new, |p| p.display().to_string());
+    }
+}
+
+/// La fila de un archivo de las ventanas que guardan la ruta como texto: las capas cargadas son las
+/// del mapa del tipo `kind`. Devuelve `true` si el usuario cambió la elección.
+pub fn path_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    slot: &mut String,
+    kind: crate::procwin::Layers,
+    filter: (&str, &[&str]),
+    empty: &str,
+) -> bool {
+    let (loaded, none) = crate::procwin::loaded_of(kind);
+    let mut path = (!slot.trim().is_empty()).then(|| PathBuf::from(slot.trim()));
+    let before = path.clone();
+    pick(ui, label, &mut path, Some(&loaded), filter, none, empty);
+    let changed = path != before;
+    if changed {
+        *slot = path.map_or_else(String::new, |p| p.display().to_string());
+    }
+    changed
+}
+
+/// Como [`plain`], para una ventana que guarda la ruta como texto (vacío = sin elegir).
+pub fn plain_text(ui: &mut egui::Ui, label: &str, slot: &mut String, filter: (&str, &[&str]), empty: &str) {
+    let mut path = (!slot.trim().is_empty()).then(|| PathBuf::from(slot.trim()));
+    let before = path.clone();
+    pick(ui, label, &mut path, None, filter, "", empty);
+    if path != before {
+        *slot = path.map_or_else(String::new, |p| p.display().to_string());
     }
 }

@@ -484,11 +484,8 @@ impl App {
                             .collect();
                         for a in visible {
                             if let Some(fs) = model::field_source(name, &a.id) {
-                                let title = {
-                                    let n = crate::cli_tool_ui::short_label(name, &a.id)
+                                let title = crate::cli_tool_ui::short_label(name, &a.id)
                                         .unwrap_or_else(|| a.long.clone().map_or(a.id.clone(), |l| format!("--{l}")));
-                                    if a.required { format!("{n} *") } else { n }
-                                };
                                 let source_label = crate::cli_tool_ui::short_label(name, fs.source)
                                     .unwrap_or_else(|| fs.source.to_string())
                                     .to_lowercase();

@@ -328,20 +328,8 @@ impl Tools {
         });
         self.ground_only(ui);
         Self::smoothing_row(ui, &mut self.s2.dtm_smooth, &mut self.s2.dtm_smoothing);
-        ui.horizontal(|ui| {
-            ui.label("Líneas de rotura")
-                .on_hover_text("Bordes de camino, taludes, cunetas, orillas: el MDT las sigue en lugar de redondearlas. Con cotas (PolylineZ) fijan la altura; sin cotas, toman el suelo más bajo junto a ellas (cauces). Solo con TIN o IDW.");
-            ui.add(egui::TextEdit::singleline(&mut self.s2.dtm_breaklines).hint_text("(ninguna)").desired_width(220.0));
-            if ui.button("…").clicked()
-                && let Some(p) = super::pick_file("Líneas", &["gpkg", "shp", "geojson", "json"])
-            {
-                self.s2.dtm_breaklines = p.display().to_string();
-            }
-            crate::procwin::layers_menu(ui, crate::procwin::Layers::Vector, &mut self.s2.dtm_breaklines);
-            if !self.s2.dtm_breaklines.is_empty() && ui.small_button("✕").on_hover_text("Sin líneas de rotura").clicked() {
-                self.s2.dtm_breaklines.clear();
-            }
-        });
+        crate::pick::path_row(ui, "Líneas de rotura", &mut self.s2.dtm_breaklines, crate::procwin::Layers::Vector, ("Líneas", &["gpkg", "shp", "geojson", "json"]), "(ninguna)");
+        crate::procwin::note("Bordes de camino, taludes, cunetas, orillas: el MDT las sigue en lugar de redondearlas. Con cotas (PolylineZ) fijan la altura; sin cotas, toman el suelo más bajo junto a ellas (cauces). Solo con TIN o IDW.");
         if !self.s2.dtm_breaklines.is_empty() && self.dtm_surface == Surface::Mean {
             crate::procwin::note("Las líneas de rotura necesitan TIN o IDW: con «Media por celda» no se pueden usar.");
         }
@@ -556,15 +544,7 @@ impl Tools {
             ui.radio_value(&mut self.s2.crs_from_file, false, "Código EPSG");
         });
         if self.s2.crs_from_file {
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.s2.crs_file).desired_width(360.0));
-                if ui.button("…").clicked()
-                    && let Some(p) = pick_file("Nube", &["las", "laz"])
-                {
-                    self.s2.crs_file = p.display().to_string();
-                }
-                crate::procwin::layers_menu(ui, crate::procwin::Layers::Cloud, &mut self.s2.crs_file);
-            });
+            crate::pick::path_row(ui, "Nube de la que copiar", &mut self.s2.crs_file, crate::procwin::Layers::Cloud, ("Nube", &["las", "laz"]), crate::pick::NONE_CHOSEN);
         } else {
             ui.horizontal(|ui| {
                 ui.label("EPSG");
@@ -604,19 +584,7 @@ impl Tools {
         });
         match self.s2.source {
             PlotSource::File => {
-                ui.horizontal(|ui| {
-                    ui.label("Archivo");
-                    ui.add(egui::TextEdit::singleline(&mut self.s2.file).desired_width(330.0));
-                    if ui.button("…").clicked()
-                        && let Some(p) = pick_file(
-                            "Unidades de muestreo",
-                            &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "txt"],
-                        )
-                    {
-                        self.s2.file = p.display().to_string();
-                    }
-                    crate::procwin::layers_menu(ui, crate::procwin::Layers::Vector, &mut self.s2.file);
-                });
+                crate::pick::path_row(ui, "Archivo", &mut self.s2.file, crate::procwin::Layers::Vector, ("Unidades de muestreo", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "txt"]), crate::pick::NONE_CHOSEN);
                 ui.label(weak("Polígonos (se usan tal cual) o puntos con el centro de cada unidad de muestreo (la forma y el tamaño se dan abajo)."));
                 ui.horizontal(|ui| {
                     ui.label("Campo con el número de unidad de muestreo");
@@ -715,20 +683,7 @@ impl Tools {
                     );
                     self.s2.seed = s as u64;
                 }
-                ui.horizontal(|ui| {
-                    ui.label("Limitar a los polígonos de");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.s2.limit)
-                            .hint_text("unidades.gpkg (opcional)")
-                            .desired_width(220.0),
-                    );
-                    if ui.button("…").clicked()
-                        && let Some(p) = pick_file("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
-                    {
-                        self.s2.limit = p.display().to_string();
-                    }
-                    crate::procwin::layers_menu(ui, crate::procwin::Layers::Vector, &mut self.s2.limit);
-                });
+                crate::pick::path_row(ui, "Limitar a los polígonos de", &mut self.s2.limit, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]), "(opcional)");
                 ui.label(weak(
                     "La ubicación de las unidades de muestreo generadas se guarda como capa vectorial.",
                 ));

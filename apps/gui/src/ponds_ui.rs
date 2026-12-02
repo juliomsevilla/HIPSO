@@ -98,29 +98,7 @@ impl App {
                 if let Some(p) = crate::procwin::take_selected_layer() {
                     t.input = Some(p);
                 }
-                ui.horizontal(|ui| {
-                    ui.label("MDT");
-                    ui.label(t.input.as_deref().map_or("(elige un MDT)".to_string(), paths::stem));
-                    if ui.button("Archivo…").clicked()
-                        && let Some(p) = crate::prefs::dialog()
-                            .add_filter("Ráster", hipso_core::raster::EXTENSIONS)
-                            .pick_file()
-                    {
-                        t.input = Some(p);
-                    }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                t.input = Some(path.clone());
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay rásteres de una banda cargados");
-                        }
-                    });
-                    crate::pick::clear_button(ui, &mut t.input);
-                });
+                crate::pick::raster(ui, "MDT", &mut t.input, &loaded);
                 ui.horizontal(|ui| {
                     ui.label("Terreno");
                     let mut p = t.preset;

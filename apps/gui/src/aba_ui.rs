@@ -120,19 +120,12 @@ fn guess_key(cols: &[String]) -> String {
 }
 
 fn file_row(ui: &mut egui::Ui, label: &str, text: &mut String, exts: &[(&str, &[&str])]) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        ui.add(egui::TextEdit::singleline(text).desired_width(360.0));
-        if ui.button("…").clicked() {
-            let mut d = crate::prefs::dialog();
-            for (n, e) in exts {
-                d = d.add_filter(*n, e);
-            }
-            if let Some(p) = d.pick_file() {
-                *text = p.display().to_string();
-            }
-        }
-    });
+    let mut path = (!text.trim().is_empty()).then(|| PathBuf::from(text.trim()));
+    let before = path.clone();
+    crate::pick::plain(ui, label, &mut path, exts[0]);
+    if path != before {
+        *text = path.map_or_else(String::new, |p| p.display().to_string());
+    }
 }
 
 fn column_combo(ui: &mut egui::Ui, id: &str, value: &mut String, cols: &[String], skip: &str) {
@@ -222,17 +215,6 @@ impl App {
         if !self.mo.open {
             return;
         }
-        let loaded: Vec<(String, PathBuf)> = self
-            .refs
-            .iter()
-            .filter(|r| {
-                matches!(r.kind, RefKind::Vector(_))
-                    && r.path
-                        .extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("shp") || e.eq_ignore_ascii_case("gpkg"))
-            })
-            .map(|r| (r.name.clone(), r.source()))
-            .collect();
         if self.running.is_none()
             && let Some((path, response, since)) = self.mo.diag_pending.clone()
             && std::fs::metadata(&path)
@@ -281,28 +263,7 @@ impl App {
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 200.0).max(220.0))
                     .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Capa de unidades de muestreo con métricas");
-                    ui.add(egui::TextEdit::singleline(&mut t.plots).desired_width(330.0));
-                    if ui.button("…").clicked()
-                        && let Some(p) = crate::prefs::dialog()
-                            .add_filter("Capa o tabla de unidades de muestreo", &["gpkg", "shp", "geojson", "csv", "txt"])
-                            .pick_file()
-                    {
-                        t.plots = p.display().to_string();
-                    }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                t.plots = path.display().to_string();
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay capas de polígonos cargadas");
-                        }
-                    });
-                });
+                crate::pick::path_row(ui, "Capa de unidades de muestreo con métricas", &mut t.plots, crate::procwin::Layers::Vector, ("Capa o tabla de unidades de muestreo", &["gpkg", "shp", "geojson", "csv", "txt"]), crate::pick::NONE_CHOSEN);
                 file_row(
                     ui,
                     "Datos de campo",

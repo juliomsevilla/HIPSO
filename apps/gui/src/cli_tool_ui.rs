@@ -359,7 +359,6 @@ pub(crate) fn cli_option_row(
     let name = short_label(tool, &a.id).unwrap_or_else(|| {
         a.long.clone().map_or(a.id.clone(), |l| if a.positional { l } else { format!("--{l}") })
     });
-    let title = if a.required { format!("{name} *") } else { name };
     ui.add_space(4.0);
     let help = |ui: &mut egui::Ui| {
         if !a.help.is_empty() {
@@ -368,7 +367,7 @@ pub(crate) fn cli_option_row(
     };
     if a.flag {
         let mut on = args.get(&a.id).is_some_and(|v| v.first().is_some_and(|s| s == "true"));
-        if ui.checkbox(&mut on, title).on_hover_text(&a.help).changed() {
+        if ui.checkbox(&mut on, name).on_hover_text(&a.help).changed() {
             if on {
                 args.insert(a.id.clone(), vec!["true".into()]);
             } else {
@@ -387,7 +386,7 @@ pub(crate) fn cli_option_row(
     if !values.is_empty() {
         let now = args.get(&a.id).and_then(|v| v.first().cloned()).unwrap_or_default();
         ui.horizontal(|ui| {
-            ui.label(&title).on_hover_text(&a.help);
+            ui.label(&name).on_hover_text(&a.help);
             let shown = if now.is_empty() { format!("(por defecto: {hint})") } else { now.clone() };
             egui::ComboBox::from_id_salt(("cli_arg", tool, &a.id))
                 .selected_text(shown)
@@ -410,13 +409,13 @@ pub(crate) fn cli_option_row(
         || matches!(a.id.as_str(), "cell" | "radius" | "sigma" | "min_valid" | "bins" | "max");
     let mut changed = false;
     if a.multiple {
-        ui.label(&title).on_hover_text(&a.help);
+        ui.label(&name).on_hover_text(&a.help);
         changed = ui
             .add(egui::TextEdit::multiline(&mut text).desired_rows(3).hint_text("uno por línea").desired_width(330.0))
             .changed();
     } else {
         ui.horizontal(|ui| {
-            ui.label(&title).on_hover_text(&a.help);
+            ui.label(&name).on_hover_text(&a.help);
             changed = ui
                 .add(
                     egui::TextEdit::singleline(&mut text)
@@ -578,56 +577,25 @@ impl App {
             Kind::Table => ("Tabla", vec!["csv", "txt", "tsv", "xlsx", "xls"]),
             _ => ("Archivo", Vec::new()),
         };
-        let pick = |multiple: bool| -> Vec<PathBuf> {
-            let mut d = crate::prefs::dialog();
-            if !exts.is_empty() {
-                d = d.add_filter(filter_name, &exts);
-            }
-            if multiple { d.pick_files().unwrap_or_default() } else { d.pick_file().into_iter().collect() }
-        };
         let mut chosen: Vec<PathBuf> = Vec::new();
         let mut clear = false;
         let mut remove: Option<usize> = None;
         let current = args.get(&a.id).cloned().unwrap_or_default();
-        ui.horizontal(|ui| {
-            ui.label(if a.required { format!("{name} *") } else { name.clone() }).on_hover_text(&a.help);
-            if a.multiple {
-                if ui.button("Añadir…").clicked() {
-                    chosen = pick(true);
-                }
-            } else {
-                let shown = current.first().map_or("(sin elegir)".to_string(), |p| hipso_core::paths::stem(Path::new(p)));
-                ui.label(shown).on_hover_text(current.first().cloned().unwrap_or_default());
-                if ui.button("Archivo…").clicked() {
-                    chosen = pick(false);
-                }
-            }
-            ui.menu_button("De las capas cargadas", |ui| {
-                for (n, p) in files {
-                    if ui.button(n).clicked() {
-                        chosen = vec![p.clone()];
-                        ui.close();
-                    }
-                }
-                if files.is_empty() {
-                    ui.label(none);
-                }
-            });
-            if a.multiple && !current.is_empty() && ui.button("Vaciar lista").clicked() {
-                clear = true;
-            }
-            if !a.multiple && !current.is_empty() && ui.small_button("🗑").on_hover_text("Quitar").clicked() {
-                clear = true;
-            }
-        });
         if a.multiple {
+            crate::pick::files_row(ui, &name, (filter_name, &exts), files, none, &mut |p| chosen.push(p), &mut || clear = true);
             for (k, p) in current.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    if ui.small_button("🗑").on_hover_text("Quitar de la lista").clicked() {
-                        remove = Some(k);
-                    }
-                    ui.label(hipso_core::paths::stem(Path::new(p))).on_hover_text(p);
-                });
+                if crate::pick::list_item(ui, &hipso_core::paths::stem(Path::new(p)), Path::new(p), |_| {}) {
+                    remove = Some(k);
+                }
+            }
+        } else {
+            let mut slot = current.first().map(PathBuf::from);
+            let before = slot.clone();
+            crate::pick::pick(ui, &name, &mut slot, Some(files), (filter_name, &exts), none, crate::pick::NONE_CHOSEN);
+            match slot {
+                Some(p) if before.as_deref() != Some(p.as_path()) => chosen.push(p),
+                None if before.is_some() => clear = true,
+                _ => {}
             }
         }
         if !a.help.is_empty() {
@@ -726,10 +694,7 @@ impl App {
                 }
                 for a in visible.iter().copied() {
                     if let Some(fs) = model::field_source(name, &a.id) {
-                        let title = {
-                            let n = short_label(name, &a.id).unwrap_or_else(|| a.long.clone().map_or(a.id.clone(), |l| format!("--{l}")));
-                            if a.required { format!("{n} *") } else { n }
-                        };
+                        let title = short_label(name, &a.id).unwrap_or_else(|| a.long.clone().map_or(a.id.clone(), |l| format!("--{l}")));
                         let source_label = short_label(name, fs.source).unwrap_or_else(|| fs.source.to_string()).to_lowercase();
                         let source = args.get(fs.source).and_then(|v| v.first()).cloned();
                         ui.add_space(4.0);

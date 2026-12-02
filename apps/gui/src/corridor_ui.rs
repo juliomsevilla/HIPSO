@@ -63,38 +63,11 @@ impl App {
                     return;
                 }
                 if clouds.is_empty() {
-                    ui.label("Abre una o varias nubes ya clasificadas (cables y postes).");
-                } else {
-                    ui.label(egui::RichText::new(format!("Se analizan {} nube(s) cargada(s).", clouds.len())).color(weak).size(11.0));
+                    crate::procwin::note("Abre una o varias nubes ya clasificadas (cables y postes).");
                 }
-                ui.horizontal(|ui| {
-                    ui.label("MDT");
-                    let auto = clouds.first().and_then(|c| paths::find_dtm(c));
-                    let shown = t
-                        .dtm
-                        .as_deref()
-                        .map(paths::stem)
-                        .or_else(|| auto.as_deref().map(|a| format!("{} (automático)", paths::stem(a))))
-                        .unwrap_or("(hace falta un MDT)".to_string());
-                    ui.label(shown);
-                    if ui.button("Archivo…").clicked()
-                        && let Some(p) = crate::prefs::dialog().add_filter("Ráster", hipso_core::raster::EXTENSIONS).pick_file()
-                    {
-                        t.dtm = Some(p);
-                    }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                t.dtm = Some(path.clone());
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay rásteres de una banda cargados");
-                        }
-                    });
-                    crate::pick::clear_button(ui, &mut t.dtm);
-                });
+                let auto = clouds.first().and_then(|c| paths::find_dtm(c));
+                let empty = auto.as_deref().map_or(crate::pick::NONE_CHOSEN.to_string(), |a| format!("{} (automático)", paths::stem(a)));
+                crate::pick::raster_or(ui, "MDT", &mut t.dtm, &loaded, &empty);
                 ui.horizontal(|ui| {
                     ui.label("Distancia de seguridad");
                     ui.add(NumField::new(&mut t.min_distance).range(0.1..=50.0).suffix(" m"));

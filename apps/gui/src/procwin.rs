@@ -6,7 +6,7 @@
 //! opciones, se elige dónde guardar y se ejecuta.
 //! 1. la descripción de lo que hace y, debajo, los avisos en naranja (`begin`, `note`);
 //! 2. las entradas, con «Archivo…» y «De las capas cargadas» (`pick::raster`, `pick::vector`,
-//!    `layers_menu`), y los ajustes;
+//!    `pick::path_row`), y los ajustes;
 //! 3. al pie, «Guardar en» y la barra de ejecutar y detener (`footer`).
 
 use super::*;
@@ -14,7 +14,7 @@ use super::*;
 use std::cell::RefCell;
 use std::path::PathBuf;
 
-/// Qué capas cargadas ofrece [`layers_menu`].
+/// Qué capas cargadas ofrece [`pick::path_row`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Layers {
     Raster,
@@ -35,28 +35,16 @@ pub fn set_loaded(rasters: Loaded, vectors: Loaded, clouds: Loaded) {
     LOADED.with(|l| *l.borrow_mut() = (rasters, vectors, clouds));
 }
 
-/// «De las capas cargadas»: un menú con las capas del mapa de ese tipo; elegir una pone su ruta en
-/// `text`. Es lo que acompaña a «…» o «Archivo…» en toda fila que pide un archivo.
-pub fn layers_menu(ui: &mut egui::Ui, kind: Layers, text: &mut String) {
-    let (list, none) = LOADED.with(|l| {
+/// Las capas del mapa de un tipo y el texto de cuando no hay ninguna.
+pub fn loaded_of(kind: Layers) -> (Loaded, &'static str) {
+    LOADED.with(|l| {
         let l = l.borrow();
         match kind {
             Layers::Raster => (l.0.clone(), "No hay rásteres cargados"),
             Layers::Vector => (l.1.clone(), "No hay capas vectoriales cargadas"),
             Layers::Cloud => (l.2.clone(), "No hay nubes cargadas"),
         }
-    });
-    ui.menu_button("De las capas cargadas", |ui| {
-        for (name, path) in &list {
-            if ui.button(name).clicked() {
-                *text = path.display().to_string();
-                ui.close();
-            }
-        }
-        if list.is_empty() {
-            ui.label(none);
-        }
-    });
+    })
 }
 
 /// Un desplegable que sirve dentro de un menú emergente. Allí un `ComboBox` no vale: solo puede
@@ -408,7 +396,10 @@ fn scope_row(ui: &mut egui::Ui) -> Option<(u32, String)> {
             return None;
         }
     };
-    let clouds = hipso_core::model::arg_kind(&tool, &lead.id).accepts(std::path::Path::new("a.laz"));
+    let kind = hipso_core::model::arg_kind(&tool, &lead.id);
+    let clouds = kind.accepts(std::path::Path::new("a.laz"))
+        && !kind.accepts(std::path::Path::new("a.tif"))
+        && !kind.accepts(std::path::Path::new("a.shp"));
     let groups: Vec<BatchGroup> = all
         .into_iter()
         .filter(|g| g.files.len() > 1 || !clouds)
@@ -423,6 +414,12 @@ fn scope_row(ui: &mut egui::Ui) -> Option<(u32, String)> {
     scope_combo(ui, id, &items, &mut pick);
     if groups.is_empty() {
         scope_hint(ui);
+    }
+    if clouds && pick.is_none() {
+        let names: Vec<String> = loaded_of(Layers::Cloud).0.iter().map(|(n, _)| n.clone()).collect();
+        if !names.is_empty() {
+            scope_names(ui, &names);
+        }
     }
     // una sola capa seleccionada se pone de entrada y la fila vuelve a «Un elemento»
     if let Some(g) = pick.and_then(|p| groups.iter().find(|g| g.id == p && g.files.len() == 1)) {

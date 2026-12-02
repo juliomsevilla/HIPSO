@@ -139,6 +139,7 @@ impl App {
             .filter(|r| matches!(r.kind, RefKind::Raster { .. } | RefKind::Image(_) | RefKind::Vector(_)))
             .map(|r| (r.name.clone(), r.path.clone()))
             .collect();
+        let rasters = self.loaded_grids();
         let weak = self.tokens().weak;
         let mut open = true;
         let accent = self.tokens().accent;
@@ -152,51 +153,37 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
-                ui.horizontal(|ui| {
-                    ui.label("Archivos");
-                    if ui.button("Añadir archivos…").clicked()
-                        && let Some(v) = crate::prefs::dialog()
-                            .add_filter("Nubes, rásteres y capas", &["las", "laz", "tif", "tiff", "shp", "geojson", "json", "gpkg", "kml", "kmz"])
-                            .pick_files()
-                    {
-                        for p in v {
-                            if !t.inputs.iter().any(|i| i.0 == p) {
-                                let i = info(&p);
-                                t.inputs.push((p, i));
-                            }
-                        }
+                let mut added = Vec::new();
+                let mut cleared = false;
+                crate::pick::files_row(
+                    ui,
+                    "Archivos",
+                    ("Nubes, rásteres y capas", &["las", "laz", "tif", "tiff", "shp", "geojson", "json", "gpkg", "kml", "kmz"]),
+                    &loaded,
+                    "No hay capas cargadas",
+                    &mut |p| added.push(p),
+                    &mut || cleared = true,
+                );
+                if cleared {
+                    t.inputs.clear();
+                }
+                for p in added {
+                    if !t.inputs.iter().any(|i| i.0 == p) {
+                        let i = info(&p);
+                        t.inputs.push((p, i));
                     }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                if !t.inputs.iter().any(|i| &i.0 == path) {
-                                    let i = info(path);
-                                    t.inputs.push((path.clone(), i));
-                                }
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay capas cargadas");
-                        }
-                    });
-                    if ui.button("Vaciar lista").clicked() {
-                        t.inputs.clear();
-                    }
-                });
+                }
                 let vertical = t.vertical();
                 let mut remove = None;
                 egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
                     for (k, (p, f)) in t.inputs.iter().enumerate() {
-                        ui.horizontal(|ui| {
-                            if ui.small_button("🗑").on_hover_text("Quitar de la lista").clicked() {
-                                remove = Some(k);
-                            }
-                            ui.label(paths::stem(p));
-                            let h = f.epsg.map_or("sin sistema".to_string(), |e| format!("EPSG {e}"));
-                            let v = f.vertical.map_or(String::new(), |v| format!(" + vertical EPSG {v}"));
+                        let h = f.epsg.map_or("sin sistema".to_string(), |e| format!("EPSG {e}"));
+                        let v = f.vertical.map_or(String::new(), |v| format!(" + vertical EPSG {v}"));
+                        if crate::pick::list_item(ui, &paths::stem(p), p, |ui| {
                             ui.label(egui::RichText::new(format!("{h}{v}")).color(weak).size(11.0));
-                        });
+                        }) {
+                            remove = Some(k);
+                        }
                         if let Ok(v) = &vertical
                             && let Some(m) = t.problem(f, v)
                         {
@@ -215,27 +202,7 @@ impl App {
                     ui.radio_value(&mut t.dest, 2, "Celdas de un ráster");
                 });
                 if t.dest != 0 {
-                    ui.horizontal(|ui| {
-                        ui.label("Ráster de referencia");
-                        ui.label(t.reference.as_ref().map_or("(elige uno)".to_string(), |r| paths::stem(r)));
-                        if ui.button("Archivo…").clicked()
-                            && let Some(p) = crate::prefs::dialog().add_filter("Ráster", hipso_core::raster::EXTENSIONS).pick_file()
-                        {
-                            t.reference = Some(p);
-                        }
-                        ui.menu_button("De las capas cargadas", |ui| {
-                            for (name, path) in &loaded {
-                                if ui.button(name).clicked() {
-                                    t.reference = Some(path.clone());
-                                    ui.close();
-                                }
-                            }
-                            if loaded.is_empty() {
-                                ui.label("No hay rásteres cargados");
-                            }
-                        });
-                        crate::pick::clear_button(ui, &mut t.reference);
-                    });
+                    crate::pick::raster(ui, "Ráster de referencia", &mut t.reference, &rasters);
                     let note = match (&t.reference, t.target()) {
                         (Some(_), Some(e)) => format!("Sistema de destino: EPSG {e}."),
                         (Some(_), None) => "La referencia no declara su sistema de coordenadas.".to_string(),

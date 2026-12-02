@@ -141,81 +141,47 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
-                ui.horizontal(|ui| {
-                    ui.label("Referencia");
-                    ui.label(
-                        t.reference
-                            .as_ref()
-                            .map_or("(elige el ráster cuyas celdas se copian)".to_string(), |r| paths::stem(&r.0)),
-                    );
-                    if ui.button("Archivo…").clicked()
-                        && let Some(p) = crate::prefs::dialog().add_filter("Ráster", hipso_core::raster::EXTENSIONS).pick_file()
-                    {
+                let mut reference = t.reference.as_ref().map(|r| r.0.clone());
+                crate::pick::raster(ui, "Referencia", &mut reference, &loaded);
+                if reference != t.reference.as_ref().map(|r| r.0.clone()) {
+                    t.reference = reference.map(|p| {
                         let c = describe(&p);
-                        t.reference = Some((p, c));
-                    }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                let c = describe(path);
-                                t.reference = Some((path.clone(), c));
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay rásteres cargados");
-                        }
+                        (p, c)
                     });
-                    crate::pick::clear_button(ui, &mut t.reference);
-                });
+                }
                 if let Some((_, c)) = &t.reference {
                     ui.label(egui::RichText::new(format!("   {}", c.text)).color(weak).size(11.0));
                 }
                 ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label("Rásteres a igualar");
-                    if ui.button("Añadir archivos…").clicked()
-                        && let Some(v) = crate::prefs::dialog().add_filter("Ráster", hipso_core::raster::EXTENSIONS).pick_files()
-                    {
-                        for p in v {
-                            if !t.inputs.iter().any(|i| i.0 == p) {
-                                let c = describe(&p);
-                                t.inputs.push((p, c));
-                            }
-                        }
+                let mut added = Vec::new();
+                let mut cleared = false;
+                crate::pick::files_row(
+                    ui,
+                    "Rásteres a igualar",
+                    ("Ráster", hipso_core::raster::EXTENSIONS),
+                    &loaded,
+                    "No hay rásteres cargados",
+                    &mut |p| added.push(p),
+                    &mut || cleared = true,
+                );
+                if cleared {
+                    t.inputs.clear();
+                }
+                for p in added {
+                    if !t.inputs.iter().any(|i| i.0 == p) {
+                        let c = describe(&p);
+                        t.inputs.push((p, c));
                     }
-                    ui.menu_button("De las capas cargadas", |ui| {
-                        for (name, path) in &loaded {
-                            if ui.button(name).clicked() {
-                                if !t.inputs.iter().any(|i| &i.0 == path) {
-                                    let c = describe(path);
-                                    t.inputs.push((path.clone(), c));
-                                }
-                                ui.close();
-                            }
-                        }
-                        if loaded.is_empty() {
-                            ui.label("No hay rásteres cargados");
-                        }
-                    });
-                    if ui.button("Vaciar lista").clicked() {
-                        t.inputs.clear();
-                    }
-                });
+                }
                 let mut remove = None;
                 egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
                     for (k, (p, c)) in t.inputs.iter().enumerate() {
                         let (ok, note) = t.verdict(c);
-                        ui.horizontal(|ui| {
-                            if ui
-.small_button("🗑")
-.on_hover_text("Quitar este ráster de la lista")
-.clicked() {
-                                remove = Some(k);
-                            }
-                            ui.label(paths::stem(p));
+                        if crate::pick::list_item(ui, &paths::stem(p), p, |ui| {
                             ui.label(egui::RichText::new(&c.text).color(weak).size(11.0));
-                        });
+                        }) {
+                            remove = Some(k);
+                        }
                         if !note.is_empty() {
                             let color = if ok { weak } else { egui::Color32::from_rgb(200, 60, 40) };
                             ui.label(egui::RichText::new(format!("      {note}")).color(color).size(11.0));
