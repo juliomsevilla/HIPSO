@@ -106,6 +106,8 @@ pub fn top_y(ctx: &egui::Context) -> f32 {
 /// La ventana de un proceso con la posición, el ancho y el desplazamiento de todas: a la derecha,
 /// bajo la cinta, fuera del camino del mapa.
 pub fn window<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
+    let title: egui::WidgetText = title.into();
+    BATCH.with(|b| b.borrow_mut().title = Some(title.text().to_string()));
     egui::Window::new(title)
         .default_pos([(ctx.content_rect().right() - 600.0).max(320.0), top_y(ctx)])
         .vscroll(true)
@@ -148,6 +150,10 @@ pub const WARNING: egui::Color32 = egui::Color32::from_rgb(230, 160, 60);
 /// El principio de toda ventana de proceso: la descripción de lo que hace, en gris y letra pequeña,
 /// y debajo los avisos vigentes, en naranja.
 pub fn begin(ui: &mut egui::Ui, weak: egui::Color32, description: &str) {
+    BATCH.with(|b| {
+        let mut b = b.borrow_mut();
+        b.footer_title = b.title.take();
+    });
     let id = ui.id();
     let shown = NOTES.with(|n| {
         let mut n = n.borrow_mut();
@@ -160,6 +166,8 @@ pub fn begin(ui: &mut egui::Ui, weak: egui::Color32, description: &str) {
     }
     ui.add_space(4.0);
     ui.separator();
+    let chosen = scope_row(ui);
+    BATCH.with(|b| b.borrow_mut().scope = chosen);
 }
 
 /// Cierra el fotograma de avisos de la ventana: lo que se avisó ahora es lo que se enseña en el
@@ -216,11 +224,173 @@ pub fn footer(
     ui.separator();
     crate::tools::output_row(ui, out_dir);
     ui.add_space(2.0);
-    if !ready && !busy && no_notes() {
+    let group = BATCH.with(|b| b.borrow_mut().scope.take());
+    if !ready && group.is_none() && !busy && no_notes() {
         note(why);
     }
     end(ui.ctx());
-    run_bar(ui, accent, label, ready, busy, why, stop)
+    let go = match &group {
+        Some(g) => run_bar(ui, accent, &format!("Procesar el grupo «{}»", g.1), !busy, busy, why, stop),
+        None => run_bar(ui, accent, label, ready, busy, why, stop),
+    };
+    match group {
+        Some((id, ..)) if go => {
+            BATCH.with(|b| {
+                let mut b = b.borrow_mut();
+                if let Some((tool, preset)) = b.current.take() {
+                    b.pending = Some(Pending { tool, preset, group: id });
+                }
+            });
+            false
+        }
+        _ => go,
+    }
+}
+
+/// Un grupo que una ventana puede recibir como entrada.
+#[derive(Clone)]
+pub struct BatchGroup {
+    pub id: u32,
+    pub name: String,
+    pub files: Vec<PathBuf>,
+}
+
+/// Lo que pide una ventana al procesar un grupo: la herramienta de la línea de órdenes, sus opciones
+/// fijas (el producto de terreno, por ejemplo) y el grupo.
+pub struct Pending {
+    pub tool: String,
+    pub preset: Vec<(String, String)>,
+    pub group: u32,
+}
+
+#[derive(Default)]
+struct BatchState {
+    schema: Option<std::sync::Arc<hipso_core::model::Schema>>,
+    groups: Vec<BatchGroup>,
+    /// El título de la ventana que se abre, hasta que su descripción la identifica.
+    title: Option<String>,
+    footer_title: Option<String>,
+    /// La herramienta que declara la ventana (las genéricas, que no se reconocen por el título).
+    declared: Option<String>,
+    /// La herramienta y opciones de la ventana cuyo pie se está dibujando.
+    current: Option<(String, Vec<(String, String)>)>,
+    scope: Option<(u32, String)>,
+    pending: Option<Pending>,
+}
+
+thread_local! {
+    static BATCH: RefCell<BatchState> = RefCell::new(BatchState::default());
+}
+
+/// Lo que ven los pies de las ventanas: el esquema de las herramientas y los grupos abiertos.
+pub fn set_batch_context(schema: Option<std::sync::Arc<hipso_core::model::Schema>>, groups: Vec<BatchGroup>) {
+    BATCH.with(|b| {
+        let mut b = b.borrow_mut();
+        b.schema = schema;
+        b.groups = groups;
+    });
+}
+
+/// La ventana que se dibuja equivale a esta herramienta de la línea de órdenes.
+pub fn batch_tool(tool: &str) {
+    BATCH.with(|b| b.borrow_mut().declared = Some(tool.to_string()));
+}
+
+/// Si se pidió procesar un grupo desde la ventana de `tool`, lo pedido.
+pub fn take_batch(tool: &str) -> Option<Pending> {
+    BATCH.with(|b| {
+        let mut b = b.borrow_mut();
+        if b.pending.as_ref().is_some_and(|p| p.tool == tool) {
+            b.pending.take()
+        } else {
+            None
+        }
+    })
+}
+
+/// Lo pedido por una ventana que no lo recoge ella misma.
+pub fn take_any_batch() -> Option<Pending> {
+    BATCH.with(|b| b.borrow_mut().pending.take())
+}
+
+/// La fila «Aplicar a» de toda ventana de proceso: siempre arriba, justo bajo la descripción, y con
+/// el mismo aspecto; los nombres de lo elegido van debajo (véase [`scope_names`]).
+pub fn scope_combo(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, items: &[(Option<u32>, String)], pick: &mut Option<u32>) {
+    ui.horizontal(|ui| {
+        ui.label("Aplicar a");
+        let shown = items.iter().find(|i| i.0 == *pick).map_or("", |i| i.1.as_str()).to_string();
+        egui::ComboBox::from_id_salt(id).selected_text(shown).show_ui(ui, |ui| {
+            for (value, text) in items {
+                ui.selectable_value(pick, *value, text);
+            }
+        });
+    });
+}
+
+/// Los nombres de las capas a las que se aplica la ventana, bajo la fila «Aplicar a».
+pub fn scope_names(ui: &mut egui::Ui, names: &[String]) {
+    const SHOWN: usize = 4;
+    let mut text = names.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", ");
+    if names.len() > SHOWN {
+        text.push_str(&format!(" y {} más", names.len() - SHOWN));
+    }
+    ui.label(egui::RichText::new(text).strong()).on_hover_text(names.join("\n"));
+}
+
+/// «Aplicar a»: un elemento (lo que ya hace la ventana) o un grupo de los abiertos. Solo sale si la
+/// herramienta de la ventana admite el proceso por lotes con algún grupo abierto; devuelve el grupo
+/// elegido, si lo hay.
+fn scope_row(ui: &mut egui::Ui) -> Option<(u32, String)> {
+    let (tool, preset, groups) = BATCH.with(|b| {
+        let mut b = b.borrow_mut();
+        let declared = b.declared.take();
+        let title = b.footer_title.take();
+        let found = declared
+            .map(|t| (t, Vec::new()))
+            .or_else(|| title.as_deref().and_then(crate::batch_ui::tool_for));
+        b.current = None;
+        let (Some((tool, preset)), Some(schema)) = (found, b.schema.clone()) else {
+            return (None, Vec::new(), Vec::new());
+        };
+        let Some(spec) = schema.tool(&tool) else {
+            return (None, Vec::new(), Vec::new());
+        };
+        let groups: Vec<BatchGroup> = b
+            .groups
+            .iter()
+            .filter(|g| g.files.len() > 1 && crate::batch_ui::lead_of(spec, &g.files).is_some())
+            .cloned()
+            .collect();
+        (Some(tool), preset, groups)
+    });
+    let tool = tool?;
+    if groups.is_empty() {
+        return None;
+    }
+    BATCH.with(|b| b.borrow_mut().current = Some((tool.clone(), preset)));
+    let id = egui::Id::new(("batch_scope", tool));
+    let mut pick: Option<u32> = ui.ctx().data_mut(|d| d.get_temp::<Option<u32>>(id)).flatten();
+    if pick.is_some_and(|p| !groups.iter().any(|g| g.id == p)) {
+        pick = None;
+    }
+    let mut items = vec![(None, "Un elemento".to_string())];
+    items.extend(groups.iter().map(|g| (Some(g.id), format!("Grupo «{}» ({})", g.name, g.files.len()))));
+    scope_combo(ui, id, &items, &mut pick);
+    if let Some(g) = pick.and_then(|p| groups.iter().find(|g| g.id == p)) {
+        let names: Vec<String> = g
+            .files
+            .iter()
+            .map(|f| f.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()))
+            .collect();
+        scope_names(ui, &names);
+        ui.label(
+            egui::RichText::new("Se abre el proceso por lotes con esta herramienta: cada capa del grupo se procesa por separado.")
+                .size(11.0)
+                .weak(),
+        );
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(id, pick));
+    pick.and_then(|p| groups.iter().find(|g| g.id == p).map(|g| (g.id, g.name.clone())))
 }
 
 /// La barra de ejecutar, al pie: el botón principal a la derecha (con el color de acento) y, mientras

@@ -3,6 +3,7 @@
 
 use super::*;
 use hipso_core::edit::{Region, Session};
+use hipso_core::view::FileSet;
 
 fn cloud() -> PointStore {
     // un suelo plano a cota 10 y un cable a cota 15, a lo largo de x = 0…20 (y = 0)
@@ -622,7 +623,7 @@ fn the_cloud_on_top_of_the_list_hides_the_one_below_where_they_overlap() {
     let s = app.store.clone().unwrap();
     let shown = (0..n).filter(|&i| app.style.visible(&s, i)).count();
     assert_eq!(shown, n / 2, "solo se ve la de arriba");
-    app.style.files = 0b10;
+    app.style.files = FileSet::from_bits(0b10);
     app.update_shadows();
     let shown = (0..n).filter(|&i| app.style.visible(&s, i)).count();
     assert_eq!(shown, n / 2);
@@ -696,7 +697,7 @@ fn real_cloud_profile_with_edited_on_top() {
     let store = app.store.clone().expect("no se cargó");
     eprintln!("cargados {} puntos, archivos {:?}, nubes {:?}", store.len(), store.files, app.clouds);
     app.style.color_by = ColorBy::Class;
-    app.style.files = 0b01; // la original sin marcar, como en la captura
+    app.style.files = FileSet::from_bits(0b01); // la original sin marcar, como en la captura
     let mut t = 0.0;
     // como en el programa: se prepara la copia COPC de cada nube y el perfil lee de ellas
     app.start_cache(&ctx, true);
@@ -1816,7 +1817,7 @@ fn clouds_can_be_moved_to_another_view_crs_after_a_confirmation() {
     let ctx = egui::Context::default();
     let mut app = App::default();
     app.clouds.push(cloud.clone());
-    app.style.files = 1;
+    app.style.files = FileSet::from_bits(1);
     assert_eq!(app.project_crs(), Some(25830));
     let plan = app.plan_cloud_swap(25829);
     assert_eq!(plan.jobs.len(), 1);
@@ -2331,4 +2332,170 @@ fn changing_a_palette_repaints_its_layers_and_keeps_their_classes() {
     });
     assert_eq!(seen, Some((vec![0.0, 5.0, 10.0], vec![[50, 25, 10], [150, 75, 30]])));
     assert!(app.palette_editor.is_some());
+}
+
+/// Dibuja el panel de contenido y devuelve los textos de las filas (nombres de capas, de grupos y de
+/// nubes) de arriba abajo con su sitio.
+fn contents_rows(app: &mut App, ctx: &egui::Context, t: f64, events: Vec<egui::Event>) -> Vec<(String, Pos2)> {
+    let input = egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(500.0, 700.0))),
+        time: Some(t),
+        events,
+        ..egui::RawInput::default()
+    };
+    let out = ctx.run_ui(input, |ui| {
+        let ctx = ui.ctx().clone();
+        app.contents_ui(ui, &ctx);
+    });
+    let mut v = Vec::new();
+    for cs in &out.shapes {
+        if let egui::Shape::Text(t) = &cs.shape {
+            let s = t.galley.text().to_string();
+            if s.ends_with(".laz") || s.starts_with("capa") || s.starts_with("Grupo") || s.starts_with("Cosechas") || s.starts_with("Nubes de puntos") {
+                v.push((s, Pos2::new(t.pos.x + 2.0, t.pos.y + t.galley.size().y / 2.0)));
+            }
+        }
+    }
+    v.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
+    out.drop_without_applying_deltas();
+    v
+}
+
+fn named_layer(name: &str) -> RefLayer {
+    RefLayer {
+        name: name.to_string(),
+        path: PathBuf::from(format!("/tmp/{name}.shp")),
+        kind: RefKind::Vector(Box::new(layers::VecLayer::new(view::VectorData::default(), view::GeomKind::Polygon))),
+        visible: true,
+        opacity: 1.0,
+    }
+}
+
+/// Un grupo de capas se pinta como una fila con sus capas debajo, y las demás quedan donde estaban.
+#[test]
+fn a_layer_group_shows_its_layers_nested_under_one_row() {
+    let mut app = App::default();
+    for n in ["capa a", "capa b", "capa c", "capa d"] {
+        app.add_ref(named_layer(n), false);
+    }
+    app.sel_layers = [0, 2].into_iter().collect();
+    app.sel_layer = Some(2);
+    app.group_selected_layers();
+    app.groups[0].name = "Cosechas".into();
+    app.group_rename = None;
+    let ctx = egui::Context::default();
+    contents_rows(&mut app, &ctx, 0.0, vec![]);
+    let rows = contents_rows(&mut app, &ctx, 0.05, vec![]);
+    let names: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    // de arriba abajo: «capa d» (la de arriba del todo), el grupo con la c y la a, y la b
+    assert_eq!(names, ["capa d", "Cosechas (2)", "capa c", "capa a", "capa b"]);
+}
+
+/// Arrastrar la fila de un grupo lo lleva entero, con todas sus capas, a su sitio nuevo.
+#[test]
+fn dragging_a_group_row_moves_all_its_layers_together() {
+    let mut app = App::default();
+    for n in ["capa a", "capa b", "capa c", "capa d"] {
+        app.add_ref(named_layer(n), false);
+    }
+    app.sel_layers = [0, 2].into_iter().collect();
+    app.sel_layer = Some(2);
+    app.group_selected_layers();
+    app.groups[0].name = "Cosechas".into();
+    app.group_rename = None;
+    let ctx = egui::Context::default();
+    contents_rows(&mut app, &ctx, 0.0, vec![]);
+    let before = contents_rows(&mut app, &ctx, 0.05, vec![]);
+    let head = before.iter().find(|r| r.0.starts_with("Cosechas")).unwrap().1;
+    let top = before.iter().find(|r| r.0 == "capa d").unwrap().1 - Vec2::new(0.0, 8.0);
+    let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    contents_rows(&mut app, &ctx, 0.1, vec![mv(head)]);
+    contents_rows(&mut app, &ctx, 0.15, vec![press(head, true)]);
+    for k in 1..=6 {
+        contents_rows(&mut app, &ctx, 0.15 + 0.05 * f64::from(k), vec![mv(head + (top - head) * (k as f32 / 6.0))]);
+    }
+    contents_rows(&mut app, &ctx, 0.6, vec![press(top, false)]);
+    let after = contents_rows(&mut app, &ctx, 0.65, vec![]);
+    let names: Vec<&str> = after.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(names, ["Cosechas (2)", "capa c", "capa a", "capa d", "capa b"]);
+    let order: Vec<&str> = app.refs.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(order, ["capa b", "capa d", "capa a", "capa c"], "las del grupo quedan juntas y encima");
+}
+
+/// Las nubes de un grupo van juntas dentro del bloque de nubes, con su fila de grupo.
+#[test]
+fn a_cloud_group_nests_its_clouds_inside_the_clouds_block() {
+    let mut app = App::default();
+    app.clouds = ["a.laz", "b.laz", "c.laz", "d.laz"].iter().map(PathBuf::from).collect();
+    app.sel_clouds = [PathBuf::from("a.laz"), PathBuf::from("c.laz")].into_iter().collect();
+    app.group_selected_clouds();
+    app.groups[0].name = "Grupo norte".into();
+    app.group_rename = None;
+    let ctx = egui::Context::default();
+    contents_rows(&mut app, &ctx, 0.0, vec![]);
+    let rows = contents_rows(&mut app, &ctx, 0.05, vec![]);
+    let names: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(names, ["Nubes de puntos (4)", "Grupo norte (2)", "a.laz", "c.laz", "b.laz", "d.laz"]);
+    let x = |n: &str| rows.iter().find(|r| r.0 == n).unwrap().1.x;
+    assert!(x("a.laz") > x("Grupo norte (2)"), "las nubes del grupo van más a la derecha");
+    assert!(x("b.laz") < x("a.laz"));
+}
+
+/// Todas las acciones de una fila están a la vista: el botón «…» abre el menú con un clic, sin
+/// depender del botón derecho.
+#[test]
+fn the_more_button_opens_the_row_menu_with_a_plain_click() {
+    let mut app = App::default();
+    app.add_ref(named_layer("capa a"), false);
+    app.add_ref(named_layer("capa b"), false);
+    let ctx = egui::Context::default();
+    let texts = |app: &mut App, t: f64, events: Vec<egui::Event>| -> Vec<(String, Pos2)> {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(500.0, 700.0))),
+            time: Some(t),
+            events,
+            ..egui::RawInput::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            let ctx = ui.ctx().clone();
+            app.contents_ui(ui, &ctx);
+        });
+        let mut v = Vec::new();
+        for cs in &out.shapes {
+            match &cs.shape {
+                egui::Shape::Text(t) => v.push((t.galley.text().to_string(), t.pos + t.galley.size() / 2.0)),
+                egui::Shape::Circle(c) if (c.radius - 1.7).abs() < 0.01 => v.push(("…".to_string(), c.center)),
+                _ => {}
+            }
+        }
+        out.drop_without_applying_deltas();
+        v
+    };
+    texts(&mut app, 0.0, vec![]);
+    let before = texts(&mut app, 0.05, vec![]);
+    // cada «…» son tres puntos en vertical: se toma el de en medio de cada fila
+    let mut dots: Vec<&(String, Pos2)> = before.iter().filter(|t| t.0 == "…").collect();
+    dots.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
+    let more: Vec<&(String, Pos2)> = dots.chunks(3).filter_map(|c| c.get(1).copied()).collect();
+    assert_eq!(more.len(), 2, "un «…» en cada capa, sin pasar el ratón: {before:?}");
+    assert!(!before.iter().any(|t| t.0 == "Cambiar el nombre…"));
+    let at = more.iter().max_by(|a, b| a.1.y.total_cmp(&b.1.y)).unwrap().1;
+    let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    texts(&mut app, 0.1, vec![mv(at)]);
+    texts(&mut app, 0.15, vec![press(true)]);
+    texts(&mut app, 0.2, vec![press(false)]);
+    let after = texts(&mut app, 0.25, vec![]);
+    assert!(after.iter().any(|t| t.0 == "Cambiar el nombre…"), "el menú sale con un clic: {after:?}");
+    assert!(after.iter().any(|t| t.0 == "Quitar"));
+}
+
+/// Plegar y desplegar las leyendas de varias capas de una vez.
+#[test]
+fn legends_of_several_layers_fold_and_unfold_together() {
+    let ctx = egui::Context::default();
+    let flag = |k: usize| ctx.data_mut(|d| d.get_temp::<bool>(egui::Id::new(("contents_layer", k)).with("open")));
+    contents::set_legends(&ctx, &[0, 2], false);
+    assert_eq!((flag(0), flag(1), flag(2)), (Some(false), None, Some(false)));
+    contents::set_legends(&ctx, &[0, 2], true);
+    assert_eq!((flag(0), flag(2)), (Some(true), Some(true)));
 }

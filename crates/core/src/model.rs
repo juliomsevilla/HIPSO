@@ -1669,7 +1669,7 @@ pub fn spawn(exe: &Path, argv: &[String], cancel: &AtomicBool, log: &mut dyn FnM
 /// Como [`spawn`], con variables de entorno y recibiendo en `announced` cada producto que la orden
 /// dice que va a crear. Lo anunciado antes de que la orden dé una hoja por terminada ya está
 /// entero y no se borra al cancelar.
-pub(crate) fn spawn_with(
+pub fn spawn_with(
     exe: &Path,
     argv: &[String],
     env: &[(&str, PathBuf)],

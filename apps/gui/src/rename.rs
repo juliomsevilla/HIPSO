@@ -146,8 +146,31 @@ impl App {
         None
     }
 
-    /// Cambia el nombre y pone al día todo lo que apuntaba al anterior.
+    /// Cambia el nombre y pone al día todo lo que apuntaba al anterior, también los grupos.
     fn apply_rename(&mut self, ctx: &egui::Context, d: &Rename) -> Result<(), String> {
+        let layers: Vec<String> = self.refs.iter().map(crate::groups::layer_key).collect();
+        let clouds = self.clouds.clone();
+        let done = self.apply_rename_files(ctx, d);
+        if done.is_ok() {
+            for (k, old) in layers.iter().enumerate() {
+                if let Some(r) = self.refs.get(k) {
+                    let new = crate::groups::layer_key(r);
+                    if &new != old {
+                        self.rekey_groups(old, &new);
+                    }
+                }
+            }
+            for (k, old) in clouds.iter().enumerate() {
+                if let Some(new) = self.clouds.get(k).filter(|n| *n != old) {
+                    let new = crate::groups::cloud_key(new);
+                    self.rekey_groups(&crate::groups::cloud_key(old), &new);
+                }
+            }
+        }
+        done
+    }
+
+    fn apply_rename_files(&mut self, ctx: &egui::Context, d: &Rename) -> Result<(), String> {
         if let Some(old) = &d.memory {
             let new = d.text.trim().to_string();
             if new.is_empty() {

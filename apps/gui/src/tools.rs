@@ -36,6 +36,9 @@ pub use sheets_ui::related;
 pub type Task = Box<dyn FnOnce() -> hipso_core::Result<String> + Send>;
 
 /// Un trabajo listo para ejecutar y qué mostrar cuando termina.
+/// El número que identifica en `Tools::scope` a las nubes seleccionadas.
+pub const SCOPE_SELECTED: u32 = u32::MAX;
+
 pub struct Launch {
     pub label: String,
     pub task: Task,
@@ -516,6 +519,11 @@ pub struct Tools {
     /// Las capas vectoriales que están cargadas: nombre y archivo, para las herramientas que toman
     /// polígonos.
     pub vectors: Vec<(String, PathBuf)>,
+    /// Sobre qué nubes se aplica la herramienta: todas, las de un grupo (su número) o las
+    /// seleccionadas ([`SCOPE_SELECTED`]).
+    pub scope: Option<u32>,
+    /// Lo que se puede elegir en `scope`: número, nombre y cuántas nubes. Lo pone la aplicación.
+    pub scopes: Vec<(u32, String, usize)>,
     in_dtm_chm: FoundPath,
     in_dtm_metrics: FoundPath,
     in_dtm_clip: FoundPath,
@@ -622,6 +630,8 @@ impl Default for Tools {
             out_clip: OutPath::default(),
             out_export: OutPath::default(),
             vectors: Vec::new(),
+            scope: None,
+            scopes: Vec::new(),
             in_dtm_chm: FoundPath::default(),
             in_dtm_metrics: FoundPath::default(),
             in_dtm_clip: FoundPath::default(),
@@ -1131,6 +1141,11 @@ impl Tools {
                 }
                 if let Some(n) = &self.s2.sel_note {
                     crate::procwin::note(n.clone());
+                }
+                if !self.scopes.is_empty() {
+                    let mut items = vec![(None, "Todas las nubes abiertas".to_string())];
+                    items.extend(self.scopes.iter().map(|(id, name, n)| (Some(*id), format!("{name} ({n})"))));
+                    crate::procwin::scope_combo(ui, "tool_scope", &items, &mut self.scope);
                 }
                 // la entrada, por su nombre: la ruta completa está en la ayuda emergente
                 if let Some(f) = &first {

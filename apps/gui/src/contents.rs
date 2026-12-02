@@ -24,6 +24,15 @@ const PASTE_STYLE: [(&str, &str, Values); 2] = [
 use crate::symbology::SymKind;
 use eframe::egui::Response;
 
+/// Lo que se dibuja en la lista de capas: una capa (con su sangría), el encabezado de un grupo
+/// (su número y su capa más alta) o las nubes.
+#[derive(Clone, Copy)]
+enum Disp {
+    Layer(usize, usize),
+    Head(usize, usize),
+    Clouds,
+}
+
 const ROW_H: f32 = 23.0;
 const INDENT: f32 = 16.0;
 
@@ -60,6 +69,8 @@ struct RowOut {
     arrow: bool,
     check: bool,
     action: Option<usize>,
+    /// El botón «…»: un clic abre el menú de la fila, sin tener que saber del botón derecho.
+    more: Option<Response>,
 }
 
 fn draw_check(p: &egui::Painter, r: Rect, c: Check, t: &Tokens) {
@@ -146,8 +157,12 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
     }
     let mut right = rect.right() - 4.0;
     let show_actions = hovered || s.selected;
-    if show_actions {
+    {
         for (i, (glyph, tip)) in s.actions.iter().enumerate().rev() {
+            // el «…» se ve siempre: es la forma de llegar al menú de la fila
+            if !show_actions && *glyph != "…" {
+                continue;
+            }
             let ar =
                 Rect::from_min_size(Pos2::new(right - 20.0, rect.top()), Vec2::new(20.0, ROW_H));
             let r = ui.interact(ar, id.with(("action", i)), Sense::click());
@@ -156,14 +171,22 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
                     .rect_filled(ar.shrink2(Vec2::new(1.0, 2.0)), 3.0, t.border);
             }
             let ink = if r.hovered() { t.text } else { t.weak };
-            if *glyph == "solo" {
+            if *glyph == "…" {
+                let ink = if r.hovered() { t.text } else { t.text.gamma_multiply(0.7) };
+                for dy in [-5.0, 0.0, 5.0] {
+                    ui.painter().circle_filled(ar.center() + Vec2::new(0.0, dy), 1.7, ink);
+                }
+            } else if *glyph == "solo" {
                 ui.painter()
                     .circle_stroke(ar.center(), 5.5, Stroke::new(1.4, ink));
                 ui.painter().circle_filled(ar.center(), 2.0, ink);
             } else {
                 ribbon::draw_icon(ui.painter(), ar.center(), 14.0, glyph, ink);
             }
-            if r.on_hover_text(*tip).clicked() {
+            let r = r.on_hover_text(*tip);
+            if *glyph == "…" {
+                out.more = Some(r);
+            } else if r.clicked() {
                 out.action = Some(i);
             }
             right -= 20.0;
@@ -198,6 +221,16 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
 }
 
 /// Una línea fina de encabezado para el filtro y las herramientas sobre el árbol.
+/// Pliega o despliega la leyenda de cada capa de `layers` (el estado de cada una está en la
+/// memoria de la ventana, con el mismo identificador que usa su fila).
+pub(crate) fn set_legends(ctx: &egui::Context, layers: &[usize], open: bool) {
+    ctx.data_mut(|d| {
+        for k in layers {
+            d.insert_temp(egui::Id::new(("contents_layer", *k)).with("open"), open);
+        }
+    });
+}
+
 fn memory_flag(ui: &egui::Ui, id: egui::Id, default: bool) -> bool {
     ui.ctx().data_mut(|d| *d.get_temp_mut_or(id, default))
 }
@@ -215,7 +248,7 @@ impl App {
             .data_mut(|d| d.get_temp::<String>(filter_id))
             .unwrap_or_default();
         ui.horizontal(|ui| {
-            let w = (ui.available_width() - 76.0).max(60.0);
+            let w = (ui.available_width() - 136.0).max(60.0);
             ui.add(
                 egui::TextEdit::singleline(&mut filter)
                     .hint_text("Buscar en el contenido")
@@ -226,8 +259,21 @@ impl App {
             {
                 self.act(ctx, Action::Open);
             }
+            // un solo par de botones: con varias capas seleccionadas actúa sobre ellas; si no, sobre todas
+            let several = self.sel_layers.len() > 1 && self.sel_layer.is_some_and(|k| self.sel_layers.contains(&k));
+            let (target, which): (Vec<usize>, &str) = if several {
+                (self.sel_layers.iter().copied().collect(), "las capas seleccionadas")
+            } else {
+                ((0..self.refs.len()).collect(), "todas las capas")
+            };
+            if ribbon::icon_button(ui, &t, "−", &format!("Plegar las leyendas de {which}")).clicked() {
+                set_legends(ui.ctx(), &target, false);
+            }
+            if ribbon::icon_button(ui, &t, "+", &format!("Desplegar las leyendas de {which}")).clicked() {
+                set_legends(ui.ctx(), &target, true);
+            }
             if ribbon::icon_button(ui, &t, "@selall", "Mostrar todo").clicked() {
-                self.style.files = u64::MAX;
+                self.style.files = FileSet::ALL;
                 self.show_points = true;
                 for r in &mut self.refs {
                     r.visible = true;
@@ -243,6 +289,15 @@ impl App {
             self.sel_layers.clear();
         }
         let mut group: Option<GroupCmd> = None;
+        let mut cloud_group_new = false;
+        let mut ungroup: Option<u32> = None;
+        let mut cloud_group_zoom: Option<u32> = None;
+        let mut cloud_group_close: Option<u32> = None;
+        let mut cloud_group_solo: Option<u32> = None;
+        let mut cloud_leave: Option<PathBuf> = None;
+        let mut cloud_batch = false;
+        let mut cloud_group_batch: Option<u32> = None;
+        let lgroup = crate::groups::layer_groups(&self.groups, &self.refs);
         if self.sel_layers.len() > 1 {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
@@ -251,6 +306,8 @@ impl App {
                         .color(t.weak),
                 );
                 for (icon, tip, c) in [
+                    ("@stack", "Agrupar las capas seleccionadas", GroupCmd::Group),
+                    ("@run", "Procesar por lotes las capas seleccionadas", GroupCmd::Batch),
                     ("@selall", "Mostrar las capas seleccionadas", GroupCmd::Show),
                     ("@deselect", "Ocultar las capas seleccionadas", GroupCmd::Hide),
                     ("@full", "Zoom a las capas seleccionadas", GroupCmd::Zoom),
@@ -261,6 +318,22 @@ impl App {
                     if ribbon::icon_button(ui, &t, icon, tip).clicked() {
                         group = Some(c);
                     }
+                }
+            });
+        }
+        self.sel_clouds.retain(|p| self.clouds.contains(p));
+        if self.sel_clouds.len() > 1 {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    egui::RichText::new(format!("{} nubes seleccionadas", self.sel_clouds.len()))
+                        .size(11.5)
+                        .color(t.weak),
+                );
+                if ribbon::icon_button(ui, &t, "@stack", "Agrupar las nubes seleccionadas").clicked() {
+                    cloud_group_new = true;
+                }
+                if ribbon::icon_button(ui, &t, "@run", "Procesar por lotes las nubes seleccionadas").clicked() {
+                    cloud_batch = true;
                 }
             });
         }
@@ -279,6 +352,8 @@ impl App {
         let mut cloud_zoom: Option<usize> = None;
         let mut cloud_remove: Option<usize> = None;
         let mut clouds_zoom = false;
+        let mut clouds_batch = false;
+        let mut clouds_group_all = false;
         let mut clouds_remove_all = false;
         let mut clouds_step: Option<bool> = None;
         let stack = self.cloud_stack();
@@ -368,9 +443,152 @@ impl App {
                         .size(12.0),
                     );
                 }
+                let mut disp: Vec<Disp> = Vec::new();
+                let mut emitted = vec![false; self.groups.len()];
                 for item in &on_top_first {
                     match *item {
-                        Item::Layer(k) => {
+                        Item::Clouds => disp.push(Disp::Clouds),
+                        Item::Layer(k) => match lgroup.get(k).copied().flatten() {
+                            None => disp.push(Disp::Layer(k, 1)),
+                            Some(g) if !emitted[g] => {
+                                emitted[g] = true;
+                                disp.push(Disp::Head(g, k));
+                                if memory_flag(ui, egui::Id::new(("contents_group", self.groups[g].id)), true) {
+                                    disp.extend(on_top_first.iter().filter_map(|i| match i {
+                                        Item::Layer(j) if lgroup[*j] == Some(g) => Some(Disp::Layer(*j, 2)),
+                                        _ => None,
+                                    }));
+                                }
+                            }
+                            Some(_) => {}
+                        },
+                    }
+                }
+                for d in &disp {
+                    match *d {
+                        Disp::Head(g, lead) => {
+                            let gid = self.groups[g].id;
+                            let gname = self.groups[g].name.clone();
+                            let members = self.group_layers(gid);
+                            if !needle.is_empty()
+                                && !matches(&gname)
+                                && !members.iter().any(|j| matches(&self.refs[*j].name))
+                            {
+                                continue;
+                            }
+                            let hid = egui::Id::new(("contents_group", gid));
+                            let open = memory_flag(ui, hid, true);
+                            let shown = members.iter().filter(|j| self.refs[**j].visible).count();
+                            let state = if shown == 0 {
+                                Check::Off
+                            } else if shown == members.len() {
+                                Check::On
+                            } else {
+                                Check::Mixed
+                            };
+                            let o = row(
+                                ui,
+                                &t,
+                                hid.with("row"),
+                                &RowSpec {
+                                    depth: 1,
+                                    arrow: Some(open),
+                                    check: Some(state),
+                                    icon: Some(("@stack", t.accent)),
+                                    badge: None,
+                                    swatch: None,
+                                    label: format!("{gname} ({})", members.len()),
+                                    bold: true,
+                                    selected: !members.is_empty()
+                                        && members.iter().all(|j| self.sel_layers.contains(j)),
+                                    dim: false,
+                                    actions: &[
+                                        ("@pencil", "Cambiar el nombre del grupo"),
+                                        ("@full", "Zoom al grupo"),
+                                        ("@close", "Quitar las capas del grupo"),
+                                        ("…", "Más acciones"),
+                                    ],
+                                },
+                            );
+                            if o.arrow {
+                                set_flag(ui, hid, !open);
+                            }
+                            if o.check {
+                                let on = state != Check::On;
+                                for j in &members {
+                                    self.refs[*j].visible = on;
+                                }
+                            }
+                            match o.action {
+                                Some(0) => self.group_rename = Some((gid, gname.clone())),
+                                Some(1) => {
+                                    self.select_group(gid);
+                                    group = Some(GroupCmd::Zoom);
+                                }
+                                Some(_) => {
+                                    self.select_group(gid);
+                                    group = Some(GroupCmd::Remove);
+                                }
+                                None => {}
+                            }
+                            let header = o.row.as_ref().map(|r| r.rect);
+                            if let Some(rr) = o.row {
+                                if rr.clicked() {
+                                    sel_cloud = None;
+                                    self.sel_clouds.clear();
+                                    self.select_group(gid);
+                                }
+                                if rr.double_clicked() {
+                                    self.group_rename = Some((gid, gname.clone()));
+                                }
+                                if rr.drag_started() && needle.is_empty() {
+                                    ui.ctx().data_mut(|d| d.insert_temp(drag_id, (3u8, lead)));
+                                }
+                                let mut menu = |ui: &mut egui::Ui| {
+                                    if ui.button("Cambiar el nombre…").clicked() {
+                                        self.group_rename = Some((gid, gname.clone()));
+                                        ui.close();
+                                    }
+                                    if ui.button("Procesar por lotes…").on_hover_text("Aplica una herramienta, con las mismas opciones, a cada capa del grupo").clicked() {
+                                        self.select_group(gid);
+                                        group = Some(GroupCmd::Batch);
+                                        ui.close();
+                                    }
+                                    ui.separator();
+                                    for (text, c) in [
+                                        ("Mostrar el grupo", GroupCmd::Show),
+                                        ("Ocultar el grupo", GroupCmd::Hide),
+                                        ("Zoom al grupo", GroupCmd::Zoom),
+                                        ("Subir en el orden de dibujo", GroupCmd::Up),
+                                        ("Bajar en el orden de dibujo", GroupCmd::Down),
+                                    ] {
+                                        if ui.button(text).clicked() {
+                                            self.select_group(gid);
+                                            group = Some(c);
+                                            ui.close();
+                                        }
+                                    }
+                                    ui.separator();
+                                    if ui.button("Deshacer el grupo").on_hover_text("Las capas se quedan abiertas, sin agrupar").clicked() {
+                                        ungroup = Some(gid);
+                                        ui.close();
+                                    }
+                                    if ui.button("Quitar las capas del grupo").clicked() {
+                                        self.select_group(gid);
+                                        group = Some(GroupCmd::Remove);
+                                        ui.close();
+                                    }
+                                };
+                                rr.context_menu(&mut menu);
+                                if let Some(m) = &o.more {
+                                    egui::Popup::menu(m).show(&mut menu);
+                                }
+                                if let Some(h) = header {
+                                    rows.push((Item::Layer(lead), h, h.bottom()));
+                                }
+                            }
+                        }
+                        Disp::Layer(k, depth) => {
                             let (name, icon, tint, legend, visible, is_vec) = {
                                 let r = &self.refs[k];
                                 let (icon, tint, legend) = match &r.kind {
@@ -445,18 +663,19 @@ impl App {
                                     ("@table", "Tabla de atributos"),
                                     ("@full", "Zoom a la capa"),
                                     ("@close", "Quitar la capa"),
+                                    ("…", "Más acciones"),
                                 ]
                             } else if is_splat {
-                                &[("@full", "Abrir el visor"), ("@close", "Quitar la capa")]
+                                &[("@full", "Abrir el visor"), ("@close", "Quitar la capa"), ("…", "Más acciones")]
                             } else {
-                                &[("@full", "Zoom a la capa"), ("@close", "Quitar la capa")]
+                                &[("@full", "Zoom a la capa"), ("@close", "Quitar la capa"), ("…", "Más acciones")]
                             };
                             let o = row(
                                 ui,
                                 &t,
                                 lid,
                                 &RowSpec {
-                                    depth: 1,
+                                    depth,
                                     arrow: (!legend.is_empty()).then_some(open),
                                     check: Some(if visible { Check::On } else { Check::Off }),
                                     icon: Some((icon, tint)),
@@ -496,10 +715,13 @@ impl App {
                                 act.push((k, cmd));
                             }
                             if let Some(rr) = o.row {
-                                rows.push((*item, rr.rect, 0.0));
+                                if depth == 1 {
+                                    rows.push((Item::Layer(k), rr.rect, 0.0));
+                                }
                                 let rr = rr.on_hover_text(tip);
                                 if rr.clicked() {
                                     sel_cloud = None;
+                                    self.sel_clouds.clear();
                                     let m = ui.input(|i| i.modifiers);
                                     if m.command {
                                         if let Some(p) = self.sel_layer
@@ -536,15 +758,21 @@ impl App {
                                 if rr.double_clicked() {
                                     act.push((k, LayerCmd::Zoom));
                                 }
-                                if rr.drag_started() && needle.is_empty() {
+                                if rr.drag_started() && needle.is_empty() && depth == 1 {
                                     ui.ctx().data_mut(|d| d.insert_temp(drag_id, (0u8, k)));
                                 }
                                 let is_img = matches!(self.refs[k].kind, RefKind::Image(_));
                                 let can_paste = self.style_clip.is_some();
-                                if self.sel_layers.len() > 1 && self.sel_layers.contains(&k) {
-                                    let n = self.sel_layers.len();
-                                    rr.context_menu(|ui| {
+                                let n = self.sel_layers.len();
+                                let multi = n > 1 && self.sel_layers.contains(&k);
+                                let mut pasted = None;
+                                let more_resp = o.more.clone();
+                                let mut menu = |ui: &mut egui::Ui| {
+                                    if multi {
                                         for (text, c) in [
+                                            (format!("Agrupar las {n} capas"), GroupCmd::Group),
+                                            (format!("Procesar por lotes las {n} capas…"), GroupCmd::Batch),
+                                            (format!("Sacar las {n} capas de su grupo"), GroupCmd::Leave),
                                             (format!("Mostrar las {n} capas"), GroupCmd::Show),
                                             (format!("Ocultar las {n} capas"), GroupCmd::Hide),
                                             ("Zoom a las capas".to_string(), GroupCmd::Zoom),
@@ -568,10 +796,7 @@ impl App {
                                                 ui.close();
                                             }
                                         }
-                                    });
-                                } else {
-                                let mut pasted = None;
-                                rr.context_menu(|ui| {
+                                    } else {
                                     let mut item = |ui: &mut egui::Ui, text: &str, c: LayerCmd| {
                                         if ui.button(text).clicked() {
                                             act.push((k, c));
@@ -610,14 +835,21 @@ impl App {
                                         }
                                     }
                                     item(ui, "Cambiar el nombre…", LayerCmd::Rename);
+                                    if depth == 2 {
+                                        item(ui, "Sacar del grupo", LayerCmd::LeaveGroup);
+                                    }
                                     ui.separator();
                                     item(ui, "Subir en el orden de dibujo", LayerCmd::Up);
                                     item(ui, "Bajar en el orden de dibujo", LayerCmd::Down);
                                     item(ui, "Quitar", LayerCmd::Remove);
-                                });
+                                }
+                                };
+                                rr.context_menu(&mut menu);
+                                if let Some(m) = &more_resp {
+                                    egui::Popup::menu(m).show(&mut menu);
+                                }
                                 if let Some(values) = pasted {
                                     act.push((k, LayerCmd::PasteStyle(values)));
-                                }
                                 }
                             }
                             if open {
@@ -627,7 +859,7 @@ impl App {
                                         &t,
                                         lid.with(("class", n)),
                                         &RowSpec {
-                                            depth: 2,
+                                            depth: depth + 1,
                                             arrow: None,
                                             check: None,
                                             icon: None,
@@ -658,14 +890,14 @@ impl App {
                                 last.2 = bottom;
                             }
                         }
-                        Item::Clouds => {
+                        Disp::Clouds => {
                             if n_clouds == 0 {
                                 continue;
                             }
                             let cid = egui::Id::new("contents_clouds");
                             let open = memory_flag(ui, cid, true);
                             let bits = self.style.files;
-                            let files_on = move |k: usize| k >= 64 || bits & (1u64 << k) != 0;
+                            let files_on = move |k: usize| bits.contains(k);
                             let on_count = (0..n_clouds).filter(|k| files_on(*k)).count();
                             let state = if !self.show_points || on_count == 0 {
                                 Check::Off
@@ -692,6 +924,7 @@ impl App {
                                     actions: &[
                                         ("@full", "Zoom a todas las nubes"),
                                         ("@close", "Cerrar todas las nubes"),
+                                        ("…", "Más acciones"),
                                     ],
                                 },
                             );
@@ -700,7 +933,7 @@ impl App {
                             }
                             if g.check {
                                 let on = state != Check::On;
-                                self.style.files = if on { u64::MAX } else { 0 };
+                                self.style.files = if on { FileSet::ALL } else { FileSet::NONE };
                                 self.show_points = on;
                             }
                             match g.action {
@@ -713,7 +946,7 @@ impl App {
                                 if rr.drag_started() && needle.is_empty() {
                                     ui.ctx().data_mut(|d| d.insert_temp(drag_id, (1u8, 0usize)));
                                 }
-                                rr.context_menu(|ui| {
+                                let mut menu = |ui: &mut egui::Ui| {
                                     if ui.button("Subir en el orden de dibujo").clicked() {
                                         clouds_step = Some(true);
                                         ui.close();
@@ -724,7 +957,7 @@ impl App {
                                     }
                                     ui.separator();
                                     if ui.button("Ver todas").clicked() {
-                                        self.style.files = u64::MAX;
+                                        self.style.files = FileSet::ALL;
                                         self.show_points = true;
                                         ui.close();
                                     }
@@ -732,11 +965,25 @@ impl App {
                                         clouds_zoom = true;
                                         ui.close();
                                     }
+                                    ui.separator();
+                                    if n_clouds > 1 && ui.button("Procesar por lotes todas las nubes…").clicked() {
+                                        clouds_batch = true;
+                                        ui.close();
+                                    }
+                                    if n_clouds > 1 && ui.button("Agrupar todas las nubes").clicked() {
+                                        clouds_group_all = true;
+                                        ui.close();
+                                    }
+                                    ui.separator();
                                     if ui.button("Cerrar todas las nubes").clicked() {
                                         clouds_remove_all = true;
                                         ui.close();
                                     }
-                                });
+                                };
+                                rr.context_menu(&mut menu);
+                                if let Some(m) = &g.more {
+                                    egui::Popup::menu(m).show(&mut menu);
+                                }
                             }
                             let mut bottom = header.map_or(0.0, |r| r.bottom());
                             // la leyenda es de todas las nubes: va encima de la pila y se pliega
@@ -792,14 +1039,125 @@ impl App {
                                 }
                             }
                             if open {
+                                let mut cur_group: Option<usize> = None;
                                 for (place, &k) in stack.iter().enumerate() {
                                     let p = self.clouds[k].clone();
                                     let name = p
                                         .file_name()
                                         .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                                    let group_here = self.group_of_cloud(&p);
+                                    if group_here != cur_group {
+                                        cur_group = group_here;
+                                        if let Some(g) = group_here {
+                                            let gid = self.groups[g].id;
+                                            let gname = self.groups[g].name.clone();
+                                            let members = self.group_clouds(gid);
+                                            let hid = egui::Id::new(("contents_cloud_group", gid));
+                                            let gopen = memory_flag(ui, hid, true);
+                                            let on_n = members.iter().filter(|j| files_on(**j)).count();
+                                            let state = if !self.show_points || on_n == 0 {
+                                                Check::Off
+                                            } else if on_n == members.len() {
+                                                Check::On
+                                            } else {
+                                                Check::Mixed
+                                            };
+                                            let h = row(
+                                                ui,
+                                                &t,
+                                                hid.with("row"),
+                                                &RowSpec {
+                                                    depth: 2,
+                                                    arrow: Some(gopen),
+                                                    check: Some(state),
+                                                    icon: Some(("@stack", t.accent)),
+                                                    badge: None,
+                                                    swatch: None,
+                                                    label: format!("{gname} ({})", members.len()),
+                                                    bold: true,
+                                                    selected: !members.is_empty()
+                                                        && members.iter().all(|j| self.sel_clouds.contains(&self.clouds[*j])),
+                                                    dim: false,
+                                                    actions: &[
+                                                        ("@pencil", "Cambiar el nombre del grupo"),
+                                                        ("@full", "Zoom al grupo"),
+                                                        ("@close", "Cerrar las nubes del grupo"),
+                                                        ("…", "Más acciones"),
+                                                    ],
+                                                },
+                                            );
+                                            if h.arrow {
+                                                set_flag(ui, hid, !gopen);
+                                            }
+                                            if h.check {
+                                                let on = state != Check::On;
+                                                for j in &members {
+                                                    self.style.files.set(*j, on);
+                                                }
+                                                if on {
+                                                    self.show_points = true;
+                                                }
+                                            }
+                                            match h.action {
+                                                Some(0) => self.group_rename = Some((gid, gname.clone())),
+                                                Some(1) => cloud_group_zoom = Some(gid),
+                                                Some(_) => cloud_group_close = Some(gid),
+                                                None => {}
+                                            }
+                                            if let Some(rr) = h.row {
+                                                bottom = rr.rect.bottom();
+                                                if rr.clicked() {
+                                                    self.sel_layer = None;
+                                                    self.sel_clouds = members.iter().map(|j| self.clouds[*j].clone()).collect();
+                                                    sel_cloud = members.first().copied();
+                                                }
+                                                if rr.double_clicked() {
+                                                    self.group_rename = Some((gid, gname.clone()));
+                                                }
+                                                let mut menu = |ui: &mut egui::Ui| {
+                                                    if ui.button("Cambiar el nombre…").clicked() {
+                                                        self.group_rename = Some((gid, gname.clone()));
+                                                        ui.close();
+                                                    }
+                                                    if ui.button("Procesar por lotes…").on_hover_text("Aplica una herramienta, con las mismas opciones, a cada nube del grupo").clicked() {
+                                                        cloud_group_batch = Some(gid);
+                                                        ui.close();
+                                                    }
+                                                    ui.separator();
+                                                    if ui.button("Ver solo este grupo").clicked() {
+                                                        cloud_group_solo = Some(gid);
+                                                        ui.close();
+                                                    }
+                                                    if ui.button("Zoom al grupo").clicked() {
+                                                        cloud_group_zoom = Some(gid);
+                                                        ui.close();
+                                                    }
+                                                    ui.separator();
+                                                    if ui.button("Deshacer el grupo").on_hover_text("Las nubes se quedan abiertas, sin agrupar").clicked() {
+                                                        ungroup = Some(gid);
+                                                        ui.close();
+                                                    }
+                                                    if ui.button("Cerrar las nubes del grupo").clicked() {
+                                                        cloud_group_close = Some(gid);
+                                                        ui.close();
+                                                    }
+                                                };
+                                                rr.context_menu(&mut menu);
+                                                if let Some(m) = &h.more {
+                                                    egui::Popup::menu(m).show(&mut menu);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if let Some(g) = group_here
+                                        && !memory_flag(ui, egui::Id::new(("contents_cloud_group", self.groups[g].id)), true)
+                                    {
+                                        continue;
+                                    }
                                     if !matches(&name) {
                                         continue;
                                     }
+                                    let row_depth = if group_here.is_some() { 3 } else { 2 };
                                     let warn = (|| {
                                         let (a, b) =
                                             (cloud_crs.get(k).copied().flatten()?, first_crs?);
@@ -819,7 +1177,7 @@ impl App {
                                         &t,
                                         egui::Id::new(("contents_cloud", k)),
                                         &RowSpec {
-                                            depth: 2,
+                                            depth: row_depth,
                                             arrow: None,
                                             check: Some(if on { Check::On } else { Check::Off }),
                                             icon: Some(("@lcloud", t.accent)),
@@ -831,16 +1189,17 @@ impl App {
                                                 name
                                             ),
                                             bold: false,
-                                            selected: sel_cloud == Some(k),
+                                            selected: sel_cloud == Some(k) || self.sel_clouds.contains(&p),
                                             dim: !on || !self.show_points,
                                             actions: &[
                                                 ("@full", "Zoom a esta tesela"),
                                                 ("@close", "Cerrar esta nube"),
+                                                ("…", "Más acciones"),
                                             ],
                                         },
                                     );
-                                    if o.check && k < 64 {
-                                        self.style.files ^= 1u64 << k;
+                                    if o.check {
+                                        self.style.files.toggle(k);
                                     }
                                     match o.action {
                                         Some(0) => cloud_zoom = Some(k),
@@ -858,13 +1217,49 @@ impl App {
                                             None => p.display().to_string(),
                                         });
                                         if rr.clicked() {
-                                            sel_cloud = Some(k);
                                             self.sel_layer = None;
+                                            let m = ui.input(|i| i.modifiers);
+                                            if m.command {
+                                                if self.sel_clouds.is_empty()
+                                                    && let Some(prev) = sel_cloud.and_then(|j| self.clouds.get(j))
+                                                {
+                                                    self.sel_clouds.insert(prev.clone());
+                                                }
+                                                if !self.sel_clouds.remove(&p) {
+                                                    self.sel_clouds.insert(p.clone());
+                                                }
+                                            } else if m.shift && sel_cloud.is_some() {
+                                                let a = stack.iter().position(|j| Some(*j) == sel_cloud);
+                                                if let Some(a) = a {
+                                                    for j in &stack[a.min(place)..=a.max(place)] {
+                                                        self.sel_clouds.insert(self.clouds[*j].clone());
+                                                    }
+                                                }
+                                            } else {
+                                                self.sel_clouds.clear();
+                                                self.sel_clouds.insert(p.clone());
+                                            }
+                                            sel_cloud = Some(k);
                                         }
                                         if rr.double_clicked() {
                                             cloud_zoom = Some(k);
                                         }
-                                        rr.context_menu(|ui| {
+                                        let mut menu = |ui: &mut egui::Ui| {
+                                            if self.sel_clouds.len() > 1 && self.sel_clouds.contains(&p) {
+                                                if ui.button(format!("Agrupar las {} nubes", self.sel_clouds.len())).clicked() {
+                                                    cloud_group_new = true;
+                                                    ui.close();
+                                                }
+                                                if ui.button(format!("Procesar por lotes las {} nubes…", self.sel_clouds.len())).clicked() {
+                                                    cloud_batch = true;
+                                                    ui.close();
+                                                }
+                                                ui.separator();
+                                            }
+                                            if group_here.is_some() && ui.button("Sacar del grupo").clicked() {
+                                                cloud_leave = Some(p.clone());
+                                                ui.close();
+                                            }
                                             if ui.button("Zoom a esta tesela").clicked() {
                                                 cloud_zoom = Some(k);
                                                 ui.close();
@@ -903,7 +1298,11 @@ impl App {
                                                 cloud_remove = Some(k);
                                                 ui.close();
                                             }
-                                        });
+                                        };
+                                        rr.context_menu(&mut menu);
+                                        if let Some(m) = &o.more {
+                                            egui::Popup::menu(m).show(&mut menu);
+                                        }
                                     }
                                 }
                                 if let Some((_, st)) = &self.loading {
@@ -971,33 +1370,35 @@ impl App {
                             Stroke::new(2.0, t.accent),
                         );
                         if ui.input(|i| i.pointer.any_released()) {
-                            let mut shown: Vec<Item> = rows.iter().map(|r| r.0).collect();
-                            if shown.contains(&from) {
-                                let moving: Vec<Item> = if kind == 0
-                                    && self.sel_layers.len() > 1
-                                    && self.sel_layers.contains(&k)
-                                {
-                                    shown
-                                        .iter()
-                                        .copied()
-                                        .filter(|i| matches!(i, Item::Layer(j) if self.sel_layers.contains(j)))
-                                        .collect()
-                                } else {
-                                    vec![from]
-                                };
-                                let above = shown.iter().take(slot).filter(|i| moving.contains(i)).count();
-                                shown.retain(|i| !moving.contains(i));
-                                let dest = slot - above;
+                            // se mueve sobre la lista completa, con los grupos como bloque: la
+                            // fila de destino es la de arriba de todo el grupo
+                            let mut full = on_top_first.clone();
+                            let moving: Vec<Item> = if kind == 3 {
+                                let g = lgroup.get(k).copied().flatten();
+                                full.iter()
+                                    .copied()
+                                    .filter(|i| matches!(i, Item::Layer(j) if lgroup[*j] == g))
+                                    .collect()
+                            } else if kind == 0 && self.sel_layers.len() > 1 && self.sel_layers.contains(&k) {
+                                full.iter()
+                                    .copied()
+                                    .filter(|i| matches!(i, Item::Layer(j) if self.sel_layers.contains(j)))
+                                    .collect()
+                            } else {
+                                vec![from]
+                            };
+                            if full.contains(&from) {
+                                let before = rows
+                                    .get(slot)
+                                    .and_then(|r| full.iter().position(|i| *i == r.0))
+                                    .unwrap_or(full.len());
+                                let above = full.iter().take(before).filter(|i| moving.contains(i)).count();
+                                full.retain(|i| !moving.contains(i));
+                                let dest = before - above;
                                 for (n, item) in moving.into_iter().enumerate() {
-                                    shown.insert((dest + n).min(shown.len()), item);
+                                    full.insert((dest + n).min(full.len()), item);
                                 }
-                                // desde abajo; las nubes, cuando no hay ninguna abierta, conservan
-                                // su sitio
-                                let mut bottom_up: Vec<Item> = shown.into_iter().rev().collect();
-                                if !bottom_up.contains(&Item::Clouds) {
-                                    let at = self.cloud_slot.min(bottom_up.len());
-                                    bottom_up.insert(at, Item::Clouds);
-                                }
+                                let bottom_up: Vec<Item> = full.into_iter().rev().collect();
                                 if bottom_up != items {
                                     reorder = Some(bottom_up);
                                 }
@@ -1032,6 +1433,71 @@ impl App {
         if let Some(order) = reorder {
             self.apply_order(&order);
         }
+        if cloud_group_new {
+            self.group_selected_clouds();
+        }
+        if cloud_batch {
+            let files: Vec<PathBuf> = stack
+                .iter()
+                .map(|k| self.clouds[*k].clone())
+                .filter(|p| self.sel_clouds.contains(p))
+                .collect();
+            self.open_batch("nubes seleccionadas".into(), files);
+        }
+        if clouds_batch {
+            let files = self.clouds.clone();
+            self.open_batch("todas las nubes".into(), files);
+        }
+        if clouds_group_all {
+            self.group_all_clouds();
+        }
+        if let Some(id) = cloud_group_batch {
+            let name = self.groups.iter().find(|g| g.id == id).map_or_else(String::new, |g| g.name.clone());
+            let files: Vec<PathBuf> = self.group_clouds(id).into_iter().map(|k| self.clouds[k].clone()).collect();
+            self.open_batch(name, files);
+        }
+        if let Some(id) = ungroup {
+            self.ungroup(id);
+        }
+        if let Some(p) = cloud_leave {
+            self.leave_group_cloud(&p);
+        }
+        if let Some(id) = cloud_group_solo {
+            let mut bits = FileSet::NONE;
+            for k in self.group_clouds(id) {
+                bits.set(k, true);
+            }
+            self.style.files = bits;
+            self.show_points = true;
+        }
+        if let Some(id) = cloud_group_zoom {
+            let b = self
+                .group_clouds(id)
+                .into_iter()
+                .filter_map(|k| hipso_core::las::Reader::open(&self.clouds[k]).ok())
+                .map(|r| r.header.bounds)
+                .map(|b| [b[0], b[1], b[3], b[4]])
+                .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+            if let Some(b) = b {
+                self.zoom_to_bounds(b);
+            }
+        }
+        if let Some(id) = cloud_group_close {
+            let mut reload = false;
+            for k in self.group_clouds(id).into_iter().rev() {
+                if !reload && self.clouds.len() > 1 && self.drop_cloud_in_memory(ctx, k) {
+                    continue;
+                }
+                self.drop_cloud(k);
+                reload = true;
+            }
+            self.groups.retain(|g| g.id != id);
+            if self.clouds.is_empty() {
+                self.act(ctx, Action::CloseAll);
+            } else if reload {
+                self.reload(ctx);
+            }
+        }
         if let Some(up) = clouds_step {
             self.step_item(Item::Clouds, up);
         }
@@ -1045,10 +1511,8 @@ impl App {
         if let Some(k) = cloud_rename {
             self.ask_cloud_rename(k);
         }
-        if let Some(k) = cloud_solo
-            && k < 64
-        {
-            self.style.files = 1u64 << k;
+        if let Some(k) = cloud_solo {
+            self.style.files = FileSet::only(k);
             self.show_points = true;
         }
         if let Some(k) = cloud_zoom
@@ -1073,6 +1537,7 @@ impl App {
                     self.reload(ctx);
                 }
             }
+            self.prune_groups();
         }
     }
 

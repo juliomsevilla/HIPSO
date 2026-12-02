@@ -56,7 +56,7 @@ pub const TOOLS: [(&str, &str, &str, &str); 40] = [
 ];
 
 /// El párrafo de ayuda de la ventana de cada herramienta: qué hace, qué espera y qué escribe.
-fn help_for(name: &str) -> &'static str {
+pub(crate) fn help_for(name: &str) -> &'static str {
     match name {
         "extract" => "Añade a una capa un campo por cada banda de uno o varios rásteres, con el valor que hay bajo cada elemento: el de la celda bajo un punto, o el estadístico de las celdas que cubre una línea o un polígono. Sirve, por ejemplo, para saber el valor del modelo de alturas (CHM) en cada parcela o en cada árbol. Los campos nuevos llevan el prefijo que se escriba y el número de banda. Escribe una capa nueva; la original no se toca.",
         "join-table" => "Une a una capa las columnas de una tabla (CSV, texto o Excel) o de otra capa vectorial comparando un campo clave de la primera con una columna de la segunda. La geometría del resultado es la de la primera capa, y de cada clave se toma la primera fila que la tenga. Sirve, por ejemplo, para pasar a las parcelas el inventario de campo o los datos de los montes a los que pertenecen. Los elementos sin pareja quedan con los campos nuevos vacíos. Escribe una capa nueva; la original no se toca.",
@@ -104,7 +104,7 @@ fn help_for(name: &str) -> &'static str {
 
 /// Los nombres cortos de las opciones en la ventana: la etiqueta va junto al control, como en las
 /// demás ventanas, así que no caben frases; lo que explica una opción está en su ayuda de debajo.
-fn short_label(tool: &str, id: &str) -> Option<String> {
+pub(crate) fn short_label(tool: &str, id: &str) -> Option<String> {
     let own = match (tool, id) {
         ("dtm-validate", "dtm") => Some("MDT"),
         ("dtm-validate", "reference") => Some("Puntos de control"),
@@ -283,8 +283,32 @@ fn known_values(tool: &str, id: &str) -> Vec<String> {
 
 /// Las opciones que la ventana no enseña: la salida la decide «Guardar en» (la carpeta de resultados)
 /// y los nombres de archivo los pone el programa.
-fn hidden(a: &model::ArgSpec) -> bool {
+pub(crate) fn hidden(a: &model::ArgSpec) -> bool {
     matches!(a.id.as_str(), "results_dir" | "output" | "dir")
+}
+
+/// Los archivos que una orden dice haber escrito (tras `->`) y que el mapa sabe abrir; una carpeta
+/// aporta sus rásteres y capas vectoriales.
+pub(crate) fn outputs_in(lines: &[String]) -> Vec<PathBuf> {
+    let mut open = Vec::new();
+    for l in lines {
+        if let Some(p) = l.rsplit_once("-> ").map(|(_, p)| PathBuf::from(p.trim())) {
+            if p.is_dir() {
+                let mut files: Vec<PathBuf> = std::fs::read_dir(&p)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|f| !hipso_core::paths::is_hidden(f) && [Kind::Raster, Kind::Vector].iter().any(|k| k.accepts(f)))
+                    .collect();
+                files.sort();
+                open.extend(files);
+            } else if [Kind::Raster, Kind::Vector, Kind::Cloud].iter().any(|k| k.accepts(&p)) {
+                open.push(p);
+            }
+        }
+    }
+    open
 }
 
 enum Msg {
@@ -325,7 +349,7 @@ impl CliTool {
 /// Una opción que no es un archivo, con el aspecto de los ajustes de las demás ventanas: la etiqueta y
 /// el control en la misma fila, el control con un ancho a su medida (nunca el de toda la ventana) y la
 /// ayuda entera debajo, en gris.
-fn cli_option_row(
+pub(crate) fn cli_option_row(
     ui: &mut egui::Ui,
     t: &Tokens,
     tool: &str,
@@ -487,24 +511,7 @@ impl App {
             }
             match r {
                 Ok(()) => {
-                    let mut open = Vec::new();
-                    for l in &lines {
-                        if let Some(p) = l.rsplit_once("-> ").map(|(_, p)| PathBuf::from(p.trim())) {
-                            if p.is_dir() {
-                                let mut files: Vec<PathBuf> = std::fs::read_dir(&p)
-                                    .into_iter()
-                                    .flatten()
-                                    .flatten()
-                                    .map(|e| e.path())
-                                    .filter(|f| !hipso_core::paths::is_hidden(f) && [Kind::Raster, Kind::Vector].iter().any(|k| k.accepts(f)))
-                                    .collect();
-                                files.sort();
-                                open.extend(files);
-                            } else if [Kind::Raster, Kind::Vector, Kind::Cloud].iter().any(|k| k.accepts(&p)) {
-                                open.push(p);
-                            }
-                        }
-                    }
+                    let open = outputs_in(&lines);
                     self.cli.messages[tool] = lines.last().cloned().unwrap_or_else(|| "Terminado.".into());
                     self.log(format!("{title}: terminado."));
                     if !open.is_empty() {
@@ -524,7 +531,7 @@ impl App {
     }
 
     /// Las capas del mapa que admite una opción de archivos de tipo `kind`, como (nombre, ruta).
-    fn map_files(&self, kind: Kind) -> Vec<(String, PathBuf)> {
+    pub(crate) fn map_files(&self, kind: Kind) -> Vec<(String, PathBuf)> {
         let mut v: Vec<(String, PathBuf)> = self
             .refs
             .iter()
@@ -704,6 +711,7 @@ impl App {
             .id(egui::Id::new(("cli_tool", name)))
             .open(&mut open)
             .show(ctx, |ui| {
+                crate::procwin::batch_tool(name);
                 crate::procwin::begin(ui, t.weak, help_for(name));
                 if !missing.is_empty() {
                     crate::procwin::note(format!("Falta: {}", missing.join(", ")));
@@ -748,6 +756,9 @@ impl App {
             });
         self.tools.out_dir = out_dir;
         stop |= busy_stop;
+        if let Some(p) = crate::procwin::take_batch(name) {
+            self.open_requested_batch(p, args.clone());
+        }
         self.cli.args[k] = args;
         if stop {
             self.cli_stop(k);

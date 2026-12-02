@@ -1875,6 +1875,21 @@ impl App {
             return;
         }
         match c {
+            GroupCmd::Group => self.group_selected_layers(),
+            GroupCmd::Batch => {
+                let files: Vec<PathBuf> = sel
+                    .iter()
+                    .filter(|k| !matches!(self.refs[**k].kind, RefKind::Splat(_)))
+                    .map(|k| self.refs[*k].source())
+                    .collect();
+                let title = self
+                    .groups
+                    .iter()
+                    .find(|g| !g.cloud && self.group_layers(g.id) == sel)
+                    .map_or_else(|| "selección".to_string(), |g| g.name.clone());
+                self.open_batch(title, files);
+            }
+            GroupCmd::Leave => self.leave_group_layers(),
             GroupCmd::Show | GroupCmd::Hide => {
                 for k in sel {
                     self.refs[k].visible = c == GroupCmd::Show;
@@ -1915,6 +1930,7 @@ impl App {
                     self.remove_ref(k);
                 }
                 self.sel_layers.clear();
+                self.prune_groups();
             }
         }
     }
@@ -1963,10 +1979,18 @@ impl App {
                 self.rs.layer = k;
             }
             LayerCmd::Rename => self.ask_layer_rename(k),
+            LayerCmd::LeaveGroup => {
+                let keep = std::mem::replace(&mut self.sel_layers, [k].into_iter().collect());
+                self.leave_group_layers();
+                self.sel_layers = keep;
+            }
             LayerCmd::CopyStyle => self.copy_style(k),
             LayerCmd::PasteStyle(values) => self.paste_style(ctx, &[k], values),
             LayerCmd::Up | LayerCmd::Down => self.step_item(Item::Layer(k), c == LayerCmd::Up),
-            LayerCmd::Remove => self.remove_ref(k),
+            LayerCmd::Remove => {
+                self.remove_ref(k);
+                self.prune_groups();
+            }
         }
     }
 
@@ -2442,6 +2466,12 @@ pub enum Item {
 /// Órdenes para las capas seleccionadas a la vez.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupCmd {
+    /// Procesarlas por lotes con una herramienta.
+    Batch,
+    /// Reunirlas en un grupo nuevo.
+    Group,
+    /// Sacarlas del grupo en que estén.
+    Leave,
     Show,
     Hide,
     Zoom,
@@ -2464,6 +2494,8 @@ pub enum LayerCmd {
     SaveAs,
     Bands,
     Rename,
+    /// Sacarla del grupo en que está.
+    LeaveGroup,
     CopyStyle,
     PasteStyle(crate::style_copy::Values),
     Up,

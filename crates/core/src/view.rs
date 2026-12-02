@@ -11,6 +11,72 @@ use crate::grid::Grid;
 use crate::las::Reader;
 use crate::{Error, Result};
 
+/// Qué archivos de una nube se dibujan: un bit por número de archivo, tantos como caben en
+/// [`PointStore::file`] (256; del 255 en adelante todos comparten número y se ven o se ocultan a la
+/// vez). Un número fuera de ese rango se dibuja siempre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FileSet([u64; 4]);
+
+impl FileSet {
+    pub const ALL: FileSet = FileSet([u64::MAX; 4]);
+    pub const NONE: FileSet = FileSet([0; 4]);
+    const CAPACITY: usize = 256;
+
+    /// Solo el archivo `k`.
+    pub fn only(k: usize) -> Self {
+        let mut s = Self::NONE;
+        s.set(k, true);
+        s
+    }
+
+    /// Los 64 primeros archivos según los bits de `bits` (el bit 0 es el archivo 0).
+    pub fn from_bits(bits: u64) -> Self {
+        FileSet([bits, 0, 0, 0])
+    }
+
+    pub fn contains(&self, k: usize) -> bool {
+        k >= Self::CAPACITY || self.0[k / 64] >> (k % 64) & 1 == 1
+    }
+
+    pub fn set(&mut self, k: usize, on: bool) {
+        if k < Self::CAPACITY {
+            let bit = 1u64 << (k % 64);
+            if on {
+                self.0[k / 64] |= bit;
+            } else {
+                self.0[k / 64] &= !bit;
+            }
+        }
+    }
+
+    pub fn toggle(&mut self, k: usize) {
+        let on = self.contains(k);
+        self.set(k, !on);
+    }
+
+    /// Entra un archivo nuevo al principio de la lista, a la vista; los demás pasan un puesto más.
+    pub fn insert_front(&mut self) {
+        let w = self.0;
+        self.0 = [w[0] << 1 | 1, w[1] << 1 | w[0] >> 63, w[2] << 1 | w[1] >> 63, w[3] << 1 | w[2] >> 63];
+    }
+
+    /// Sale el archivo `k`; los siguientes pasan un puesto antes.
+    pub fn remove(&mut self, k: usize) {
+        if k >= Self::CAPACITY {
+            return;
+        }
+        let (word, bit) = (k / 64, k % 64);
+        let low = self.0[word] & ((1u64 << bit) - 1);
+        let high = if bit == 63 { 0 } else { self.0[word] >> (bit + 1) << bit };
+        self.0[word] = low | high;
+        for w in word..3 {
+            self.0[w] |= self.0[w + 1] << 63;
+            self.0[w + 1] >>= 1;
+        }
+    }
+}
+
+
 /// Puntos guardados en memoria, 21 bytes cada uno, con coordenadas relativas a `origin` en f32.
 #[derive(Clone, Debug, Default)]
 pub struct PointStore {
@@ -184,15 +250,15 @@ impl PointStore {
     /// siempre lo están). Es lo que usa [`Style::shadows`]: la nube de arriba tapa a las de abajo
     /// donde se solapan, es decir, donde ella tiene puntos y no en todo el rectángulo que la
     /// envuelve. Un archivo sin extensión conocida (ASCII) ni tapa ni se tapa.
-    pub fn shadows(&self, visible: u64) -> Vec<Vec<Arc<Footprint>>> {
+    pub fn shadows(&self, visible: FileSet) -> Vec<Vec<Arc<Footprint>>> {
         let order: Vec<usize> = (0..self.files.len()).collect();
         self.shadows_in(&order, visible)
     }
 
     /// Como [`PointStore::shadows`], con el orden de dibujo dado: los números de archivo desde el
     /// de arriba hasta el de abajo.
-    pub fn shadows_in(&self, order: &[usize], visible: u64) -> Vec<Vec<Arc<Footprint>>> {
-        let on = |k: usize| k >= 64 || visible & (1u64 << k) != 0;
+    pub fn shadows_in(&self, order: &[usize], visible: FileSet) -> Vec<Vec<Arc<Footprint>>> {
+        let on = |k: usize| visible.contains(k);
         let huellas = self.footprints.get_or_init(|| footprints(self));
         let huella = |k: usize| huellas.get(k).and_then(Option::as_ref);
         (0..self.files.len())
@@ -1011,9 +1077,8 @@ pub struct Style {
     /// vista. Un punto del archivo `k` donde una de ellas tiene puntos no se dibuja: donde dos nubes
     /// se solapan prevalece la de arriba. Véase [`PointStore::shadows`].
     pub shadows: Vec<Vec<Arc<Footprint>>>,
-    /// Bit k activado: se dibujan los puntos del archivo k (los archivos del 65.º en adelante
-    /// siempre).
-    pub files: u64,
+    /// Qué archivos se dibujan.
+    pub files: FileSet,
     pub background: [u8; 3],
     /// Dibuja solo uno de cada `thin` puntos (rápido, mientras la vista se mueve).
     pub thin: usize,
@@ -1063,7 +1128,7 @@ impl Default for Style {
             returns: 15,
             zlim: None,
             shadows: Vec::new(),
-            files: u64::MAX,
+            files: FileSet::ALL,
             background: [18, 21, 26],
             thin: 1,
             transparent: false,
@@ -1109,7 +1174,7 @@ impl Style {
         {
             return false;
         }
-        if s.file[i] < 64 && self.files & (1u64 << s.file[i]) == 0 {
+        if !self.files.contains(usize::from(s.file[i])) {
             return false;
         }
         if !self.classes.contains(s.class[i]) {
@@ -3039,6 +3104,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn file_set_holds_every_id_and_shifts_across_words() {
+        let mut s = FileSet::ALL;
+        s.set(70, false);
+        s.set(200, false);
+        assert!(!s.contains(70) && !s.contains(200) && s.contains(69) && s.contains(300));
+        s.toggle(70);
+        assert!(s.contains(70));
+        s.insert_front();
+        assert!(s.contains(0) && s.contains(1) && !s.contains(201) && s.contains(200));
+        s.remove(1);
+        assert!(!s.contains(200) && s.contains(201));
+        let mut t = FileSet::only(64);
+        t.remove(63);
+        assert!(t.contains(63) && !t.contains(64));
+        t.remove(0);
+        assert!(t.contains(62) && !t.contains(63));
+        assert_eq!(FileSet::only(3), FileSet::from_bits(0b1000));
+    }
+
+    #[test]
     fn axis_sections_follow_the_bends() {
         let axis = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]];
         assert!((axis_length(&axis) - 20.0).abs() < 1e-9);
@@ -3717,17 +3802,17 @@ mod surface_tests {
             s.file.push(f);
         }
         let mut st = Style::default();
-        st.shadows = s.shadows(u64::MAX);
+        st.shadows = s.shadows(FileSet::ALL);
         assert!(st.visible(&s, 0), "la de arriba se ve");
         assert!(!st.visible(&s, 1), "la de abajo, tapada donde se solapa");
         assert!(st.visible(&s, 2), "y se ve donde no hay nada encima");
         // una nube de arriba oculta no tapa a las de abajo
-        st.shadows = s.shadows(0b10);
+        st.shadows = s.shadows(FileSet::from_bits(0b10));
         assert!(st.visible(&s, 1));
         // sin extensión conocida no tapa ni se tapa
         s.file_bounds.clear();
         s.footprints = Default::default();
-        assert!(s.shadows(u64::MAX).iter().all(Vec::is_empty));
+        assert!(s.shadows(FileSet::ALL).iter().all(Vec::is_empty));
     }
 
     #[test]
@@ -3760,7 +3845,7 @@ mod surface_tests {
             }
         }
         let mut st = Style::default();
-        st.shadows = s.shadows(u64::MAX);
+        st.shadows = s.shadows(FileSet::ALL);
         let abajo = |x: f32, y: f32| {
             (0..s.len())
                 .find(|&i| s.file[i] == 1 && s.x[i] == x && s.y[i] == y)
@@ -3781,7 +3866,7 @@ mod surface_tests {
         s.scan.push(0);
         s.file.push(0);
         s.footprints = Default::default();
-        st.shadows = s.shadows(u64::MAX);
+        st.shadows = s.shadows(FileSet::ALL);
         let i = (0..s.len()).find(|&i| s.file[i] == 1 && s.x[i] == 90.0 && s.y[i] == 10.0);
         assert_eq!(i.map(|i| st.visible(&s, i)), Some(true), "bajo un punto suelto, a la vista");
     }

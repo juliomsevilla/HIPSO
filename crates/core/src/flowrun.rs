@@ -42,7 +42,7 @@ const MAX_IN_A_ROW: usize = 25;
 const CHATTY: usize = 20;
 
 /// Las órdenes que tratan cada nube de `inputs` por su cuenta.
-const PER_FILE: &[&str] = &[
+pub const PER_FILE: &[&str] = &[
     "info", "classify", "thin", "dedup", "crs", "hag", "colorize", "intensity", "copc",
     "propagate-class", "apply-edits", "dtm", "chm", "dsm", "metrics", "trees3d", "voxel-metrics",
     "stem-volume",
@@ -57,7 +57,7 @@ const BY_SHEET: &[&str] = &["classify", "dtm", "dsm", "chm", "metrics"];
 const SERIAL: &[&str] = &["split"];
 
 /// La variable que fija cuántos hilos usa cada proceso.
-const THREADS_ENV: &str = "RAYON_NUM_THREADS";
+pub const THREADS_ENV: &str = "RAYON_NUM_THREADS";
 
 /// Los archivos de una entrada, compartidos entre las unidades que los reciben todos.
 type Files = Arc<Vec<PathBuf>>;
@@ -823,6 +823,14 @@ fn automatic_jobs(bytes: u64, cores: usize, memory: u64) -> usize {
     let each = bytes.saturating_mul(25).saturating_add(150 << 20);
     let by_memory = usize::try_from(memory / 2 / each).unwrap_or(usize::MAX);
     by_size.min(by_memory).max(1)
+}
+
+/// Cuántas órdenes lanzar a la vez sobre archivos de hasta `bytes` cada uno, y cuántos hilos da
+/// cada una a su proceso para que entre todas no pasen de los núcleos del equipo.
+pub fn batch_jobs(bytes: u64, total: usize) -> (usize, usize) {
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let jobs = automatic_jobs(bytes, cores, memory()).min(total).max(1);
+    (jobs, cores.div_ceil(jobs))
 }
 
 /// Un fallo que parece de falta de memoria (o una caída sin explicación): solo, quizá salga.

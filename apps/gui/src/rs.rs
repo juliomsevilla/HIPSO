@@ -958,17 +958,41 @@ impl App {
                     pyr.as_ref()
                         .map_or_else(|| format!("Banda {}", b + 1), |p| p.band_label(b))
                 };
-                ui.horizontal(|ui| {
-                    ui.label("Imagen");
-                    egui::ComboBox::from_id_salt("Imagen")
-                        .selected_text(self.refs[self.rs.layer].name.clone())
-                        .show_ui(ui, |ui| {
-                            for &k in &images {
-                                let name = self.refs[k].name.clone();
-                                ui.selectable_value(&mut self.rs.layer, k, name);
-                            }
-                        });
-                });
+                let groups: Vec<(u32, String, Vec<usize>)> = self
+                    .groups
+                    .iter()
+                    .filter(|g| !g.cloud)
+                    .map(|g| (g.id, g.name.clone(), self.group_layers(g.id).into_iter().filter(|k| images.contains(k)).collect::<Vec<_>>()))
+                    .filter(|g| !g.2.is_empty())
+                    .collect();
+                if self.rs.group.is_some_and(|id| !groups.iter().any(|g| g.0 == id)) {
+                    self.rs.group = None;
+                }
+                if !groups.is_empty() {
+                    let mut items = vec![(None, "Una imagen".to_string())];
+                    items.extend(groups.iter().map(|g| (Some(g.0), format!("Grupo {} ({})", g.1, g.2.len()))));
+                    crate::procwin::scope_combo(ui, "rs_group", &items, &mut self.rs.group);
+                    if let Some(g) = self.rs.group.and_then(|id| groups.iter().find(|g| g.0 == id)) {
+                        let names: Vec<String> = g.2.iter().map(|k| self.refs[*k].name.clone()).collect();
+                        crate::procwin::scope_names(ui, &names);
+                    }
+                }
+                // con un grupo, las bandas se eligen mirando la primera imagen del grupo
+                if let Some(first) = self.rs.group.and_then(|id| groups.iter().find(|g| g.0 == id)).map(|g| g.2[0]) {
+                    self.rs.layer = first;
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label("Imagen");
+                        egui::ComboBox::from_id_salt("Imagen")
+                            .selected_text(self.refs[self.rs.layer].name.clone())
+                            .show_ui(ui, |ui| {
+                                for &k in &images {
+                                    let name = self.refs[k].name.clone();
+                                    ui.selectable_value(&mut self.rs.layer, k, name);
+                                }
+                            });
+                    });
+                }
                 ui.label(format!(
                     "{nb} banda(s){}",
                     if reduction > 1 {
@@ -1031,8 +1055,24 @@ impl App {
                 ui.separator();
                 crate::procwin::end(ctx);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(crate::procwin::primary("Calcular índice", accent)).clicked() {
-                        self.compute_index(ctx);
+                    let grouped = self.rs.group.and_then(|id| groups.iter().find(|g| g.0 == id));
+                    let label = if grouped.is_some() { "Calcular índice en el grupo…" } else { "Calcular índice" };
+                    let mut go = ui.add(crate::procwin::primary(label, accent));
+                    if grouped.is_some() {
+                        go = go.on_hover_text("Abre el proceso por lotes con la calculadora ráster y esta expresión: cada imagen se calcula entera, a su resolución, y se guarda como GeoTIFF.");
+                    }
+                    if go.clicked() {
+                        match grouped {
+                            Some(g) => {
+                                let files: Vec<PathBuf> = g.2.iter().map(|k| self.refs[*k].source()).collect();
+                                let expr = calc_expression(&self.rs.expr, &self.rs.roles);
+                                let label = INDICES.get(self.rs.preset).map_or("índice", |i| i.0.split(' ').next().unwrap_or("índice"));
+                                let mut args = std::collections::BTreeMap::new();
+                                args.insert("expr".to_string(), vec![expr]);
+                                self.open_batch_with(format!("{} · {label}", g.1), files, Some("calc"), args);
+                            }
+                            None => self.compute_index(ctx),
+                        }
                     }
                 });
             });
@@ -1087,6 +1127,35 @@ impl App {
     }
 }
 
+/// La expresión del índice como la entiende la calculadora ráster: cada nombre de banda (RED, NIR…)
+/// pasa a ser la banda que se le ha asignado (B4…).
+fn calc_expression(expr: &str, roles: &[usize; 6]) -> String {
+    let mut out = String::new();
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        match ROLES.iter().position(|r| r == word) {
+            Some(k) => out.push_str(&format!("B{}", roles[k] + 1)),
+            None => out.push_str(word),
+        }
+        word.clear();
+    };
+    for c in expr.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' || c == '.' {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(match c {
+                '×' => '*',
+                '÷' => '/',
+                '−' => '-',
+                c => c,
+            });
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
 const ROLES: [&str; 6] = ["RED", "GREEN", "BLUE", "NIR", "SWIR1", "SWIR2"];
 
 pub struct RsState {
@@ -1097,6 +1166,8 @@ pub struct RsState {
     /// Banda (desde 0) de ROJO, VERDE, AZUL, NIR, SWIR1, SWIR2.
     pub roles: [usize; 6],
     pub last: Option<(String, Grid)>,
+    /// El grupo de imágenes al que se aplica el índice, en lugar de a una sola imagen.
+    pub group: Option<u32>,
     /// Línea de comandos `--ndvi`: calcula el primer índice al arrancar.
     pub compute_at_start: bool,
 }
@@ -1110,6 +1181,7 @@ impl Default for RsState {
             expr: INDICES[0].1.to_string(),
             roles: [0, 1, 2, 3, 4, 5],
             last: None,
+            group: None,
             compute_at_start: false,
         }
     }
@@ -1149,5 +1221,17 @@ mod tests {
             reduced(&small, 4096),
             std::borrow::Cow::Borrowed(_)
         ));
+    }
+}
+
+#[cfg(test)]
+mod group_tests {
+    use super::*;
+
+    #[test]
+    fn the_index_becomes_a_calculator_expression_over_numbered_bands() {
+        assert_eq!(calc_expression("(NIR-RED)/(NIR+RED)", &[2, 1, 0, 6, 8, 9]), "(B7-B3)/(B7+B3)");
+        assert_eq!(calc_expression("2.5*(NIR-RED)/(NIR+6*RED-7.5*BLUE+1)", &[2, 1, 0, 6, 8, 9]), "2.5*(B7-B3)/(B7+6*B3-7.5*B1+1)");
+        assert_eq!(calc_expression("SWIR1×B2", &[0, 1, 2, 3, 4, 5]), "B5*B2");
     }
 }

@@ -74,6 +74,27 @@ impl App {
                 )
             })
             .collect();
+        let groups: Vec<String> = self
+            .live_groups()
+            .into_iter()
+            .map(|(g, keys)| {
+                let members: Vec<String> = keys
+                    .iter()
+                    .map(|k| match k.split_once('\0') {
+                        Some((p, n)) if !g.cloud => {
+                            format!("{{\"path\":{},\"name\":{}}}", quote(p), quote(n))
+                        }
+                        _ => quote(k),
+                    })
+                    .collect();
+                format!(
+                    "{{\"name\":{},\"cloud\":{},\"members\":[{}]}}",
+                    quote(&g.name),
+                    g.cloud,
+                    members.join(",")
+                )
+            })
+            .collect();
         let mut given: Vec<(&PathBuf, &u16)> = self.crs_given.iter().collect();
         given.sort();
         let given: Vec<String> = given
@@ -121,7 +142,11 @@ impl App {
                 )
             })
             .collect();
-        let basemap = format!("{basemap},\n\"links\":[{}]", links.join(","));
+        let basemap = format!(
+            "{basemap},\n\"links\":[{}],\n\"groups\":[{}]",
+            links.join(","),
+            groups.join(",")
+        );
         // el sistema del mapa cuando lo fija el trabajo y no una nube
         let view = match (self.clouds.is_empty(), self.work_crs) {
             (true, Some(c)) => format!(",\n\"view_crs\":{c}"),
@@ -343,6 +368,32 @@ impl App {
             // un ráster entra bajo las demás capas, así que no es la última de la lista
             if let Some(k) = self.sel_layer.filter(|k| self.refs.get(*k).is_some_and(|r| r.path == p)) {
                 self.restore_layer(ctx, k, l);
+            }
+        }
+        for g in j.get("groups").and_then(Json::as_array).unwrap_or_default() {
+            let cloud = g.get("cloud") == Some(&Json::Bool(true));
+            let keys: std::collections::HashSet<String> = g
+                .get("members")
+                .and_then(Json::as_array)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|m| match (cloud, m.as_str()) {
+                    (true, Some(p)) => Some(crate::groups::cloud_key(&relocate(p, file))),
+                    (false, None) => {
+                        let p = relocate(m.get("path").and_then(Json::as_str)?, file);
+                        Some(format!("{}\0{}", p.display(), m.get("name").and_then(Json::as_str)?))
+                    }
+                    _ => None,
+                })
+                .collect();
+            if let (Some(name), false) = (g.get("name").and_then(Json::as_str), keys.is_empty()) {
+                self.next_group += 1;
+                self.groups.push(crate::groups::Group {
+                    id: self.next_group,
+                    name: name.to_string(),
+                    cloud,
+                    keys,
+                });
             }
         }
         if let [cx, cy, scale] = nums("plan")[..] {

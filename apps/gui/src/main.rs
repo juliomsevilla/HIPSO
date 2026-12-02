@@ -70,6 +70,8 @@ mod viewdetail;
 mod style_copy;
 mod prefill;
 mod rename;
+mod groups;
+mod batch_ui;
 mod tools;
 mod vecedit;
 mod vecmore;
@@ -89,7 +91,7 @@ use hipso_core::classes::ClassSet;
 use hipso_core::grid::Grid;
 use hipso_core::jobs;
 use hipso_core::markup::Aoi;
-use hipso_core::view::{self, ColorBy, Image, Orbit, Plan, PointStore, ProfileBox, Style};
+use hipso_core::view::{self, ColorBy, FileSet, Image, Orbit, Plan, PointStore, ProfileBox, Style};
 
 use copcdetail::contains;
 use theme::Tokens;
@@ -691,6 +693,15 @@ struct App {
     /// Las capas seleccionadas a la vez en el panel de contenido (Ctrl o Mayús + clic); solo cuenta
     /// mientras contiene `sel_layer`.
     sel_layers: std::collections::BTreeSet<usize>,
+    /// Los grupos con nombre del explorador, de capas o de nubes.
+    groups: Vec<groups::Group>,
+    batch: Option<batch_ui::Batch>,
+    batch_pending: Vec<batch_ui::Pending>,
+    next_group: u32,
+    /// El grupo al que se está cambiando el nombre y el texto escrito.
+    group_rename: Option<(u32, String)>,
+    /// Las nubes seleccionadas a la vez en el explorador.
+    sel_clouds: std::collections::HashSet<PathBuf>,
     img_jobs: Vec<rs::ImageJob>,
     dig_draft: Vec<[f64; 2]>,
     /// La capa cuya sesión de edición acaba de terminar con cambios, y la herramienta que estaba
@@ -726,7 +737,7 @@ struct App {
     forced_view: Option<Plan>,
     /// Coloreado pedido en la línea de comandos: manda sobre el RGB automático al cargar.
     /// `--files bits`: qué nubes se ven al cargar.
-    forced_files: Option<u64>,
+    forced_files: Option<FileSet>,
     forced_color: Option<ColorBy>,
     rs: rs::RsState,
     table_new_field: String,
@@ -926,6 +937,12 @@ impl Default for App {
             active: None,
             sel_layer: None,
             sel_layers: Default::default(),
+            groups: Vec::new(),
+            batch: None,
+            batch_pending: Vec::new(),
+            next_group: 0,
+            group_rename: None,
+            sel_clouds: Default::default(),
             img_jobs: Vec::new(),
             dig_draft: Vec::new(),
             edit_confirm: None,
@@ -1286,7 +1303,7 @@ impl App {
                 "--hide-points" => self.show_points = false,
                 // qué nubes se ven: un bit por archivo, en el orden en que se dan
                 "--files" => {
-                    self.forced_files = it.next().and_then(|v| v.parse().ok());
+                    self.forced_files = it.next().and_then(|v| v.parse().ok()).map(FileSet::from_bits);
                 }
                 "--follow-plan" => self.follow_plan = true,
                 "--exag" => {
@@ -2187,7 +2204,7 @@ impl App {
                 // prevalece (véase `Style::shadows`)
                 if !self.clouds.contains(&f) {
                     self.clouds.insert(0, f);
-                    self.style.files = self.style.files << 1 | 1;
+                    self.style.files.insert_front();
                 }
                 clouds = true;
             } else {
@@ -2602,7 +2619,7 @@ impl App {
             }
             self.clouds.insert(0, f);
             // los bits de visibilidad siguen la lista: la nueva primera nube está activada
-            self.style.files = self.style.files << 1 | 1;
+            self.style.files.insert_front();
             let f = &self.clouds[0];
             let name = f.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
             let detail = f.display().to_string();
@@ -2664,10 +2681,7 @@ impl App {
     fn drop_cloud(&mut self, k: usize) {
         let gone = self.clouds.remove(k);
         self.cloud_order.retain(|p| *p != gone);
-        if k < 64 {
-            let low = self.style.files & ((1u64 << k) - 1);
-            self.style.files = low | (self.style.files >> (k + 1) << k);
-        }
+        self.style.files.remove(k);
     }
 
     fn start(&mut self, ctx: &egui::Context, l: Launch) {
@@ -2716,7 +2730,33 @@ impl App {
                 .iter()
                 .filter_map(|p| self.clouds.iter().position(|c| c == p)),
         );
-        stack
+        if !self.groups.iter().any(|g| g.cloud) {
+            return stack;
+        }
+        // las nubes de un grupo van juntas, en el sitio de la que está más arriba
+        let of: Vec<Option<usize>> = stack
+            .iter()
+            .map(|&k| self.group_of_cloud(&self.clouds[k]))
+            .collect();
+        let mut out = Vec::with_capacity(stack.len());
+        let mut done = vec![false; self.groups.len()];
+        for (i, &k) in stack.iter().enumerate() {
+            match of[i] {
+                Some(g) if !done[g] => {
+                    done[g] = true;
+                    out.extend(
+                        stack
+                            .iter()
+                            .zip(&of)
+                            .filter(|(_, o)| **o == Some(g))
+                            .map(|(&j, _)| j),
+                    );
+                }
+                Some(_) => {}
+                None => out.push(k),
+            }
+        }
+        out
     }
 
     /// Lleva la nube `k` al puesto `to` del orden de dibujo (0, arriba del todo).
@@ -3033,6 +3073,8 @@ impl App {
             }
             Action::CloseAll => {
                 self.added = None;
+                self.groups.clear();
+                self.sel_clouds.clear();
                 self.clouds.clear();
                 self.cloud_order.clear();
                 self.work_crs = None;
@@ -6658,11 +6700,13 @@ impl eframe::App for App {
         }
         self.histogram_window(&ctx);
         self.rename_window(&ctx);
+        self.group_rename_window(&ctx);
         let aois = self.polygon_aois();
         let busy = self.running.is_some();
         let t = self.tokens();
         let mut log = Vec::new();
-        let first_cloud = self.clouds.clone();
+        self.tools.scopes = self.cloud_scopes();
+        let first_cloud = self.scoped_clouds();
         if std::mem::take(&mut self.tools.s2.stop) {
             hipso_core::request_cancel();
             self.log("Deteniendo…");
@@ -6695,6 +6739,11 @@ impl eframe::App for App {
             .filter(|r| matches!(r.kind, RefKind::Vector(_)))
             .map(|r| (r.name.clone(), r.source()))
             .collect();
+        let schema = self.tool_schema();
+        procwin::set_batch_context(schema, self.batch_groups());
+        if let Some(p) = procwin::take_any_batch() {
+            self.open_requested_batch(p, Default::default());
+        }
         procwin::set_loaded(
             self.loaded_rasters(),
             self.loaded_vectors(),
@@ -6777,6 +6826,7 @@ impl eframe::App for App {
         self.obia_window(&ctx);
         self.align_window(&ctx);
         self.cli_tool_window(&ctx);
+        self.batch_window(&ctx);
         self.reproject_window(&ctx);
         self.rasterops_windows(&ctx);
         self.vector_windows(&ctx);
