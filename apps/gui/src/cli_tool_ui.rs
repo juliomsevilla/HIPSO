@@ -713,6 +713,9 @@ impl App {
             .show(ctx, |ui| {
                 crate::procwin::batch_tool(name);
                 crate::procwin::begin(ui, t.weak, help_for(name));
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 if !missing.is_empty() {
                     crate::procwin::note(format!("Falta: {}", missing.join(", ")));
                 }

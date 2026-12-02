@@ -147,7 +147,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.rp;
+                crate::procwin::batch_tool("reproject");
                 crate::procwin::begin(ui, weak, "Pasa nubes (LAS/LAZ), rásteres y capas vectoriales (shapefile, GeoJSON, GeoPackage y KML) a otro sistema de coordenadas y, si lo pides, cambia la referencia vertical de las alturas de nubes y rásteres (por ejemplo, de elipsoidales a ortométricas con el modelo de geoide). Cada resultado es un archivo nuevo, con el mismo formato que el original; los originales no se tocan. Un KML solo admite WGS 84. Si una transformación no puede hacerse con precisión (falta una rejilla o el punto cae fuera de su cobertura) se rechaza con un error, salvo que aceptes aproximaciones.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 ui.horizontal(|ui| {
                     ui.label("Archivos");
                     if ui.button("Añadir archivos…").clicked()

@@ -64,7 +64,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.pl;
+                crate::procwin::batch_tool("piles");
                 crate::procwin::begin(ui, weak, "Mide el material que hay sobre una superficie base dentro del contorno de cada pila: volumen, área en planta y sobre la pendiente, altura media y máxima y, con la densidad, la masa. El modelo de superficie (MDS) debe estar en un sistema métrico. El volumen se decide por el centro de cada celda: el error es del orden del perímetro por media celda por la altura del borde, y baja con celdas más finas.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 crate::pick::raster(ui, "Modelo de superficie", &mut t.surface, &rasters);
                 crate::pick::vector(ui, "Contornos de las pilas", &mut t.piles, &vectors);
                 ui.separator();

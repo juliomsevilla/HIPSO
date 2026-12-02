@@ -30,7 +30,7 @@ struct Running {
 
 pub struct Flow {
     pub model: Model,
-    schema: Option<Result<Arc<Schema>, String>>,
+    pub(crate) schema: Option<Result<Arc<Schema>, String>>,
     pan: Vec2,
     zoom: f32,
     canvas: Rect,
@@ -46,7 +46,7 @@ pub struct Flow {
     running: Option<Running>,
     /// El archivo en el que se guarda el flujo.
     path: Option<PathBuf>,
-    started: bool,
+    pub(crate) started: bool,
     fit_next: bool,
     add_to_map: bool,
     /// Cuántas teselas tratar a la vez (0: automático).

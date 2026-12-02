@@ -2499,3 +2499,210 @@ fn legends_of_several_layers_fold_and_unfold_together() {
     contents::set_legends(&ctx, &[0, 2], true);
     assert_eq!((flag(0), flag(2)), (Some(true), Some(true)));
 }
+
+/// La orden `hipso` de esta compilación o de la última, para sacar de ella el esquema de las herramientas.
+fn hipso_exe() -> Option<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    ["debug", "release"].iter().map(|p| root.join(p).join("hipso")).find(|p| p.is_file())
+}
+
+
+type Open = Box<dyn Fn(&mut App)>;
+type Run = Box<dyn Fn(&mut App, &egui::Context)>;
+
+/// Cada ventana de proceso hecha a mano o genérica, con cómo abrirla y cómo dibujarla.
+fn process_cases() -> Vec<(String, Open, Run)> {
+    let mut cases: Vec<(String, Open, Run)> = Vec::new();
+    let mut add = |name: &str, open: Open, run: Run| cases.push((name.to_string(), open, run));
+    add("corredores", Box::new(|a| a.co.open = true), Box::new(|a, c| a.corridor_window(c)));
+    add("desmonte", Box::new(|a| a.cf.open = true), Box::new(|a, c| a.cutfill_window(c)));
+    add("obia", Box::new(|a| a.ot.open = true), Box::new(|a, c| a.obia_window(c)));
+    add("igualar", Box::new(|a| a.at.open = true), Box::new(|a, c| a.align_window(c)));
+    add("reproyectar", Box::new(|a| a.rp.open = true), Box::new(|a, c| a.reproject_window(c)));
+    add("cambio", Box::new(|a| a.ct.open = true), Box::new(|a, c| a.change_window(c)));
+    add("inundación", Box::new(|a| a.fl.open = true), Box::new(|a, c| a.flood_window(c)));
+    add("crestas", Box::new(|a| a.ln.open = true), Box::new(|a, c| a.lines_window(c)));
+    add("charcos", Box::new(|a| a.pt.open = true), Box::new(|a, c| a.ponds_window(c)));
+    add("pilas", Box::new(|a| a.pl.open = true), Box::new(|a, c| a.piles_window(c)));
+    add("ruta", Box::new(|a| a.rt_route.open = true), Box::new(|a, c| a.route_window(c)));
+    add("multibanda", Box::new(|a| a.rt.open = Some(0)), Box::new(|a, c| a.raster_tools_window(c)));
+    add("mosaico", Box::new(|a| a.rt.open = Some(1)), Box::new(|a, c| a.raster_tools_window(c)));
+    for i in 0..hipso_core::terrain::Product::ALL.len() {
+        add(&format!("terreno {i}"), Box::new(move |a| a.tt[i].open = true), Box::new(|a, c| a.terrain_windows(c)));
+    }
+    for i in 0..crate::rasterops_ui::Op::ALL.len() {
+        add(&format!("ráster {i}"), Box::new(move |a| a.ro[i].open = true), Box::new(|a, c| a.rasterops_windows(c)));
+    }
+    for i in 0..crate::vector_ui::Op::ALL.len() {
+        add(&format!("vectorial {i}"), Box::new(move |a| a.vt[i].open = true), Box::new(|a, c| a.vector_windows(c)));
+    }
+    for k in 0..crate::cli_tool_ui::TOOLS.len() {
+        add(&format!("orden {}", crate::cli_tool_ui::TOOLS[k].0), Box::new(move |a| a.open_cli_tool(k)), Box::new(|a, c| a.cli_tool_window(c)));
+    }
+    cases
+}
+
+/// Todas las ventanas de proceso llevan la fila «Aplicar a» una sola vez, arriba, antes de cualquier
+/// entrada y del «Guardar en» del pie, y con una de las tres primeras opciones comunes.
+#[test]
+fn every_process_window_has_the_same_apply_to_row_on_top() {
+    let Some(exe) = hipso_exe() else {
+        eprintln!("sin la orden hipso compilada no hay esquema: prueba omitida");
+        return;
+    };
+    let json = std::process::Command::new(exe).arg("schema").output().unwrap().stdout;
+    let schema = Arc::new(hipso_core::model::Schema::from_json(std::str::from_utf8(&json).unwrap()).unwrap());
+    let firsts = ["Un elemento", "Todas las nubes abiertas", "Todas las capas a la vez"];
+    let cases = process_cases();
+    let mut bad = Vec::new();
+    for (name, open, run) in &cases {
+        let mut app = App::default();
+        app.flow.started = true;
+        app.flow.schema = Some(Ok(schema.clone()));
+        open(&mut app);
+        let ctx = egui::Context::default();
+        let mut texts = Vec::new();
+        for k in 0..3 {
+            procwin::set_batch_context(Some(schema.clone()), app.batch_groups());
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 900.0))),
+                time: Some(f64::from(k) * 0.05),
+                ..egui::RawInput::default()
+            };
+            let out = ctx.run_ui(input, |ui| {
+                let c = ui.ctx().clone();
+                run(&mut app, &c);
+            });
+            texts.clear();
+            for cs in &out.shapes {
+                if let egui::Shape::Text(t) = &cs.shape {
+                    texts.push(t.galley.text().to_string());
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        let at: Vec<usize> = (0..texts.len()).filter(|i| texts[*i] == "Aplicar a").collect();
+        let first = at.first().and_then(|i| texts.get(i + 1));
+        let save = texts.iter().position(|t| t == "Guardar en");
+        if at.len() != 1 || !first.is_some_and(|f| firsts.contains(&f.as_str())) || save.is_some_and(|s| at[0] > s) {
+            bad.push(format!("{name}: {} filas, siguiente {first:?}", at.len()));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Las ventanas de herramientas de nubes llevan la misma fila «Aplicar a», con las nubes que entran
+/// debajo, y la de unir ya no tiene casillas aparte.
+#[test]
+fn every_lidar_window_has_the_same_apply_to_row_on_top() {
+    use crate::tools::ToolId::*;
+    let all = [
+        Classify, Dtm, Chm, Metrics, Trees, Clip, Export, Crs, Thin, Tls, Dups, Merge, Compare, Fit, Swath,
+        FlightLines, VDensity, IntensityImage, Volume, Hag, Colorize, Intensity, ClipPoly, Propagate, EditLayers,
+    ];
+    let inputs: Vec<PathBuf> = ["a.laz", "b.laz", "c.laz"].iter().map(PathBuf::from).collect();
+    let mut bad = Vec::new();
+    for tool in all {
+        let mut app = App::default();
+        app.clouds = inputs.clone();
+        app.tools.open = Some(tool);
+        let ctx = egui::Context::default();
+        let t = app.tokens();
+        let mut texts = Vec::new();
+        for k in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 900.0))),
+                time: Some(f64::from(k) * 0.05),
+                ..egui::RawInput::default()
+            };
+            let out = ctx.run_ui(input, |ui| {
+                let c = ui.ctx().clone();
+                let mut log = Vec::new();
+                app.tools.window(&c, &t, &inputs, &[], false, &mut log);
+            });
+            texts.clear();
+            for cs in &out.shapes {
+                if let egui::Shape::Text(t) = &cs.shape {
+                    texts.push(t.galley.text().to_string());
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        let at: Vec<usize> = (0..texts.len()).filter(|i| texts[*i] == "Aplicar a").collect();
+        let next = at.first().and_then(|i| texts.get(i + 1)).cloned();
+        let names = at.first().is_some_and(|i| texts[i + 1..].iter().take(3).any(|n| n == "a.laz, b.laz, c.laz"));
+        if at.len() != 1 || next.as_deref() != Some("Todas las nubes abiertas") || !names {
+            bad.push(format!("{tool:?}: {} filas, siguiente {next:?}, nombres {names}", at.len()));
+        }
+        if tool == Merge && texts.iter().any(|t| t == "a.laz" || t.starts_with("PNOA")) && texts.iter().filter(|t| *t == "a.laz").count() > 1 {
+            bad.push("unir: la lista de casillas sigue".into());
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Con un grupo o una selección elegidos, toda ventana que lo admite deja solo el botón del lote:
+/// ni las entradas de un elemento ni el «Guardar en» (que se pregunta en la ventana del lote).
+#[test]
+fn choosing_a_group_leaves_only_the_batch_button_in_every_window_that_admits_it() {
+    let Some(exe) = hipso_exe() else {
+        eprintln!("sin la orden hipso compilada no hay esquema: prueba omitida");
+        return;
+    };
+    let json = std::process::Command::new(exe).arg("schema").output().unwrap().stdout;
+    let schema = Arc::new(hipso_core::model::Schema::from_json(std::str::from_utf8(&json).unwrap()).unwrap());
+    let groups = vec![
+        procwin::BatchGroup { id: 11, name: "Imágenes".into(), files: vec!["a.tif".into(), "b.tif".into()], selection: false },
+        procwin::BatchGroup { id: 12, name: "Rodales".into(), files: vec!["a.shp".into(), "b.shp".into()], selection: false },
+        procwin::BatchGroup { id: 13, name: "Hojas".into(), files: vec!["a.laz".into(), "b.laz".into()], selection: false },
+    ];
+    let mut bad = Vec::new();
+    let mut never = Vec::new();
+    for (name, open, run) in &process_cases() {
+        let mut reached = false;
+        for g in &groups {
+            let mut app = App::default();
+            app.flow.started = true;
+            app.flow.schema = Some(Ok(schema.clone()));
+            open(&mut app);
+            let ctx = egui::Context::default();
+            let mut texts = Vec::new();
+            for k in 0..4 {
+                procwin::set_batch_context(Some(schema.clone()), groups.clone());
+                if k == 1 {
+                    // se elige el grupo en la fila, como con el ratón
+                    for tool in schema.tools.iter().map(|t| t.name.clone()) {
+                        ctx.data_mut(|d| d.insert_temp(egui::Id::new(("batch_scope", tool)), Some(g.id)));
+                    }
+                }
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 900.0))),
+                    time: Some(f64::from(k) * 0.05),
+                    ..egui::RawInput::default()
+                };
+                let out = ctx.run_ui(input, |ui| {
+                    let c = ui.ctx().clone();
+                    run(&mut app, &c);
+                });
+                texts.clear();
+                for cs in &out.shapes {
+                    if let egui::Shape::Text(t) = &cs.shape {
+                        texts.push(t.galley.text().to_string());
+                    }
+                }
+                out.drop_without_applying_deltas();
+            }
+            let in_batch = texts.iter().any(|t| t.contains("Procesar el grupo"));
+            reached |= in_batch;
+            if in_batch && (texts.iter().any(|t| t == "Guardar en") || texts.iter().filter(|t| *t == "Aplicar a").count() != 1) {
+                bad.push(format!("{name} con {}: sigue lo de un elemento", g.name));
+            }
+        }
+        if !reached {
+            never.push(name.clone());
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+    eprintln!("sin modo grupo con ninguno de los tres grupos: {never:?}");
+    assert!(never.iter().all(|n| ["igualar", "obia", "multibanda", "mosaico"].contains(&n.as_str()) || n.starts_with("orden ")), "{never:?}");
+}

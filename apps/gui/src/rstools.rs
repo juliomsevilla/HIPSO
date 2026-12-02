@@ -62,6 +62,7 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let rt = &mut self.rt;
+                crate::procwin::batch_tool(if mode == 0 { "stack" } else { "mosaic" });
                 crate::procwin::begin(ui, weak, if mode == 0 {
                         "Cada banda de cada ráster de la lista pasa a ser una banda de la imagen nueva, en el orden de la lista (como apilar canales sueltos R, G, B, NIR en un solo archivo). En «Bandas» se pueden elegir las de cada ráster (por ejemplo 1,3); vacío = todas."
                     } else {

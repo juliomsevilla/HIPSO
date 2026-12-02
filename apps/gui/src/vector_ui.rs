@@ -23,6 +23,25 @@ pub enum Op {
 }
 
 impl Op {
+    /// La orden de la línea de órdenes que hace lo mismo que esta ventana.
+    pub fn cli(self) -> &'static str {
+        match self {
+            Op::Zonal => "zonal",
+            Op::Validate => "is-valid",
+            Op::Repair => "make-valid",
+            Op::Buffer => "buffer",
+            Op::Dissolve => "dissolve",
+            Op::Union => "union",
+            Op::Intersect => "intersect",
+            Op::Difference => "difference",
+            Op::SymDifference => "sym-difference",
+            Op::Centroids => "centroids",
+            Op::PointOnSurface => "surface-points",
+            Op::SpatialJoin => "spatial-join",
+            Op::Voronoi => "voronoi",
+        }
+    }
+
     pub const ALL: [Op; 13] = [
         Op::Zonal,
         Op::Validate,
@@ -217,7 +236,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.vt[i];
+                crate::procwin::batch_tool(t.op.cli());
                 crate::procwin::begin(ui, weak, t.op.help());
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 if t.op == Op::Zonal {
                     ui.horizontal(|ui| {
                         ui.label("Ráster");

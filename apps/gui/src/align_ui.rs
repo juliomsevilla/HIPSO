@@ -136,7 +136,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.at;
+                crate::procwin::batch_tool("align");
                 crate::procwin::begin(ui, weak, "Pone varios rásteres sobre las celdas de uno de referencia (mismo origen, tamaño de celda y dimensiones), para poder apilarlos o usarlos juntos celda a celda, por ejemplo en el análisis por objetos. Cada ráster da un archivo nuevo; los originales no se tocan. Si un ráster está en otro sistema de coordenadas, se reproyecta al de la referencia; así un solo paso lo reproyecta, lo recorta o amplía a la extensión de la referencia y lo remuestrea a su celda.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 ui.horizontal(|ui| {
                     ui.label("Referencia");
                     ui.label(

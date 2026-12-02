@@ -78,7 +78,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.fl;
+                crate::procwin::batch_tool("flood");
                 crate::procwin::begin(ui, weak, "Simula el agua de uno o varios niveles sobre un MDT: área inundada, volumen, profundidad y masas de agua. El agua solo llena lo que puede alcanzar desde el origen pasando por celdas que no superan el nivel: un hoyo detrás de una loma queda seco. Con «bañera» se inunda todo lo que está bajo el nivel, llegue o no el agua. Metros y sistema métrico.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 crate::pick::raster(ui, "MDT", &mut t.dtm, &rasters);
                 ui.separator();
                 ui.label("Origen del agua");

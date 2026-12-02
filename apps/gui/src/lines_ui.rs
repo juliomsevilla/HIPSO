@@ -42,7 +42,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.ln;
+                crate::procwin::batch_tool("ridges");
                 crate::procwin::begin(ui, weak, "Traza las líneas de cresta o de drenaje de un MDT como líneas 3D, con el orden de Strahler (las cabeceras son 1; dos tramos del mismo orden que se juntan dan el siguiente), la longitud y la pendiente media de cada tramo. Una línea nace donde se recoge la superficie mínima. En una cresta o un cauce perfectamente llano la línea sale en dos mitades que se tocan en el centro. Metros y sistema métrico.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 crate::pick::raster(ui, "MDT", &mut t.dtm, &rasters);
                 ui.horizontal(|ui| {
                     ui.label("Líneas de");

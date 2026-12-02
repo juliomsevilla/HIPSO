@@ -958,24 +958,32 @@ impl App {
                     pyr.as_ref()
                         .map_or_else(|| format!("Banda {}", b + 1), |p| p.band_label(b))
                 };
-                let groups: Vec<(u32, String, Vec<usize>)> = self
+                let mut groups: Vec<(u32, String, Vec<usize>)> = self
                     .groups
                     .iter()
                     .filter(|g| !g.cloud)
                     .map(|g| (g.id, g.name.clone(), self.group_layers(g.id).into_iter().filter(|k| images.contains(k)).collect::<Vec<_>>()))
                     .filter(|g| !g.2.is_empty())
                     .collect();
+                let mut selected: Vec<usize> = images.iter().copied().filter(|k| self.sel_layers.contains(k)).collect();
+                selected.sort_unstable();
+                if selected.len() > 1 {
+                    groups.push((crate::procwin::SELECTED_LAYERS, "selección".into(), selected));
+                }
                 if self.rs.group.is_some_and(|id| !groups.iter().any(|g| g.0 == id)) {
                     self.rs.group = None;
                 }
-                if !groups.is_empty() {
-                    let mut items = vec![(None, "Una imagen".to_string())];
-                    items.extend(groups.iter().map(|g| (Some(g.0), format!("Grupo {} ({})", g.1, g.2.len()))));
-                    crate::procwin::scope_combo(ui, "rs_group", &items, &mut self.rs.group);
-                    if let Some(g) = self.rs.group.and_then(|id| groups.iter().find(|g| g.0 == id)) {
-                        let names: Vec<String> = g.2.iter().map(|k| self.refs[*k].name.clone()).collect();
-                        crate::procwin::scope_names(ui, &names);
-                    }
+                let mut items = vec![(None, "Un elemento".to_string())];
+                items.extend(groups.iter().map(|g| {
+                    (Some(g.0), crate::procwin::scope_label(&g.1, g.2.len(), g.0 == crate::procwin::SELECTED_LAYERS))
+                }));
+                crate::procwin::scope_combo(ui, "rs_group", &items, &mut self.rs.group);
+                if groups.is_empty() {
+                    crate::procwin::scope_hint(ui);
+                }
+                if let Some(g) = self.rs.group.and_then(|id| groups.iter().find(|g| g.0 == id)) {
+                    let names: Vec<String> = g.2.iter().map(|k| self.refs[*k].name.clone()).collect();
+                    crate::procwin::scope_names(ui, &names);
                 }
                 // con un grupo, las bandas se eligen mirando la primera imagen del grupo
                 if let Some(first) = self.rs.group.and_then(|id| groups.iter().find(|g| g.0 == id)).map(|g| g.2[0]) {
@@ -1056,7 +1064,7 @@ impl App {
                 crate::procwin::end(ctx);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let grouped = self.rs.group.and_then(|id| groups.iter().find(|g| g.0 == id));
-                    let label = if grouped.is_some() { "Calcular índice en el grupo…" } else { "Calcular índice" };
+                    let label = if grouped.is_some() { "Calcular índice en el lote…" } else { "Calcular índice" };
                     let mut go = ui.add(crate::procwin::primary(label, accent));
                     if grouped.is_some() {
                         go = go.on_hover_text("Abre el proceso por lotes con la calculadora ráster y esta expresión: cada imagen se calcula entera, a su resolución, y se guarda como GeoTIFF.");

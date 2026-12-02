@@ -150,7 +150,14 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.tt[i];
+                crate::procwin::batch_tool_with(
+                    "terrain",
+                    vec![("product".into(), crate::batch_ui::terrain_product(t.product).into())],
+                );
                 crate::procwin::begin(ui, weak, &format!("{} Se calcula sobre un MDT en un sistema métrico (UTM); el resultado es un GeoTIFF del mismo tamaño que el MDT.", help(t.product)));
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 ui.horizontal(|ui| {
                     ui.label("MDT");
                     let shown = t.input.as_deref().map_or("(elige un MDT)".to_string(), paths::stem);

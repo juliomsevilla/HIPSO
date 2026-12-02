@@ -113,7 +113,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.ot;
+                crate::procwin::batch_tool("obia");
                 crate::procwin::begin(ui, weak, "Agrupa las celdas en objetos (copas de árboles concretos, unidades de gestión, tejados…) a partir del CHM y de otras capas, los describe y, si quieres, los clasifica. Todas las capas deben coincidir celda a celda.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 ui.horizontal(|ui| {
                     ui.label("CHM");
                     ui.label(t.chm.as_deref().map_or("(elige un CHM)".to_string(), paths::stem));

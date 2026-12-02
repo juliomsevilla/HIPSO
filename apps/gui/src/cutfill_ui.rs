@@ -69,7 +69,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.cf;
+                crate::procwin::batch_tool("cutfill");
                 crate::procwin::begin(ui, weak, "Calcula la tierra que hay que quitar (desmonte) y la que hay que añadir (terraplén) para llevar un terreno existente a un diseño. La diferencia es diseño menos terreno: positiva es terraplén, negativa es desmonte. Las diferencias de hasta la tolerancia cuentan como sin cambio. Metros y sistema métrico.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 crate::pick::raster(ui, "Terreno existente", &mut t.existing, &rasters);
                 ui.separator();
                 ui.label("Diseño");

@@ -57,7 +57,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.co;
+                crate::procwin::batch_tool("corridor");
                 crate::procwin::begin(ui, weak, "Reconstruye los conductores con los puntos de cable (clase 14), localiza los postes (clase 15) y marca la vegetación que queda más cerca del conductor que la distancia de seguridad o que podría alcanzarlo si cayera. Clasifica antes «Cables y postes» en Clasificar. El resultado trae un informe por vano.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 if clouds.is_empty() {
                     ui.label("Abre una o varias nubes ya clasificadas (cables y postes).");
                 } else {

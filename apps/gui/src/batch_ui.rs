@@ -88,7 +88,7 @@ pub(crate) fn lead_of<'a>(
 
 /// Como [`lead_of`], y si la herramienta no admite el lote, por qué: así no se confunde con un fallo
 /// de la herramienta.
-fn lead_or_reason<'a>(
+pub(crate) fn lead_or_reason<'a>(
     spec: &'a model::ToolSpec,
     files: &[PathBuf],
 ) -> Result<&'a model::ArgSpec, &'static str> {
@@ -162,10 +162,9 @@ fn pool(
     send(Msg::Finished);
 }
 
-/// La herramienta de la línea de órdenes que equivale a una ventana hecha a mano, por su título, y
-/// las opciones que la ventana fija (el producto de terreno de cada una, por ejemplo). Las ventanas
-/// que no figuran no admiten el proceso por lotes.
-pub fn tool_for(title: &str) -> Option<(String, Vec<(String, String)>)> {
+/// El valor de `--product` de la orden `terrain` que equivale a una ventana de producto de terreno:
+/// la ventana lo fija y el lote no lo pregunta.
+pub fn terrain_product(p: hipso_core::terrain::Product) -> &'static str {
     use hipso_core::terrain::Product;
     const CLI_PRODUCTS: [&str; 20] = [
         "slope",
@@ -189,43 +188,10 @@ pub fn tool_for(title: &str) -> Option<(String, Vec<(String, String)>)> {
         "sky-view",
         "viewshed",
     ];
-    if let Some(i) = Product::ALL.iter().position(|p| p.name() == title) {
-        return Some((
-            "terrain".into(),
-            vec![("product".into(), CLI_PRODUCTS[i].into())],
-        ));
-    }
-    let tool = match title {
-        "Tamizar" => "sieve",
-        "Proximidad" => "proximity",
-        "Rellenar huecos" => "fill-nodata",
-        "Vectorizar" => "vectorize",
-        "Calculadora" => "calc",
-        "Reclasificar" => "reclass",
-        "Cortar por máscara" => "clip-raster",
-        "Reproyectar" => "reproject",
-        "Ruta de menor coste" => "leastcost",
-        "Zonas encharcadas" => "ponds",
-        "Cubicación de pilas" => "piles",
-        "Crestas y drenaje" => "ridges",
-        "Inundación" => "flood",
-        "Corredores eléctricos" => "corridor",
-        "Estadística zonal (ráster por polígono)" => "zonal",
-        "Comprobar si los polígonos son válidos" => "is-valid",
-        "Reparar polígonos no válidos" => "make-valid",
-        "Búfer (ampliar o reducir)" => "buffer",
-        "Disolver (unir polígonos por un campo)" => "dissolve",
-        "Unión de dos capas" => "union",
-        "Intersección de dos capas" => "intersect",
-        "Diferencia de dos capas (quitar lo cubierto por otra)" => "difference",
-        "Diferencia simétrica de dos capas" => "sym-difference",
-        "Centroides (un punto por elemento)" => "centroids",
-        "Puntos en la superficie (un punto dentro de cada elemento)" => "surface-points",
-        "Unir atributos por localización" => "spatial-join",
-        "Diagrama de Voronoi (un polígono por punto)" => "voronoi",
-        _ => return None,
-    };
-    Some((tool.to_string(), Vec::new()))
+    Product::ALL
+        .iter()
+        .position(|q| *q == p)
+        .map_or("slope", |i| CLI_PRODUCTS[i])
 }
 
 impl App {
@@ -293,6 +259,12 @@ impl App {
 
     /// El nombre y los archivos de un grupo, sea de capas o de nubes.
     pub fn group_files(&self, id: u32) -> Option<(String, Vec<PathBuf>)> {
+        if id == crate::procwin::SELECTED_LAYERS {
+            return Some(("selección".into(), self.selected_layer_files()));
+        }
+        if id == crate::procwin::SELECTED_CLOUDS {
+            return Some(("selección".into(), self.selected_cloud_files()));
+        }
         let g = self.groups.iter().find(|g| g.id == id)?;
         let files = if g.cloud {
             self.group_clouds(id)
@@ -308,9 +280,30 @@ impl App {
         Some((g.name.clone(), files))
     }
 
-    /// Los grupos abiertos con sus archivos, para los pies de las ventanas de proceso.
+    /// Los archivos de las capas seleccionadas (las escenas de splats no cuentan).
+    pub fn selected_layer_files(&self) -> Vec<PathBuf> {
+        let mut sel: Vec<usize> = self.sel_layers.iter().copied().collect();
+        sel.sort_unstable();
+        sel.into_iter()
+            .filter(|k| *k < self.refs.len() && !matches!(self.refs[*k].kind, RefKind::Splat(_)))
+            .map(|k| self.refs[k].source())
+            .collect()
+    }
+
+    /// Los archivos de las nubes seleccionadas, en el orden de dibujo.
+    pub fn selected_cloud_files(&self) -> Vec<PathBuf> {
+        self.cloud_stack()
+            .into_iter()
+            .map(|k| self.clouds[k].clone())
+            .filter(|p| self.sel_clouds.contains(p))
+            .collect()
+    }
+
+    /// Los grupos abiertos y las selecciones de varias capas o varias nubes, con sus archivos, para
+    /// la fila «Aplicar a» de las ventanas de proceso.
     pub fn batch_groups(&self) -> Vec<crate::procwin::BatchGroup> {
-        self.groups
+        let mut v: Vec<crate::procwin::BatchGroup> = self
+            .groups
             .iter()
             .filter_map(|g| {
                 let (name, files) = self.group_files(g.id)?;
@@ -318,9 +311,24 @@ impl App {
                     id: g.id,
                     name,
                     files,
+                    selection: false,
                 })
             })
-            .collect()
+            .collect();
+        for (id, files) in [
+            (crate::procwin::SELECTED_LAYERS, self.selected_layer_files()),
+            (crate::procwin::SELECTED_CLOUDS, self.selected_cloud_files()),
+        ] {
+            if files.len() > 1 {
+                v.push(crate::procwin::BatchGroup {
+                    id,
+                    name: "selección".into(),
+                    files,
+                    selection: true,
+                });
+            }
+        }
+        v
     }
 
     /// Abre el proceso por lotes que pidió una ventana desde su pie.
@@ -949,50 +957,85 @@ mod tests {
     }
 
     #[test]
-    fn every_hand_made_window_maps_to_a_real_command_line_tool() {
-        use hipso_core::terrain::Product;
-        for p in Product::ALL {
-            let (tool, preset) = tool_for(p.name()).unwrap_or_else(|| panic!("{}", p.name()));
-            assert_eq!(tool, "terrain");
-            assert_eq!(preset.len(), 1);
+    fn every_hand_made_window_declares_a_real_command_line_tool() {
+        for p in hipso_core::terrain::Product::ALL {
+            assert!(model::entry("terrain").is_some());
+            assert!(!terrain_product(p).is_empty());
         }
-        let titles = [
-            "Tamizar",
-            "Proximidad",
-            "Rellenar huecos",
-            "Vectorizar",
-            "Calculadora",
-            "Reclasificar",
-            "Cortar por máscara",
-            "Reproyectar",
-            "Ruta de menor coste",
-            "Zonas encharcadas",
-            "Cubicación de pilas",
-            "Crestas y drenaje",
-            "Inundación",
-            "Corredores eléctricos",
-            "Estadística zonal (ráster por polígono)",
-            "Búfer (ampliar o reducir)",
-            "Unión de dos capas",
-            "Diagrama de Voronoi (un polígono por punto)",
+        for op in crate::vector_ui::Op::ALL {
+            assert!(model::entry(op.cli()).is_some(), "{}", op.cli());
+        }
+        for op in crate::rasterops_ui::Op::ALL {
+            assert!(model::entry(op.cli()).is_some(), "{}", op.cli());
+        }
+        let sources = [
+            include_str!("corridor_ui.rs"),
+            include_str!("flood_ui.rs"),
+            include_str!("lines_ui.rs"),
+            include_str!("ponds_ui.rs"),
+            include_str!("piles_ui.rs"),
+            include_str!("route_ui.rs"),
+            include_str!("reproject_ui.rs"),
+            include_str!("change_ui.rs"),
+            include_str!("cutfill_ui.rs"),
+            include_str!("align_ui.rs"),
+            include_str!("obia_ui.rs"),
         ];
-        for t in titles {
-            let (tool, _) = tool_for(t).unwrap_or_else(|| panic!("{t}"));
-            assert!(model::entry(&tool).is_some(), "{t} -> {tool}");
+        for name in ["stack", "mosaic"] {
+            assert!(model::entry(name).is_some(), "{name}");
         }
-        assert!(
-            tool_for("Igualar rásteres").is_none(),
-            "alinear no tiene sentido por capas"
+        for src in sources {
+            let name = src
+                .split("batch_tool(\"")
+                .nth(1)
+                .and_then(|r| r.split('"').next())
+                .expect("la ventana no declara su herramienta");
+            assert!(model::entry(name).is_some(), "{name}");
+        }
+    }
+
+    /// Toda ventana que declara su herramienta termina con `grouped` justo después de `begin`, y
+    /// ninguna dibuja su propio «Aplicar a» salvo las que reparten nubes o imágenes.
+    #[test]
+    fn every_declaring_window_leaves_early_when_a_group_is_chosen() {
+        for (file, src) in [
+            ("corridor_ui", include_str!("corridor_ui.rs")),
+            ("flood_ui", include_str!("flood_ui.rs")),
+            ("lines_ui", include_str!("lines_ui.rs")),
+            ("ponds_ui", include_str!("ponds_ui.rs")),
+            ("piles_ui", include_str!("piles_ui.rs")),
+            ("route_ui", include_str!("route_ui.rs")),
+            ("reproject_ui", include_str!("reproject_ui.rs")),
+            ("change_ui", include_str!("change_ui.rs")),
+            ("cutfill_ui", include_str!("cutfill_ui.rs")),
+            ("align_ui", include_str!("align_ui.rs")),
+            ("obia_ui", include_str!("obia_ui.rs")),
+            ("vector_ui", include_str!("vector_ui.rs")),
+            ("rasterops_ui", include_str!("rasterops_ui.rs")),
+            ("terrain", include_str!("terrain.rs")),
+            ("cli_tool_ui", include_str!("cli_tool_ui.rs")),
+        ] {
+            assert!(src.contains("procwin::grouped(ui, accent)"), "{file}");
+        }
+    }
+
+    fn schema() -> Arc<model::Schema> {
+        let arg = |id: &str, multiple: bool| {
+            format!(
+                r#"{{"id":"{id}","long":null,"short":null,"help":"","positional":true,"flag":false,"multiple":{multiple},"required":true,"path":true,"values":[],"default":null}}"#
+            )
+        };
+        let json = format!(
+            r#"{{"tools":[{{"name":"buffer","about":"","args":[{}]}},{{"name":"align","about":"","args":[{},{}]}}]}}"#,
+            arg("input", false),
+            arg("reference", false),
+            arg("inputs", true)
         );
+        Arc::new(model::Schema::from_json(&json).unwrap())
     }
 
-    fn buffer_schema() -> Arc<model::Schema> {
-        let json = r#"{"tools":[{"name":"buffer","about":"","args":[{"id":"input","long":null,"short":null,"help":"","positional":true,"flag":false,"multiple":false,"required":true,"path":true,"values":[],"default":null}]}]}"#;
-        Arc::new(model::Schema::from_json(json).unwrap())
-    }
-
-    fn footer_texts(groups: Vec<crate::procwin::BatchGroup>) -> Vec<String> {
-        crate::procwin::set_batch_context(Some(buffer_schema()), groups);
+    fn footer_texts(tool: &str, groups: Vec<crate::procwin::BatchGroup>) -> Vec<String> {
+        crate::procwin::set_batch_context(Some(schema()), groups);
         let ctx = egui::Context::default();
         let mut out_dir = String::new();
         let mut stop = false;
@@ -1008,8 +1051,13 @@ mod tests {
             };
             let out = ctx.run_ui(input, |ui| {
                 let ctx = ui.ctx().clone();
-                crate::procwin::window(&ctx, "Búfer (ampliar o reducir)").show(&ctx, |ui| {
+                crate::procwin::window(&ctx, "Ventana de prueba").show(&ctx, |ui| {
+                    crate::procwin::batch_tool(tool);
                     crate::procwin::begin(ui, egui::Color32::GRAY, "Amplía cada polígono.");
+                    if crate::procwin::grouped(ui, egui::Color32::BLUE) {
+                        return;
+                    }
+                    ui.label("Entrada de un elemento");
                     crate::procwin::footer(
                         ui,
                         &mut out_dir,
@@ -1033,32 +1081,139 @@ mod tests {
         texts
     }
 
+    fn group(id: u32, name: &str, files: &[&str], selection: bool) -> crate::procwin::BatchGroup {
+        crate::procwin::BatchGroup {
+            id,
+            name: name.into(),
+            files: files.iter().map(PathBuf::from).collect(),
+            selection,
+        }
+    }
+
     #[test]
-    fn a_process_window_offers_element_or_group_only_when_a_group_fits() {
-        let none = footer_texts(Vec::new());
-        assert!(!none.iter().any(|t| t == "Aplicar a"), "{none:?}");
-        let clouds = crate::procwin::BatchGroup {
-            id: 1,
-            name: "Navarra".into(),
-            files: vec!["a.laz".into(), "b.laz".into()],
-        };
-        let wrong_kind = footer_texts(vec![clouds]);
+    fn every_declaring_window_shows_apply_to_on_top_even_without_groups() {
+        let none = footer_texts("buffer", Vec::new());
+        let at = none
+            .iter()
+            .position(|t| t == "Aplicar a")
+            .expect("falta la fila");
+        let help = none.iter().position(|t| t.contains("Amplía")).unwrap();
+        let input = none
+            .iter()
+            .position(|t| t.contains("Entrada de un elemento"))
+            .unwrap();
+        let save = none.iter().position(|t| t == "Guardar en").unwrap();
+        assert!(help < at && at < input && input < save, "{none:?}");
+        assert!(none.iter().any(|t| t == "Un elemento"));
+        assert!(none.iter().any(|t| t.contains("agrúpalas")), "{none:?}");
+    }
+
+    #[test]
+    fn a_group_of_the_wrong_kind_is_not_offered_and_one_that_fits_is() {
+        let clouds = group(1, "Navarra", &["a.laz", "b.laz"], false);
+        let wrong_kind = footer_texts("buffer", vec![clouds]);
+        assert!(wrong_kind.iter().any(|t| t == "Aplicar a"));
         assert!(
-            !wrong_kind.iter().any(|t| t == "Aplicar a"),
+            wrong_kind.iter().any(|t| t.contains("agrúpalas")),
             "un búfer no admite nubes"
         );
-        let shapes = crate::procwin::BatchGroup {
-            id: 2,
-            name: "Rodales".into(),
-            files: vec!["a.shp".into(), "b.shp".into()],
-        };
-        let ok = footer_texts(vec![shapes]);
-        assert!(ok.iter().any(|t| t == "Aplicar a"), "{ok:?}");
-        assert!(ok.iter().any(|t| t.contains("Un elemento")));
-        // arriba, bajo la descripción, y no al pie junto al botón de ejecutar
-        let at = ok.iter().position(|t| t == "Aplicar a").unwrap();
-        let save = ok.iter().position(|t| t == "Guardar en").unwrap();
-        let help = ok.iter().position(|t| t.contains("Amplía")).unwrap();
-        assert!(help < at && at < save, "{ok:?}");
+        let shapes = group(2, "Rodales", &["a.shp", "b.shp"], false);
+        let ok = footer_texts("buffer", vec![shapes]);
+        assert!(ok.iter().any(|t| t == "Un elemento"));
+        assert!(!ok.iter().any(|t| t.contains("agrúpalas")));
+        assert!(ok.iter().any(|t| t.contains("Entrada de un elemento")));
+    }
+
+    #[test]
+    fn choosing_a_group_replaces_the_single_element_inputs_with_the_batch_button() {
+        let ctx = egui::Context::default();
+        crate::procwin::set_batch_context(
+            Some(schema()),
+            vec![
+                group(2, "Rodales", &["a.shp", "b.shp"], false),
+                group(
+                    crate::procwin::SELECTED_LAYERS,
+                    "selección",
+                    &["c.shp", "d.shp", "e.shp"],
+                    true,
+                ),
+            ],
+        );
+        let id = egui::Id::new(("batch_scope", "buffer"));
+        ctx.data_mut(|d| d.insert_temp(id, Some(crate::procwin::SELECTED_LAYERS)));
+        let mut texts = Vec::new();
+        let mut out_dir = String::new();
+        let mut stop = false;
+        for k in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900.0, 700.0),
+                )),
+                time: Some(f64::from(k) * 0.05),
+                ..Default::default()
+            };
+            let out = ctx.run_ui(input, |ui| {
+                let ctx = ui.ctx().clone();
+                crate::procwin::window(&ctx, "Ventana de prueba").show(&ctx, |ui| {
+                    crate::procwin::batch_tool("buffer");
+                    crate::procwin::begin(ui, egui::Color32::GRAY, "Amplía cada polígono.");
+                    if crate::procwin::grouped(ui, egui::Color32::BLUE) {
+                        return;
+                    }
+                    ui.label("Entrada de un elemento");
+                    crate::procwin::footer(
+                        ui,
+                        &mut out_dir,
+                        egui::Color32::BLUE,
+                        "Ejecutar",
+                        true,
+                        false,
+                        "",
+                        &mut stop,
+                    );
+                });
+            });
+            texts.clear();
+            for cs in &out.shapes {
+                if let egui::Shape::Text(t) = &cs.shape {
+                    texts.push(t.galley.text().to_string());
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        assert!(
+            !texts.iter().any(|t| t.contains("Entrada de un elemento")),
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|t| t == "Selección (3)"), "{texts:?}");
+        assert!(
+            texts.iter().any(|t| t.contains("c.shp, d.shp, e.shp")),
+            "{texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| t.contains("Procesar la selección")),
+            "{texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|t| t == "Guardar en"),
+            "el lote pregunta la carpeta en su ventana"
+        );
+    }
+
+    #[test]
+    fn a_whole_set_tool_says_it_cannot_go_layer_by_layer() {
+        let t = footer_texts(
+            "align",
+            vec![group(2, "Rodales", &["a.tif", "b.tif"], false)],
+        );
+        assert!(t.iter().any(|x| x == "Aplicar a"), "{t:?}");
+        assert!(t.iter().any(|x| x == "Todas las capas a la vez"), "{t:?}");
+        assert!(
+            t.iter()
+                .any(|x| x.starts_with("No se aplica capa por capa")),
+            "{t:?}"
+        );
+        assert!(t.iter().any(|x| x.contains("Entrada de un elemento")));
     }
 }

@@ -39,6 +39,19 @@ impl Op {
         }
     }
 
+    /// La orden de la línea de órdenes que hace lo mismo que esta ventana.
+    pub fn cli(self) -> &'static str {
+        match self {
+            Op::Sieve => "sieve",
+            Op::Proximity => "proximity",
+            Op::Fill => "fill-nodata",
+            Op::Vectorize => "vectorize",
+            Op::Calc => "calc",
+            Op::Reclass => "reclass",
+            Op::Clip => "clip-raster",
+        }
+    }
+
     pub fn icon(self) -> &'static str {
         match self {
             Op::Sieve => "@sieve",
@@ -281,7 +294,11 @@ impl App {
                     Op::Clip => "Deja vacío lo que cae fuera de una máscara y, si quieres, corta el ráster a la caja de la máscara. La máscara puede ser una capa de polígonos o otro ráster (se conservan las celdas donde tiene datos distintos de cero). Las celdas son las del ráster original: no se remuestrea nada.",
                     Op::Fill => "Rellena las celdas vacías con las celdas con valor de alrededor, ponderadas por el inverso del cuadrado de la distancia en ocho direcciones. Lo que no tiene ninguna a su alcance sigue vacío.",
                 };
+                crate::procwin::batch_tool(t.op.cli());
                 crate::procwin::begin(ui, weak, help);
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 if t.op != Op::Calc {
                 ui.horizontal(|ui| {
                     ui.label("Ráster");

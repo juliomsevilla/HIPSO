@@ -88,7 +88,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.rt_route;
+                crate::procwin::batch_tool("leastcost");
                 crate::procwin::begin(ui, weak, "Busca el camino más barato sobre un MDT entre un origen y un destino, con paradas si se quiere. Se mueve por las ocho celdas vecinas, así que sigue algo la retícula (hasta un 8 % más larga que la recta). Da la ruta como una línea 3D con su longitud, pendientes, subida y bajada. Metros y sistema métrico; las coordenadas son las del mapa.");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 crate::pick::raster(ui, "MDT", &mut t.dtm, &rasters);
                 ui.separator();
                 ui.horizontal(|ui| {

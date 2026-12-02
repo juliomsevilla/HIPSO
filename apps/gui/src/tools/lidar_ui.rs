@@ -29,7 +29,6 @@ pub struct State {
     pub tls_stems: bool,
     pub dup: DupFields,
     pub dup_all: bool,
-    pub merge_skip: std::collections::HashSet<PathBuf>,
     /// Qué hacer con los duplicados al unir: 0 mantener, 1 marcar, 2 eliminar.
     pub merge_dups: usize,
     pub hag: HagParams,
@@ -135,7 +134,6 @@ impl Default for State {
             tls_stems: false,
             dup: DupFields::default(),
             dup_all: false,
-            merge_skip: Default::default(),
             merge_dups: 0,
             hag: HagParams::default(),
             cmp_ref: String::new(),
@@ -535,36 +533,15 @@ impl Tools {
         );
     }
 
-    /// Las nubes cargadas que se unirán (todas menos las que el usuario ha desmarcado).
+    /// Las nubes que se unirán: las que da «Aplicar a».
     pub fn merge_chosen(&self, inputs: &[PathBuf]) -> Vec<PathBuf> {
-        inputs
-            .iter()
-            .filter(|p| !self.lx.merge_skip.contains(*p))
-            .cloned()
-            .collect()
+        inputs.to_vec()
     }
 
     pub fn merge_form(&mut self, ui: &mut egui::Ui, _t: &Tokens, inputs: &[PathBuf]) {
-        for p in inputs {
-            let mut on = !self.lx.merge_skip.contains(p);
-            let name = p
-                .file_name()
-                .map_or(String::new(), |n| n.to_string_lossy().into_owned());
-            if ui
-                .checkbox(&mut on, name)
-                .on_hover_text(p.display().to_string())
-                .changed()
-            {
-                if on {
-                    self.lx.merge_skip.remove(p);
-                } else {
-                    self.lx.merge_skip.insert(p.clone());
-                }
-            }
-        }
         let n = self.merge_chosen(inputs).len();
         if n < 2 {
-            crate::procwin::note("Elige dos o más nubes.");
+            crate::procwin::note("Elige en «Aplicar a» un grupo o una selección de dos o más nubes.");
         }
         ui.add_space(4.0);
         ui.label("Puntos duplicados");

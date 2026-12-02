@@ -90,7 +90,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.pt;
+                crate::procwin::batch_tool("ponds");
                 crate::procwin::begin(ui, weak, "Delimita donde se queda el agua en un MDT: se rellenan las depresiones hasta su punto de desborde y cada mancha de agua más honda que el mínimo es un charco, con su área, profundidad, volumen y cota de desborde. Metros y sistema métrico (UTM).");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 ui.horizontal(|ui| {
                     ui.label("MDT");
                     ui.label(t.input.as_deref().map_or("(elige un MDT)".to_string(), paths::stem));

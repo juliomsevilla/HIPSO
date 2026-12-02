@@ -273,6 +273,7 @@ impl App {
                     t.autorun = false;
                     go = true;
                 }
+                crate::procwin::batch_whole("ajusta un solo modelo con todas las unidades de muestreo a la vez");
                 crate::procwin::begin(ui, weak, "Un modelo lineal relaciona una variable medida en campo (volumen, área basimétrica, biomasa…) con las métricas LiDAR de las mismas unidades de muestreo y, si se quiere, dibuja su mapa. Se ajusta una regresión lineal y se valida dejando fuera una unidad de muestreo cada vez, repitiendo la elección de métricas: esa es la cifra de error que cabe esperar en unidades de muestreo nuevas. Hacen falta al menos unas 20 unidades de muestreo; con menos, el resultado es muy inestable.");
                 if !missing.is_empty() {
                     crate::procwin::note(missing);

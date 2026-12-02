@@ -103,7 +103,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.ct;
+                crate::procwin::batch_tool("change");
                 crate::procwin::begin(ui, weak, "Compara los modelos de alturas (CHM) de dos fechas: cuánto ha crecido o bajado cada celda, dónde se ha perdido o ganado cubierta vegetal, las manchas perturbadas, el resumen por unidad de gestión y el crecimiento de cada individuo. Los dos CHM deben coincidir celda a celda (Ráster → Igualar rásteres).");
+                if crate::procwin::grouped(ui, accent) {
+                    return;
+                }
                 pick_raster(ui, "CHM de la primera fecha", &mut t.before, &loaded);
                 pick_raster(ui, "CHM de la segunda fecha", &mut t.after, &loaded);
                 ui.horizontal(|ui| {

@@ -743,7 +743,7 @@ fn describe(tool: ToolId) -> &'static str {
         ToolId::Thin => "Reduce la densidad de la nube sin cambiar su extensión. Sirve para llevar a la misma densidad nubes de coberturas distintas (por ejemplo la primera y la tercera del PNOA) antes de compararlas. Se escribe una copia nueva por hoja (…_delgada_…); la original no cambia.",
         ToolId::Tls => "Mide el diámetro del tronco a lo largo de todo el tronco en nubes de escáner terrestre, móvil o fotogramétrico, y estima el volumen de cada individuo con la fórmula de Smalian: V = (A₁ + A₂)/2 · L por cada troza, desde la altura de la base hasta donde el diámetro baja al diámetro de punta delgada. Cada nube es una hoja y da su propio resultado.",
         ToolId::Dups => "Quita los puntos que están en el mismo sitio (x, y, z iguales). Marca los atributos que también deben coincidir para que dos puntos cuenten como repetidos. Se escribe una copia nueva (…_sin_duplicados).",
-        ToolId::Merge => "Une dos o más nubes en una nueva (…_unida). Sirve, por ejemplo, para juntar trozos que se extrajeron para editarlos. Las nubes pueden tener otra escala o sistema de coordenadas, pero el mismo formato de punto. Marca las nubes que se unen y qué hacer con los puntos que quedan repetidos (mismas x, y, z).",
+        ToolId::Merge => "Une dos o más nubes en una nueva (…_unida). Sirve, por ejemplo, para juntar trozos que se extrajeron para editarlos. Las nubes pueden tener otra escala o sistema de coordenadas, pero el mismo formato de punto. Las nubes que se unen son las de «Aplicar a» (todas, un grupo o una selección); aquí se elige qué hacer con los puntos que quedan repetidos (mismas x, y, z).",
         ToolId::Compare => "Detección de cambios: escribe los puntos de la nube cargada que están a más de la distancia indicada de todos los puntos de la referencia (por ejemplo, la primera y la tercera cobertura del PNOA adelgazadas a la misma densidad). Da también la distancia media y la compleción.",
         ToolId::Fit => "Mueve la nube cargada para que encaje con la de referencia (punto más cercano iterativo, ICP) y escribe una copia (…_ajustada). Usa los últimos retornos de ambas.",
         ToolId::Swath => "Diferencia de altura entre pasadas de vuelo: por celda, la mayor distancia entre las elevaciones medias de las pasadas (ID de fuente) que la cubren. Se guarda un ráster (…_pasadas) y se da el porcentaje de celdas que pasa de 8 y 16 cm.",
@@ -1142,23 +1142,24 @@ impl Tools {
                 if let Some(n) = &self.s2.sel_note {
                     crate::procwin::note(n.clone());
                 }
-                if !self.scopes.is_empty() {
-                    let mut items = vec![(None, "Todas las nubes abiertas".to_string())];
-                    items.extend(self.scopes.iter().map(|(id, name, n)| (Some(*id), format!("{name} ({n})"))));
-                    crate::procwin::scope_combo(ui, "tool_scope", &items, &mut self.scope);
+                // «Aplicar a» y, debajo, las nubes que entran: lo mismo que en toda ventana de proceso
+                if self.scope.is_some_and(|id| !self.scopes.iter().any(|s| s.0 == id)) {
+                    self.scope = None;
                 }
-                // la entrada, por su nombre: la ruta completa está en la ayuda emergente
-                if let Some(f) = &first {
-                    let name = f
-                        .file_name()
-                        .map_or(String::new(), |n| n.to_string_lossy().into_owned());
-                    let text = if inputs.len() > 1 {
-                        format!("Entrada: {name} y {} más", inputs.len() - 1)
-                    } else {
-                        format!("Entrada: {name}")
-                    };
-                    ui.label(egui::RichText::new(text).strong())
-                        .on_hover_text(f.display().to_string());
+                let mut items = vec![(None, "Todas las nubes abiertas".to_string())];
+                items.extend(self.scopes.iter().map(|(id, name, n)| {
+                    (Some(*id), crate::procwin::scope_label(name, *n, *id == SCOPE_SELECTED))
+                }));
+                crate::procwin::scope_combo(ui, "tool_scope", &items, &mut self.scope);
+                if self.scopes.is_empty() {
+                    crate::procwin::scope_hint(ui);
+                }
+                if first.is_some() {
+                    let names: Vec<String> = inputs
+                        .iter()
+                        .map(|f| f.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()))
+                        .collect();
+                    crate::procwin::scope_names(ui, &names);
                 }
                 egui::ScrollArea::vertical()
                     .max_height(ctx.content_rect().height() - 360.0)
@@ -1194,7 +1195,7 @@ impl Tools {
                     });
                 // dónde guardar y el botón de ejecutar, al pie, como en toda ventana de proceso
                 let merge_ok = tool != ToolId::Merge || self.merge_chosen(inputs).len() >= 2;
-                let why = if !merge_ok { "Elige dos o más nubes" } else { "Abre primero una nube" };
+                let why = if !merge_ok { "Aplicar a debe dar dos o más nubes" } else { "Abre primero una nube" };
                 if crate::procwin::footer(
                     ui,
                     &mut self.out_dir,

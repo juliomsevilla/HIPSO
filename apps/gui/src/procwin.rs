@@ -107,7 +107,6 @@ pub fn top_y(ctx: &egui::Context) -> f32 {
 /// bajo la cinta, fuera del camino del mapa.
 pub fn window<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
     let title: egui::WidgetText = title.into();
-    BATCH.with(|b| b.borrow_mut().title = Some(title.text().to_string()));
     egui::Window::new(title)
         .default_pos([(ctx.content_rect().right() - 600.0).max(320.0), top_y(ctx)])
         .vscroll(true)
@@ -150,10 +149,6 @@ pub const WARNING: egui::Color32 = egui::Color32::from_rgb(230, 160, 60);
 /// El principio de toda ventana de proceso: la descripción de lo que hace, en gris y letra pequeña,
 /// y debajo los avisos vigentes, en naranja.
 pub fn begin(ui: &mut egui::Ui, weak: egui::Color32, description: &str) {
-    BATCH.with(|b| {
-        let mut b = b.borrow_mut();
-        b.footer_title = b.title.take();
-    });
     let id = ui.id();
     let shown = NOTES.with(|n| {
         let mut n = n.borrow_mut();
@@ -230,7 +225,10 @@ pub fn footer(
     }
     end(ui.ctx());
     let go = match &group {
-        Some(g) => run_bar(ui, accent, &format!("Procesar el grupo «{}»", g.1), !busy, busy, why, stop),
+        Some(g) => {
+            let _ = busy;
+            group_bar(ui, accent, g)
+        }
         None => run_bar(ui, accent, label, ready, busy, why, stop),
     };
     match group {
@@ -253,6 +251,8 @@ pub struct BatchGroup {
     pub id: u32,
     pub name: String,
     pub files: Vec<PathBuf>,
+    /// La selección de varias capas o nubes, y no un grupo con nombre.
+    pub selection: bool,
 }
 
 /// Lo que pide una ventana al procesar un grupo: la herramienta de la línea de órdenes, sus opciones
@@ -268,10 +268,10 @@ struct BatchState {
     schema: Option<std::sync::Arc<hipso_core::model::Schema>>,
     groups: Vec<BatchGroup>,
     /// El título de la ventana que se abre, hasta que su descripción la identifica.
-    title: Option<String>,
-    footer_title: Option<String>,
     /// La herramienta que declara la ventana (las genéricas, que no se reconocen por el título).
-    declared: Option<String>,
+    declared: Option<(String, Vec<(String, String)>)>,
+    /// Una ventana sin orden equivalente que trabaja con todo a la vez, y por qué.
+    whole: Option<String>,
     /// La herramienta y opciones de la ventana cuyo pie se está dibujando.
     current: Option<(String, Vec<(String, String)>)>,
     scope: Option<(u32, String)>,
@@ -293,7 +293,19 @@ pub fn set_batch_context(schema: Option<std::sync::Arc<hipso_core::model::Schema
 
 /// La ventana que se dibuja equivale a esta herramienta de la línea de órdenes.
 pub fn batch_tool(tool: &str) {
-    BATCH.with(|b| b.borrow_mut().declared = Some(tool.to_string()));
+    batch_tool_with(tool, Vec::new());
+}
+
+/// Declara una ventana que no tiene sentido capa por capa y no equivale a ninguna orden: su fila
+/// «Aplicar a» sale desactivada con este motivo.
+pub fn batch_whole(why: &str) {
+    BATCH.with(|b| b.borrow_mut().whole = Some(why.to_string()));
+}
+
+/// Como [`batch_tool`], con las opciones que la propia ventana fija (el producto de terreno de cada
+/// ventana, por ejemplo).
+pub fn batch_tool_with(tool: &str, preset: Vec<(String, String)>) {
+    BATCH.with(|b| b.borrow_mut().declared = Some((tool.to_string(), preset)));
 }
 
 /// Si se pidió procesar un grupo desde la ventana de `tool`, lo pedido.
@@ -313,19 +325,34 @@ pub fn take_any_batch() -> Option<Pending> {
     BATCH.with(|b| b.borrow_mut().pending.take())
 }
 
+/// Las «capas» que no son un grupo: la selección de varias capas o de varias nubes del explorador.
+pub const SELECTED_LAYERS: u32 = u32::MAX - 1;
+pub const SELECTED_CLOUDS: u32 = u32::MAX - 2;
+
+/// El texto de una opción de la fila «Aplicar a» que es un grupo o una selección.
+pub fn scope_label(name: &str, n: usize, selection: bool) -> String {
+    if selection {
+        format!("Selección ({n})")
+    } else {
+        format!("Grupo «{name}» ({n})")
+    }
+}
+
 /// La fila «Aplicar a» de toda ventana de proceso: siempre arriba, justo bajo la descripción, y con
 /// el mismo aspecto; los nombres de lo elegido van debajo (véase [`scope_names`]).
 pub fn scope_combo(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, items: &[(Option<u32>, String)], pick: &mut Option<u32>) {
     ui.horizontal(|ui| {
         ui.label("Aplicar a");
         let shown = items.iter().find(|i| i.0 == *pick).map_or("", |i| i.1.as_str()).to_string();
-        egui::ComboBox::from_id_salt(id).selected_text(shown).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt(id).width(SCOPE_WIDTH).selected_text(shown).show_ui(ui, |ui| {
             for (value, text) in items {
                 ui.selectable_value(pick, *value, text);
             }
         });
     });
 }
+
+const SCOPE_WIDTH: f32 = 280.0;
 
 /// Los nombres de las capas a las que se aplica la ventana, bajo la fila «Aplicar a».
 pub fn scope_names(ui: &mut egui::Ui, names: &[String]) {
@@ -337,60 +364,109 @@ pub fn scope_names(ui: &mut egui::Ui, names: &[String]) {
     ui.label(egui::RichText::new(text).strong()).on_hover_text(names.join("\n"));
 }
 
-/// «Aplicar a»: un elemento (lo que ya hace la ventana) o un grupo de los abiertos. Solo sale si la
-/// herramienta de la ventana admite el proceso por lotes con algún grupo abierto; devuelve el grupo
-/// elegido, si lo hay.
+/// Lo que hay que hacer para tener algo más que un elemento que elegir en «Aplicar a».
+pub fn scope_hint(ui: &mut egui::Ui) {
+    weak_line(ui, "Para aplicarlo a varias a la vez, agrúpalas o selecciónalas en el explorador (Ctrl o Cmd y clic).");
+}
+
+fn weak_line(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text).size(11.0).weak());
+}
+
+/// «Aplicar a» de las ventanas hechas a mano: un elemento (lo que ya hace la ventana) o un grupo o
+/// una selección de los abiertos. Sale en toda ventana que declara su herramienta: si la herramienta
+/// no se puede aplicar capa por capa lo dice, en lugar de callar. Devuelve el grupo elegido, si lo hay.
 fn scope_row(ui: &mut egui::Ui) -> Option<(u32, String)> {
-    let (tool, preset, groups) = BATCH.with(|b| {
+    let (declared, whole, schema, all) = BATCH.with(|b| {
         let mut b = b.borrow_mut();
         let declared = b.declared.take();
-        let title = b.footer_title.take();
-        let found = declared
-            .map(|t| (t, Vec::new()))
-            .or_else(|| title.as_deref().and_then(crate::batch_ui::tool_for));
+        let whole = b.whole.take();
         b.current = None;
-        let (Some((tool, preset)), Some(schema)) = (found, b.schema.clone()) else {
-            return (None, Vec::new(), Vec::new());
-        };
-        let Some(spec) = schema.tool(&tool) else {
-            return (None, Vec::new(), Vec::new());
-        };
-        let groups: Vec<BatchGroup> = b
-            .groups
-            .iter()
-            .filter(|g| g.files.len() > 1 && crate::batch_ui::lead_of(spec, &g.files).is_some())
-            .cloned()
-            .collect();
-        (Some(tool), preset, groups)
+        (declared, whole, b.schema.clone(), b.groups.clone())
     });
-    let tool = tool?;
-    if groups.is_empty() {
+    if let Some(why) = whole {
+        let items = [(None, "Todas las capas a la vez".to_string())];
+        let mut none = None;
+        ui.add_enabled_ui(false, |ui| scope_combo(ui, "batch_scope_whole", &items, &mut none));
+        weak_line(ui, &format!("No se aplica capa por capa: {why}."));
         return None;
     }
-    BATCH.with(|b| b.borrow_mut().current = Some((tool.clone(), preset)));
-    let id = egui::Id::new(("batch_scope", tool));
+    let (tool, preset) = declared?;
+    let spec = schema.as_ref().and_then(|s| s.tool(&tool))?;
+    let id = egui::Id::new(("batch_scope", &tool));
+    let lead = match crate::batch_ui::lead_or_reason(spec, &[]) {
+        Ok(a) => a,
+        Err(why) => {
+            let items = [(None, "Todas las capas a la vez".to_string())];
+            let mut none = None;
+            ui.add_enabled_ui(false, |ui| scope_combo(ui, id, &items, &mut none));
+            weak_line(ui, &format!("No se aplica capa por capa: {why}."));
+            return None;
+        }
+    };
+    let clouds = hipso_core::model::arg_kind(&tool, &lead.id).accepts(std::path::Path::new("a.laz"));
+    let groups: Vec<BatchGroup> = all
+        .into_iter()
+        .filter(|g| crate::batch_ui::lead_of(spec, &g.files).is_some())
+        .collect();
     let mut pick: Option<u32> = ui.ctx().data_mut(|d| d.get_temp::<Option<u32>>(id)).flatten();
     if pick.is_some_and(|p| !groups.iter().any(|g| g.id == p)) {
         pick = None;
     }
-    let mut items = vec![(None, "Un elemento".to_string())];
-    items.extend(groups.iter().map(|g| (Some(g.id), format!("Grupo «{}» ({})", g.name, g.files.len()))));
+    let mut items = vec![(None, if clouds { "Todas las nubes abiertas" } else { "Un elemento" }.to_string())];
+    items.extend(groups.iter().map(|g| (Some(g.id), scope_label(&g.name, g.files.len(), g.selection))));
     scope_combo(ui, id, &items, &mut pick);
-    if let Some(g) = pick.and_then(|p| groups.iter().find(|g| g.id == p)) {
+    if groups.is_empty() {
+        scope_hint(ui);
+    }
+    let chosen = pick.and_then(|p| groups.iter().find(|g| g.id == p));
+    if let Some(g) = chosen {
         let names: Vec<String> = g
             .files
             .iter()
             .map(|f| f.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()))
             .collect();
         scope_names(ui, &names);
-        ui.label(
-            egui::RichText::new("Se abre el proceso por lotes con esta herramienta: cada capa del grupo se procesa por separado.")
-                .size(11.0)
-                .weak(),
+        let role = crate::cli_tool_ui::short_label(&tool, &lead.id).unwrap_or_else(|| lead.id.clone());
+        weak_line(
+            ui,
+            &format!("Se abre el proceso por lotes con esta herramienta: cada capa se procesa por separado y hace de «{role}»."),
         );
+        BATCH.with(|b| b.borrow_mut().current = Some((tool, preset)));
     }
     ui.ctx().data_mut(|d| d.insert_temp(id, pick));
-    pick.and_then(|p| groups.iter().find(|g| g.id == p).map(|g| (g.id, g.name.clone())))
+    chosen.map(|g| (g.id, g.name.clone()))
+}
+
+/// Si en «Aplicar a» hay un grupo o una selección elegidos, dibuja el botón que abre el lote y
+/// devuelve `true`: la ventana no tiene nada más que enseñar (las entradas de un elemento no valen
+/// para un grupo) y debe terminar ahí.
+pub fn grouped(ui: &mut egui::Ui, accent: egui::Color32) -> bool {
+    let Some(g) = BATCH.with(|b| b.borrow().scope.clone()) else {
+        return false;
+    };
+    ui.add_space(6.0);
+    ui.separator();
+    if group_bar(ui, accent, &g) {
+        BATCH.with(|b| {
+            let mut b = b.borrow_mut();
+            if let Some((tool, preset)) = b.current.take() {
+                b.pending = Some(Pending { tool, preset, group: g.0 });
+            }
+        });
+    }
+    end(ui.ctx());
+    true
+}
+
+fn group_bar(ui: &mut egui::Ui, accent: egui::Color32, g: &(u32, String)) -> bool {
+    let mut stop = false;
+    let label = if g.0 >= SELECTED_CLOUDS {
+        "Procesar la selección".to_string()
+    } else {
+        format!("Procesar el grupo «{}»", g.1)
+    };
+    run_bar(ui, accent, &label, true, false, "", &mut stop)
 }
 
 /// La barra de ejecutar, al pie: el botón principal a la derecha (con el color de acento) y, mientras
