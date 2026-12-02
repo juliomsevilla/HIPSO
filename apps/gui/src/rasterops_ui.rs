@@ -299,6 +299,11 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
+                if let Some(p) = crate::procwin::take_selected_layer()
+                    && t.op != Op::Calc
+                {
+                    t.input = p.display().to_string();
+                }
                 if t.op != Op::Calc {
                 ui.horizontal(|ui| {
                     ui.label("Ráster");

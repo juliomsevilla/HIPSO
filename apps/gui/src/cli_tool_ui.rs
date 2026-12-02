@@ -716,6 +716,11 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
+                if let Some(p) = crate::procwin::take_selected_layer()
+                    && let Some(lead) = crate::batch_ui::lead_of(spec, std::slice::from_ref(&p))
+                {
+                    args.insert(lead.id.clone(), vec![p.display().to_string()]);
+                }
                 if !missing.is_empty() {
                     crate::procwin::note(format!("Falta: {}", missing.join(", ")));
                 }

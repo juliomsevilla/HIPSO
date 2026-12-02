@@ -282,7 +282,11 @@ impl App {
 
     /// Los archivos de las capas seleccionadas (las escenas de splats no cuentan).
     pub fn selected_layer_files(&self) -> Vec<PathBuf> {
-        let mut sel: Vec<usize> = self.sel_layers.iter().copied().collect();
+        let mut sel: Vec<usize> = if self.sel_layers.len() > 1 {
+            self.sel_layers.iter().copied().collect()
+        } else {
+            self.sel_layer.into_iter().collect()
+        };
         sel.sort_unstable();
         sel.into_iter()
             .filter(|k| *k < self.refs.len() && !matches!(self.refs[*k].kind, RefKind::Splat(_)))
@@ -319,7 +323,8 @@ impl App {
             (crate::procwin::SELECTED_LAYERS, self.selected_layer_files()),
             (crate::procwin::SELECTED_CLOUDS, self.selected_cloud_files()),
         ] {
-            if files.len() > 1 {
+            // una sola capa seleccionada no es un lote, pero sí algo que elegir en «Aplicar a»
+            if files.len() > 1 || (files.len() == 1 && id == crate::procwin::SELECTED_LAYERS) {
                 v.push(crate::procwin::BatchGroup {
                     id,
                     name: "selección".into(),

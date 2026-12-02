@@ -83,6 +83,9 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
+                if let Some(p) = crate::procwin::take_selected_layer() {
+                    t.dtm = Some(p);
+                }
                 crate::pick::raster(ui, "MDT", &mut t.dtm, &rasters);
                 ui.separator();
                 ui.label("Origen del agua");

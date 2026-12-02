@@ -275,6 +275,8 @@ struct BatchState {
     /// La herramienta y opciones de la ventana cuyo pie se está dibujando.
     current: Option<(String, Vec<(String, String)>)>,
     scope: Option<(u32, String)>,
+    /// La capa seleccionada que se acaba de elegir en «Aplicar a», para que la ventana la ponga de entrada.
+    single: Option<PathBuf>,
     pending: Option<Pending>,
 }
 
@@ -331,7 +333,9 @@ pub const SELECTED_CLOUDS: u32 = u32::MAX - 2;
 
 /// El texto de una opción de la fila «Aplicar a» que es un grupo o una selección.
 pub fn scope_label(name: &str, n: usize, selection: bool) -> String {
-    if selection {
+    if selection && n == 1 {
+        "Capa seleccionada".to_string()
+    } else if selection {
         format!("Selección ({n})")
     } else {
         format!("Grupo «{name}» ({n})")
@@ -407,6 +411,7 @@ fn scope_row(ui: &mut egui::Ui) -> Option<(u32, String)> {
     let clouds = hipso_core::model::arg_kind(&tool, &lead.id).accepts(std::path::Path::new("a.laz"));
     let groups: Vec<BatchGroup> = all
         .into_iter()
+        .filter(|g| g.files.len() > 1 || !clouds)
         .filter(|g| crate::batch_ui::lead_of(spec, &g.files).is_some())
         .collect();
     let mut pick: Option<u32> = ui.ctx().data_mut(|d| d.get_temp::<Option<u32>>(id)).flatten();
@@ -418,6 +423,11 @@ fn scope_row(ui: &mut egui::Ui) -> Option<(u32, String)> {
     scope_combo(ui, id, &items, &mut pick);
     if groups.is_empty() {
         scope_hint(ui);
+    }
+    // una sola capa seleccionada se pone de entrada y la fila vuelve a «Un elemento»
+    if let Some(g) = pick.and_then(|p| groups.iter().find(|g| g.id == p && g.files.len() == 1)) {
+        BATCH.with(|b| b.borrow_mut().single = g.files.first().cloned());
+        pick = None;
     }
     let chosen = pick.and_then(|p| groups.iter().find(|g| g.id == p));
     if let Some(g) = chosen {
@@ -436,6 +446,12 @@ fn scope_row(ui: &mut egui::Ui) -> Option<(u32, String)> {
     }
     ui.ctx().data_mut(|d| d.insert_temp(id, pick));
     chosen.map(|g| (g.id, g.name.clone()))
+}
+
+/// La capa seleccionada que se acaba de elegir en «Aplicar a», una sola vez: la ventana la pone como
+/// su entrada principal.
+pub fn take_selected_layer() -> Option<PathBuf> {
+    BATCH.with(|b| b.borrow_mut().single.take())
 }
 
 /// Si en «Aplicar a» hay un grupo o una selección elegidos, dibuja el botón que abre el lote y

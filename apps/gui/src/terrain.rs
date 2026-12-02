@@ -158,6 +158,9 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
+                if let Some(p) = crate::procwin::take_selected_layer() {
+                    t.input = Some(p);
+                }
                 ui.horizontal(|ui| {
                     ui.label("MDT");
                     let shown = t.input.as_deref().map_or("(elige un MDT)".to_string(), paths::stem);

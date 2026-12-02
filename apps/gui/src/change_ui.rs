@@ -108,6 +108,9 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
+                if let Some(p) = crate::procwin::take_selected_layer() {
+                    t.before = Some(p);
+                }
                 pick_raster(ui, "CHM de la primera fecha", &mut t.before, &loaded);
                 pick_raster(ui, "CHM de la segunda fecha", &mut t.after, &loaded);
                 ui.horizontal(|ui| {

@@ -965,9 +965,13 @@ impl App {
                     .map(|g| (g.id, g.name.clone(), self.group_layers(g.id).into_iter().filter(|k| images.contains(k)).collect::<Vec<_>>()))
                     .filter(|g| !g.2.is_empty())
                     .collect();
-                let mut selected: Vec<usize> = images.iter().copied().filter(|k| self.sel_layers.contains(k)).collect();
+                let mut selected: Vec<usize> = if self.sel_layers.len() > 1 {
+                    images.iter().copied().filter(|k| self.sel_layers.contains(k)).collect()
+                } else {
+                    images.iter().copied().filter(|k| self.sel_layer == Some(*k)).collect()
+                };
                 selected.sort_unstable();
-                if selected.len() > 1 {
+                if !selected.is_empty() {
                     groups.push((crate::procwin::SELECTED_LAYERS, "selección".into(), selected));
                 }
                 if self.rs.group.is_some_and(|id| !groups.iter().any(|g| g.0 == id)) {
@@ -978,6 +982,13 @@ impl App {
                     (Some(g.0), crate::procwin::scope_label(&g.1, g.2.len(), g.0 == crate::procwin::SELECTED_LAYERS))
                 }));
                 crate::procwin::scope_combo(ui, "rs_group", &items, &mut self.rs.group);
+                // una sola imagen seleccionada se pone de entrada y la fila vuelve a «Un elemento»
+                if self.rs.group == Some(crate::procwin::SELECTED_LAYERS)
+                    && let Some(g) = groups.iter().find(|g| g.0 == crate::procwin::SELECTED_LAYERS && g.2.len() == 1)
+                {
+                    self.rs.layer = g.2[0];
+                    self.rs.group = None;
+                }
                 if groups.is_empty() {
                     crate::procwin::scope_hint(ui);
                 }

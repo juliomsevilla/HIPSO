@@ -2706,3 +2706,90 @@ fn choosing_a_group_leaves_only_the_batch_button_in_every_window_that_admits_it(
     eprintln!("sin modo grupo con ninguno de los tres grupos: {never:?}");
     assert!(never.iter().all(|n| ["igualar", "obia", "multibanda", "mosaico"].contains(&n.as_str()) || n.starts_with("orden ")), "{never:?}");
 }
+
+/// La selección de varias capas del explorador se ofrece en «Aplicar a» de las ventanas de capas.
+#[test]
+fn selected_layers_are_offered_in_the_vector_and_raster_windows() {
+    let Some(exe) = hipso_exe() else { return };
+    let json = std::process::Command::new(exe).arg("schema").output().unwrap().stdout;
+    let schema = Arc::new(hipso_core::model::Schema::from_json(std::str::from_utf8(&json).unwrap()).unwrap());
+    let mut app = App::default();
+    app.flow.started = true;
+    app.flow.schema = Some(Ok(schema.clone()));
+    for n in ["a", "b", "c"] {
+        app.add_ref(named_layer(n), false);
+    }
+    app.sel_layers = [0, 1, 2].into_iter().collect();
+    app.sel_layer = Some(2);
+    assert!(app.batch_groups().iter().any(|g| g.selection && g.files.len() == 3));
+    let i = crate::vector_ui::Op::ALL.iter().position(|o| *o == crate::vector_ui::Op::Buffer).unwrap();
+    app.vt[i].open = true;
+    let ctx = egui::Context::default();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(("batch_scope", "buffer")), Some(procwin::SELECTED_LAYERS)));
+    let mut texts = Vec::new();
+    for k in 0..3 {
+        procwin::set_batch_context(Some(schema.clone()), app.batch_groups());
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 900.0))),
+            time: Some(f64::from(k) * 0.05),
+            ..egui::RawInput::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            let c = ui.ctx().clone();
+            app.vector_windows(&c);
+        });
+        texts.clear();
+        for cs in &out.shapes {
+            if let egui::Shape::Text(t) = &cs.shape {
+                texts.push(t.galley.text().to_string());
+            }
+        }
+        out.drop_without_applying_deltas();
+    }
+    assert!(texts.iter().any(|t| t == "Selección (3)"), "{texts:?}");
+}
+
+/// Con una sola capa seleccionada, «Aplicar a» ofrece «Capa seleccionada»: al elegirla la ventana la
+/// toma como entrada y la fila vuelve a «Un elemento».
+#[test]
+fn one_selected_layer_can_be_taken_as_the_input_from_apply_to() {
+    let Some(exe) = hipso_exe() else { return };
+    let json = std::process::Command::new(exe).arg("schema").output().unwrap().stdout;
+    let schema = Arc::new(hipso_core::model::Schema::from_json(std::str::from_utf8(&json).unwrap()).unwrap());
+    let mut app = App::default();
+    app.flow.started = true;
+    app.flow.schema = Some(Ok(schema.clone()));
+    for n in ["a", "b"] {
+        app.add_ref(named_layer(n), false);
+    }
+    app.sel_layer = Some(1);
+    let sel = app.batch_groups();
+    assert!(sel.iter().any(|g| g.selection && g.files == vec![PathBuf::from("/tmp/b.shp")]), "{} grupos", sel.len());
+    let i = crate::vector_ui::Op::ALL.iter().position(|o| *o == crate::vector_ui::Op::Buffer).unwrap();
+    app.vt[i].open = true;
+    let ctx = egui::Context::default();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(("batch_scope", "buffer")), Some(procwin::SELECTED_LAYERS)));
+    let mut texts = Vec::new();
+    for k in 0..3 {
+        procwin::set_batch_context(Some(schema.clone()), app.batch_groups());
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 900.0))),
+            time: Some(f64::from(k) * 0.05),
+            ..egui::RawInput::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            let c = ui.ctx().clone();
+            app.vector_windows(&c);
+        });
+        texts.clear();
+        for cs in &out.shapes {
+            if let egui::Shape::Text(t) = &cs.shape {
+                texts.push(t.galley.text().to_string());
+            }
+        }
+        out.drop_without_applying_deltas();
+    }
+    assert_eq!(app.vt[i].layer, Some(PathBuf::from("/tmp/b.shp")));
+    assert!(texts.iter().any(|t| t == "Un elemento"), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("Procesar el grupo") || t.contains("Procesar la selección")));
+}

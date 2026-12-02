@@ -74,6 +74,9 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
+                if let Some(p) = crate::procwin::take_selected_layer() {
+                    t.existing = Some(p);
+                }
                 crate::pick::raster(ui, "Terreno existente", &mut t.existing, &rasters);
                 ui.separator();
                 ui.label("Diseño");

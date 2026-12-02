@@ -241,6 +241,9 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
+                if let Some(p) = crate::procwin::take_selected_layer() {
+                    t.layer = Some(p);
+                }
                 if t.op == Op::Zonal {
                     ui.horizontal(|ui| {
                         ui.label("Ráster");

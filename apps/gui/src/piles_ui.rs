@@ -69,6 +69,9 @@ impl App {
                 if crate::procwin::grouped(ui, accent) {
                     return;
                 }
+                if let Some(p) = crate::procwin::take_selected_layer() {
+                    t.dtm = Some(p);
+                }
                 crate::pick::raster(ui, "Modelo de superficie", &mut t.surface, &rasters);
                 crate::pick::vector(ui, "Contornos de las pilas", &mut t.piles, &vectors);
                 ui.separator();
