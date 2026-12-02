@@ -79,10 +79,6 @@ fn is_main(ext: &str) -> bool {
         || matches!(ext, "png" | "jpg" | "jpeg" | "pdf" | "html")
 }
 
-// ---------------------------------------------------------------------------------------------
-// El esquema de las órdenes
-
-/// Una opción o argumento posicional de una orden.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ArgSpec {
     pub id: String,
@@ -101,7 +97,6 @@ pub struct ArgSpec {
     pub default: Option<String>,
 }
 
-/// Una orden de `hipso`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ToolSpec {
     pub name: String,
@@ -358,7 +353,6 @@ impl Schema {
         self.tools.iter().find(|t| t.name == name)
     }
 
-    /// El esquema como el texto que imprime `hipso schema`.
     pub fn to_json(&self) -> String {
         let mut out = String::from("{\"hipso_esquema\":1,\"tools\":[");
         for (i, t) in self.tools.iter().enumerate() {
@@ -438,9 +432,6 @@ impl Schema {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Qué son las herramientas para las personas: grupo, título y tipos de archivo
-
 /// Lo que el esquema no puede decir de una orden.
 pub struct Entry {
     pub tool: &'static str,
@@ -500,7 +491,7 @@ pub const CATALOG: &[Entry] = &[
     e("copc", "Preparar", "Escribir COPC", C, &[C], "laz"),
     e("fit", "Preparar", "Ajustar una nube a otra", C, &[C], "laz"),
     e("export", "Preparar", "Exportar puntos", C, &[C, T], "laz"),
-    e("reproject", "Preparar", "Reproyectar", A, &[C, R], "tif"),
+    e("reproject", "Preparar", "Reproyectar", A, &[C, R, V], "tif"),
     e("dtm", "Superficies", "Modelo digital del terreno", C, &[R], "tif"),
     e("chm", "Superficies", "Modelo de altura de copas", C, &[R], "tif"),
     e("dsm", "Superficies", "Modelo digital de superficie", C, &[R], "tif"),
@@ -758,13 +749,9 @@ pub fn wirable(tool: &str, a: &ArgSpec) -> bool {
         && !OUTPUT_ARGS.iter().any(|(t, i)| *t == tool && *i == a.id)
 }
 
-/// La entrada de una orden, si la tiene.
 pub fn entry(tool: &str) -> Option<&'static Entry> {
     CATALOG.iter().find(|e| e.tool == tool)
 }
-
-// ---------------------------------------------------------------------------------------------
-// El modelo
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NodeKind {
@@ -816,7 +803,6 @@ pub struct Model {
     pub results: String,
 }
 
-/// Un problema que impide ejecutar un modelo.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
     pub node: Option<String>,
@@ -1123,6 +1109,29 @@ impl Model {
                             );
                         }
                     }
+                    // opciones que la herramienta no tiene y valores fuera de los que admite
+                    for (k, vs) in args {
+                        let Some(a) = spec.arg(k) else {
+                            add(Some(&n.id), format!("«{}»: la herramienta {tool} no tiene la opción «{k}».", self.name(n)));
+                            continue;
+                        };
+                        if a.values.is_empty() {
+                            continue;
+                        }
+                        for v in vs.iter().filter(|v| !v.trim().is_empty() && !v.starts_with(['$', '{'])) {
+                            if !a.values.iter().any(|ok| ok == v) {
+                                add(
+                                    Some(&n.id),
+                                    format!(
+                                        "«{}»: «{v}» no es un valor de --{} (admite: {}).",
+                                        self.name(n),
+                                        a.long.as_deref().unwrap_or(&a.id),
+                                        a.values.join(", ")
+                                    ),
+                                );
+                            }
+                        }
+                    }
                     for e in self.edges.iter().filter(|e| e.to == n.id) {
                         if spec.arg(&e.port).is_none_or(|a| !a.path) {
                             add(
@@ -1204,7 +1213,6 @@ impl Model {
         });
     }
 
-    /// Deja de exponer una opción.
     pub fn unexpose(&mut self, node: &str, arg: &str) {
         self.params.retain(|p| p.node != node || p.arg != arg);
     }
@@ -1361,7 +1369,6 @@ impl Model {
         out
     }
 
-    /// El nombre con el que se muestra un nodo.
     pub fn name(&self, n: &Node) -> String {
         if !n.label.trim().is_empty() {
             return n.label.clone();
@@ -1392,13 +1399,8 @@ fn takes_from(src: &Node, want: Kind) -> bool {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Ejecución
-
-/// Lo que produjo una ejecución.
 #[derive(Debug, Default)]
 pub struct Report {
-    /// La carpeta propia de esta ejecución.
     pub folder: PathBuf,
     /// Cuántas unidades (teselas o pasos) han fallado; la lista está en `errores.csv`.
     pub failed: usize,
@@ -1409,7 +1411,6 @@ pub struct Report {
     pub outputs: Vec<(String, Vec<PathBuf>)>,
 }
 
-/// En qué estado está un nodo mientras se ejecuta el modelo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Waiting,
@@ -1418,7 +1419,6 @@ pub enum State {
     Failed,
 }
 
-/// Lo que necesita `run` además del modelo.
 pub struct Run<'a> {
     pub exe: &'a Path,
     pub schema: &'a Schema,

@@ -31,7 +31,6 @@ impl Cursor<'_> {
     }
 }
 
-/// Lo que se va recogiendo de una geometría.
 #[derive(Default)]
 struct Read {
     parts: Vec<(GeomKind, Vec<Vec<[f64; 2]>>)>,
@@ -188,7 +187,6 @@ pub(crate) fn pieces(parts: &[Vec<[f64; 2]>], kind: GeomKind) -> usize {
     }
 }
 
-/// Cómo se escribe una geometría.
 #[derive(Clone, Copy)]
 pub(crate) struct Form<'a> {
     pub kind: GeomKind,

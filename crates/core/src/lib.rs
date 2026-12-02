@@ -1,6 +1,7 @@
 //! El motor de HIPSO: productos forestales a partir de nubes de puntos LiDAR, leídas como flujo
 //! para que la memoria dependa del área y del tamaño de celda, nunca del número de puntos.
 
+pub mod dbfenc;
 pub mod aba;
 pub mod alpha3d;
 pub mod axelsson;
@@ -75,6 +76,7 @@ pub mod kml;
 pub mod las;
 pub mod markup;
 pub mod mcc;
+pub mod metric;
 pub mod metrics;
 pub mod noise;
 pub mod obia;
@@ -209,6 +211,14 @@ fn in_spanish(m: &str) -> String {
             "no queda espacio en el disco",
         ),
         ("Is a directory", "es una carpeta, no un archivo"),
+        (
+            "MissingDbf",
+            "falta el archivo .dbf con la tabla de atributos, que debe estar junto al .shp",
+        ),
+        (
+            "unable to open database file",
+            "no se puede crear el archivo de salida (¿la carpeta es de solo lectura o el disco está lleno?)",
+        ),
         ("File exists", "el archivo ya existe"),
         ("Read-only file system", "el disco es de solo lectura"),
         ("Operation timed out", "la lectura ha tardado demasiado"),
@@ -217,6 +227,13 @@ fn in_spanish(m: &str) -> String {
     for (en, es) in WORDS {
         if out.contains(en) {
             out = out.replace(en, es);
+        }
+    }
+    // el número de error del sistema («(os error 2)») no dice nada a quien lo lee
+    while let Some(i) = out.find(" (os error ") {
+        match out[i..].find(')') {
+            Some(j) => out.replace_range(i..=i + j, ""),
+            None => break,
         }
     }
     out
@@ -288,8 +305,19 @@ pub(crate) fn check_vector_format(path: &std::path::Path) -> Result<()> {
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
+    if path.is_dir() && ext != "gdb" {
+        let coverage = path.join("arc.adf").exists() || path.join("info").is_dir();
+        let what = if coverage {
+            "es una cobertura de ArcInfo (arc.adf), formato que no se lee todavía. Expórtala a shapefile con QGIS, GeoLibre o RustGis"
+        } else {
+            "es una carpeta, no una capa: indica el archivo (.shp, .geojson, .gpkg…)"
+        };
+        return Err(Error::Unsupported(format!("{}: {what}", path.display())));
+    }
     let name = match ext.as_str() {
         "gdb" => "geodatabase de Esri",
+        "mdb" | "accdb" => "geodatabase personal de Esri (base de datos Access)",
+        "e00" => "de exportación de ArcInfo (.e00)",
         "dxf" | "dwg" => "CAD",
         "fgb" => "FlatGeobuf",
         _ => return Ok(()),
@@ -357,7 +385,6 @@ pub mod progress {
         DONE.fetch_add(units, Ordering::Relaxed);
     }
 
-    /// Olvida el último trabajo (llámese antes de empezar otro).
     pub fn reset() {
         begin(0);
     }

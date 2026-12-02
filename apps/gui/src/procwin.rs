@@ -95,11 +95,19 @@ pub fn inline_combo<T: PartialEq + Clone>(
 /// Ancho con el que se abren las ventanas de proceso.
 pub const WIDTH: f32 = 560.0;
 
+/// La y de la que cuelgan las ventanas de proceso: justo bajo la cinta y los avisos que haya
+/// (el aviso de capa añadida o del sistema de coordenadas), no una cifra fija que los tape.
+pub fn top_y(ctx: &egui::Context) -> f32 {
+    ctx.data(|d| d.get_temp::<f32>(egui::Id::new("free_top")))
+        .unwrap_or(182.0)
+        + 8.0
+}
+
 /// La ventana de un proceso con la posición, el ancho y el desplazamiento de todas: a la derecha,
 /// bajo la cinta, fuera del camino del mapa.
 pub fn window<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
     egui::Window::new(title)
-        .default_pos([(ctx.content_rect().right() - 600.0).max(320.0), 190.0])
+        .default_pos([(ctx.content_rect().right() - 600.0).max(320.0), top_y(ctx)])
         .vscroll(true)
         .max_height((ctx.content_rect().height() - 90.0).max(240.0))
         .default_width(WIDTH)
@@ -135,7 +143,6 @@ pub fn note(text: impl Into<String>) {
     });
 }
 
-/// El color de los avisos de toda ventana de proceso.
 pub const WARNING: egui::Color32 = egui::Color32::from_rgb(230, 160, 60);
 
 /// El principio de toda ventana de proceso: la descripción de lo que hace, en gris y letra pequeña,
@@ -296,7 +303,6 @@ mod tests {
         assert!(shown(a) == vec!["falta algo".to_string()] && shown(b).is_empty());
         frame(true);
         assert!(shown(a) == vec!["falta algo".to_string()] && shown(b).is_empty());
-        // cuando el aviso deja de valer, desaparece
         frame(false);
         assert!(shown(a).is_empty());
     }

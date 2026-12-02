@@ -1,6 +1,5 @@
 //! Los parámetros `+clave=valor` de una cadena PROJ.
 
-/// Los parámetros de una cadena PROJ, en orden.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Params {
     items: Vec<(String, Option<String>)>,
@@ -21,17 +20,14 @@ impl Params {
         Self { items }
     }
 
-    /// Si el parámetro está presente.
     pub fn has(&self, key: &str) -> bool {
         self.items.iter().any(|(k, _)| k == key)
     }
 
-    /// Los nombres de los parámetros, en orden.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.items.iter().map(|(k, _)| k.as_str())
     }
 
-    /// El valor del parámetro.
     pub fn str(&self, key: &str) -> Option<&str> {
         self.items
             .iter()
@@ -39,7 +35,6 @@ impl Params {
             .and_then(|(_, v)| v.as_deref())
     }
 
-    /// El valor numérico del parámetro.
     pub fn f64(&self, key: &str) -> Option<f64> {
         self.str(key).and_then(|v| v.trim().parse().ok())
     }

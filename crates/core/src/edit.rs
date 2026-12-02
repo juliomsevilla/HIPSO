@@ -23,7 +23,6 @@ mod points;
 
 pub use points::PointSet;
 
-/// Dónde mira una operación de selección.
 #[derive(Clone, Debug)]
 pub enum Region {
     /// La nube entera (selección solo por atributos).
@@ -351,7 +350,6 @@ pub enum Mode {
     Invert,
 }
 
-/// Un paso de la construcción de una selección.
 #[derive(Clone, Debug)]
 pub struct SelOp {
     pub mode: Mode,
@@ -368,7 +366,6 @@ pub enum Action {
     Withhold,
 }
 
-/// Una selección y lo que se hace con ella.
 #[derive(Clone, Debug)]
 pub struct Edit {
     pub sel: Vec<SelOp>,
@@ -394,7 +391,6 @@ impl Edit {
     }
 }
 
-/// Los valores de un punto que mira una selección.
 #[derive(Clone, Copy, Debug)]
 pub struct Sample {
     pub x: f64,
@@ -556,7 +552,6 @@ pub fn fit_surface(
     Some((coef, sigma, used.len()))
 }
 
-/// Si la selección construida por `ops` incluye el punto.
 pub fn selected(ops: &[SelOp], p: &Sample) -> bool {
     let mut state = false;
     for op in ops {
@@ -585,7 +580,6 @@ fn sample_of(s: &PointStore, i: usize) -> Sample {
     }
 }
 
-/// El valor de un atributo del punto `i` del almacén.
 pub fn value_of(s: &PointStore, i: usize, kind: AttrKind) -> f64 {
     kind.value(&sample_of(s, i))
 }
@@ -673,7 +667,6 @@ pub fn circle(cx: f64, cy: f64, r: f64) -> Polygon {
     Polygon::new(vec![ring])
 }
 
-/// Un rectángulo como polígono.
 pub fn rectangle(a: [f64; 2], b: [f64; 2]) -> Polygon {
     Polygon::new(vec![vec![
         [a[0], a[1]],
@@ -1045,10 +1038,8 @@ mod tests {
             classes: ClassSet::from_bits(1 << 5),
             ..Attr::default()
         };
-        // dentro del rectángulo y de clase 5
         let both = [near.clone(), op(Mode::Intersect, Region::All, veg.clone())];
         assert_eq!(selection(&s, &both), [false, true, false, false, false]);
-        // toda la vegetación menos el rectángulo
         let rest = [
             op(Mode::New, Region::All, veg),
             op(Mode::Subtract, near.region.clone(), Attr::default()),
@@ -1104,7 +1095,6 @@ mod tests {
         // un punto justo dentro y justo fuera del extremo redondo de un trazo
         let b = Brush::new(&[[0.0, 0.0]], 1.0, false);
         assert!(b.contains(0.99, 0.0) && !b.contains(1.01, 0.0));
-        // el pincel cuadrado llega a sus esquinas, el redondo no
         let sq = Brush::new(&[[0.0, 0.0]], 1.0, true);
         assert!(sq.contains(0.95, 0.95) && !b.contains(0.95, 0.95));
         // un trazo inclinado no tiene huecos a lo largo
@@ -1147,7 +1137,6 @@ mod tests {
         // una línea inclinada: por encima es relativo a la línea a esa distancia
         assert!(beside_line([0.0, 0.0], [10.0, 10.0], true, 0.0, 2.0, 3.0));
         assert!(!beside_line([0.0, 0.0], [10.0, 10.0], true, 0.0, 8.0, 3.0));
-        // con altura, solo la franja junto a la línea
         assert!(beside_line([0.0, 5.0], [5.0, 5.0], true, 2.0, 3.0, 6.0));
         assert!(!beside_line([0.0, 5.0], [5.0, 5.0], true, 2.0, 3.0, 8.0));
         assert!(beside_line([0.0, 5.0], [5.0, 5.0], false, 2.0, 3.0, 4.0));
@@ -1162,7 +1151,6 @@ mod tests {
             b: [10.0, 1.0],
             width: 2.0,
         };
-        // por encima de 10 m en el perfil: solo el punto en z = 20
         let sel = [op(
             Mode::New,
             Region::Profile {
@@ -1301,7 +1289,6 @@ mod tests {
                 },
             }]
         };
-        // los ángulos atípicos: más allá de ±20°
         let steep = rule(
             AttrKind::ScanAngle,
             vec![(f64::NEG_INFINITY, -20.0), (20.0, f64::INFINITY)],
@@ -1315,7 +1302,6 @@ mod tests {
             group: 0,
         };
         let del = save(&input, &out, std::slice::from_ref(&edit))?;
-        // solo la pasada 3
         let only = Edit {
             sel: rule(AttrKind::Source, vec![(3.0, 4.0)]),
             action: Action::Reclassify(7),
@@ -1342,7 +1328,6 @@ mod tests {
             dir.join(format!("hipso_hold_out_{id}.las")),
         );
         std::fs::write(&input, &bytes)?;
-        // la pasada 2 se retiene
         let edit = Edit {
             sel: vec![SelOp {
                 mode: Mode::New,
@@ -1405,7 +1390,6 @@ mod tests {
             selection(&s, &by(AttrKind::Class, vec![(5.0, 6.0)])),
             [false, true, true, false, false]
         );
-        // two attributes must both hold
         let both = vec![op(
             Mode::New,
             Region::All,
@@ -1693,12 +1677,9 @@ mod tests {
         assert!(!beside_path(&path, true, 0.0, 2.0, 1.0));
         assert!(beside_path(&path, true, 0.0, 6.0, 3.0));
         assert!(!beside_path(&path, true, 0.0, 6.0, 1.0));
-        // bajo la cima
         assert!(beside_path(&path, false, 0.0, 4.0, 3.0));
-        // fuera del alcance en u
         assert!(!beside_path(&path, true, 0.0, 9.0, 100.0));
         assert!(!beside_path(&path, true, 0.0, -1.0, 100.0));
-        // con altura
         assert!(beside_path(&path, true, 1.0, 4.0, 4.5));
         assert!(!beside_path(&path, true, 1.0, 4.0, 6.0));
     }
@@ -1755,11 +1736,9 @@ mod tests {
         ses.apply(&mut s, mk(5, g));
         ses.apply(&mut s, mk(6, g));
         assert_eq!(ses.edits.len(), 4);
-        // un solo deshacer quita el grupo entero y deja la edición suelta anterior
         assert!(ses.undo(&mut s));
         assert_eq!(ses.edits.len(), 1);
         assert!(s.class.iter().all(|c| *c == 3));
-        // rehacer trae el grupo entero
         assert!(ses.redo(&mut s));
         assert_eq!(ses.edits.len(), 4);
         assert!(s.class.iter().all(|c| *c == 6));

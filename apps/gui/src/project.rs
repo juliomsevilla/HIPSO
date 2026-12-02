@@ -303,7 +303,7 @@ impl App {
             .unwrap_or_default()
             .iter()
             .filter_map(Json::as_str)
-            .map(PathBuf::from)
+            .map(|t| relocate(t, file))
             .filter(|p| {
                 p.exists() || {
                     missing.push(p.clone());
@@ -315,7 +315,7 @@ impl App {
             self.open_files(ctx, clouds);
         }
         for l in j.get("layers").and_then(Json::as_array).unwrap_or_default() {
-            let Some(p) = l.get("path").and_then(Json::as_str).map(PathBuf::from) else {
+            let Some(p) = l.get("path").and_then(Json::as_str).map(|t| relocate(t, file)) else {
                 continue;
             };
             if !p.exists() {
@@ -333,7 +333,7 @@ impl App {
             let before = self.img_jobs.len();
             match l.get("table").and_then(Json::as_str) {
                 Some(t) => self.add_vector_table(&p, Some(t)),
-                None => self.open_path(ctx, p.clone(), false),
+                None => self.open_path(ctx, p.clone()),
             }
             // una imagen se abre en segundo plano: lo suyo se le da cuando llegue
             if self.img_jobs.len() > before {
@@ -349,10 +349,32 @@ impl App {
             self.plan_fit = false;
             self.forced_view = Some(Plan { cx, cy, scale });
         }
+        let n_missing = missing.len();
         for m in missing {
             self.log(format!("No está el archivo del proyecto: {}", m.display()));
         }
-        self.log(format!("Proyecto abierto: {}", file.display()));
+        if n_missing > 0 {
+            self.log(format!(
+                "Proyecto abierto: {} (faltan {n_missing} archivos que el proyecto nombra; ver el Registro)",
+                file.display()
+            ));
+        } else {
+            self.log(format!("Proyecto abierto: {}", file.display()));
+        }
+    }
+}
+
+/// La ruta que guarda el proyecto o, si ese archivo no está (el proyecto se hizo en otro equipo, con
+/// otra letra de unidad), el que tenga el mismo nombre junto al propio proyecto.
+fn relocate(saved: &str, project: &Path) -> PathBuf {
+    let p = PathBuf::from(saved);
+    if p.exists() {
+        return p;
+    }
+    let name = saved.rsplit(['/', '\\']).next().unwrap_or(saved);
+    match project.parent().map(|d| d.join(name)) {
+        Some(q) if !name.is_empty() && q.exists() => q,
+        _ => p,
     }
 }
 

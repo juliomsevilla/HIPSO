@@ -157,7 +157,6 @@ fn finish(mut ids: Vec<u32>, count: u32, min_cells: u32) -> (Vec<u32>, u32) {
     (ids, next)
 }
 
-/// Divide las celdas de la pila en objetos.
 pub fn segment(stack: &LayerStack, p: &SegmentParams) -> Result<Labels> {
     let lat = stack.lat;
     let (ids, count) = match &p.method {
@@ -419,7 +418,6 @@ fn merge(stack: &LayerStack, m: &MergeParams, min_cells: u32) -> Result<(Vec<u32
         .iter()
         .map(|&i| stack.layers[i].data.as_slice())
         .collect();
-    // estandarizar: media y desviación típica de cada capa sobre sus celdas válidas
     let (mean, inv): (Vec<f64>, Vec<f64>) = data
         .iter()
         .map(|d| {

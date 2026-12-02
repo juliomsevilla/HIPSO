@@ -8,7 +8,6 @@
 
 use super::*;
 
-/// La ventana de «Ir a coordenadas».
 #[derive(Default)]
 pub struct Goto {
     pub x: String,

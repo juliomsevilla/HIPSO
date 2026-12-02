@@ -22,7 +22,6 @@ pub struct Shape {
     pub alpha_area: f64,
     /// Tetraedros del complejo alfa.
     pub tetrahedra: usize,
-    /// Puntos usados tras reducir la nube.
     pub points: usize,
 }
 

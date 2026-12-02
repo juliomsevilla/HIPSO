@@ -19,7 +19,6 @@ use crate::las::{self, Reader, Writer};
 use crate::vector::{Polygon, Region, Shape2};
 use crate::{Error, Result};
 
-/// El transformador entre dos códigos EPSG.
 pub fn transformer(from: u16, to: u16) -> Result<Transformer> {
     let parse = |c: u16| {
         SpatialRef::parse(&format!("EPSG:{c}"))
@@ -94,7 +93,6 @@ fn spec_of(h: u16, v: Option<VerticalRef>) -> String {
     }
 }
 
-/// Lo que hizo una reproyección de una nube.
 #[derive(Debug, Clone, Default)]
 pub struct CloudReport {
     pub read: u64,
@@ -102,7 +100,6 @@ pub struct CloudReport {
     pub dropped: u64,
     /// Cuántos puntos pasaron por cada aproximación que aceptó la política.
     pub approximated: Vec<(Approximation, u64)>,
-    /// Frases para el informe.
     pub notes: Vec<String>,
 }
 
@@ -271,7 +268,6 @@ pub fn cloud_with(
 pub struct ProjectClouds {
     /// Los archivos que cargar: los originales o sus copias convertidas, en orden y sin repetidos.
     pub files: Vec<PathBuf>,
-    /// Lo que ocurrió, para el registro.
     pub notes: Vec<String>,
     /// Cuántos archivos hubo que convertir (o se encontraron ya convertidos).
     pub moved: usize,
@@ -454,7 +450,39 @@ pub fn is_vector_ext(ext: &str) -> bool {
 /// un vértice cuya transformación rechaza la política (o que cae fuera del dominio del sistema
 /// nuevo) es un error que lo nombra, y la capa no cambia. Devuelve cuántos vértices se movieron
 /// con alguna aproximación aceptada.
+/// Falla, nombrando lo que falta, cuando la mejor operación entre `from` y `to` para unas coordenadas
+/// necesita una rejilla que no está: la política estricta no deja pasar a otra operación peor sin que
+/// el usuario lo pida (`--allow-fallback`).
+pub fn require_best_grids(from: u16, to: u16, bounds: [f64; 4], policy: Policy) -> Result<()> {
+    if !policy.only_best || !bounds.iter().all(|v| v.is_finite()) {
+        return Ok(());
+    }
+    let parse = |c: u16| SpatialRef::parse(&format!("EPSG:{c}")).ok();
+    let (Some(a), Some(b)) = (parse(from), parse(to)) else { return Ok(()) };
+    let Ok(t) = hipso_crs::with_all_grids_assumed(|| Transformer::new(&a, &b)) else { return Ok(()) };
+    let (cx, cy) = ((bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0);
+    let Ok((lon, lat)) = transformer(from, 4326).and_then(|g| g.transform(cx, cy).map_err(|e| Error::Param(e.to_string()))) else {
+        return Ok(());
+    };
+    for op in t.grid_needs().iter().filter(|o| !o.vertical) {
+        let inside = op.bounds.is_none_or(|b| lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]);
+        if !inside {
+            continue;
+        }
+        if op.usable() {
+            return Ok(());
+        }
+        let missing: Vec<&str> = op.grids.iter().filter(|g| g.path.is_none() && !g.builtin && !g.optional).map(|g| g.name.as_str()).collect();
+        return Err(Error::Param(format!(
+            "de EPSG:{from} a EPSG:{to} la mejor operación para estas coordenadas necesita la rejilla {} y no está: descárgala con `hipso grids --from {from} --to {to} --fetch`, ponla en la carpeta de HIPSO_GRID_DIR, o acepta una operación peor con --allow-fallback",
+            missing.join(", ")
+        )));
+    }
+    Ok(())
+}
+
 pub fn vector_data_with(d: &mut crate::view::VectorData, from: u16, to: u16, policy: Policy) -> Result<usize> {
+    require_best_grids(from, to, d.bounds, policy)?;
     let t = transformer(from, to)?;
     let mut approximated = 0;
     // se mueve una copia: si un vértice falla, la capa se queda como estaba
@@ -477,9 +505,44 @@ pub fn vector_data_with(d: &mut crate::view::VectorData, from: u16, to: u16, pol
     Ok(approximated)
 }
 
+/// Lo mismo que [`vector_data_with`] para una capa con alturas: `zs` trae la altura de cada vértice
+/// en el orden de la capa y se devuelve la de salida, que cambia de referencia cuando `vertical` lo pide.
+fn vector_data_z(
+    d: &mut crate::view::VectorData,
+    from: u16,
+    to: u16,
+    policy: Policy,
+    vertical: Vertical,
+    zs: &[f64],
+) -> Result<(usize, Vec<f64>)> {
+    let t = if vertical.output.is_some() { transformer_3d(from, to, vertical)? } else { transformer(from, to)? };
+    let (mut approximated, mut k) = (0, 0);
+    let mut out_z = Vec::with_capacity(zs.len());
+    let mut moved = d.features.clone();
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for (row, f) in moved.iter_mut().enumerate() {
+        for v in f.parts.iter_mut().flatten() {
+            let z = zs.get(k).copied().unwrap_or(f64::NAN);
+            k += 1;
+            let ((x, y, nz), notes) = t.transform_checked(v[0], v[1], if z.is_finite() { z } else { 0.0 }, policy).map_err(|e| {
+                Error::Param(format!("elemento {}: un vértice no pasa al sistema EPSG:{to}: {e}", row + 1))
+            })?;
+            if Approximation::ALL.iter().any(|a| notes.contains(*a)) {
+                approximated += 1;
+            }
+            *v = [x, y];
+            out_z.push(if z.is_finite() { nz } else { f64::NAN });
+            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+    }
+    d.features = moved;
+    d.bounds = b;
+    Ok((approximated, out_z))
+}
+
 /// Escribe una capa vectorial en el sistema `to`. El archivo conserva su formato (un KML solo
 /// admite WGS 84) y sus campos, con sus tipos; el sistema de destino debe poder declararse en él.
-fn vector_file(input: &Path, output: &Path, from: u16, to: u16, policy: Policy) -> Result<String> {
+fn vector_file(input: &Path, output: &Path, from: u16, to: u16, policy: Policy, vertical: Vertical) -> Result<String> {
     let ext = output
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -513,13 +576,50 @@ fn vector_file(input: &Path, output: &Path, from: u16, to: u16, policy: Policy) 
         }
     }
     let (mut d, kind, _) = crate::vecops::read_layer(input)?;
-    let approximated = vector_data_with(&mut d, from, to, policy)?;
-    crate::vector::write_layer(output, &d, kind, Some(&prj))?;
-    let tail = if approximated > 0 {
-        format!("; {approximated} vértices con aproximaciones aceptadas")
-    } else {
-        String::new()
-    };
+    // una capa con alturas (PointZ, PolyLineZ, PolygonZ) las conserva si el destino las guarda
+    let heights = crate::vector::read_drawing(input).ok().filter(|dr| dr.has_z).and_then(|dr| {
+        let z: Vec<f64> = if kind == crate::view::GeomKind::Point {
+            dr.points.iter().map(|p| p[2]).collect()
+        } else {
+            dr.lines.iter().flat_map(|(l, _)| l.iter().map(|p| p[2])).collect()
+        };
+        let n = d.features.iter().flat_map(|f| f.parts.iter()).map(Vec::len).sum::<usize>();
+        (z.len() == n).then_some(z)
+    });
+    let ext = input.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let keeps_z = output.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp")) || crate::paths::is_gpkg(output);
+    let mut tail = String::new();
+    let approximated;
+    match heights {
+        Some(zs) if keeps_z => {
+            let (a, moved_z) = vector_data_z(&mut d, from, to, policy, vertical, &zs)?;
+            approximated = a;
+            let by_xy: std::collections::HashMap<(u64, u64), f64> = d
+                .features
+                .iter()
+                .flat_map(|f| f.parts.iter().flatten())
+                .zip(&moved_z)
+                .map(|(p, z)| ((p[0].to_bits(), p[1].to_bits()), *z))
+                .collect();
+            let height = move |x: f64, y: f64| by_xy.get(&(x.to_bits(), y.to_bits())).copied().unwrap_or(f64::NAN);
+            crate::vector::write_layer_z(output, &d, kind, Some(&prj), Some(&height))?;
+            if vertical.output.is_some() {
+                tail.push_str("; alturas pasadas a la nueva referencia vertical");
+            }
+        }
+        heights => {
+            approximated = vector_data_with(&mut d, from, to, policy)?;
+            crate::vector::write_layer(output, &d, kind, Some(&prj))?;
+            if heights.is_some() {
+                tail.push_str("; aviso: la capa tiene alturas y este formato no las guarda: se descartan (usa shapefile o GeoPackage)");
+            } else if matches!(ext.as_str(), "geojson" | "json") && crate::geojson::has_z(input) {
+                tail.push_str("; aviso: el GeoJSON trae alturas y no se leen: se descartan (pasa la capa a shapefile o GeoPackage para conservarlas)");
+            }
+        }
+    }
+    if approximated > 0 {
+        tail.push_str(&format!("; {approximated} vértices con aproximaciones aceptadas"));
+    }
     Ok(format!("{} elementos{tail}", d.features.len()))
 }
 
@@ -773,7 +873,7 @@ pub fn file_with(
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
     if is_vector_ext(&ext) {
-        let what = vector_file(input, output, from, to, policy)?;
+        let what = vector_file(input, output, from, to, policy, vertical)?;
         return Ok(format!(
             "{name}: {what}, de {} a {} → {}",
             crate::crs::name(from),

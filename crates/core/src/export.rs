@@ -89,7 +89,6 @@ pub struct AsciiJob {
     pub dtms: Vec<PathBuf>,
 }
 
-/// Lo que escribió una exportación.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Exported {
     pub points: u64,

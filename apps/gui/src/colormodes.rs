@@ -15,7 +15,6 @@ pub struct Mode {
     pub help: &'static str,
 }
 
-/// Todos los modos, en el orden en que salen en el menú.
 pub const MODES: [Mode; 14] = [
     Mode {
         by: ColorBy::Elevation,
@@ -103,7 +102,6 @@ pub const MODES: [Mode; 14] = [
     },
 ];
 
-/// El modo de `by`.
 pub fn mode(by: ColorBy) -> &'static Mode {
     MODES.iter().find(|m| m.by == by).unwrap_or(&MODES[0])
 }
@@ -126,7 +124,6 @@ pub fn title(by: ColorBy) -> &'static str {
     }
 }
 
-/// La lista de modos con su icono; devuelve el elegido.
 fn list(ui: &mut Ui, t: &Tokens, current: ColorBy) -> Option<ColorBy> {
     let mut chosen = None;
     for m in &MODES {
@@ -146,7 +143,6 @@ pub fn button(ui: &mut Ui, ctx: &egui::Context, t: &Tokens, current: ColorBy, en
     let m = mode(current);
     let mut chosen = None;
     if !enabled {
-        // sin nube no hay nada que colorear: se ve atenuado y dice por qué
         ui.add_enabled_ui(false, |ui| {
             ribbon::big_button_body(ui, t, m.icon, &format!("Color\n{} ▾", short(m.name)), false)
         })

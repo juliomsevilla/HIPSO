@@ -72,7 +72,6 @@ impl AxelssonParams {
     }
 }
 
-/// Un vértice del TIN.
 #[derive(Clone, Copy)]
 struct V {
     x: f64,
@@ -232,7 +231,6 @@ pub fn ground(pts: &[Point], p: &AxelssonParams) -> Result<Vec<bool>> {
     let xy: Vec<(f64, f64)> = pts.iter().map(|q| (q.x - x0, q.y - y0)).collect();
     let z: Vec<f64> = pts.iter().map(|q| q.z).collect();
     let extent = (x1 - x0, y1 - y0);
-    // las semillas: el punto más bajo de cada celda
     let mut lowest: HashMap<(i64, i64), usize> = HashMap::new();
     for &i in &valid {
         let key = (

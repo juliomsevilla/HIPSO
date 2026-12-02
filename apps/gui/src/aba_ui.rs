@@ -151,19 +151,16 @@ fn column_combo(ui: &mut egui::Ui, id: &str, value: &mut String, cols: &[String]
 }
 
 impl ModelTool {
-    /// El trabajo con los ajustes de la ventana.
     fn job(&self) -> AbaJob {
         let output = if self.map {
             PathBuf::from(self.out.trim())
         } else {
-            // sin un mapa el informe va junto a la tabla de parcelas
             let p = PathBuf::from(self.plots.trim());
             paths::unique_with(
                 &paths::product(&p, "modelo", "tif"),
                 hipso_core::aba::COMPANIONS,
             )
         };
-        // las métricas marcadas en la tabla son las del modelo
         let predictors: Vec<String> = match &self.screening {
             Some((_, sc)) if self.manual => sc
                 .vars
@@ -236,7 +233,6 @@ impl App {
             })
             .map(|r| (r.name.clone(), r.source()))
             .collect();
-        // un modelo que acaba de terminar: sus gráficos se abren solos
         if self.running.is_none()
             && let Some((path, response, since)) = self.mo.diag_pending.clone()
             && std::fs::metadata(&path)
@@ -249,7 +245,6 @@ impl App {
                 self.mo.diag_open = true;
             }
         } else if self.running.is_none() {
-            // no terminó bien: nada que esperar
             self.mo.diag_pending = None;
         }
         let weak = self.tokens().weak;
@@ -260,7 +255,6 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.mo;
-                // el botón se queda arriba, sea como sea el formulario de debajo
                 let missing = if t.plots.trim().is_empty() {
                     "Falta la capa de unidades de muestreo con métricas"
                 } else if t.field.trim().is_empty() {
@@ -542,7 +536,7 @@ impl App {
             let mut keep = true;
             let h = (ctx.content_rect().height() - 90.0).max(300.0);
             egui::Window::new("Diagnóstico del modelo")
-                .default_pos([(ctx.content_rect().right() - 700.0).max(330.0), 230.0])
+                .default_pos([(ctx.content_rect().right() - 700.0).max(330.0), crate::procwin::top_y(ctx) + 40.0])
                 .open(&mut keep)
                 .default_width(680.0)
                 .default_height(h.min(640.0))

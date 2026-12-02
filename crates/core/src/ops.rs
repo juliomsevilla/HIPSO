@@ -363,24 +363,14 @@ pub fn tile_regions(bounds: [f64; 4], size: f64, buffer: f64, prefix: &str) -> R
 /// Un trabajo de recorte sobre toda la extensión de las nubes: las une, las filtra, convierte entre
 /// LAS y LAZ y normaliza (`dtm`), todo con el motor de recorte.
 pub fn whole_cloud_job(inputs: Vec<PathBuf>, output: PathBuf) -> Result<ClipJob> {
-    let mut b = [
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    ];
+    // Un rectángulo que no depende de la cabecera: una cabecera con la caja mal puesta no debe
+    // dejar puntos fuera (la unión y el filtrado conservan toda la nube).
     for p in &inputs {
-        let h = Reader::open(p)?.header.bounds;
-        b = [
-            b[0].min(h[0]),
-            b[1].min(h[1]),
-            b[2].max(h[3]),
-            b[3].max(h[4]),
-        ];
+        Reader::open(p)?;
     }
     let region = Region {
         name: "todo".into(),
-        shape: Shape2::Rect([b[0] - 1.0, b[1] - 1.0, b[2] + 1.0, b[3] + 1.0]),
+        shape: Shape2::Rect([-1e12, -1e12, 1e12, 1e12]),
         attrs: vec![],
     };
     let mut job = ClipJob::new(inputs, vec![region], output);

@@ -82,7 +82,6 @@ pub struct ObiaJob {
     pub strata: Option<StrataOpts>,
 }
 
-/// Los archivos que escribe un trabajo.
 pub struct Outputs {
     /// Polígonos, cuando la salida vectorial está activada.
     pub polygons: Option<PathBuf>,
@@ -621,7 +620,6 @@ mod strata_tests {
         assert_eq!(plots, 12);
         assert!(dir.join("est_estratos.shp").exists());
         assert!(dir.join("est_estratos.tif").exists());
-        // strata need a classification
         let none = ObiaJob {
             classify: ClassifyBy::Nothing,
             ..job

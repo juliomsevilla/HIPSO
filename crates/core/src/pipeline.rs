@@ -270,7 +270,6 @@ pub fn classify_with_context(
         t.threads,
         |mut tile: Tile| {
             let TileClasses { class, ruled, .. } = classify_tile(&mut tile.points, s)?;
-            // Los registros propios de la tesela, reclasificados.
             let mut out = Vec::new();
             let mut r = Report {
                 tiles: 1,
@@ -363,7 +362,12 @@ pub fn dtm_in(
     let context = open_all(context)?;
     let epsg = readers.first().and_then(|r| r.header.epsg);
     let b = union(&readers);
-    let layout = Layout::new(b, t.size, t.buffer, cell)?;
+    // El TIN une puntos a hasta `MAX_EDGE`: con un margen menor, las teselas darían costuras.
+    let buffer = match surface {
+        Surface::Tin => t.buffer.max(tin::MAX_EDGE),
+        _ => t.buffer,
+    };
+    let layout = Layout::new(b, t.size, buffer, cell)?;
     let mut out = Grid::covering(b, cell)?;
     let fp = Footprint::new(b, cell);
     let mut tiled = Tiled::spool_with_context(&readers, &context, layout)?;
@@ -427,7 +431,6 @@ pub fn dtm_in(
             Ok((g, r))
         },
         |(g, r)| {
-            // Pega la tesela en el mosaico.
             for row in 0..g.rows {
                 for col in 0..g.cols {
                     let (x, y) = g.center(col, row);

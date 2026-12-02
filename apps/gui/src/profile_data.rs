@@ -8,7 +8,6 @@ use super::*;
 use hipso_core::edit;
 use std::sync::mpsc::TryRecvError;
 
-/// Bytes que ocupa un punto en el almacén.
 const POINT_BYTES: u64 = 24;
 
 /// Máximo de puntos que guarda el perfil en memoria: una octava parte de la memoria del equipo (al
@@ -285,14 +284,12 @@ mod tests {
         let wanted = [9_997.0, 9_997.0, 10_603.0, 10_303.0];
         // adelgazada en el tope, y la caja es una astilla de ella: se vuelve a leer
         assert_eq!(region_state(Some((huge, 56)), small, wanted), (true, true));
-        // todos los puntos conservados (stride 1): nada que ganar
         assert_eq!(region_state(Some((huge, 1)), small, wanted), (true, false));
         // una región ya del tamaño de la caja se queda, adelgazada o no
         assert_eq!(
             region_state(Some((wanted, 3)), small, wanted),
             (true, false)
         );
-        // nada en memoria, o una caja fuera de ella
         assert_eq!(region_state(None, small, wanted), (false, false));
         assert_eq!(region_state(Some((small, 1)), huge, huge), (false, false));
     }

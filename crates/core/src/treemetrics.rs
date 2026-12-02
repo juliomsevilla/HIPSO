@@ -55,7 +55,6 @@ impl Default for Params {
     }
 }
 
-/// Lo que se mide de un árbol.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreeMetrics {
     pub id: u32,
@@ -254,7 +253,6 @@ impl TreeMetricsJob {
     }
 }
 
-/// Mide todos los árboles de la nube.
 pub fn measure_cloud(job: &TreeMetricsJob) -> Result<Vec<TreeMetrics>> {
     let p = &job.params;
     if !(p.gap > 0.0) || !(p.alpha > 0.0) || !(p.crown_min >= 0.0) {

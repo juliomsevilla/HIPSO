@@ -79,7 +79,6 @@ impl Default for CrownParams {
     }
 }
 
-/// Un árbol.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tree {
     pub id: u32,

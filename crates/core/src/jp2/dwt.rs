@@ -48,7 +48,6 @@ fn synth_53(line: &mut [i32], p0: usize) {
         }
         return;
     }
-    // coordenadas pares: paso bajo
     for k in (p0..line.len()).step_by(2) {
         let (a, b) = (mirror(k as isize - 1, n), mirror(k as isize + 1, n));
         line[k] -= (line[a] + line[b] + 2) >> 2;

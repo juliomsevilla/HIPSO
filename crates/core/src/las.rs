@@ -27,7 +27,6 @@ const MAX_BUFFER: usize = 512 << 20;
 const MAX_VLRS: u32 = 1000;
 const MAX_VLR_BYTES: u64 = 1 << 20;
 
-/// What a LAS header says.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Header {
     pub version: (u8, u8),
@@ -93,7 +92,6 @@ pub struct Meta {
     pub file_size: u64,
 }
 
-/// Un registro de longitud variable del bloque de cabecera.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VlrInfo {
     pub user: String,
@@ -343,7 +341,6 @@ fn read_vlrs<R: Read + Seek>(
     Ok((out, all))
 }
 
-/// La parte descriptiva del bloque de cabecera.
 fn parse_meta(b: &[u8]) -> Meta {
     let text = |a: usize, z: usize| {
         String::from_utf8_lossy(b.get(a..z).unwrap_or(&[]))
@@ -588,7 +585,6 @@ pub fn gps_date(t: f64, global_encoding: u16, creation: (u16, u16)) -> Option<St
     Some(format!("{y:04}-{m:02}-{d:02}"))
 }
 
-/// Fija la clasificación de un registro.
 pub fn set_class(format: u8, rec: &mut [u8], class: u8) {
     if format >= 6 {
         if let Some(b) = rec.get_mut(16) {
@@ -763,7 +759,6 @@ impl ExtraField {
     }
 }
 
-/// Un archivo LAS o LAZ abierto.
 pub struct Reader {
     path: std::path::PathBuf,
     pub header: Header,
@@ -969,7 +964,6 @@ impl Reader {
         gps_date(lo, self.meta.global_encoding, creation)
     }
 
-    /// Decodifica un registro de este archivo.
     pub fn decode(&self, rec: &[u8]) -> Option<Point> {
         decode(&self.header, rec)
     }
@@ -1065,6 +1059,18 @@ impl Reader {
             .min(usize::try_from(h.count).unwrap_or(usize::MAX));
         let mut buf = vec![0u8; batch * rec_len];
         let mut left = h.count;
+        // Caja de la cabecera en enteros del archivo (con dos pasos de margen): los puntos fuera
+        // indican una cabecera mal escrita y las órdenes que usan la caja la recortarían.
+        let to_int = |v: f64, k: usize| (v - h.offset[k]) / h.scale[k];
+        let ibox: Option<[f64; 4]> = (h.scale[0] > 0.0 && h.scale[1] > 0.0).then(|| {
+            [
+                to_int(h.bounds[0], 0) - 2.0,
+                to_int(h.bounds[1], 1) - 2.0,
+                to_int(h.bounds[3], 0) + 2.0,
+                to_int(h.bounds[4], 1) + 2.0,
+            ]
+        });
+        let mut outside = 0u64;
         while left > 0 {
             crate::check_cancel()?;
             let n = (left.min(batch as u64)) as usize;
@@ -1077,10 +1083,55 @@ impl Reader {
                     bad("el archivo se acaba antes de sus últimos puntos: está incompleto o dañado")
                 })?,
             }
+            if let Some(b) = ibox {
+                for rec in bytes.chunks_exact(rec_len) {
+                    if let (Some(x), Some(y)) = (i32_at(rec, 0), i32_at(rec, 4)) {
+                        let (x, y) = (f64::from(x), f64::from(y));
+                        outside += u64::from(x < b[0] || x > b[2] || y < b[1] || y > b[3]);
+                    }
+                }
+            }
             f(bytes)?;
             left -= n as u64;
         }
+        if outside > 0 {
+            warn_outside_header(&self.path, outside, h.count);
+        }
+        if self.laz_vlr.is_none() && h.version.1 < 4 {
+            let declared = u64::from(h.point_offset) + h.count * u64::from(h.record_len);
+            if let Ok(m) = std::fs::metadata(&self.path)
+                && m.len() >= declared + u64::from(h.record_len.max(1))
+            {
+                warn_trailing(&self.path, (m.len() - declared) / u64::from(h.record_len.max(1)), h.count);
+            }
+        }
         Ok(h.count)
+    }
+}
+
+/// Avisa, una vez por archivo, de puntos fuera de la caja que declara su cabecera.
+fn warn_outside_header(path: &std::path::Path, outside: u64, total: u64) {
+    static SEEN: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let mut seen = SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !seen.iter().any(|p| p == path) {
+        seen.push(path.to_path_buf());
+        eprintln!(
+            "aviso: «{}» tiene {outside} de {total} puntos fuera de la caja de su cabecera: la cabecera está mal. Las órdenes que dimensionan por la cabecera (MDT, CHM, rejillas) dejarían esos puntos fuera; corrige el archivo con `hipso filter` antes de usarlo",
+            path.display()
+        );
+    }
+}
+
+/// Avisa, una vez por archivo, de datos de puntos que la cabecera no cuenta.
+fn warn_trailing(path: &std::path::Path, extra: u64, declared: u64) {
+    static SEEN: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let mut seen = SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !seen.iter().any(|p| p == path) {
+        seen.push(path.to_path_buf());
+        eprintln!(
+            "aviso: «{}» declara {declared} puntos pero tras ellos hay datos para unos {extra} más: la cabecera está mal y se leen solo los declarados",
+            path.display()
+        );
     }
 }
 
@@ -1396,7 +1447,6 @@ impl Writer {
         Ok(())
     }
 
-    /// Completa el archivo; cuántos puntos contiene.
     pub fn finish(mut self) -> Result<u64> {
         let mut w = match self.sink {
             Sink::Las(w) => w,
@@ -1530,7 +1580,6 @@ pub fn wkt_record(wkt: &str) -> Vec<u8> {
     rec
 }
 
-/// Un archivo temporal, borrado al soltarlo.
 struct Spool(std::path::PathBuf);
 
 impl Drop for Spool {

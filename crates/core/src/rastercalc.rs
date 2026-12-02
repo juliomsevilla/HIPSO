@@ -133,7 +133,6 @@ impl Stat {
                     quantile(d, f64::from(p) / 100.0)
                 }
             }
-            // ya resuelto arriba: las celdas con dato
             Stat::Count => n as f32,
         }
     }
@@ -175,7 +174,6 @@ enum Op {
     IsNan,
 }
 
-/// A compiled expression.
 #[derive(Clone, Debug)]
 pub struct Calc {
     prog: Vec<Op>,
@@ -183,8 +181,6 @@ pub struct Calc {
     used: Vec<bool>,
     depth: usize,
 }
-
-// ---------------------------------------------------------------------------------- lexer
 
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
@@ -285,8 +281,6 @@ fn lex(text: &str) -> std::result::Result<Lexer, ParseError> {
     toks.push((Tok::End, chars.len() + 1));
     Ok(Lexer { toks })
 }
-
-// --------------------------------------------------------------------------------- parser
 
 struct Parser<'a> {
     toks: Vec<(Tok, usize)>,
@@ -584,7 +578,6 @@ fn depth_of(prog: &[Op]) -> usize {
 }
 
 impl Calc {
-    /// Compila `text`, cuyos nombres son `vars`.
     pub fn compile(text: &str, vars: &[Var]) -> std::result::Result<Calc, ParseError> {
         let lexer = lex(text)?;
         let mut p = Parser {
@@ -752,9 +745,6 @@ fn bin(s: &mut Vec<f32>, f: impl Fn(f32, f32) -> f32) {
     }
 }
 
-// ------------------------------------------------------------------------------------ job
-
-/// Qué calcular.
 #[derive(Clone, Debug)]
 pub struct CalcJob {
     pub expr: String,

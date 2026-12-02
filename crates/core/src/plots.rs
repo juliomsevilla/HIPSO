@@ -164,7 +164,6 @@ pub fn generate(
         .collect())
 }
 
-/// Los anillos que dibujan una región.
 pub fn rings(shape: &Shape2) -> Vec<Vec<[f64; 2]>> {
     match shape {
         Shape2::Polygon(p) => p.rings.clone(),

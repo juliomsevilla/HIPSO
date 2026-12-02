@@ -16,7 +16,7 @@ Clasifica ruido, suelo y edificios, tesela a tesela en paralelo, y escribe los p
 |---|---|---|---|
 | `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ que clasificar; cada una es una hoja. **Obligatoria.** Se puede repetir. |
 | `-o`, `--output` | archivo o carpeta | ninguno | LAS de salida, o LAZ si termina en .laz; por defecto: <resultados>/<entrada>_clasif<ajustes>. |
-| `--neighbors` | número | `0` | Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la propia hoja (0: desactivado) |
+| `--neighbors` | número | `50` | Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la propia hoja (0: cada hoja por separado) |
 | `--ground` | una de las opciones | ninguno | Cómo se encuentran los puntos de suelo (classify: kraus; dtm: classes, la clase 2 que ya trae la nube) Valores: `kraus`: Filtro iterativo de Kraus y Pfeifer (por defecto); `mcc`: Multiscale Curvature Classification (Evans & Hudak 2007); `csf`: Cloth Simulation Filter (Zhang et al. 2016); `pmf`: Progressive Morphological Filter (Zhang et al. 2003); `smrf`: Simple Morphological Filter (Pingel et al. 2013); `axelsson`: Progressive TIN densification (Axelsson 2000); `classes`: Puntos ya clasificados como suelo (clase 2). |
 | `--filter-cell` | número | `5` | Kraus-Pfeifer: tamaño de celda de las superficies intermedias del filtro. |
 | `--iterations` | número | `5` | Kraus-Pfeifer: número de iteraciones del filtro. |
@@ -430,7 +430,7 @@ MDT como GeoTIFF, uno por hoja. Por defecto: la clase de suelo (2) que ya trae l
 | `--smoothing` | una de las opciones | `mean` | Suavizado del modelo: media, mediana o gaussiano. Valores: `mean`: Media de la ventana; `median`: Mediana de la ventana; `gaussian`: Suavizado gaussiano. |
 | `--mosaic` | casilla | desactivada | Une además los MDT de las hojas en un mosaico (por defecto cada hoja conserva el suyo) |
 | `--breaklines` | archivo o carpeta | ninguno | Líneas de ruptura que debe seguir el MDT (capa de líneas o polígonos): con elevaciones (PolylineZ) fijan la altura; sin ellas, toman el suelo más bajo a su lado. |
-| `--neighbors` | número | `0` | Hace el MDT de cada hoja con las hojas que estén a menos de tantos metros de ella, recortado a su propia extensión: sin costura en los bordes de las hojas (0: cada hoja por separado) |
+| `--neighbors` | número | `50` | Hace el MDT de cada hoja con las hojas que estén a menos de tantos metros de ella, recortado a su propia extensión: sin costura en los bordes de las hojas (0: cada hoja por separado) |
 | `--ground` | una de las opciones | ninguno | Cómo se encuentran los puntos de suelo (classify: kraus; dtm: classes, la clase 2 que ya trae la nube) Valores: `kraus`: Filtro iterativo de Kraus y Pfeifer (por defecto); `mcc`: Multiscale Curvature Classification (Evans & Hudak 2007); `csf`: Cloth Simulation Filter (Zhang et al. 2016); `pmf`: Progressive Morphological Filter (Zhang et al. 2003); `smrf`: Simple Morphological Filter (Pingel et al. 2013); `axelsson`: Progressive TIN densification (Axelsson 2000); `classes`: Puntos ya clasificados como suelo (clase 2). |
 | `--filter-cell` | número | `5` | Kraus-Pfeifer: tamaño de celda de las superficies intermedias del filtro. |
 | `--iterations` | número | `5` | Kraus-Pfeifer: número de iteraciones del filtro. |
@@ -520,7 +520,7 @@ Modelo digital de superficie (retornos más altos) como GeoTIFF, uno por hoja
 | `--threads` | número | `0` | Hilos (0: uno por núcleo) |
 | `--smooth` | número | `0` | Suaviza con una ventana de este tamaño en unidades del mapa (0: nada) |
 | `--smoothing` | una de las opciones | `mean` | Suavizado del modelo: media, mediana o gaussiano. Valores: `mean`: Media de la ventana; `median`: Mediana de la ventana; `gaussian`: Suavizado gaussiano. |
-| `--neighbors` | número | `0` | Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la propia hoja (0: desactivado) |
+| `--neighbors` | número | `50` | Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la propia hoja (0: cada hoja por separado) |
 
 ### hipso chm
 
@@ -542,7 +542,7 @@ Modelo de altura de copas como GeoTIFF, uno por hoja
 | `--smooth` | número | `0` | Suaviza el CHM con una ventana de este tamaño en unidades del mapa (0: nada) |
 | `--smoothing` | una de las opciones | `mean` | Suavizado del modelo: media, mediana o gaussiano. Valores: `mean`: Media de la ventana; `median`: Mediana de la ventana; `gaussian`: Suavizado gaussiano. |
 | `--mosaic` | casilla | desactivada | Une además los CHM de las hojas en un mosaico (por defecto cada hoja conserva el suyo) |
-| `--neighbors` | número | `0` | Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la propia hoja (0: desactivado) |
+| `--neighbors` | número | `50` | Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la propia hoja (0: cada hoja por separado) |
 
 ### hipso change
 
@@ -656,7 +656,8 @@ Métricas por celda de la rejilla: elevación y, opcionalmente, intensidad y est
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de celdas de salida (o .csv si se da uno); por defecto: <resultados>/<entrada>_metricas_<celda>m.gpkg. |
 | `--cell` | número | `15` | Lado de las celdas en las que se calculan las métricas (m) |
 | `--heightbreak` | número | `2` | Altura de corte para las métricas de cobertura. |
-| `--neighbors` | número | `0` | Con varias hojas, da a las celdas del borde de cada hoja los puntos de las vecinas a menos de tantos metros (al menos una celda) y escribe cada celda una sola vez. |
+| `--minht` | texto o número | ninguno | Solo cuentan los puntos por encima de esta altura (m). Usa el mismo valor que `clip --minht` al sacar las métricas de las parcelas de un modelo: si no, las de las celdas incluyen el suelo y el mapa del modelo sale mal (por defecto, todos) |
+| `--neighbors` | número | `50` | Con varias hojas, da a las celdas del borde de cada hoja los puntos de las vecinas a menos de tantos metros (al menos una celda) y escribe cada celda una sola vez (0: cada hoja por separado) |
 | `--min-points` | número | `4` | Menor número de puntos con que una celda tiene métricas; con menos queda vacía. |
 | `--memory-mb` | número | `512` | Máximo de memoria, en MiB, para las alturas de los puntos (las nubes mayores requieren más pasadas) |
 | `--intensity` | casilla | desactivada | Escribe también métricas de intensidad en <nombre de salida>_intensity (mismo formato que la salida) |
@@ -1467,7 +1468,7 @@ Puntos regulares: una cuadrícula dentro de los polígonos, un punto cada cierta
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | La capa que da dónde caen (polígonos, líneas o puntos) **Obligatoria.** |
-| `--spacing` | texto o número | ninguno | Separación entre puntos en las unidades de la capa. **Obligatoria.** |
+| `--spacing` | texto o número | ninguno | Separación entre puntos en las unidades de la capa (metros si está en grados) **Obligatoria.** |
 | `--spacing-y` | texto o número | ninguno | Separación en Y, si es otra que --spacing. |
 | `--centered` | casilla | desactivada | Desplaza medio paso: los puntos quedan en el centro de las celdas. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_regulares.<ext>. |
@@ -1492,7 +1493,7 @@ Los polígonos que forman las líneas de una capa: se parten en sus cruces, se q
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Capa de líneas. **Obligatoria.** |
-| `--tolerance` | texto o número | ninguno | Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico) |
+| `--tolerance` | texto o número | ninguno | Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son lo mismo, en metros si la capa está en grados; por defecto 1 mm. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_poligonos.gpkg. |
 
 ### hipso vertices
@@ -1601,7 +1602,7 @@ Repara la topología de una capa: ajusta los vértices cercanos de polígonos ve
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | La capa de polígonos o de líneas. **Obligatoria.** |
-| `--snap` | número | `0` | Distancia de ajuste, en las unidades de la capa: los vértices (en líneas, los extremos) más cercanos se unen y los que quedan cerca del borde de otro elemento se apoyan en él. 0 no ajusta. |
+| `--snap` | número | `0` | Distancia de ajuste, en las unidades de la capa (metros si está en grados): los vértices (en líneas, los extremos) más cercanos se unen y los que quedan cerca del borde de otro elemento se apoyan en él. 0 no ajusta. |
 | `--max-gap` | número | `0` | Superficie máxima de un hueco entre polígonos que se rellena con el vecino con el que comparte más borde. 0 no rellena huecos. |
 | `--overlaps` | una de las opciones | `larger` | A quién se queda la superficie que comparten dos polígonos. Valores: `larger`: La superficie común se queda con el polígono de mayor superficie; `smaller`: La superficie común se queda con el polígono de menor superficie; `first`: La superficie común se queda con el que está antes en la tabla; `none`: No se tocan los solapes. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_reparada.<ext>. |
@@ -1615,7 +1616,7 @@ Quita vértices de las líneas y de los contornos de una capa (Douglas y Peucker
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | La capa de líneas o de polígonos. **Obligatoria.** |
-| `--tolerance` | texto o número | ninguno | Tolerancia en las unidades de la capa: un vértice se queda si se aleja de la recta entre sus vecinos más de esta distancia. **Obligatoria.** |
+| `--tolerance` | texto o número | ninguno | Tolerancia en las unidades de la capa (metros si está en grados): un vértice se queda si se aleja de la recta entre sus vecinos más de esta distancia. **Obligatoria.** |
 | `--independent` | casilla | desactivada | Simplifica cada contorno por separado, sin cuidar que los bordes comunes sigan coincidiendo. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_simplificada.<ext>. |
 
@@ -1628,7 +1629,7 @@ Traza la paralela de cada línea a una distancia: positiva a su izquierda según
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | La capa de líneas. **Obligatoria.** |
-| `--distance` | texto o número | ninguno | Distancia en las unidades de la capa (positiva: a la izquierda; negativa: a la derecha) **Obligatoria.** |
+| `--distance` | texto o número | ninguno | Distancia en las unidades de la capa, o en metros si está en grados (positiva: a la izquierda; negativa: a la derecha) **Obligatoria.** |
 | `--miter` | número | `2` | Límite de la inglete en las esquinas exteriores, en múltiplos de la distancia; más allá se corta con un bisel. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_paralela.<ext>. |
 
@@ -1668,7 +1669,7 @@ Divide los polígonos de una capa por donde los cruzan las líneas de otra; cada
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Capa de polígonos que se divide. **Obligatoria.** |
 | `--lines` | archivo o carpeta | ninguno | Capa de líneas con las que se divide. **Obligatoria.** |
-| `--tolerance` | texto o número | ninguno | Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico) |
+| `--tolerance` | texto o número | ninguno | Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son lo mismo, en metros si la capa está en grados; por defecto 1 mm. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de polígonos; por defecto: <resultados>/<entrada>_dividida.gpkg. |
 
 ### hipso remove-holes
@@ -1753,7 +1754,7 @@ Mueve, gira y escala los elementos de una capa (todos, o los que cumplen una exp
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | La capa. **Obligatoria.** |
-| `--dx` | número | `0` | Desplazamiento en X, en las unidades de la capa. |
+| `--dx` | número | `0` | Desplazamiento en X, en las unidades de la capa (metros si está en grados) |
 | `--dy` | número | `0` | Desplazamiento en Y. |
 | `--angle` | número | `0` | Giro en grados, antihorario, alrededor del centro del conjunto. |
 | `--scale` | número | `1` | Factor de escala alrededor del centro del conjunto. |
@@ -1871,7 +1872,7 @@ Amplía (o, si es negativa, reduce) cada polígono una distancia en unidades del
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Capa que ampliar o reducir (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`) **Obligatoria.** |
-| `--distance` | texto o número | ninguno | Distancia en las unidades de la capa (metros en un sistema proyectado; grados si es geográfico) **Obligatoria.** |
+| `--distance` | texto o número | ninguno | Distancia en las unidades de la capa; en metros si la capa está en grados. Negativa, reduce. **Obligatoria.** |
 | `--make-valid` | casilla | desactivada | Repara antes los polígonos inválidos. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<entrada>_buffer.gpkg. |
 

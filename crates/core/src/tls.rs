@@ -166,8 +166,6 @@ impl TlsParams {
     }
 }
 
-// ----------------------------------------------------------------------------- utilidades pequeñas
-
 #[derive(Default)]
 struct Fx(u64);
 
@@ -273,8 +271,6 @@ pub(crate) fn covariance(
     }
     (m, c, n)
 }
-
-// ----------------------------------------------------------------------------- la nube
 
 struct Cloud {
     /// Esquina inferior de la nube: las coordenadas de abajo son relativas a ella.
@@ -423,9 +419,6 @@ fn normalize(c: &mut Cloud, p: &TlsParams) -> Result<Option<Grid>> {
         .collect();
     Ok(Some(g))
 }
-
-// ----------------------------------------------------------------------------- troncos en la
-// franja
 
 /// Un tronco hallado en la franja: un eje principal por `c`, apuntando hacia arriba.
 #[derive(Clone, Debug)]
@@ -827,8 +820,6 @@ fn find_stems(c: &Cloud, p: &TlsParams) -> Vec<Stem> {
     out
 }
 
-// ----------------------------------------------------------------------------- sections
-
 /// Vóxeles por celda horizontal, ordenados por altura, para cortar rebanadas deprisa.
 struct SliceIndex {
     cell: f32,
@@ -979,7 +970,6 @@ pub struct Section {
     pub sectors: usize,
 }
 
-/// Un círculo por tres puntos.
 fn circumcircle(a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> Option<(f64, f64, f64)> {
     let (ax, ay) = (f64::from(a[0]), f64::from(a[1]));
     let (bx, by) = (f64::from(b[0]) - ax, f64::from(b[1]) - ay);
@@ -1250,7 +1240,6 @@ fn track(c: &Cloud, idx: &SliceIndex, stem: &Stem, p: &TlsParams, step: f64) -> 
         },
     };
     let mut up: Vec<Section> = vec![mk(h_of(j0), Some(m0), (0.0, 0.0))];
-    // hacia arriba y luego hacia abajo, con las mismas reglas
     for dir in [1i64, -1i64] {
         let mut chain: Vec<Section> = vec![up[0].clone()];
         let mut fails = 0;
@@ -1379,8 +1368,6 @@ fn enforce_taper(secs: &mut [Section]) -> usize {
     dropped
 }
 
-// ----------------------------------------------------------------------------- cubing
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Log {
     pub from: f64,
@@ -1505,8 +1492,6 @@ pub fn smalian(profile: &[(f64, f64)], base: f64, log_len: f64, top_d: f64) -> C
     out
 }
 
-// ----------------------------------------------------------------------------- el resultado
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreeResult {
     pub id: u32,
@@ -1621,7 +1606,6 @@ impl SliceIndex {
     }
 }
 
-/// Mide y cubica los árboles de una nube.
 pub fn analyse(input: &Path, p: &TlsParams) -> Result<TlsResult> {
     p.check()?;
     let mut c = load(input, p)?;
@@ -1818,8 +1802,6 @@ fn build_tree(
     }
 }
 
-// ----------------------------------------------------------------------------- outputs
-
 impl TlsResult {
     fn abs(&self, t: &TreeResult) -> (f64, f64, f64) {
         (
@@ -1959,7 +1941,6 @@ pub fn write_results(
         std::fs::write(&csv, csv_text(&table))?;
         files.push(csv);
     }
-    // las trozas
     let mut logs = Table {
         columns: vec![
             ("TreeID".into(), ColKind::Num(6, 0)),
@@ -2735,7 +2716,6 @@ Troncos (clase {}): {} puntos; ramas (clase {}): {} puntos{}: {}",
     Ok(text)
 }
 
-/// Una línea sobre la ejecución.
 pub fn summary(r: &TlsResult, out: &Path) -> String {
     let vol: f64 = r.trees.iter().map(|t| t.cubing.volume).sum();
     let stools = r

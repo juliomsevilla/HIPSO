@@ -50,7 +50,6 @@ impl GapJob {
     }
 }
 
-/// Lo que se mide de un hueco.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gap {
     pub id: u32,
@@ -77,7 +76,6 @@ pub struct Gaps {
     pub low_area: f64,
 }
 
-/// Halla y mide los huecos de un CHM en memoria.
 pub fn find(g: &Grid, job: &GapJob) -> Result<Gaps> {
     if !(g.cell > 1e-3) {
         return Err(Error::Param(

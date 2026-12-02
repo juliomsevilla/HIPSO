@@ -5,7 +5,6 @@ use std::path::PathBuf;
 
 use crate::{Error, Result};
 
-/// Una carpeta temporal para una prueba, borrada al soltarla.
 struct Dir(PathBuf);
 
 impl Dir {

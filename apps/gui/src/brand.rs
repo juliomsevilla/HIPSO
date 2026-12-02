@@ -68,7 +68,6 @@ pub fn paint(ui: &mut Ui, art: Art, dark: bool, height: f32) {
     ui.image((tex.id(), tex.size_vec2() / ppp));
 }
 
-/// El icono de la ventana y de la barra de tareas.
 pub fn app_icon() -> egui::IconData {
     let decoded = (|| {
         let mut r = png::Decoder::new(std::io::Cursor::new(ICON_H))

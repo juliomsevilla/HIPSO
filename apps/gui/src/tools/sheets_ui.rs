@@ -36,7 +36,6 @@ pub struct State {
     pub crs_file: String,
     pub crs_epsg: String,
     pub crs_replace: bool,
-    // plots
     pub source: PlotSource,
     pub square: bool,
     pub radius: f64,
@@ -75,7 +74,7 @@ impl Default for State {
             dtm_smooth: 0.0,
             dtm_smoothing: Smoothing::Mean,
             mosaic_dtm: false,
-            neighbors: 0.0,
+            neighbors: 50.0,
             dtm_breaklines: String::new(),
             chm_smooth: 0.0,
             chm_smoothing: Smoothing::Mean,
@@ -582,8 +581,6 @@ impl Tools {
         );
     }
 
-    // ------------------------------------------------------------------------ plots
-
     pub fn plots_form(&mut self, ui: &mut egui::Ui, t: &Tokens, aois: &[Aoi]) {
         let weak = |s: &str| egui::RichText::new(s.to_string()).color(t.weak).size(11.0);
         ui.label(egui::RichText::new("1 · De dónde salen las unidades de muestreo").strong());
@@ -862,8 +859,6 @@ impl Tools {
             );
         });
     }
-
-    // ------------------------------------------------------------------------ jobs
 
     pub fn build_sheets(
         &mut self,

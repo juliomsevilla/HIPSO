@@ -330,7 +330,6 @@ impl PointStore {
         lines
     }
 
-    /// Coordenadas absolutas del punto `i`.
     pub fn xyz(&self, i: usize) -> [f64; 3] {
         [
             self.origin[0] + f64::from(self.x[i]),
@@ -1378,7 +1377,6 @@ impl Layer {
         }
     }
 
-    /// Profundidad como un número que ordena igual que el decimal.
     #[inline]
     fn depth_key(d: f32) -> u64 {
         let b = d.to_bits();
@@ -1709,7 +1707,6 @@ pub fn render_plan(s: &PointStore, v: &Plan, w: usize, h: usize, st: &Style) -> 
         st.thin.max(1),
         fill,
         gap_px >= SPARSE_PX,
-        // la planta no lleva relieve: es solo de la vista 3D
         0.0,
         |l, i| {
             let px = ((f64::from(s.x[i]) + s.origin[0] - v.cx) * v.scale + w as f64 / 2.0).floor();
@@ -1723,7 +1720,6 @@ pub fn render_plan(s: &PointStore, v: &Plan, w: usize, h: usize, st: &Style) -> 
             {
                 return;
             }
-            // la planta siempre dibuja los puntos redondos: la forma elegible es solo del 3D
             l.splat(px as i64, py as i64, -s.z[i], size, st.color(s, i), true);
         },
     );
@@ -2246,7 +2242,7 @@ pub fn render_profile(
     h: usize,
     st: &Style,
     extra: Option<(f64, f64)>,
-) -> (Image, f64, f64) {
+) -> (Image, f64, f64, usize) {
     use rayon::prelude::*;
     let mut img = Image::filled(w, h, st.background);
     let len = bx.length().max(1e-9);
@@ -2265,8 +2261,9 @@ pub fn render_profile(
         })
         .collect();
     if inside.is_empty() && extra.is_none() {
-        return (img, 0.0, 1.0);
+        return (img, 0.0, 1.0, 0);
     }
+    let n_inside = inside.len();
     let (zlo, zhi) = inside
         .par_iter()
         .fold(
@@ -2291,11 +2288,10 @@ pub fn render_profile(
     inside.into_par_iter().for_each(|(i, u, z, t)| {
         let px = (ox + u * k).floor() as i64;
         let py = (h as f64 - oy - (z - zlo) * k).floor() as i64;
-        // el perfil siempre dibuja los puntos redondos: la forma elegible es solo del 3D
         layer.splat(px, py, t as f32, size, st.color(s, i), true);
     });
     layer.paint_into(&mut img);
-    (img, zlo, zhi)
+    (img, zlo, zhi, n_inside)
 }
 
 /// Índice del punto más cercano a `(x, y)` en planta, a menos de `tol` unidades del mapa, el más
@@ -2852,7 +2848,7 @@ pub fn read_vector(path: &Path) -> Result<VectorData> {
         v.features.push(Feature { parts });
     }
     // la tabla de atributos, cuando la hay
-    if let Ok(mut dbf) = shapefile::dbase::Reader::from_path(path.with_extension("dbf")) {
+    if let Ok(mut dbf) = crate::dbfenc::reader(&path.with_extension("dbf")) {
         v.fields = dbf.fields().iter().map(|f| f.name().to_string()).collect();
         {
             use crate::fieldtype::FieldType;
@@ -3008,7 +3004,6 @@ pub fn paint_contours(img: &mut Image, segs: &[[f64; 5]], v: &Plan, color: [u8; 
     }
 }
 
-/// Línea de Bresenham sobre una imagen.
 pub fn draw_line(img: &mut Image, a: (f64, f64), b: (f64, f64), c: [u8; 3]) {
     let (mut x0, mut y0, x1, y1) = (
         a.0.round() as i64,
@@ -3045,7 +3040,6 @@ mod tests {
 
     #[test]
     fn axis_sections_follow_the_bends() {
-        // un eje en L: 10 m hacia +x y luego 10 m hacia +y
         let axis = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]];
         assert!((axis_length(&axis) - 20.0).abs() < 1e-9);
         let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9;
@@ -3056,12 +3050,10 @@ mod tests {
         let (bx, _) = axis_section(&axis, 15.0, 4.0, 2.0).unwrap();
         assert!(near(bx.a, [8.0, 5.0]) && near(bx.b, [12.0, 5.0]), "{bx:?}");
         assert!((bx.length() - 4.0).abs() < 1e-9 && bx.width == 2.0);
-        // avanzar es `shifted` con distancia positiva
         let (a, _) = axis_section(&axis, 3.0, 4.0, 2.0).unwrap();
         let (b, _) = axis_section(&axis, 5.0, 4.0, 2.0).unwrap();
         let moved = a.shifted(2.0);
         assert!(near(moved.a, b.a) && near(moved.b, b.b));
-        // se limita al principio y al final del eje
         assert_eq!(axis_section(&axis, -3.0, 4.0, 2.0).unwrap().1, 0.0);
         assert_eq!(axis_section(&axis, 99.0, 4.0, 2.0).unwrap().1, 20.0);
         assert!(axis_section(&axis[..1], 0.0, 4.0, 2.0).is_none());
@@ -3262,10 +3254,10 @@ mod tests {
             b: [110.0, 200.0],
             width: 2.0,
         };
-        let (_, lo, hi) = render_profile(&s, &bx, 80, 40, &Style::fit(&s), None);
+        let (_, lo, hi, _) = render_profile(&s, &bx, 80, 40, &Style::fit(&s), None);
         assert!(lo < 1.0 && hi > 5.0 && hi < 9.0, "{lo} {hi}");
         // un rango de terreno fuera de los puntos ensancha el eje vertical
-        let (_, lo, hi) = render_profile(&s, &bx, 80, 40, &Style::fit(&s), Some((-50.0, 500.0)));
+        let (_, lo, hi, _) = render_profile(&s, &bx, 80, 40, &Style::fit(&s), Some((-50.0, 500.0)));
         assert!(lo < -50.0 && hi > 500.0, "{lo} {hi}");
     }
 
@@ -3368,7 +3360,7 @@ mod tests {
             width: 2.0,
         };
         let (w, h) = (200usize, 100usize);
-        let (_, zlo, zhi) = render_profile(&s, &bx, w, h, &st, None);
+        let (_, zlo, zhi, _) = render_profile(&s, &bx, w, h, &st, None);
         // el píxel de un punto, con la transformación de `render_profile`
         let at = |u: f64, z: f64| {
             let len = bx.length();

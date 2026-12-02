@@ -25,7 +25,6 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Filtro focal" => "Media, mediana, mínimo, máximo, suma, rango, desviación, mayoría o gaussiano de cada celda sobre una ventana a su alrededor.",
         "Estadísticas ráster" => "Recuento, mínimo, máximo, media, desviación, mediana, percentiles e histograma de un ráster.",
         "Tabular áreas" => "Área de cada clase de un ráster dentro de cada zona de otro, como tabla CSV.",
-        // Preparar (LiDAR) y flujos
         "Exportar puntos" => "Saca los puntos a LAZ, LAS, texto o shapefile 3D, con filtro por clases, uno de cada n puntos y alturas sobre el suelo si se pide.",
         "Colorear con imagen" => "Da a cada punto el color del píxel de una imagen (normalmente una ortofoto) del mismo sitio.",
         "Normalizar intensidad" => "Corrige la intensidad por la distancia al escáner, para que la misma superficie tenga el mismo valor en cualquier punto de la pasada.",
@@ -41,7 +40,6 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Duplicar" => "Duplica los nodos seleccionados (Ctrl+D).",
         "Ordenar" => "Coloca los nodos en columnas según su distancia a las entradas.",
         "Encuadrar" => "Pone todos los nodos a la vista.",
-        // Análisis del terreno
         "Pendiente" => "Inclinación del terreno en grados o porcentaje.",
         "Orientación" => "Hacia dónde mira la ladera, en grados desde el norte.",
         "Sombreado" => "Iluminación del relieve con la dirección y la altura de luz que se elijan.",
@@ -85,7 +83,6 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Cuenca visual" => "Qué celdas ve un observador situado en un punto, a una altura y con un alcance dados.",
         "Cubicación de pilas" => "Mide el volumen de material de cada pila sobre el terreno.",
         "Desmonte y terraplén" => "Calcula la tierra a quitar y a añadir para llegar a una cota o a una superficie de proyecto.",
-        // Inicio
         "Abrir" => {
             "Abre nubes de puntos (LAS/LAZ), rásteres, imágenes y capas vectoriales; se añaden a lo que ya está abierto (Ctrl+O)."
         }
@@ -166,7 +163,6 @@ pub fn tip(label: &str) -> Option<&'static str> {
         }
         "Tema claro" | "Tema oscuro" => "Cambia entre el tema claro y el oscuro.",
         "Registro" => "Muestra lo que se ha hecho, los errores y el avance de los procesos largos.",
-        // Vista
         "2D" => "Solo la planta.",
         "2D + perfil" => "La planta y el perfil.",
         "3D" => "Solo la vista 3D.",
@@ -203,7 +199,6 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Curvas de nivel" => {
             "Curvas de nivel del terreno. Ocultan los puntos de la planta mientras están activas."
         }
-        // LiDAR
         "Información de los datos" => {
             "Analiza las nubes: puntos, densidad, clases, coordenadas y avisos."
         }
@@ -266,12 +261,10 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Medición de troncos" => {
             "Inventario con nubes de escáner terrestre (TLS): mide los troncos, estima su volumen y clasifica troncos y ramas."
         }
-        // Ayuda
         "Manual" => "Abre el manual de uso (F1).",
         "Atajos de teclado" => "Lista de los atajos de teclado.",
         "Acerca de" => "Versión y licencias.",
         "Buscar comando" => "Busca cualquier comando por su nombre (Ctrl+K).",
-        // Panel de edición
         "Todo" => "Selecciona todos los puntos (Ctrl+A).",
         "Invertir" => "Invierte la selección (Ctrl+I).",
         "Quitar" => "Quita la selección (Esc).",
@@ -303,7 +296,6 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Descartar todo" => "Descarta todas las ediciones y vuelve a la nube original.",
         "Deshacer" => "Deshace la última edición (Ctrl+Z).",
         "Rehacer" => "Rehace la edición deshecha (Ctrl+Y).",
-        // Pestañas de capa
         "Zoom a la capa" => "Encuadra la capa.",
         "Guardar" | "Guardar *" => "Guarda la capa en su archivo.",
         "Guardar como…" => "Guarda la capa con otro nombre.",

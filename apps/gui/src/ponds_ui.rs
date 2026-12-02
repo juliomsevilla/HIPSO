@@ -8,7 +8,6 @@ use hipso_core::ponds::{self, Method, PondJob};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Preset {
-    /// Terreno nivelado: el agua poco profunda cuenta.
     Level,
     /// Terreno rugoso (bosque, matorral): el modelo tiene hoyos que no son charcas.
     Rough,

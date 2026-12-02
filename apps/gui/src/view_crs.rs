@@ -34,7 +34,6 @@ fn megabytes(b: u64) -> String {
 }
 
 impl App {
-    /// Abre la ventana con el sistema actual escrito.
     pub fn open_view_crs(&mut self) {
         self.view_crs.open = true;
         if self.view_crs.code.is_empty()
@@ -222,7 +221,6 @@ impl App {
         }
     }
 
-    /// La ventana *Sistema del mapa*.
     pub fn view_crs_window(&mut self, ctx: &egui::Context) {
         self.cloud_swap_window(ctx);
         if !self.view_crs.open {

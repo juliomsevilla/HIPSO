@@ -33,10 +33,6 @@ use rayon::prelude::*;
 use crate::grid::Grid;
 use crate::{Error, Result};
 
-// ---------------------------------------------------------------------------------------------
-// distributions
-// ---------------------------------------------------------------------------------------------
-
 fn ln_gamma(x: f64) -> f64 {
     const COF: [f64; 6] = [
         76.180_091_729_471_46,
@@ -101,7 +97,6 @@ fn beta_cf(a: f64, b: f64, x: f64) -> f64 {
     h
 }
 
-/// La función beta incompleta regularizada `I_x(a, b)`.
 fn beta_inc(a: f64, b: f64, x: f64) -> f64 {
     if x <= 0.0 {
         return 0.0;
@@ -117,7 +112,6 @@ fn beta_inc(a: f64, b: f64, x: f64) -> f64 {
     }
 }
 
-/// Valor p bilateral de un estadístico t.
 fn t_pvalue(t: f64, df: f64) -> f64 {
     if !(df > 0.0) || !t.is_finite() {
         return f64::NAN;
@@ -166,7 +160,6 @@ fn erfc(x: f64) -> f64 {
     if x >= 0.0 { ans } else { 2.0 - ans }
 }
 
-/// La función de distribución normal estándar.
 fn norm_cdf(z: f64) -> f64 {
     0.5 * erfc(-z / std::f64::consts::SQRT_2)
 }
@@ -365,11 +358,6 @@ fn ranks(x: &[f64]) -> Vec<f64> {
     r
 }
 
-// ---------------------------------------------------------------------------------------------
-// tables
-// ---------------------------------------------------------------------------------------------
-
-/// Una tabla de celdas de texto con una fila de encabezado.
 pub struct Table {
     pub names: Vec<String>,
     rows: Vec<Vec<String>>,
@@ -540,7 +528,6 @@ impl Table {
         lookup(&self.names, name)
     }
 
-    /// El texto de una celda (vacío fuera de la tabla).
     pub fn text(&self, row: usize, col: usize) -> &str {
         self.rows
             .get(row)
@@ -625,10 +612,6 @@ fn available_of(cells: &[PathBuf]) -> Result<Option<Vec<String>>> {
 pub fn columns(path: &Path) -> Result<Vec<String>> {
     Ok(Table::read(path)?.names)
 }
-
-// ---------------------------------------------------------------------------------------------
-// least squares
-// ---------------------------------------------------------------------------------------------
 
 /// Si una columna de la tabla de parcelas puede ser un predictor por derecho propio: ni un
 /// identificador ni una posición, ni un recuento absoluto (un recuento depende del tamaño de la
@@ -874,7 +857,6 @@ impl Criterion {
     }
 }
 
-/// Una transformación de las variables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transform {
     None,
@@ -994,11 +976,6 @@ fn prune(cands: &[Vec<f64>], y: &[f64], max_corr: f64) -> (Vec<usize>, Vec<(usiz
     (kept, dropped)
 }
 
-// ---------------------------------------------------------------------------------------------
-// el modelo
-// ---------------------------------------------------------------------------------------------
-
-/// Qué ajustar.
 #[derive(Clone, Debug)]
 pub struct Spec {
     pub transform: Transform,
@@ -1035,7 +1012,6 @@ impl Default for Spec {
     }
 }
 
-/// Un coeficiente del modelo ajustado.
 #[derive(Clone, Debug)]
 pub struct Coef {
     pub name: String,
@@ -1043,11 +1019,9 @@ pub struct Coef {
     pub se: f64,
     pub t: f64,
     pub p: f64,
-    /// NaN para la ordenada en el origen.
     pub vif: f64,
 }
 
-/// El modelo ajustado, con lo necesario para predecir.
 #[derive(Clone)]
 pub struct Model {
     pub response: String,
@@ -1055,7 +1029,6 @@ pub struct Model {
     /// Nombres de las métricas, como en las tablas.
     pub vars: Vec<String>,
     pub coefs: Vec<Coef>,
-    /// Rango de cada métrica entre las parcelas.
     pub ranges: Vec<(f64, f64)>,
     nonneg: bool,
     fit: Ols,
@@ -1093,7 +1066,6 @@ impl Model {
             .all(|(a, (lo, hi))| *a >= *lo && *a <= *hi)
     }
 
-    /// La ecuación como texto.
     pub fn equation(&self) -> String {
         let mut s = format!("{} = {}", self.response_label(), fmt_g(self.coefs[0].value));
         for c in &self.coefs[1..] {
@@ -1183,7 +1155,6 @@ pub struct PlotRow {
     pub cook: f64,
 }
 
-/// El resultado de un ajuste.
 pub struct Fitted {
     pub model: Model,
     pub plots: Vec<PlotRow>,
@@ -1195,7 +1166,6 @@ pub struct Fitted {
     pub r2_adj: f64,
     pub f_p: f64,
     pub bp_p: f64,
-    /// Prueba RESET de Ramsey de la linealidad: valor p.
     pub reset_p: f64,
     /// W de Shapiro–Wilk y valor p de los residuos.
     pub resid_normal: (f64, f64),
@@ -1406,7 +1376,6 @@ pub fn screen(data: &Data, spec: &Spec) -> Screening {
     screen_prepared(data, spec, &prepare(data, spec))
 }
 
-/// Ajusta el modelo a `data` y lo juzga.
 pub fn fit(data: &Data, spec: &Spec) -> Result<Fitted> {
     let n = data.y.len();
     if n < 6 {
@@ -1488,7 +1457,6 @@ pub fn fit(data: &Data, spec: &Spec) -> Result<Fitted> {
         ));
     }
     let s2 = m.s2();
-    // coefficients
     let (a, slopes) = m.slopes();
     let se = m.std_errors();
     let df = m.df();
@@ -1535,7 +1503,6 @@ pub fn fit(data: &Data, spec: &Spec) -> Result<Fitted> {
         nonneg: data.y.iter().all(|v| *v >= 0.0),
         fit: m.clone(),
     };
-    // ajuste, residuos e influencia
     let row = |r: usize| -> Vec<f64> { chosen.iter().map(|&j| cands[j][r]).collect() };
     let fitted_t: Vec<f64> = (0..n).map(|r| m.predict(&row(r))).collect();
     let fitted: Vec<f64> = fitted_t.iter().map(|v| back(*v, s2, spec)).collect();
@@ -1614,7 +1581,6 @@ pub fn fit(data: &Data, spec: &Spec) -> Result<Fitted> {
         })
         .count() as f64
         / n as f64;
-    // pruebas de los residuos
     let nf = n as f64;
     let r2_model = if m.sst > 0.0 {
         1.0 - m.sse / m.sst
@@ -1713,7 +1679,6 @@ pub fn fit(data: &Data, spec: &Spec) -> Result<Fitted> {
     Ok(result)
 }
 
-/// El análisis previo al ajuste como texto.
 pub fn screening_text(
     sc: &Screening,
     response: &str,
@@ -1931,7 +1896,6 @@ impl Fitted {
         w
     }
 
-    /// La tabla parcela por parcela como CSV.
     pub fn plots_csv(&self) -> String {
         let n = self.plots.len() as f64;
         let mut s = String::from(
@@ -1967,7 +1931,6 @@ impl Fitted {
         s
     }
 
-    /// El informe del ajuste.
     pub fn report(&self) -> String {
         let m = &self.model;
         let n = self.plots.len();
@@ -2198,10 +2161,6 @@ impl Fitted {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// datos
-// ---------------------------------------------------------------------------------------------
-
 /// Une las métricas de las parcelas con la tabla de campo en los datos de un ajuste; el segundo
 /// valor es una nota sobre las parcelas que no coincidieron. Qué columnas de las dos tablas unir y
 /// qué métricas pueden ser candidatas.
@@ -2429,9 +2388,16 @@ pub fn join(plots: &Table, field: &Table, j: &JoinSpec) -> Result<(Data, Vec<Str
         )));
     }
     if names.is_empty() {
-        return Err(Error::Param(
-            "la tabla de muestras no tiene métricas numéricas que usar".into(),
-        ));
+        let why = if not_in_cells > 0 {
+            format!(
+                ": las {not_in_cells} métricas de las muestras no están en ninguna tabla de celdas, y sin ella no se ofrecen como candidatas (para poder hacer el mapa). Indica las tablas de celdas con --cells (métricas de las celdas con `metrics --format csv`) o las métricas con --predictors"
+            )
+        } else {
+            String::new()
+        };
+        return Err(Error::Param(format!(
+            "la tabla de muestras no tiene métricas numéricas que usar{why}"
+        )));
     }
     Ok((
         Data {
@@ -2445,11 +2411,6 @@ pub fn join(plots: &Table, field: &Table, j: &JoinSpec) -> Result<(Data, Vec<Str
     ))
 }
 
-// ---------------------------------------------------------------------------------------------
-// el mapa
-// ---------------------------------------------------------------------------------------------
-
-/// Lo que halló `predict_map`.
 #[derive(Clone, Debug, Default)]
 pub struct MapStats {
     pub cells: usize,
@@ -2705,10 +2666,6 @@ pub fn predict_map(
     Ok(st)
 }
 
-// ---------------------------------------------------------------------------------------------
-// el trabajo
-// ---------------------------------------------------------------------------------------------
-
 /// Un modelo a partir de archivos.
 #[derive(Clone, Debug)]
 pub struct AbaJob {
@@ -2790,8 +2747,6 @@ pub fn run(job: &AbaJob) -> Result<String> {
     crate::check_cancel()?;
     let mut inputs = vec![&job.plots, &job.field];
     inputs.extend(&job.cells);
-    // el informe y la tabla de las unidades se escriben siempre; el mapa y su intervalo, cuando hay
-    // celdas
     let mut written = vec![job.report_path(), job.plots_path()];
     if !job.cells.is_empty() {
         written.extend([job.output.clone(), job.interval_path()]);
@@ -2817,7 +2772,6 @@ pub fn run(job: &AbaJob) -> Result<String> {
         },
     )?;
     let mut fitted = fit(&data, &job.spec)?;
-    // las notas sobre la unión van primero
     let mut all = notes;
     all.append(&mut fitted.notes);
     fitted.notes = all;

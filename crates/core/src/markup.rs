@@ -74,7 +74,6 @@ fn parse_color(s: &str) -> [u8; 3] {
     [v(0), v(2), v(4)]
 }
 
-/// Escribe el `.prj` junto a un shapefile.
 fn write_prj(path: &Path, prj: Option<&str>) -> Result<()> {
     if let Some(text) = prj {
         std::fs::write(path.with_extension("prj"), text)?;
@@ -98,7 +97,10 @@ pub fn save_poi(path: &Path, list: &[Poi], prj: Option<&str>) -> Result<()> {
 }
 
 pub fn load_poi(path: &Path) -> Result<Vec<Poi>> {
-    let mut rd = shapefile::Reader::from_path(path).map_err(fmt_err)?;
+    let mut rd = shapefile::Reader::new(
+        shapefile::ShapeReader::from_path(path).map_err(fmt_err)?,
+        crate::dbfenc::reader(&path.with_extension("dbf")).map_err(|e| crate::Error::Format(e.to_string()))?,
+    );
     let mut out = Vec::new();
     for item in rd.iter_shapes_and_records() {
         let (shape, rec) = item.map_err(fmt_err)?;
@@ -152,7 +154,10 @@ pub fn save_aoi(path: &Path, list: &[Aoi], prj: Option<&str>) -> Result<()> {
 }
 
 pub fn load_aoi(path: &Path) -> Result<Vec<Aoi>> {
-    let mut rd = shapefile::Reader::from_path(path).map_err(fmt_err)?;
+    let mut rd = shapefile::Reader::new(
+        shapefile::ShapeReader::from_path(path).map_err(fmt_err)?,
+        crate::dbfenc::reader(&path.with_extension("dbf")).map_err(|e| crate::Error::Format(e.to_string()))?,
+    );
     let mut out = Vec::new();
     for item in rd.iter_shapes_and_records() {
         let (shape, rec) = item.map_err(fmt_err)?;

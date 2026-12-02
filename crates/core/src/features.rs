@@ -227,7 +227,6 @@ mod tests {
         }
         let w = one(&wire, 1.2);
         assert!(w.linearity > 0.95 && w.planarity < 0.1, "{w:?}");
-        // pseudo-random filled cube
         let mut ball = vec![pt(0.0, 0.0, 0.0)];
         let mut s = 12345u64;
         let mut next = || {
@@ -249,7 +248,6 @@ mod tests {
         let mut wanted = vec![false; 3];
         wanted[0] = true;
         assert_eq!(compute(&pts, &wanted, 1.0)[0], None);
-        // solo los puntos pedidos reciben características
         assert!(compute(&pts, &[false; 3], 1.0).iter().all(Option::is_none));
     }
 }

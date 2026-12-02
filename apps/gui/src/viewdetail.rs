@@ -21,7 +21,6 @@ const MIN_NODE_PX: f64 = 50.0;
 /// Ventana que lo abarca todo: el almacén base no se dibuja mientras manda el detalle por vista.
 pub const EVERYTHING: [f64; 4] = [-1e18, -1e18, 1e18, 1e18];
 
-/// El estado del detalle por vista.
 #[derive(Default)]
 pub struct ViewDetail {
     pub on: bool,

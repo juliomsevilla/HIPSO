@@ -390,7 +390,6 @@ impl App {
                                 if *bands > 1 {
                                     ui.label(egui::RichText::new(format!("{bands} bandas: {n}.1 a {n}.{bands}")).color(weak).size(11.0))
                                         .on_hover_ui(|ui| {
-                                            // se abre el archivo solo mientras se señala
                                             if let Ok(p) = hipso_core::pyramid::Pyramid::open(&t.calc_inputs[k].0) {
                                                 for b in 0..p.bands {
                                                     ui.label(format!("{n}.{}: {}", b + 1, p.band_label(b)));

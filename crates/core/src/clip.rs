@@ -11,7 +11,6 @@ use crate::metrics;
 use crate::vector::{Region, RegionIndex};
 use crate::{Error, Result};
 
-/// Qué va adónde.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClipMode {
     /// Un archivo con los puntos dentro de cualquier región.
@@ -88,7 +87,6 @@ impl ClipJob {
     }
 }
 
-/// Una salida de un recorte.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClipFile {
     pub region: String,

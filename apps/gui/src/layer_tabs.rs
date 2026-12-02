@@ -4,7 +4,7 @@
 use super::*;
 use crate::layers::VecLayer;
 use crate::rs::{GridMode, GridStyle, Stretch, render_grid};
-use crate::symbology::{RAMPS, SymKind, Symbology};
+use crate::symbology::{SymKind, Symbology};
 
 fn percent(v: &mut f32, ui: &mut egui::Ui) -> egui::Response {
     ui.add(
@@ -23,21 +23,20 @@ fn percent(v: &mut f32, ui: &mut egui::Ui) -> egui::Response {
     )
 }
 
-/// El desplegable de paletas; con `categories` ofrece además la de colores distintos.
+/// El desplegable de paletas; con `categories` ofrece además las de colores sueltos.
 fn ramp_combo(ui: &mut egui::Ui, id: &str, ramp: &mut usize, width: f32, categories: bool) -> bool {
     let mut changed = false;
     egui::ComboBox::from_id_salt(id)
         .width(width)
-        .selected_text(crate::symbology::ramp_name(*ramp))
+        .selected_text(crate::palettes::name(*ramp))
         .show_ui(ui, |ui| {
-            if categories {
-                let c = crate::symbology::CATEGORICAL;
-                changed |= ui.selectable_value(ramp, c, crate::symbology::ramp_name(c)).changed();
-            }
-            for (k, (name, _)) in RAMPS.iter().enumerate() {
-                changed |= ui.selectable_value(ramp, k, *name).changed();
+            for (k, name) in crate::palettes::listed(categories) {
+                changed |= ui.selectable_value(ramp, k, name).changed();
             }
         });
+    if ui.button("Paletas…").on_hover_text("Cambiar los colores de las paletas y crear otras").clicked() {
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("open_palettes"), *ramp));
+    }
     changed
 }
 
@@ -72,7 +71,7 @@ impl App {
                     // cada visualizador empieza con la paleta que le corresponde
                     if v.sym.kind == SymKind::Unique {
                         v.sym.ramp = crate::symbology::CATEGORICAL;
-                    } else if v.sym.ramp >= crate::symbology::CATEGORICAL {
+                    } else if crate::palettes::get(v.sym.ramp).discrete {
                         v.sym.ramp = 0;
                     }
                     if v.sym.kind != SymKind::Single && v.sym.field.is_none() {
@@ -131,10 +130,10 @@ impl App {
                     } else {
                         "Trazo"
                     });
-                    egui::color_picker::color_edit_button_srgb(ui, &mut v.color);
+                    crate::colour::button(ui, &mut v.color);
                     if v.kind == view::GeomKind::Polygon {
                         ui.label("Relleno");
-                        egui::color_picker::color_edit_button_srgb(ui, &mut v.fill);
+                        crate::colour::button(ui, &mut v.fill);
                     }
                 });
                 let coloured = matches!(v.sym.kind, SymKind::Graduated | SymKind::Unique);
@@ -152,8 +151,7 @@ impl App {
                             ui.horizontal_wrapped(|ui| {
                                 for (k, name) in v.sym.categories.iter().enumerate() {
                                     if let Some(c) = v.sym.colors.get_mut(k) {
-                                        egui::color_picker::color_edit_button_srgb(ui, c)
-                                            .on_hover_text(name.as_str());
+                                        crate::colour::button(ui, c).on_hover_text(name.as_str());
                                         ui.label(name.as_str());
                                     }
                                 }
@@ -227,7 +225,7 @@ impl App {
                                 .range(7.0..=40.0)
                                 .suffix(" pt"),
                         );
-                        egui::color_picker::color_edit_button_srgb(ui, &mut v.labels.color);
+                        crate::colour::button(ui, &mut v.labels.color);
                         ui.checkbox(&mut v.labels.halo, "Halo").on_hover_text("Con el tema oscuro el texto va blanco y sin halo");
                     });
                 });
@@ -315,7 +313,6 @@ impl App {
                     }
                 }
             });
-            // los nombres de las capas vectoriales, para elegir a cuáles se ajusta
             let vector_names: Vec<String> = self
                 .refs
                 .iter()
@@ -567,7 +564,6 @@ impl App {
             ui.label("Las capas ráster y de imagen no tienen herramientas de edición. Elige una capa vectorial, o una nube de puntos, en «Contenido».");
             return;
         }
-        // el título dice siempre qué capa se está modificando
         ui.label(egui::RichText::new(format!("Edición — {}", self.refs[k].name)).strong());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ribbon::panel_groups(ui, true);
@@ -583,7 +579,6 @@ impl App {
             ui.label("Elige una capa vectorial, ráster o de imagen en «Contenido» para ver cómo se dibuja.");
             return;
         };
-        // el título dice siempre qué capa se está estilizando
         ui.label(egui::RichText::new(format!("Simbología — {}", self.refs[k].name)).strong());
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             ribbon::panel_groups(ui, true);

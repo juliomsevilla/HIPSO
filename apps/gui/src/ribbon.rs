@@ -17,7 +17,6 @@ fn fill(t: &Tokens, r: &Response, selected: bool) -> Color32 {
     }
 }
 
-/// Un icono de 32 px sobre una etiqueta de 11,5 pt.
 pub fn big_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, selected: bool) -> Response {
     let r = big_button_body(ui, t, icon, label, selected);
     match crate::tips::tip(label) {
@@ -185,7 +184,6 @@ impl<A> Group<A> {
     }
 }
 
-/// El ancho de un texto con la tipografía de la cinta.
 fn text_width(ui: &Ui, text: &str, size: f32) -> f32 {
     ui.painter()
         .layout_no_wrap(text.to_string(), FontId::proportional(size), Color32::WHITE)
@@ -206,7 +204,6 @@ fn small_width(ui: &Ui, label: &str) -> f32 {
 }
 
 impl<A> Group<A> {
-    /// El ancho que ocupa el grupo cuando se dibuja entero.
     fn width(&self, ui: &Ui) -> f32 {
         let big: f32 = self
             .big

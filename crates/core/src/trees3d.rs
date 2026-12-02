@@ -78,7 +78,6 @@ pub struct Top {
     /// Altura de la cima sobre el suelo.
     pub h: f64,
     pub points: usize,
-    /// El punto de la cima en la lista que se segmentó.
     pub index: usize,
 }
 
@@ -107,7 +106,6 @@ pub fn segment(pts: &[[f64; 3]], p: &Params) -> (Vec<u32>, Vec<Top>) {
     }
     let cols = (((x1 - x0) / reach).floor() as usize + 1).max(1);
     let rows = (((y1 - y0) / reach).floor() as usize + 1).max(1);
-    // lista enlazada por celda de los puntos ya asignados
     let mut head = vec![u32::MAX; cols * rows];
     let mut next = vec![u32::MAX; n];
     let mut tops: Vec<Top> = Vec::new();
@@ -296,7 +294,6 @@ pub fn run(job: &Trees3dJob) -> Result<String> {
     tiled.process(
         job.tiling.threads,
         |tile: Tile| {
-            // alturas de los puntos de la tesela
             let own = &tile.own;
             let pts = &tile.points.pts;
             let ground_tin: Option<Grid> = if dtm.is_none() {

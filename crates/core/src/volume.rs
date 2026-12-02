@@ -139,7 +139,6 @@ pub fn volumes(
     Ok(out)
 }
 
-/// De dónde viene la referencia de una ejecución.
 #[derive(Clone, Debug)]
 pub enum ReferenceSource {
     Zero,

@@ -40,14 +40,12 @@ fn pick(
     });
 }
 
-/// La papelera que deja sin elegir una fila ya rellena.
 pub fn clear_button<T>(ui: &mut egui::Ui, slot: &mut Option<T>) {
     if slot.is_some() && ui.small_button("🗑").on_hover_text("Quitar").clicked() {
         *slot = None;
     }
 }
 
-/// Un ráster: su nombre, «Archivo…» y los rásteres cargados.
 pub fn raster(
     ui: &mut egui::Ui,
     label: &str,

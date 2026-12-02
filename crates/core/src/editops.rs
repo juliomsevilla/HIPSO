@@ -68,7 +68,6 @@ pub fn reshape_ring(ring: &[[f64; 2]], line: &[[f64; 2]]) -> Option<Vec<[f64; 2]
         return None;
     }
     let (a, b) = (hits[0], hits[hits.len() - 1]);
-    // el trazo entre los dos cruces
     let mut sub: Vec<[f64; 2]> = vec![a.3];
     for (k, p) in line.iter().enumerate().skip(1) {
         if (k as f64) > a.0 && (k as f64) < b.0 {
@@ -175,7 +174,6 @@ mod tests {
         assert!((area(&bite) - 116.0).abs() < 1e-9, "{}", area(&bite));
         // un trazo que no cruza el contorno no reforma nada
         assert!(reshape_ring(&sq, &[[2.0, 2.0], [8.0, 8.0]]).is_none());
-        // el anillo se mantiene cerrado
         assert_eq!(cut.first(), cut.last());
     }
 

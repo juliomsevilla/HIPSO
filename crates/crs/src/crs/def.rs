@@ -12,7 +12,6 @@ use super::{SpatialRef, epsg, wkt1, wkt2};
 use crate::{Error, Result};
 use std::sync::Arc;
 
-/// Un sistema listo para transformar coordenadas.
 #[derive(Debug, Clone)]
 pub(crate) struct Def {
     /// La proyección, `None` para un sistema geográfico.
@@ -70,7 +69,6 @@ pub(crate) struct Vertical {
 }
 
 impl Vertical {
-    /// El sistema vertical de un código EPSG.
     pub fn from_epsg(code: u32) -> Option<Self> {
         let v = epsg::vertical(code)?;
         let models = epsg::geoid_models(code)
@@ -510,7 +508,6 @@ impl Def {
         Ok(d)
     }
 
-    /// Metros por unidad lineal.
     pub fn to_meter(&self) -> f64 {
         self.to_meter
     }
@@ -662,17 +659,14 @@ impl Def {
         &self.ops
     }
 
-    /// El área de uso, cuando se conoce.
     pub fn area(&self) -> Option<[f64; 4]> {
         self.area
     }
 
-    /// El código EPSG del datum.
     pub fn datum_code(&self) -> Option<u32> {
         self.datum
     }
 
-    /// El código EPSG del sistema geográfico.
     pub fn geog(&self) -> Option<u32> {
         self.geog
     }
@@ -699,7 +693,6 @@ impl Def {
         self.dynamic
     }
 
-    /// El sistema vertical de un sistema compuesto.
     pub fn vertical(&self) -> Option<&Arc<Vertical>> {
         self.vertical.as_ref()
     }

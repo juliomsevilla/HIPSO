@@ -96,7 +96,6 @@ fn file_stem(name: &str) -> String {
 }
 
 impl App {
-    /// Abre la ventana de servicios web.
     pub fn open_web_dialog(&mut self) {
         let d = &mut self.webdlg;
         d.open = true;
@@ -123,7 +122,6 @@ impl App {
         } else {
             bm.web.push(layer.clone());
         }
-        // la lista del usuario guarda lo que se ha usado, sin repetir
         let d = &mut self.webdlg;
         d.saved = basemap::saved_services();
         if !d.saved.iter().any(|l| l.template == layer.template) {
@@ -224,7 +222,6 @@ impl App {
         });
     }
 
-    /// Toma lo que han terminado los hilos de la red.
     fn poll_web(&mut self, ctx: &egui::Context) {
         let got = self.webdlg.fetching.as_ref().and_then(|r| r.try_recv().ok());
         if let Some(reply) = got {
@@ -261,7 +258,7 @@ impl App {
                 Ok(path) => {
                     self.webdlg.status = format!("Descargado en {}", path.display());
                     self.webdlg.failed = false;
-                    self.open_path(ctx, path, false);
+                    self.open_path(ctx, path);
                 }
                 Err(e) => {
                     self.webdlg.status = e;
@@ -311,7 +308,6 @@ impl App {
         });
     }
 
-    /// Dibuja la ventana de servicios web si está abierta.
     pub fn web_dialog(&mut self, ctx: &egui::Context) {
         if !self.webdlg.open {
             return;
@@ -432,7 +428,6 @@ impl App {
                         let base = d.caps.as_ref().map(|c| c.1.clone()).unwrap_or_default();
                         match caps.kind {
                             Kind::Wms | Kind::Wmts => {
-                                // estilo, formato y, en WMTS, conjunto de teselas
                                 let mut styles = layer.styles.clone();
                                 if styles.is_empty() {
                                     styles.push(String::new());

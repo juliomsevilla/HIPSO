@@ -35,7 +35,6 @@ enum Check {
     Mixed,
 }
 
-/// Qué dibujar en una fila.
 struct RowSpec<'a> {
     depth: usize,
     /// `Some(open)`: la fila tiene hijos y muestra una flecha.
@@ -55,7 +54,6 @@ struct RowSpec<'a> {
     actions: &'a [(&'a str, &'a str)],
 }
 
-/// Lo que ocurrió en una fila.
 #[derive(Default)]
 struct RowOut {
     row: Option<Response>,
@@ -104,7 +102,6 @@ fn draw_arrow(p: &egui::Painter, r: Rect, open: bool, t: &Tokens) {
     p.add(egui::Shape::convex_polygon(pts, t.weak, Stroke::NONE));
 }
 
-/// Dibuja una fila e informa de los clics en ella.
 fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::hover());
     let mut out = RowOut::default();
@@ -147,7 +144,6 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
         );
         x += 20.0;
     }
-    // las acciones de la derecha, desde el borde hacia dentro
     let mut right = rect.right() - 4.0;
     let show_actions = hovered || s.selected;
     if show_actions {
@@ -161,7 +157,6 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
             }
             let ink = if r.hovered() { t.text } else { t.weak };
             if *glyph == "solo" {
-                // un destino: la única nube que se queda
                 ui.painter()
                     .circle_stroke(ar.center(), 5.5, Stroke::new(1.4, ink));
                 ui.painter().circle_filled(ar.center(), 2.0, ink);
@@ -212,7 +207,6 @@ fn set_flag(ui: &egui::Ui, id: egui::Id, v: bool) {
 }
 
 impl App {
-    /// La pestaña «Contenido» del panel lateral.
     pub fn contents_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.tokens();
         let filter_id = egui::Id::new("contents_filter");
@@ -220,7 +214,6 @@ impl App {
             .ctx()
             .data_mut(|d| d.get_temp::<String>(filter_id))
             .unwrap_or_default();
-        // herramientas sobre el árbol
         ui.horizontal(|ui| {
             let w = (ui.available_width() - 76.0).max(60.0);
             ui.add(
@@ -274,10 +267,8 @@ impl App {
         ui.add_space(2.0);
         let n_clouds = self.clouds.len();
         let n_layers = self.refs.len();
-        // el orden del dibujo, mostrado desde arriba
         let items: Vec<Item> = self.order_items();
         let on_top_first: Vec<Item> = items.iter().rev().copied().collect();
-        // lo que se arrastra y dónde está cada fila de nivel superior en este fotograma
         let drag_id = egui::Id::new("contents_drag");
         let mut rows: Vec<(Item, Rect, f32)> = Vec::new();
         let mut reorder: Option<Vec<Item>> = None;
@@ -290,7 +281,6 @@ impl App {
         let mut clouds_zoom = false;
         let mut clouds_remove_all = false;
         let mut clouds_step: Option<bool> = None;
-        // las filas de las nubes, en su orden de dibujo, y la nube que cambia de puesto
         let stack = self.cloud_stack();
         let mut cloud_rows: Vec<(usize, Rect)> = Vec::new();
         let mut cloud_move: Option<(usize, usize)> = None;
@@ -305,7 +295,6 @@ impl App {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                // ---- el mapa
                 let map_id = egui::Id::new("contents_map");
                 let map_open = memory_flag(ui, map_id, true);
                 let all_vis = self.show_points && self.refs.iter().all(|r| r.visible);
@@ -337,7 +326,6 @@ impl App {
                 if m.arrow || m.row.as_ref().is_some_and(|r| r.double_clicked()) {
                     set_flag(ui, map_id, !map_open);
                 }
-                // el sistema de coordenadas de la vista se cambia desde el propio «Mapa»
                 if let Some(r) = &m.row {
                     r.context_menu(|ui| {
                         if ui.button("Cambiar el sistema de coordenadas de la vista…").clicked() {
@@ -361,7 +349,6 @@ impl App {
                     return;
                 }
                 if n_layers == 0 && n_clouds == 0 && !self.img_jobs.is_empty() {
-                    // las imágenes se abren en segundo plano: se dice cuáles y desde cuándo
                     ui.add_space(6.0);
                     for j in &self.img_jobs {
                         ui.horizontal(|ui| {
@@ -452,7 +439,6 @@ impl App {
                                 RefKind::Vector(v) => (v.editing, v.dirty),
                                 _ => (false, false),
                             };
-                            // tabla (solo capas vectoriales), zoom y quitar
                             let is_splat = matches!(self.refs[k].kind, RefKind::Splat(_));
                             let actions: &[(&str, &str)] = if is_vec {
                                 &[
@@ -474,8 +460,6 @@ impl App {
                                     arrow: (!legend.is_empty()).then_some(open),
                                     check: Some(if visible { Check::On } else { Check::Off }),
                                     icon: Some((icon, tint)),
-                                    // el lápiz: en edición, y en otro color si quedan cambios sin
-                                    // guardar
                                     badge: (editing || dirty).then_some((
                                         "@pencil",
                                         if dirty { Color32::from_rgb(230, 80, 40) } else { t.weak },
@@ -493,7 +477,6 @@ impl App {
                                 set_flag(ui, lid.with("open"), !open);
                             }
                             if o.check {
-                                // en una capa de la selección, la casilla gira toda la selección
                                 if self.sel_layers.len() > 1 && self.sel_layers.contains(&k) {
                                     for j in self.sel_layers.clone() {
                                         if let Some(r) = self.refs.get_mut(j) {
@@ -519,7 +502,6 @@ impl App {
                                     sel_cloud = None;
                                     let m = ui.input(|i| i.modifiers);
                                     if m.command {
-                                        // Ctrl / Cmd: añade la capa a la selección o la quita
                                         if let Some(p) = self.sel_layer
                                             && self.sel_layers.is_empty()
                                         {
@@ -532,8 +514,6 @@ impl App {
                                             self.sel_layer = self.sel_layers.iter().next_back().copied();
                                         }
                                     } else if m.shift && self.sel_layer.is_some() {
-                                        // Mayús: todas las capas entre la última seleccionada y
-                                        // esta
                                         let shown: Vec<usize> = on_top_first
                                             .iter()
                                             .filter_map(|i| match i {
@@ -640,7 +620,6 @@ impl App {
                                 }
                                 }
                             }
-                            // la simbología, como hijos de la capa
                             if open {
                                 for (n, (text, c)) in legend.iter().take(14).enumerate() {
                                     let r = row(
@@ -951,10 +930,8 @@ impl App {
                         }
                     }
                 }
-                // ---- arrastrar una capa o las nubes: la línea donde caería y el soltado
                 let dragging: Option<(u8, usize)> =
                     ui.ctx().data_mut(|d| d.get_temp::<(u8, usize)>(drag_id));
-                // una nube se mueve entre las nubes de su grupo
                 if let Some((2, k)) = dragging {
                     let ptr = ui.input(|i| i.pointer.interact_pos());
                     if let (Some(p), Some(first), Some(last)) = (ptr, cloud_rows.first(), cloud_rows.last()) {
@@ -982,7 +959,6 @@ impl App {
                     let from = if kind == 1 { Item::Clouds } else { Item::Layer(k) };
                     let ptr = ui.input(|i| i.pointer.interact_pos());
                     if let (Some(p), false) = (ptr, rows.is_empty()) {
-                        // la posición: cuántas filas tienen su centro por encima del puntero
                         let slot = rows.iter().filter(|(_, r, _)| r.center().y < p.y).count();
                         let y = if slot < rows.len() {
                             rows[slot].1.top()
@@ -997,7 +973,6 @@ impl App {
                         if ui.input(|i| i.pointer.any_released()) {
                             let mut shown: Vec<Item> = rows.iter().map(|r| r.0).collect();
                             if shown.contains(&from) {
-                                // una capa de la selección se lleva consigo toda la selección
                                 let moving: Vec<Item> = if kind == 0
                                     && self.sel_layers.len() > 1
                                     && self.sel_layers.contains(&k)
@@ -1035,8 +1010,6 @@ impl App {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     }
                 }
-                // ---- los servicios web y, la última fila, el mapa base, bajo todo lo que se dibuja
-                // encima
                 ui.add_space(4.0);
                 self.basemap_row(ui, ctx, &t);
             });
@@ -1078,12 +1051,11 @@ impl App {
             self.style.files = 1u64 << k;
             self.show_points = true;
         }
-        if let Some(k) = cloud_zoom {
-            // la tesela: su extensión, a partir de la cabecera del archivo
-            if let Ok(r) = hipso_core::las::Reader::open(&self.clouds[k]) {
-                let b = r.header.bounds;
-                self.zoom_to_bounds([b[0], b[1], b[3], b[4]]);
-            }
+        if let Some(k) = cloud_zoom
+            && let Ok(r) = hipso_core::las::Reader::open(&self.clouds[k])
+        {
+            let b = r.header.bounds;
+            self.zoom_to_bounds([b[0], b[1], b[3], b[4]]);
         }
         if clouds_zoom {
             self.plan_fit = true;

@@ -10,7 +10,6 @@ use crate::vecops::read_layer;
 use crate::vector::write_layer_z;
 use crate::{Error, Result};
 
-/// Lo que resultó de poner altura a una capa.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrapeReport {
     pub vertices: usize,

@@ -53,7 +53,6 @@ impl App {
         } else {
             ("Mosaico de rásteres", "mosaico")
         };
-        // rásteres que ya están en el mapa
         let loaded = self.loaded_rasters();
         let mut open = true;
         let accent = self.tokens().accent;

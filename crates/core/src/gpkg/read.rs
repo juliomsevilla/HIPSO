@@ -12,7 +12,6 @@ use crate::geojson::{Feat, Layer};
 use crate::view::GeomKind;
 use crate::{Error, Result};
 
-/// Una tabla de elementos de un GeoPackage.
 #[derive(Clone, Debug)]
 pub struct LayerInfo {
     pub table: String,
@@ -25,7 +24,6 @@ pub struct LayerInfo {
     pub m: i64,
 }
 
-/// Una columna de una tabla.
 #[derive(Clone, Debug)]
 pub(super) struct Column {
     pub name: String,
@@ -106,13 +104,37 @@ pub(super) fn layers_in(con: &Connection) -> rusqlite::Result<Vec<LayerInfo>> {
 /// La capa `table`, o la primera cuando no se nombra ninguna.
 pub(super) fn info_of(con: &Connection, path: &Path, table: Option<&str>) -> Result<LayerInfo> {
     let all = layers_in(con).map_err(|e| sql_err(path, e))?;
+    let layer_names: Vec<String> = all.iter().map(|l| l.table.clone()).collect();
+    if table.is_none() && layer_names.len() > 1 {
+        eprintln!(
+            "aviso: {} tiene {} capas ({}); se usa la primera, «{}». Elige otra con archivo.gpkg:capa",
+            crate::paths::stem(path),
+            layer_names.len(),
+            layer_names.join(", "),
+            layer_names[0]
+        );
+    }
     let found = match table {
         Some(t) => all.into_iter().find(|l| l.table.eq_ignore_ascii_case(t)),
         None => all.into_iter().next(),
     };
     found.ok_or_else(|| {
         Error::Format(match table {
-            Some(t) => format!("{}: el GeoPackage no tiene la capa «{t}»", path.display()),
+            Some(t) => {
+                let plain = table_names(path).unwrap_or_default().iter().any(|n| n.eq_ignore_ascii_case(t));
+                if plain {
+                    format!(
+                        "{}: «{t}» es una tabla sin geometría, no una capa de elementos: úsala como tabla (join-table, query)",
+                        path.display()
+                    )
+                } else {
+                    format!(
+                        "{}: el GeoPackage no tiene la capa «{t}». Capas: {}",
+                        path.display(),
+                        layer_names.join(", ")
+                    )
+                }
+            }
             None => format!("{}: el GeoPackage no tiene capas de objetos", path.display()),
         })
     })

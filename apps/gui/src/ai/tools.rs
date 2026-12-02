@@ -34,7 +34,6 @@ pub struct LayerInfo {
 #[derive(Default)]
 pub struct Output {
     pub text: String,
-    /// El flujo que se acaba de crear.
     pub flow: Option<PathBuf>,
 }
 
@@ -185,8 +184,6 @@ fn page(args: &Json) -> usize {
     args.get("parte").and_then(Json::as_f64).map_or(1, |v| (v as usize).max(1))
 }
 
-// ---------- documentación ----------
-
 fn list_tools(group: &str) -> String {
     let want = docs::fold(group);
     let mut by_group: Vec<(&str, Vec<&model::Entry>)> = Vec::new();
@@ -314,8 +311,6 @@ fn read_section(id: &str, part: usize) -> String {
     }
     out
 }
-
-// ---------- datos ----------
 
 fn layers(env: &Env) -> String {
     if env.layers.is_empty() {
@@ -549,8 +544,6 @@ fn explore(path: &Path, only: &[String]) -> String {
     out
 }
 
-// ---------- flujos ----------
-
 /// El id de una opción tal como lo escribe la persona o el modelo: `--ws-a`, `ws_a`…
 fn norm_id(s: &str) -> String {
     s.trim().trim_start_matches('-').replace('-', "_").to_lowercase()
@@ -723,7 +716,6 @@ mod tests {
         let names: Vec<String> = j.as_array().unwrap_or(&[]).iter().filter_map(|t| t.get("function").map(|f| text(f, "name"))).collect();
         assert_eq!(names.len(), 9);
         assert!(names.contains(&"crear_flujo".to_string()) && names.contains(&"buscar_manual".to_string()));
-        // el prompt de las definiciones es pequeño: unos pocos miles de caracteres
         assert!(super::super::jsonw::dump(&definitions()).chars().count() < 3800);
         Ok(())
     }
@@ -742,7 +734,6 @@ mod tests {
         let o = run("que_es_hipso", &Json::Obj(vec![]), &env).text;
         assert!(o.contains("tres premisas") || o.contains("Tiene tres premisas"));
         assert!(run("nada", &Json::Obj(vec![]), &env).text.contains("No existe la herramienta"));
-        // los resultados nunca pasan del tope
         let big = run("leer_seccion", &Json::Obj(vec![("id".into(), Json::Str("m10".into()))]), &env).text;
         assert!(big.chars().count() <= CAP + 400);
     }
@@ -821,11 +812,9 @@ mod tests {
         let m = Model::from_json(&saved)?;
         assert_eq!(m.nodes.len(), 3);
         assert_eq!(m.edges.len(), 3);
-        // el MDT lo usa el CHM y no se conserva; el CHM sí
         assert!(!m.node("mdt").is_some_and(|n| n.keep));
         assert!(m.node("chm").is_some_and(|n| n.keep));
         if schema.is_some() {
-            // la ruta vacía de la nube es lo que falta, y se dice
             assert!(out.text.contains("no tiene archivo"), "{}", out.text);
         }
         let _ = std::fs::remove_dir_all(dir);

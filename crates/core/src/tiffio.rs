@@ -39,6 +39,40 @@ pub fn open(path: &Path) -> Result<Decoder<BufReader<File>>> {
         .with_limits(limits(len)))
 }
 
+/// La escala de píxel de un GeoTIFF. Un archivo con el sur arriba o girado la lleva en una matriz de
+/// transformación en lugar de en la escala: se dice qué hacer con él en vez de fallar con el nombre
+/// de una etiqueta.
+pub fn pixel_scale<R: Read + Seek>(d: &mut Decoder<R>, path: &Path) -> Result<Vec<f64>> {
+    match d.get_tag_f64_vec(Tag::ModelPixelScaleTag) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            if d.get_tag_f64_vec(Tag::ModelTransformationTag).is_ok() {
+                Err(Error::Unsupported(format!(
+                    "{}: el GeoTIFF está girado o con el sur arriba (lleva una matriz de transformación, no escala de píxel): no se lee. Reescríbelo orientado al norte con GDAL o QGIS: `gdalwarp entrada.tif salida.tif`",
+                    path.display()
+                )))
+            } else {
+                Err(Error::Format(format!("{}: GeoTIFF sin escala de píxel: {e}", path.display())))
+            }
+        }
+    }
+}
+
+/// Avisa de un ráster que no declara valor vacío y tiene celdas con -9999, el valor habitual de «sin
+/// dato»: se leen como datos y deforman estadísticas, curvas de nivel y derivadas.
+pub fn warn_undeclared_nodata(path: &Path, declared: bool, values: impl Iterator<Item = f32>) {
+    if declared {
+        return;
+    }
+    let n = values.filter(|v| *v == -9999.0).count();
+    if n > 0 {
+        eprintln!(
+            "aviso: {} no declara valor vacío y tiene {n} celdas con -9999: se leen como datos. Decláralo con `gdal_edit.py -a_nodata -9999 archivo.tif`",
+            path.display()
+        );
+    }
+}
+
 /// La esquina superior izquierda de la imagen a partir de su punto de anclaje. Con el tipo de ráster
 /// «punto» (GeoKey 1025 igual a 2) el anclaje es el centro del primer píxel.
 pub fn corner<R: Read + Seek>(

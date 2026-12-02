@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use crate::las::Reader;
 use crate::{Error, Result};
 
-/// Un archivo y el sistema que declara, si declara uno.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
     pub label: String,
@@ -35,7 +34,20 @@ impl Item {
     }
 }
 
-/// El código EPSG que declara un archivo, si declara alguno.
+/// Avisa, una vez por archivo, de una capa que no declara su sistema de coordenadas: las medidas se
+/// toman en sus unidades, que pueden ser grados, y el resultado no lleva sistema.
+pub fn warn_undeclared(path: &Path) {
+    static SEEN: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let mut seen = SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !seen.iter().any(|p| p == path) {
+        seen.push(path.to_path_buf());
+        eprintln!(
+            "aviso: «{}» no declara su sistema de coordenadas: se miden sus unidades tal cual y el resultado tampoco lo declara. Asígnalo con un archivo .prj o desde la interfaz",
+            crate::paths::stem(path)
+        );
+    }
+}
+
 pub fn epsg_of(path: &Path) -> Option<u16> {
     if let Some((file, table)) = crate::paths::gpkg_table(path) {
         return crate::gpkg::epsg_of_table(&file, &table);
@@ -378,7 +390,6 @@ fn nonce() -> u64 {
     N.fetch_add(1, Ordering::Relaxed)
 }
 
-/// `check` para archivos.
 pub fn check_paths<P: AsRef<Path>>(paths: &[P]) -> Result<Vec<String>> {
     let items: Vec<Item> = paths.iter().map(|p| Item::of(p.as_ref())).collect();
     check(&items)

@@ -18,6 +18,7 @@ mod coords;
 mod crs_ask;
 mod view_crs;
 mod editmore;
+mod heights;
 mod fieldpick;
 mod flow_ui;
 mod basemap;
@@ -26,6 +27,7 @@ mod sqlwin;
 mod brand;
 mod change_ui;
 mod classtable;
+mod colour;
 mod colormodes;
 #[cfg(test)]
 mod ui_tests;
@@ -43,6 +45,7 @@ mod manual;
 mod seltext;
 mod numfield;
 mod obia_ui;
+mod palettes;
 mod prefs;
 mod profile_data;
 mod project;
@@ -115,7 +118,6 @@ fn choose_renderer() -> eframe::Renderer {
         Ok("wgpu") => return eframe::Renderer::Wgpu,
         _ => {}
     }
-    // lo elegido en Ajustes, cuando la variable de entorno no dice nada
     match prefs::advanced().renderer.as_str() {
         "glow" => return eframe::Renderer::Glow,
         "wgpu" => return eframe::Renderer::Wgpu,
@@ -196,7 +198,6 @@ Si es de gráficos, prueba                      a definir la variable de entorno
     }));
     let first = choose_renderer();
     match run(first) {
-        // el elegido no arrancó: el otro
         Err(_) => run(match first {
             eframe::Renderer::Glow => eframe::Renderer::Wgpu,
             eframe::Renderer::Wgpu => eframe::Renderer::Glow,
@@ -390,7 +391,6 @@ struct CloudLoad {
     notes: Vec<String>,
 }
 
-/// Un ráster preparado para la vista 3D.
 struct Surf3 {
     key: u64,
     grid: Grid,
@@ -438,7 +438,6 @@ struct Running {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Action {
-    /// Muestra u oculta el panel del asistente de IA.
     ToggleAssistant,
     Open,
     CloseAll,
@@ -515,13 +514,9 @@ enum Action {
     Ponds,
     /// Abre la herramienta de volúmenes de acopios.
     Piles,
-    /// Abre la simulación de inundación.
     Flood,
-    /// Abre las líneas de cresta y de drenaje.
     Lines,
-    /// Abre la ruta de menor coste.
     Route,
-    /// Abre el desmonte y terraplén.
     CutFill,
     Obia,
     Align,
@@ -576,11 +571,13 @@ impl Gate {
 struct Added {
     /// Lo añadido, en orden de llegada.
     names: Vec<String>,
-    /// Si todo lo añadido son nubes de puntos.
     clouds: bool,
     detail: String,
     actions: Vec<(&'static str, Action)>,
     since: Instant,
+    /// Último momento en que el ratón estuvo sobre el aviso o se añadió algo: a los 15 s sin ello
+    /// el aviso se retira solo.
+    touched: Instant,
 }
 
 
@@ -609,12 +606,10 @@ struct App {
     /// Un campo por el que colorear la siguiente capa vectorial, una vez (para capturas de
     /// pantalla).
     auto_categorize: Option<String>,
-    /// El registro queda cerrado (para capturas de pantalla).
     hide_log: bool,
     /// Un mensaje que se queda en pantalla hasta que el usuario lo cierra.
     notice: Option<String>,
     added: Option<Added>,
-    /// La ventana para cambiar el nombre de una capa o una nube.
     renaming: Option<rename::Rename>,
     /// El título de la ventana que se envió por última vez: solo se manda cuando cambia.
     window_title: String,
@@ -661,6 +656,8 @@ struct App {
     pending_nav: Option<Nav>,
     tex_plan: Option<(egui::TextureHandle, u64)>,
     tex_prof: Option<(egui::TextureHandle, u64, f64, f64)>,
+    /// Puntos dentro de la caja del perfil dibujado (no los de toda la nube cargada).
+    prof_count: usize,
     /// El perfil lee los puntos de su región de los archivos, con toda la densidad.
     prof_full: bool,
     prof_grid: bool,
@@ -701,9 +698,7 @@ struct App {
     edit_confirm: Option<(usize, Nav)>,
     /// La cinta estaba en la pestaña de edición vectorial la última vez que se dibujó.
     new_layer: Option<layers::NewLayerDlg>,
-    /// Un GeoPackage con varias tablas: cuál de ellas abrir.
     gpkg_pick: Option<(PathBuf, Vec<(String, bool)>)>,
-    /// La ventana de las tablas de un GeoPackage.
     gpkg_manage: Option<gpkg_ui::Manage>,
     /// Escenas de Gaussian Splatting que se están leyendo, cada una en su hilo.
     splat_loading: Vec<layers::SplatJob>,
@@ -771,6 +766,8 @@ struct App {
     palette: Option<String>,
     show_classes: bool,
     ctable: classtable::ClassTable,
+    palette_editor: Option<palettes::Editor>,
+    palettes_seen: usize,
     rt: rstools::RasterTools,
     tt: Vec<terrain::TerrainTool>,
     pt: ponds_ui::PondTool,
@@ -829,11 +826,9 @@ struct App {
     detail_id: u64,
     /// La vista «Archivo» está abierta sobre el área de trabajo.
     backstage: bool,
-    /// Lo que muestra la vista «Inicio» a su derecha.
     backstage_page: backstage::Page,
     /// El estado de la página «Ajustes».
     settings: backstage::Settings,
-    /// El constructor de flujos.
     flow: flow_ui::Flow,
     /// La ventana genérica de las herramientas de la línea de comandos.
     cli: cli_tool_ui::CliTool,
@@ -907,6 +902,7 @@ impl Default for App {
             pending_nav: None,
             tex_plan: None,
             tex_prof: None,
+            prof_count: 0,
             prof_full: true,
             prof_grid: true,
             prof_data: None,
@@ -978,6 +974,8 @@ impl Default for App {
             palette: None,
             show_classes: false,
             ctable: classtable::ClassTable::load(),
+            palette_editor: None,
+            palettes_seen: 0,
             rt: rstools::RasterTools::default(),
             tt: hipso_core::terrain::Product::ALL
                 .iter()
@@ -1030,7 +1028,6 @@ impl Default for App {
     }
 }
 
-/// Lo que señala el cursor en una vista.
 #[derive(Clone, Copy, PartialEq)]
 enum Hover {
     /// Un punto del mundo (x, y, z), cuando la vista lo determina (el perfil).
@@ -1135,7 +1132,6 @@ fn fold(s: &str) -> String {
 }
 
 impl App {
-    /// Oscuro o claro: la interfaz y el fondo de las vistas.
     fn set_theme(&mut self, ctx: &egui::Context, dark: bool) {
         self.dark = dark;
         theme::apply(ctx, &self.tokens());
@@ -1273,7 +1269,6 @@ impl App {
                         self.orbit.pitch = pitch.to_radians();
                     }
                 }
-                // pruebas de la vista 3D: relieve, tope de tamaño del punto y distancia de la cámara
                 "--edl" => self.style.edl = 0.4,
                 "--max-dot" => {
                     if let Some(v) = it.next().and_then(|v| v.parse().ok()) {
@@ -1293,7 +1288,6 @@ impl App {
                 "--files" => {
                     self.forced_files = it.next().and_then(|v| v.parse().ok());
                 }
-                // la vista 3D sigue a la planta (la casilla «Enlazar con la planta»)
                 "--follow-plan" => self.follow_plan = true,
                 "--exag" => {
                     if let Some(v) = it.next().and_then(|v| v.parse().ok()) {
@@ -1328,7 +1322,6 @@ impl App {
                     }
                 }
                 "--rs" => self.rs.open = true,
-                // la ventana de tablas de un GeoPackage
                 "--gpkg-tables" => {
                     if let Some(p) = it.next() {
                         self.manage_gpkg(PathBuf::from(p));
@@ -1356,7 +1349,6 @@ impl App {
                 "--table" => self.table_layer = Some(0),
                 "--ndvi" => self.rs.compute_at_start = true,
                 "--newlayer" => self.new_layer = Some(layers::NewLayerDlg::default()),
-                // abre la ventana de servicios web (para capturas y pruebas)
                 "--servicios-web" => self.open_web_dialog(),
                 "--tin" => self.tin_on = true,
                 "--basemap" => {
@@ -1442,7 +1434,6 @@ impl App {
                     _ => continue,
                 }),
                 "--obia" => {
-                    // el CHM que segmentar: se ejecuta de inmediato
                     self.ot.open = true;
                     self.ot.chm = it.next().map(PathBuf::from);
                     self.ot.autorun = true;
@@ -1454,7 +1445,6 @@ impl App {
                     }
                 }
                 "--model" => {
-                    // tabla de parcelas, tabla de campo y variable, separadas por comas
                     let v = it.next().unwrap_or_default();
                     let v: Vec<&str> = v.split(',').collect();
                     if let [plots, field, response] = v[..] {
@@ -1514,7 +1504,6 @@ impl App {
                 "--side-info" => self.side = Side::Info,
                 "--side-edit" => self.side = Side::Edit,
                 "--side-sym" => self.side = Side::Symbology,
-                // los ráster se dibujan sobre las nubes de puntos en la planta
                 "--rasters-over" => self.rasters_over = true,
                 "--raster-style" => {
                     let v = it.next().unwrap_or_default();
@@ -1539,7 +1528,7 @@ impl App {
         };
         prefs::opened(&files);
         for f in files {
-            self.open_path(ctx, f, true);
+            self.open_path(ctx, f);
         }
         if std::mem::take(&mut self.select_all_pending)
             && let Some(v) = self.active_vec_mut()
@@ -1568,7 +1557,7 @@ impl App {
         }
     }
 
-    fn open_path(&mut self, ctx: &egui::Context, p: PathBuf, replace: bool) {
+    fn open_path(&mut self, ctx: &egui::Context, p: PathBuf) {
         let ext = p
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -1586,7 +1575,6 @@ impl App {
                 if self.running.is_some() {
                     self.log("Hay otro proceso en marcha: espera a que termine para abrir el E57.");
                 } else {
-                    // un E57 se convierte a LAZ (en la carpeta de resultados) y se abre ese archivo
                     let out =
                         hipso_core::paths::unique(&hipso_core::paths::product(&p, "e57", "laz"));
                     let (src, dst) = (p.clone(), out.clone());
@@ -1612,7 +1600,6 @@ impl App {
                 if self.running.is_some() {
                     self.log("Hay otro proceso en marcha: espera a que termine para abrir el PLY.");
                 } else {
-                    // un PLY se convierte a LAZ (en la carpeta de resultados) y se abre ese archivo
                     let out =
                         hipso_core::paths::unique(&hipso_core::paths::product(&p, "ply", "laz"));
                     let (src, dst) = (p.clone(), out.clone());
@@ -1633,9 +1620,6 @@ impl App {
                 }
             }
             _ if is_cloud(&p) => {
-                if replace && self.loading.is_none() && !self.clouds.contains(&p) {
-                    // el primer archivo de un lote sustituye a lo que estaba abierto
-                }
                 if !self.clouds.contains(&p) {
                     self.clouds.push(p);
                 }
@@ -1825,7 +1809,6 @@ impl App {
     /// y los geoprocesos, cada herramienta con su propia ventana.
     fn vector_groups(&self) -> Vec<ribbon::Group<Action>> {
         use ribbon::{Group, Item};
-        // los botones de las herramientas de la ventana genérica que se piden por su índice
         let cli_items = |list: &[usize]| -> Vec<Item<Action>> {
             list.iter()
                 .map(|&k| Item {
@@ -1836,7 +1819,6 @@ impl App {
                 })
                 .collect()
         };
-        // un botón de una herramienta de la ventana genérica o de una operación entre capas
         let tool = |k: usize| cli_items(&[k]).remove(0);
         let op = |o: vector_ui::Op| {
             let k = vector_ui::Op::ALL.iter().position(|x| *x == o).unwrap_or(0);
@@ -1876,20 +1858,16 @@ impl App {
                     ribbon::Menu {
                         icon: "@smooth",
                         label: "Modificar\nla forma",
-                        // suavizar, paralela, quitar huecos, dividir polígonos con líneas, recortar
-                        // y poner altura (índices 30, 13, 29, 27, 4 y 33)
                         items: cli_items(&[30, 13, 29, 27, 4, 33]),
                     },
                     ribbon::Menu {
                         icon: "@bounding",
                         label: "Medir y\nenvolver",
-                        // métricas de forma, envolvente mínima y casco cóncavo (21, 24 y 36)
                         items: cli_items(&[21, 24, 36]),
                     },
                     ribbon::Menu {
                         icon: "@grid",
                         label: "Crear\nelementos",
-                        // malla, tabla a puntos, puntos aleatorios y regulares (22, 23, 31 y 32)
                         items: cli_items(&[22, 23, 31, 32]),
                     },
                 ],
@@ -1903,7 +1881,6 @@ impl App {
                 menus: vec![ribbon::Menu {
                     icon: "@vertices",
                     label: "A puntos y\npolígonos",
-                    // vértices a puntos, celdas a puntos y celdas a polígonos (28, 34 y 35)
                     items: cli_items(&[28, 34, 35]),
                 }],
                 columns: vec![],
@@ -1919,9 +1896,7 @@ impl App {
                         action: Action::LayerTable,
                     },
                     tool_big(1),
-                    // una ventana con tres pestañas: SQL, estadísticas por grupos y tabla dinámica
                     sql(sqlwin::Tab::Sql, "@sql", "Consultas", 0),
-                    // quitar o renombrar campos (índice 14)
                     tool_big(14),
                     // las relaciones de uno a muchos sirven en las expresiones de la tabla
                     sql(sqlwin::Tab::Links, "@links", "Relaciones", 3),
@@ -2139,7 +2114,6 @@ impl App {
                             on: self.ln.open,
                             action: Action::Lines,
                         });
-                        // la curva hipsométrica (índice 20 de la ventana genérica)
                         items.push(Item {
                             icon: cli_tool_ui::TOOLS[20].1,
                             label: cli_tool_ui::TOOLS[20].3,
@@ -2217,7 +2191,7 @@ impl App {
                 }
                 clouds = true;
             } else {
-                self.open_path(ctx, f, false);
+                self.open_path(ctx, f);
             }
         }
         if clouds {
@@ -2402,7 +2376,6 @@ impl App {
                     }
                     self.clouds = files;
                     self.detail_src.clear();
-                    // el perfil leído era de las nubes anteriores
                     self.prof_data = None;
                     self.prof_job = None;
                     self.prof_failed = None;
@@ -2583,7 +2556,6 @@ impl App {
         const MAX_CLOUDS: usize = 8;
         // sobre un mapa vacío sí se encuadra lo que llega
         self.hold_view = self.store.is_some() || !self.refs.is_empty();
-        // lo que anunciara una carga anterior ya no vale
         self.added = None;
         let ext = |p: &Path| {
             p.extension()
@@ -2610,9 +2582,8 @@ impl App {
         }
         let (clouds, layers): (Vec<PathBuf>, Vec<PathBuf>) =
             list.into_iter().partition(|f| is_cloud(f));
-        // lo último que se carga queda encima: el primer resultado va el último
         for f in layers.into_iter().rev() {
-            self.open_path(ctx, f, false);
+            self.open_path(ctx, f);
         }
         if clouds.is_empty() {
             return;
@@ -3566,8 +3537,6 @@ impl App {
         v
     }
 
-    // ----------------------------------------------------------------------------- chrome
-
     /// Dónde actúa Deshacer ahora: el constructor de flujos si está a la vista, la capa vectorial
     /// activa mientras se edita, o la nube editada; si no, la capa vectorial activa.
     fn undo_state(&self) -> (bool, bool) {
@@ -3882,7 +3851,6 @@ impl App {
                             1 => {
                                 ribbon::fold_group(ui, &t, "Visualización", "@intensity", 4, |ui| {
                                     ribbon::compact(ui);
-                                    // las ventanas que se muestran: planta, perfil y 3D
                                     let layouts = [
                                         ("@lay2d", "2D", Layout::Plan),
                                         ("@lay2dprof", "2D + perfil", Layout::PlanProfile),
@@ -4387,7 +4355,6 @@ ui.menu_button("⚙", |ui| {
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens();
-        // el sistema del mapa: el del trabajo (lo demás se lleva a él)
         let shown = !self.clouds.is_empty() || self.work_crs.is_some();
         let system = shown.then(|| match self.project_crs() {
             Some(code) => hipso_core::crs::name(code),
@@ -4450,7 +4417,6 @@ ui.menu_button("⚙", |ui| {
                     if let Some(hint) = self.vec_tool_hint() {
                         tool.on_hover_text(hint);
                     }
-                    // lo seleccionado, siempre a la vista: puntos de la nube o elementos de la capa activa
                     let picked = self.active_vec().map_or(0, |v| v.selected.len());
                     let note = if self.ed.sel_count > 0 {
                         Some(format!("Selección: {} {}", self.ed.sel_count, if self.ed.sel_count == 1 { "punto" } else { "puntos" }))
@@ -4599,8 +4565,6 @@ ui.menu_button("⚙", |ui| {
         );
     }
 
-    // ----------------------------------------------------------------------------- views
-
     fn views(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         self.update_shadows();
         self.ensure_hag(ctx);
@@ -4611,7 +4575,6 @@ ui.menu_button("⚙", |ui| {
                 let whole = ui.available_rect_before_wrap();
                 // la tabla de atributos acoplada ocupa la franja de abajo; las vistas, el resto
                 let table_h = self.table_height(whole.height());
-                // los gráficos van encima de la tabla, si hay las dos
                 let charts_h = self.charts_height(whole.height() - table_h);
                 let full = Rect::from_min_max(whole.min, Pos2::new(whole.max.x, whole.max.y - table_h - charts_h));
                 self.views_rect = Some(full);
@@ -4800,7 +4763,6 @@ ui.menu_button("⚙", |ui| {
                 h,
             ));
         }
-        // wheel zoom
         if resp.hovered() {
             let sc = ui.input(|i| i.smooth_scroll_delta.y);
             if sc.abs() > 0.5
@@ -4830,7 +4792,6 @@ ui.menu_button("⚙", |ui| {
         if resp.middle_clicked() {
             self.zoom_back();
         }
-        // tools
         let to_map = |s: &Self, p: Pos2| {
             s.plan.to_map(
                 f64::from(p.x - rect.left()),
@@ -5006,7 +4967,6 @@ ui.menu_button("⚙", |ui| {
                 self.vector_tool(&resp, rect, w, h)
             }
         }
-        // dibuja los puntos (adelgazados mientras la vista se mueve)
         let interactive = Instant::now() < self.moving_until;
         let (lo, hi) = (
             self.plan.to_map(0.0, h as f64, w, h),
@@ -5068,7 +5028,6 @@ ui.menu_button("⚙", |ui| {
         if interactive {
             ctx.request_repaint_after(Duration::from_millis(170));
         }
-        // pintar: imágenes y rejillas, TIN, puntos, vectores, marcas
         let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
         self.update_images(ctx, w, h);
         // las capas bajo las nubes de puntos, luego las nubes y luego las capas encima
@@ -5269,7 +5228,6 @@ ui.menu_button("⚙", |ui| {
         if editing::is_select(self.nav) {
             self.paint_plan_select(&painter, rect, w, h, &resp);
         }
-        // scale bar
         let bar_m = {
             let target = 120.0 / self.plan.scale;
             let p10 = 10f64.powf(target.log10().floor());
@@ -5554,7 +5512,9 @@ ui.menu_button("⚙", |ui| {
                 store.hag.len(),
             ));
             if self.tex_prof.as_ref().is_none_or(|t| t.1 != key) {
-                let (img, lo, hi) = view::render_profile(&store, &bx, w, h, &self.style, extra);
+                let (img, lo, hi, n_inside) =
+                    view::render_profile(&store, &bx, w, h, &self.style, extra);
+                self.prof_count = n_inside;
                 match &mut self.tex_prof {
                     Some((tex, k, l, hh)) => {
                         tex.set(
@@ -5586,7 +5546,7 @@ ui.menu_button("⚙", |ui| {
                     "Z {lo:.1} – {hi:.1} m · longitud {:.1} m · ancho {:.1} m · {} puntos{}{}",
                     bx.length(),
                     bx.width,
-                    store.len(),
+                    self.prof_count,
                     if store.stride > 1 {
                         format!(" (1 de cada {})", store.stride)
                     } else {
@@ -5614,8 +5574,6 @@ ui.menu_button("⚙", |ui| {
                 }
             }
             if let Some((_, _, lo, hi)) = &self.tex_prof {
-                // la misma transformación que `render_profile`, de píxeles de la imagen al
-                // rectángulo de pantalla
                 let (lo, hi, len) = (*lo, *hi, bx.length().max(1e-9));
                 let k = (w as f64 / len).min(h as f64 / (hi - lo));
                 let (ox, oy) = (
@@ -5727,8 +5685,6 @@ ui.menu_button("⚙", |ui| {
                         if resp.clicked_by(egui::PointerButton::Primary)
                             && let Some(pos) = resp.interact_pointer_pos()
                         {
-                            // corte perpendicular: la caja nueva cruza la actual por el punto del
-                            // clic, con el mismo largo y ancho
                             let u = ((f64::from(pos.x - rect.min.x) * sx - ox) / k).clamp(0.0, len);
                             let c = at_u(u);
                             let (hx, hy) = (-dy * len / 2.0, dx * len / 2.0);
@@ -6118,7 +6074,6 @@ ui.menu_button("⚙", |ui| {
                         f64::from(pos.x - rect.min.x) / sx,
                         f64::from(pos.y - rect.min.y) / sy,
                     );
-                    // primero los puntos de detalle (si los hay), luego los de la vista general
                     let mut dst = st.clone();
                     dst.hole = None;
                     let hit = over
@@ -6143,7 +6098,6 @@ ui.menu_button("⚙", |ui| {
                     painter.circle_stroke(c, 7.0, Stroke::new(2.0, Color32::WHITE));
                 }
             }
-            // flecha del norte: un doble clic en ella pone el norte arriba
             let c = compass_centre(rect);
             let (s, co) = self.orbit.yaw.sin_cos();
             let tip = c + Vec2::new(-(s as f32), -(co as f32)) * 18.0;
@@ -6175,8 +6129,6 @@ ui.menu_button("⚙", |ui| {
         }
         self.frame_title(ui, rect, "3D");
     }
-
-    // ----------------------------------------------------------------------------- dialogs
 
     /// Lo que ofrece el buscador de comandos: la lista fija y todos los botones de la cinta (con su
     /// pestaña y su grupo, y su ayuda como palabras de búsqueda), sin repetir acciones.
@@ -6218,9 +6170,10 @@ ui.menu_button("⚙", |ui| {
                 }
                 a.clouds &= cloud;
                 a.since = Instant::now();
+                a.touched = Instant::now();
             }
             _ => {
-                self.added = Some(Added { names: vec![name], clouds: cloud, detail, actions, since: Instant::now() });
+                self.added = Some(Added { names: vec![name], clouds: cloud, detail, actions, since: Instant::now(), touched: Instant::now() });
             }
         }
     }
@@ -6252,7 +6205,7 @@ ui.menu_button("⚙", |ui| {
             egui::Color32::from_rgb(218, 242, 240)
         };
         let (mut close, mut run) = (false, None);
-        egui::Panel::top("added_banner")
+        let panel = egui::Panel::top("added_banner")
             .exact_size(36.0)
             .frame(
                 egui::Frame::new()
@@ -6280,6 +6233,19 @@ ui.menu_button("⚙", |ui| {
                     });
                 });
             });
+        // el aviso se va solo a los 15 s si no se usa ni el ratón está encima
+        const LIFETIME: Duration = Duration::from_secs(15);
+        if let Some(a) = self.added.as_mut() {
+            if panel.response.hovered() || ui.rect_contains_pointer(panel.response.rect) {
+                a.touched = Instant::now();
+            }
+            let left = LIFETIME.saturating_sub(a.touched.elapsed());
+            if left.is_zero() {
+                close = true;
+            } else {
+                ui.ctx().request_repaint_after(left.min(Duration::from_millis(500)));
+            }
+        }
         if close || run.is_some() {
             self.added = None;
         }
@@ -6395,9 +6361,8 @@ ui.menu_button("⚙", |ui| {
                                 if ui.checkbox(&mut on, "").changed() {
                                     self.style.classes.toggle(c);
                                 }
-                                let mut col = color32(self.style.class_colors[usize::from(c)]);
-                                if ui.color_edit_button_srgba(&mut col).changed() {
-                                    let k = [col.r(), col.g(), col.b()];
+                                let mut k = self.style.class_colors[usize::from(c)];
+                                if crate::colour::button(ui, &mut k).changed() {
                                     self.style.class_colors[usize::from(c)] = k;
                                     if let Some(e) = self.ctable.custom.get_mut(&c) {
                                         e.1 = k;
@@ -6653,7 +6618,6 @@ impl eframe::App for App {
         {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
-        // archivos soltados sobre la ventana
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw
                 .dropped_files
@@ -6676,6 +6640,9 @@ impl eframe::App for App {
             self.crs_banner(ui);
             self.added_banner(ui);
         }
+        // lo que queda libre bajo la cinta y los avisos: de ahí cuelgan las ventanas de proceso
+        let free_top = ui.available_rect_before_wrap().top();
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("free_top"), free_top));
         if self.backstage {
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
                 self.backstage = false;
@@ -6728,7 +6695,6 @@ impl eframe::App for App {
             .filter(|r| matches!(r.kind, RefKind::Vector(_)))
             .map(|r| (r.name.clone(), r.source()))
             .collect();
-        // las capas del mapa que ofrecen las filas de archivo de todas las ventanas de proceso
         procwin::set_loaded(
             self.loaded_rasters(),
             self.loaded_vectors(),
@@ -6790,6 +6756,11 @@ impl eframe::App for App {
         self.vecmore_windows(&ctx);
         self.gpkg_window(&ctx);
         self.gpkg_manage_window(&ctx);
+        if let Some(k) = ctx.data_mut(|d| d.remove_temp::<usize>(egui::Id::new("open_palettes"))) {
+            self.palette_editor = Some(palettes::Editor::new(k));
+        }
+        self.palettes_window(&ctx);
+        self.apply_palette_changes(&ctx);
         self.splat_window(&ctx);
         self.web_dialog(&ctx);
         self.sql_window(&ctx);
@@ -6839,7 +6810,6 @@ fn progress_text(started: Instant) -> Option<String> {
     Some(format!("{:.0} % · quedan ~ {when}", f * 100.0))
 }
 
-/// Extensiones de todo lo que abre el diálogo de Capas.
 fn layer_extensions() -> Vec<&'static str> {
     let mut v = hipso_core::raster::EXTENSIONS.to_vec();
     v.extend(["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "tsv", "xlsx"]);

@@ -104,18 +104,19 @@ fn range(
     p: [f64; 3],
     t: f64,
     angle: f32,
+    use_angle: bool,
 ) -> Option<f64> {
     let r = if let Some(tr) = track {
         let s = tr.at(t)?;
         ((s[0] - p[0]).powi(2) + (s[1] - p[1]).powi(2) + (s[2] - p[2]).powi(2)).sqrt()
     } else {
         let h = altitude? - p[2];
-        h / f64::from(angle).to_radians().cos().max(0.2)
+        let a = f64::from(angle);
+        h / if use_angle { a.to_radians().cos().max(0.2) } else { 1.0 }
     };
     (r.is_finite() && r > 0.5).then_some(r)
 }
 
-/// Normaliza la intensidad de cada nube del trabajo.
 pub fn run(job: &IntensityJob) -> Result<String> {
     if !(job.exponent > 0.0 && job.exponent <= 6.0) {
         return Err(Error::Param(
@@ -157,6 +158,31 @@ pub fn run(job: &IntensityJob) -> Result<String> {
             )));
         }
         let rec_len = usize::from(r.header.record_len);
+        // Un barrido aéreo no pasa de unos ±60°: si más del 1 % de los puntos lo supera, el campo
+        // guarda otra cosa (hay nubes de dron así) y se mide en vertical, no con ese ángulo.
+        let use_angle = if altitude.is_some() {
+            let (mut total, mut wild) = (0u64, 0u64);
+            r.scan_raw(|bytes| {
+                for rec in bytes.chunks_exact(rec_len) {
+                    if let Some(p) = r.decode(rec) {
+                        total += 1;
+                        wild += u64::from(f64::from(p.scan_angle).abs() > 60.0);
+                    }
+                }
+                Ok(())
+            })?;
+            let ok = wild * 100 <= total;
+            if !ok {
+                lines.push(format!(
+                    "AVISO: {}: el {:.0} % de los ángulos de escaneo pasa de 60°, no son un ángulo de escaneo: la distancia se mide en vertical, sin él",
+                    input.display(),
+                    100.0 * wild as f64 / total.max(1) as f64
+                ));
+            }
+            ok
+        } else {
+            true
+        };
         let point_range = |rec: &[u8]| -> Option<f64> {
             let p = r.decode(rec)?;
             let t = if track.is_some() {
@@ -164,7 +190,14 @@ pub fn run(job: &IntensityJob) -> Result<String> {
             } else {
                 0.0
             };
-            range(track.as_ref(), altitude, [p.x, p.y, p.z], t, p.scan_angle)
+            range(
+                track.as_ref(),
+                altitude,
+                [p.x, p.y, p.z],
+                t,
+                p.scan_angle,
+                use_angle,
+            )
         };
         // pasada 1: la distancia media, salvo que se dé una referencia
         let reference = match job.reference {
@@ -251,12 +284,12 @@ mod tests {
         assert_eq!(t.at(15.0), Some([50.0, 0.0, 1000.0]));
         assert_eq!(t.at(30.0), None);
         // justo debajo a 1000 m, y a 600 m al lado
-        let d0 = range(Some(&t), None, [50.0, 0.0, 0.0], 15.0, 0.0);
+        let d0 = range(Some(&t), None, [50.0, 0.0, 0.0], 15.0, 0.0, true);
         assert_eq!(d0, Some(1000.0));
-        let d1 = range(Some(&t), None, [50.0, 600.0, 200.0], 15.0, 0.0).unwrap_or(0.0);
+        let d1 = range(Some(&t), None, [50.0, 600.0, 200.0], 15.0, 0.0, true).unwrap_or(0.0);
         assert!((d1 - 1000.0).abs() < 1e-9, "{d1}");
         // sin trayectoria: la altitud y el ángulo
-        let d2 = range(None, Some(1100.0), [0.0, 0.0, 100.0], 0.0, 60.0).unwrap_or(0.0);
+        let d2 = range(None, Some(1100.0), [0.0, 0.0, 100.0], 0.0, 60.0, true).unwrap_or(0.0);
         assert!((d2 - 2000.0).abs() < 1e-6, "{d2}");
         std::fs::remove_dir_all(&dir)?;
         Ok(())
@@ -288,7 +321,6 @@ mod tests {
         run(&job)?;
         let mut got = Vec::new();
         Reader::open(&out)?.scan(|p| got.push(p.intensity))?;
-        // 1000 m away keeps 1000; 500 m away: 1000 · 0.5² = 250
         assert_eq!(got, vec![1000, 250]);
         std::fs::remove_dir_all(&dir)?;
         Ok(())

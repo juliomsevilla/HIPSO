@@ -122,7 +122,6 @@ pub fn set_policy_overrides(allow_ballpark: Option<bool>, only_best: Option<bool
     }
 }
 
-/// Las aproximaciones por las que pasó un punto.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Approximations(u8);
 

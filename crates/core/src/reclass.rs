@@ -22,7 +22,6 @@ pub enum Cond {
     Le(f64),
     Gt(f64),
     Ge(f64),
-    /// Las celdas vacías.
     NoData,
 }
 

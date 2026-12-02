@@ -266,7 +266,6 @@ fn copc_colour_and_intensity_round_trip() -> Result<()> {
     let copc = d.join("res").join("nube.copc.laz");
     let info = run(&["info", &copc.display().to_string()])?;
     assert!(info.contains("Puntos: 90000"), "{info}");
-    // una imagen RGB a partir del MDT apilado tres veces, y luego el color de los puntos
     run(&["--results-dir", &res, "dtm", "--cell", "1", &cloud])?;
     let dtm = files(&d.join("res"))?
         .into_iter()
@@ -307,7 +306,6 @@ fn copc_colour_and_intensity_round_trip() -> Result<()> {
 #[test]
 fn a_model_names_its_metrics_by_short_or_long_name_and_never_overwrites() -> Result<()> {
     let d = Dir::new("model")?;
-    // doce parcelas con dos métricas y un volumen de campo que sigue a la primera
     let mut plots = String::from("Muestra,Elev P90,Elev mean\n");
     let mut field = String::from("Muestra,VOL\n");
     for k in 1..=12 {
@@ -337,7 +335,6 @@ fn a_model_names_its_metrics_by_short_or_long_name_and_never_overwrites() -> Res
     let made = files(&d.join("res"))?;
     let reports = made.iter().filter(|n| n.ends_with("_modelo.txt")).count();
     assert_eq!(reports, 2, "{made:?}");
-    // una métrica que no está dice cuáles sí
     let out = bin()
         .args([
             "model",
@@ -439,20 +436,17 @@ fn an_option_of_a_method_shows_only_when_its_method_is_chosen() -> Result<()> {
     for hidden in ["mcc_spacing", "csf_rigidness", "pmf_window", "smrf_cell", "axelsson_angle", "sor_k", "wire_min_height", "pole_radius", "building_offset", "overlap_cell", "elm_cell"] {
         assert!(!none.contains(&hidden.to_string()), "{hidden} sale sin pedirlo");
     }
-    // con MCC: sus parámetros, y ya no los de Kraus-Pfeifer
     let mut mcc = BTreeMap::new();
     mcc.insert("ground".to_string(), vec!["mcc".to_string()]);
     let s = shown(&mcc);
     assert!(s.contains(&"mcc_spacing".to_string()) && s.contains(&"mcc_threshold".to_string()));
     assert!(!s.contains(&"filter_cell".to_string()) && !s.contains(&"csf_rigidness".to_string()));
-    // las casillas abren sus opciones y el método de ruido, las suyas
     let mut more = BTreeMap::new();
     more.insert("wires".to_string(), vec!["true".to_string()]);
     more.insert("noise".to_string(), vec!["sor".to_string()]);
     let s = shown(&more);
     assert!(s.contains(&"wire_min_height".to_string()) && s.contains(&"sor_k".to_string()));
     assert!(!s.contains(&"elm_cell".to_string()) && !s.contains(&"pole_radius".to_string()));
-    // el CHM: las opciones de la pila sin picos solo con ese método, y el suavizado solo con ventana
     let chm = schema.tool("chm").ok_or("sin chm")?;
     let mut a = BTreeMap::new();
     assert!(!chm.shown(chm.arg("max_edge").ok_or("sin max_edge")?, &a));
@@ -475,13 +469,11 @@ fn fields_drops_and_renames_by_the_names_the_layer_has_and_refuses_a_contradicti
     run(&["fields", &d.s("a.geojson"), "--drop", "especie", "--rename", "id=codigo", "-o", &out])?;
     let text = std::fs::read_to_string(&out)?;
     assert!(text.contains("\"codigo\"") && text.contains("\"altura\"") && !text.contains("especie"), "{text}");
-    // quitar y renombrar el mismo campo: se rechaza, con el nombre del campo
     let bad = bin()
         .args(["fields", &d.s("a.geojson"), "--drop", "especie", "--rename", "especie=tipo", "-o", &d.s("c.geojson")])
         .output()?;
     assert!(!bad.status.success());
     assert!(String::from_utf8_lossy(&bad.stderr).contains("«especie» se quita y se renombra a la vez"));
-    // un campo que no existe se dice
     let no = bin().args(["fields", &d.s("a.geojson"), "--drop", "nada", "-o", &d.s("e.geojson")]).output()?;
     assert!(String::from_utf8_lossy(&no.stderr).contains("no tiene el campo «nada»"));
     Ok(())
@@ -523,7 +515,6 @@ fn results_are_geopackages_and_a_table_can_be_added_without_touching_the_rest() 
     )?;
     let out = d.s("junto.gpkg");
     run(&["grid", &boxed, "--cell", "50", "-o", &out])?;
-    // sin pedirlo no se añade ni se pisa
     assert!(run(&["centroids", &boxed, "-o", &out]).is_err());
     // con --append, la tabla toma el nombre del archivo, que aquí ya es el de la malla
     assert!(run(&["centroids", &boxed, "-o", &out, "--append"]).is_err());
@@ -531,18 +522,61 @@ fn results_are_geopackages_and_a_table_can_be_added_without_touching_the_rest() 
     run(&["centroids", &boxed, "-o", &table])?;
     assert!(run(&["centroids", &boxed, "-o", &table]).is_err());
     run(&["centroids", &boxed, "-o", &table, "--force"])?;
-    // una tabla nueva en el archivo del que se lee, pero nunca sobre la que se lee
     let wide = format!("{out}:ancha");
     let cells = format!("{out}:junto");
     run(&["buffer", &cells, "--distance", "1", "-o", &wide])?;
     assert!(run(&["buffer", &wide, "--distance", "1", "-o", &wide, "--force"]).is_err());
-    // por defecto, GeoPackage; con --shapefile, shapefile
     run(&["--results-dir", &d.s("res"), "centroids", &cells])?;
     run(&["--results-dir", &d.s("res"), "--shapefile", "centroids", &cells])?;
-    // un GeoJSON sigue dando un GeoJSON, también en una carpeta que aún no existe
     run(&["--results-dir", &d.s("otra"), "centroids", &boxed])?;
     assert!(files(&d.join("otra"))?.iter().any(|n| n.ends_with(".geojson")));
     let made = files(&d.join("res"))?;
     assert!(made.iter().any(|n| n.ends_with(".gpkg")) && made.iter().any(|n| n.ends_with(".shp")), "{made:?}");
+    Ok(())
+}
+
+#[test]
+fn lengths_on_a_layer_in_degrees_are_metres() -> Result<()> {
+    let d = Dir::new("grados")?;
+    // un cuadrado de 0,01° en Galicia: unos 822 m de ancho por 1111 m de alto
+    std::fs::write(
+        d.join("zona.geojson"),
+        r#"{"type":"FeatureCollection","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::4326"}},"features":[{"type":"Feature","properties":{"id":1},"geometry":{"type":"Polygon","coordinates":[[[-8.0,42.0],[-7.99,42.0],[-7.99,42.01],[-8.0,42.01],[-8.0,42.0]]]}}]}"#,
+    )?;
+    let zone = d.s("zona.geojson");
+    let first_number = |file: &str, column: &str| -> Result<f64> {
+        let out = d.s("consulta.csv");
+        run(&["--force", "query", &format!("SELECT {column} FROM t"), "--layer", &format!("t={file}"), "-o", &out])?;
+        Ok(std::fs::read_to_string(&out)?.lines().nth(1).ok_or("sin filas")?.trim_matches('"').parse()?)
+    };
+    let area = first_number(&zone, "$area")?;
+    assert!((area - 920_000.0).abs() < 15_000.0, "{area} m²");
+
+    let grid = d.s("malla.geojson");
+    let said = run(&["grid", &zone, "--cell", "500", "-o", &grid])?;
+    // 2 columnas y 3 filas de 500 m, y alguna más por el giro del huso respecto a los meridianos
+    assert!(said.contains("en metros"), "{said}");
+    let cells = first_number(&grid, "count(*)")?;
+    assert!((6.0..=12.0).contains(&cells), "{cells} celdas");
+    let x = first_number(&grid, "max(\"X\")")?;
+    assert!((-8.01..-7.98).contains(&x), "centro en {x}");
+
+    let wide = d.s("buffer.geojson");
+    run(&["buffer", &zone, "--distance", "100", "-o", &wide])?;
+    let grown = first_number(&wide, "$area")?;
+    let expected = area + 100.0 * first_number(&zone, "$perimeter")? + std::f64::consts::PI * 10_000.0;
+    assert!((grown - expected).abs() < 0.005 * expected, "{grown} frente a {expected}");
+
+    let points = d.s("puntos.geojson");
+    run(&["regular-points", &zone, "--spacing", "100", "-o", &points])?;
+    let n = first_number(&points, "count(*)")?;
+    assert!((60.0..=110.0).contains(&n), "{n} puntos cada 100 m");
+
+    for (tool, flag, value) in [("simplify", "--tolerance", "5"), ("fix-topology", "--snap", "1")] {
+        let out = d.s(&format!("{tool}.geojson"));
+        run(&[tool, &zone, flag, value, "-o", &out])?;
+        let kept = first_number(&out, "$area")?;
+        assert!((kept - area).abs() < 0.001 * area, "{tool}: {kept}");
+    }
     Ok(())
 }

@@ -51,7 +51,6 @@ pub struct AlignTool {
     pub open: bool,
     pub reference: Option<(PathBuf, Cells)>,
     pub inputs: Vec<(PathBuf, Cells)>,
-    /// 0 automático, luego [`Resample::ALL`].
     pub resample: usize,
     pub nodata: String,
 }

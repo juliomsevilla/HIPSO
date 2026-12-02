@@ -191,9 +191,7 @@ impl Pyramid {
         }
         let mut d = open_decoder(path)?;
         let (w, h) = d.dimensions().map_err(tiff_err)?;
-        let scale = d
-            .get_tag_f64_vec(Tag::ModelPixelScaleTag)
-            .map_err(tiff_err)?;
+        let scale = crate::tiffio::pixel_scale(&mut d, path)?;
         let tie = d.get_tag_f64_vec(Tag::ModelTiepointTag).map_err(tiff_err)?;
         let (Some(&sx), Some(&tx), Some(&ty)) = (scale.first(), tie.get(3), tie.get(4)) else {
             return Err(Error::Format(format!(
@@ -379,6 +377,22 @@ impl Pyramid {
     /// de la imagen devuelta es `step` veces la del nivel). Cada tesela se adelgaza en cuanto se
     /// decodifica, de modo que la memoria sigue a la salida, no al archivo.
     pub fn read_step(&self, level: usize, win: [f64; 4], step: usize) -> Result<Image> {
+        let img = self.read_step_blocks(level, win, step)?;
+        if self.nodata.is_none() && self.mem.is_none() && self.jp2.is_none() && self.bits >= 16 {
+            // una sola vez por archivo: las lecturas por bloques lo repetirían cientos de veces
+            static SEEN: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+            if img.bands.first().is_some_and(|b| b.contains(&-9999.0)) {
+                let mut seen = SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                if !seen.contains(&self.path) {
+                    seen.push(self.path.clone());
+                    crate::tiffio::warn_undeclared_nodata(&self.path, false, img.bands[0].iter().copied());
+                }
+            }
+        }
+        Ok(img)
+    }
+
+    fn read_step_blocks(&self, level: usize, win: [f64; 4], step: usize) -> Result<Image> {
         let step = step.max(1);
         let level = level.min(self.levels.len() - 1);
         let lv = self.levels[level];

@@ -13,7 +13,6 @@ use crate::grid::Grid;
 use crate::vector::Region;
 use crate::{Error, Result};
 
-/// Los estadísticos de una región.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Zone {
     pub name: String,

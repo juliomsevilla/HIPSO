@@ -76,7 +76,6 @@ pub fn cells_to_layer(g: &Grid, polygons: bool, filter: CellFilter) -> Result<Ve
     Ok(d)
 }
 
-/// El valor de una celda como texto, sin los ceros que sobran.
 fn f32_text(v: f32) -> String {
     format!("{v}")
 }

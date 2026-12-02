@@ -121,7 +121,6 @@ fn classify(before: f32, after: f32, min_change: f32, cover: f32) -> Option<u16>
     })
 }
 
-/// El resumen de un rodal.
 struct StandRow {
     name: String,
     cells: u64,
@@ -180,7 +179,6 @@ fn stand_rows(
         .collect()
 }
 
-/// Un árbol de una fecha.
 struct Tip {
     x: f64,
     y: f64,
@@ -273,7 +271,6 @@ pub fn change(j: &ChangeJob) -> Result<String> {
     }
     let n = a.data.len();
     let (min_change, cover) = (j.min_change as f32, j.cover_height as f32);
-    // la diferencia y lo que hizo cada celda
     let diff: Vec<f32> = a
         .data
         .iter()
@@ -365,7 +362,6 @@ pub fn change(j: &ChangeJob) -> Result<String> {
         out.classes.display()
     ));
     check_cancel()?;
-    // manchas de dosel perdido
     if out.patches.is_some() || out.patches_table.is_some() {
         let mut stack = LayerStack::new(lat, epsg);
         stack.push("clase", class.iter().map(|&c| f32::from(c)).collect())?;
@@ -411,7 +407,6 @@ pub fn change(j: &ChangeJob) -> Result<String> {
             lines.push("  no hay manchas de pérdida de cubierta de ese tamaño".to_string());
         }
     }
-    // stands
     if let (Some((file, field)), Some(path)) = (&j.regions, &out.stands) {
         let regions = read_regions(
             file,
@@ -450,7 +445,6 @@ pub fn change(j: &ChangeJob) -> Result<String> {
             path.display()
         ));
     }
-    // árboles
     if let (Some(tc), Some(path)) = (&j.trees, &out.trees) {
         let (tb, ta) = (tips(&a, tc), tips(&b, tc));
         let pairs = match_trees(&tb, &ta, tc.max_dist);

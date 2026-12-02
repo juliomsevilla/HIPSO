@@ -48,14 +48,12 @@ impl ClassSet {
         self.0[(class >> 6) as usize] ^= 1 << (class & 63);
     }
 
-    /// La única clase `c`.
     pub fn only(c: u8) -> Self {
         let mut s = Self::none();
         s.set(c, true);
         s
     }
 
-    /// Las clases que están en `self` y en `other`.
     pub fn intersection(&self, other: &Self) -> Self {
         let mut w = self.0;
         for (a, b) in w.iter_mut().zip(other.0) {
@@ -64,7 +62,6 @@ impl ClassSet {
         Self(w)
     }
 
-    /// Toda clase salvo las de `self`.
     pub fn inverted(&self) -> Self {
         Self(self.0.map(|w| !w))
     }
@@ -76,7 +73,6 @@ impl Default for ClassSet {
     }
 }
 
-/// El nombre ASPRS de un código de clase (LAS 1.4 R15).
 pub fn name(class: u8) -> &'static str {
     match class {
         0 => "Creado, nunca clasificado",

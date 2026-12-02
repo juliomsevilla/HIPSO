@@ -80,7 +80,6 @@ pub fn url(template: &str, z: u8, x: u32, y: u32) -> String {
 mod tests {
     use super::*;
 
-    /// Metros de Web Mercator de una longitud y una latitud.
     fn merc(lon: f64, lat: f64) -> (f64, f64) {
         let x = lon.to_radians() * 6_378_137.0;
         let y = (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0)

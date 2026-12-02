@@ -36,7 +36,6 @@ fn vs_main(@builtin(vertex_index) corner_id: u32, @builtin(instance_index) inst:
         o.color = vec4<f32>(0.0);
         return o;
     }
-    // vértices del cuadrilátero como banda de dos triángulos
     var q = vec2<f32>(-1.0, -1.0);
     if (corner_id & 1u) == 1u { q.x = 1.0; }
     if (corner_id & 2u) == 2u { q.y = 1.0; }

@@ -122,9 +122,7 @@ pub(crate) fn is_esri_code(code: u32) -> bool {
 pub struct SpatialRef {
     /// El código EPSG, cuando el sistema lo tiene (o se identificó como que lo tiene).
     pub epsg: Option<u32>,
-    /// La definición WKT.
     pub wkt: Option<String>,
-    /// La definición como cadena PROJ.
     pub proj4: Option<String>,
     /// El código de la autoridad ESRI de PROJ (`ESRI:54009`), cuando el sistema lo tiene (o se
     /// identificó como que lo tiene) en lugar de un código EPSG.
@@ -425,7 +423,6 @@ impl SpatialRef {
         self.proj4.as_deref().and_then(proj_to_wkt)
     }
 
-    /// El nombre del sistema, como `WGS 84 / UTM zone 33N`.
     pub fn name(&self) -> Option<String> {
         // Primero el nombre del registro: un WKT guardado puede llevar el nombre de otro proveedor
         // (`.prj` de ESRI).
@@ -483,7 +480,6 @@ impl SpatialRef {
             .unwrap_or(1.0)
     }
 
-    /// Si es un sistema geográfico (longitud/latitud).
     pub fn is_geographic(&self) -> bool {
         match Def::new(self) {
             Ok(d) => d.is_geographic(),
@@ -511,7 +507,6 @@ impl SpatialRef {
         }
     }
 
-    /// Convierte al sistema del motor de proyecciones.
     pub(crate) fn to_wbp(&self) -> Result<wbp::Crs> {
         if let Some(code) = self.epsg
             && let Ok(c) = wbp::Crs::from_epsg(code)
@@ -950,7 +945,6 @@ fn looks_like_wkt(s: &str) -> bool {
     )
 }
 
-/// El nombre en el nodo más externo de una definición WKT.
 fn wkt_name(wkt: &str) -> Option<String> {
     let start = wkt.find('"')? + 1;
     let end = start + wkt[start..].find('"')?;
@@ -963,7 +957,6 @@ fn wkt_name(wkt: &str) -> Option<String> {
     Some(name.to_string())
 }
 
-/// Opciones de un [`Transformer`].
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TransformOptions {
     /// La época de coordenadas de las coordenadas de origen, como año decimal (`2010.5`), para un
@@ -1299,7 +1292,6 @@ impl Transformer {
         out
     }
 
-    /// Transforma un punto.
     pub fn transform(&self, x: f64, y: f64) -> Result<(f64, f64)> {
         if self.identity {
             return Ok((x, y));

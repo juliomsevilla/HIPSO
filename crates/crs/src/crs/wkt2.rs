@@ -634,7 +634,6 @@ fn axis(directions: &[String]) -> Option<String> {
     (e != 'e' || n != 'n').then(|| format!("{e}{n}u"))
 }
 
-/// El primer nodo hijo de un nodo.
 fn first_node(n: &Node) -> Option<&Node> {
     n.args
         .iter()

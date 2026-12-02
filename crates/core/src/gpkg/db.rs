@@ -33,7 +33,6 @@ pub(super) fn sql_err(path: &Path, e: rusqlite::Error) -> Error {
 /// Si un guardado quedó cortado, junto al archivo hay un diario que hay que deshacer antes de leer,
 /// y eso pide escribir: entonces se abre para escritura, lo justo para que SQLite lo recupere.
 pub(super) fn open_read(path: &Path) -> Result<Connection> {
-    // un archivo que no existe debe decirlo así, no como un error de SQLite
     std::fs::metadata(path)?;
     let probe = |flags: OpenFlags| -> rusqlite::Result<Connection> {
         let con = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;

@@ -4,7 +4,6 @@
 use super::*;
 use hipso_core::gpkg::{self, LayerInfo};
 
-/// Lo que la ventana recuerda entre fotogramas.
 pub struct Manage {
     pub path: PathBuf,
     /// Las capas del archivo, leídas al abrir la ventana y tras cada cambio.
@@ -25,7 +24,6 @@ impl Manage {
     }
 }
 
-/// Lo que se pide desde la ventana.
 enum Ask {
     Open(String),
     Rename(String, String),
@@ -178,7 +176,6 @@ impl App {
                 Err(e) => m.error = e.to_string(),
             },
         }
-        // tras una capa nueva o un cambio, la lista se vuelve a leer
         m.read();
     }
 }

@@ -6,7 +6,6 @@
 use super::*;
 use hipso_core::{editops, topology};
 
-/// Parámetros de la ventana de transformar la selección.
 pub struct TransformDlg {
     /// Desplazamiento en las unidades de la capa.
     pub dx: f64,
@@ -23,7 +22,6 @@ impl Default for TransformDlg {
     }
 }
 
-/// Estado de la ventana de comprobación de topología.
 pub struct TopoDlg {
     /// Superficie mínima de un solape o un hueco (en polígonos) o distancia de unión de extremos
     /// (en líneas).
@@ -59,17 +57,27 @@ impl Default for TopoDlg {
 impl App {
     /// Mueve, gira y escala los elementos seleccionados de la capa activa.
     pub fn transform_selected(&mut self, d: &TransformDlg) {
+        let metric = self.active_vec().map(|v| v.data.bounds).and_then(|b| self.view_metric(b));
         let Some(v) = self.active_vec_mut() else { return };
         let idx: Vec<usize> = v.selected.iter().copied().filter(|i| *i < v.data.features.len()).collect();
         if idx.is_empty() {
             return;
         }
         // el centro de toda la selección, no el de cada elemento, para que conserven su disposición
-        let all: Vec<Vec<[f64; 2]>> = idx.iter().flat_map(|&i| v.data.features[i].parts.clone()).collect();
+        // en un mapa en grados el desplazamiento son metros y el giro no deforma
+        let measured = |parts: &[Vec<[f64; 2]>]| metric.as_ref().map_or_else(|| parts.to_vec(), |m| m.parts(parts).into_owned());
+        let all: Vec<Vec<[f64; 2]>> = idx.iter().flat_map(|&i| measured(&v.data.features[i].parts)).collect();
         let Some(pivot) = editops::center_of(&all) else { return };
         v.push_undo();
         for &i in &idx {
-            editops::transform(&mut v.data.features[i].parts, pivot, d.dx, d.dy, d.angle, d.scale);
+            let mut parts = measured(&v.data.features[i].parts);
+            editops::transform(&mut parts, pivot, d.dx, d.dy, d.angle, d.scale);
+            if let Some(m) = &metric {
+                for p in parts.iter_mut().flatten() {
+                    *p = m.unpoint(*p);
+                }
+            }
+            v.data.features[i].parts = parts;
         }
         v.rebuild();
         v.dirty = true;
@@ -141,14 +149,27 @@ impl App {
         let kind = v.kind;
         match editops::paste(&mut v.data, kind, &src, sk, &rows) {
             Ok(added) => {
+                // un valor que no encaja en el tipo del campo de destino queda vacío: se cuenta
+                let mut rejected = 0usize;
+                for (r, row) in added.iter().zip(&rows) {
+                    for (c, name) in v.data.fields.iter().enumerate() {
+                        let from = src.fields.iter().position(|g| g.eq_ignore_ascii_case(name));
+                        let had = from.and_then(|m| src.text.get(*row).and_then(|t| t.get(m))).is_some_and(|t| !t.is_empty());
+                        if had && v.data.text.get(*r).and_then(|t| t.get(c)).is_some_and(String::is_empty) {
+                            rejected += 1;
+                        }
+                    }
+                }
                 v.rebuild();
                 v.selected = added.iter().copied().collect();
                 v.dirty = true;
                 v.reclassify();
                 self.log(format!("{} elemento(s) pegados.", added.len()));
+                if rejected > 0 {
+                    self.log(format!("{rejected} valor(es) no encajan en el tipo del campo de destino y han quedado vacíos."));
+                }
             }
             Err(e) => {
-                // no se cambió nada: se retira el punto de deshacer
                 v.undo.pop();
                 self.log(format!("No se pega: {e}."));
             }
@@ -170,7 +191,6 @@ impl App {
         self.sel_layer = Some(k);
     }
 
-    /// La ventana de mover, girar y escalar.
     pub fn transform_window(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.vm.transform.take() else { return };
         let (mut open, mut go) = (true, false);
@@ -179,7 +199,7 @@ impl App {
             .collapsible(false)
             .default_width(320.0)
             .show(ctx, |ui| {
-                ui.label("Se mueve, gira y escala la selección entera alrededor de su centro; las distancias van en las unidades de la capa.");
+                ui.label("Se mueve, gira y escala la selección entera alrededor de su centro; las distancias van en las unidades de la capa (metros si el mapa está en grados).");
                 egui::Grid::new("transform_grid").num_columns(2).show(ui, |ui| {
                     ui.label("Desplazamiento en X");
                     ui.add(egui::DragValue::new(&mut d.dx).speed(0.1));
@@ -238,7 +258,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label("Distancia de ajuste");
                     ui.add(egui::DragValue::new(&mut d.snap).speed(0.01).range(0.0..=1e9))
-                        .on_hover_text("En las unidades de la capa. Los vértices (en líneas, los extremos) a menos de esta distancia se unen; 0 no ajusta nada.");
+                        .on_hover_text("En metros si el mapa está en grados; si no, en sus unidades. Los vértices (en líneas, los extremos) a menos de esta distancia se unen; 0 no ajusta nada.");
                 });
                 if polygons {
                     ui.horizontal(|ui| {
@@ -265,11 +285,22 @@ impl App {
                     ui.label(egui::RichText::new(&d.msg).size(11.5));
                 }
             });
+        let metric = self.active_vec().map(|v| v.data.bounds).and_then(|b| self.view_metric(b));
         if run && let Some(v) = self.active_vec_mut() {
             let opts = hipso_core::topofix::Options { snap: d.snap, max_gap: d.max_gap, overlaps: d.overlaps };
-            let mut work = v.data.clone();
-            match hipso_core::topofix::repair(&mut work, v.kind, &opts) {
-                Ok(r) => {
+            let repaired = (|| {
+                let mut work = match &metric {
+                    Some(m) => m.project(&v.data)?,
+                    None => v.data.clone(),
+                };
+                let r = hipso_core::topofix::repair(&mut work, v.kind, &opts)?;
+                if let Some(m) = &metric {
+                    m.restore(&mut work)?;
+                }
+                hipso_core::Result::Ok((work, r))
+            })();
+            match repaired {
+                Ok((work, r)) => {
                     v.push_undo();
                     v.data = work;
                     v.selected.clear();
@@ -281,6 +312,9 @@ impl App {
                         "{} vértices movidos y {} insertados; {} polígonos reparados; solapes quitados en {} (superficie {:.3}); {} huecos rellenados ({} más grandes se dejan); {} elementos sin geometría quitados.",
                         r.moved, r.inserted, r.made_valid, r.overlaps_fixed, r.overlap_area, r.gaps_filled, r.gaps_left, r.dropped
                     );
+                    if r.overlaps_failed > 0 {
+                        d.msg.push_str(&format!(" {} solapes no se han podido quitar (geometría degenerada): prueba otra distancia de ajuste.", r.overlaps_failed));
+                    }
                 }
                 Err(e) => d.msg = format!("No se pudo reparar: {e}"),
             }
@@ -339,8 +373,15 @@ impl App {
                     });
                 }
             });
+        let metric = self.active_vec().map(|v| v.data.bounds).and_then(|b| self.view_metric(b));
         if run && let Some(v) = self.active_vec() {
-            d.issues = topology::check(&v.data, v.kind, d.tol);
+            let projected = metric.as_ref().and_then(|m| m.project(&v.data).ok());
+            d.issues = topology::check(projected.as_ref().unwrap_or(&v.data), v.kind, d.tol);
+            if let Some(m) = &metric {
+                for i in &mut d.issues {
+                    i.at = m.unpoint(i.at);
+                }
+            }
             d.ran = true;
         }
         if let Some(n) = pick
@@ -349,7 +390,8 @@ impl App {
             if let Some(v) = self.active_vec_mut() {
                 v.selected = i.features.iter().copied().filter(|r| *r < v.data.features.len()).collect();
             }
-            let r = i.area.sqrt().max(1.0) * 3.0;
+            // la superficie está en m²; la vista, en grados (111 km por grado de latitud)
+            let r = i.area.sqrt().max(1.0) * if metric.is_some() { 3.0 / 111_000.0 } else { 3.0 };
             self.zoom_to_bounds([i.at[0] - r, i.at[1] - r, i.at[0] + r, i.at[1] + r]);
         }
         if open {

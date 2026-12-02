@@ -33,7 +33,6 @@ pub struct Splat {
     pub rgba: [u8; 4],
 }
 
-/// Una escena de gaussianas.
 #[derive(Clone, Debug, Default)]
 pub struct SplatCloud {
     /// Origen en coordenadas del archivo: la posición real de una gaussiana es `origin + pos`.
@@ -662,7 +661,6 @@ pub fn write_points(path: &Path, xyz: &[[f64; 3]], rgb: Option<&[[u8; 3]]>) -> R
     Ok(p.origin)
 }
 
-/// Resumen para el registro de mensajes.
 pub fn describe(c: &SplatCloud) -> String {
     format!("{} gaussianas", c.len())
 }

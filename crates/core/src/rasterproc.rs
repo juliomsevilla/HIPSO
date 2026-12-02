@@ -13,9 +13,6 @@ use crate::grid::Grid;
 use crate::view::{GeomKind, VectorData};
 use crate::{Error, Result};
 
-// ---------------------------------------------------------------------------------------------
-// rasterizar
-
 /// De dónde sale el marco de la rejilla que se rasteriza.
 pub enum Frame<'a> {
     /// Las celdas de un ráster de referencia.
@@ -133,7 +130,6 @@ fn burn_polygon(g: &mut Grid, top: f64, rings: &[Vec<[f64; 2]>], v: f32) {
         }
         xs.sort_by(|a, b| a.total_cmp(b));
         for pair in xs.as_chunks::<2>().0 {
-            // cells cuyo centro cae entre dos cruces
             let c0 = ((pair[0] - g.x0) / g.cell - 0.5).ceil().max(0.0) as usize;
             let c1v = ((pair[1] - g.x0) / g.cell - 0.5).floor();
             if c1v < 0.0 {
@@ -146,9 +142,6 @@ fn burn_polygon(g: &mut Grid, top: f64, rings: &[Vec<[f64; 2]>], v: f32) {
         }
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// filtros focales
 
 /// Qué calcula un filtro focal sobre su ventana.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -274,9 +267,6 @@ fn reduce(stat: Focal, v: &mut [f32], w: &[f32]) -> f32 {
         }
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// estadísticas
 
 /// Estadísticos de un ráster y su histograma.
 pub struct RasterStats {

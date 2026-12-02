@@ -233,7 +233,6 @@ pub fn write(g: &Grid, path: &Path, epsg: Option<u16>, nearest: bool) -> Result<
                 data: nodata.clone().into_bytes(),
             });
         } else {
-            // una copia reducida de la imagen de arriba
             e.push(long(254, 1));
         }
         e
@@ -249,7 +248,6 @@ pub fn write(g: &Grid, path: &Path, epsg: Option<u16>, nearest: bool) -> Result<
         dir_at.push(pos);
         pos += s + (s % 2);
     }
-    // las teselas: la vista reducida más pequeña primero
     let mut offsets: Vec<Vec<u32>> = vec![Vec::new(); levels.len()];
     for k in (0..levels.len()).rev() {
         for t in &packed[k] {

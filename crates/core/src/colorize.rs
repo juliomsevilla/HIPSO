@@ -23,7 +23,6 @@ pub struct ColorizeJob {
     pub image: PathBuf,
     /// Bandas de la imagen (desde 1) para rojo, verde y azul.
     pub rgb: [usize; 3],
-    /// Banda del infrarrojo cercano, para los formatos 8 y 10.
     pub nir: Option<usize>,
     /// Cada nube y adónde va su copia coloreada.
     pub inputs: Vec<(PathBuf, PathBuf)>,
@@ -177,7 +176,6 @@ fn colour_one(
     Ok((done, missed, coarse))
 }
 
-/// Colorea cada nube del trabajo.
 pub fn run(job: &ColorizeJob) -> Result<String> {
     if job.inputs.is_empty() {
         return Err(Error::Param("no hay nube de entrada".into()));

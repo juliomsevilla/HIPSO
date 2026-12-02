@@ -261,7 +261,6 @@ mod tests {
         assert_eq!(g.len(), 1);
         assert!((g[0].area - 1.0).abs() < 1e-9);
         assert!((g[0].at[0] - 1.5).abs() < 1e-9 && (g[0].at[1] - 1.5).abs() < 1e-9);
-        // sin hueco, nada
         assert!(gaps(&polys(vec![sq(0.0, 0.0, 1.0), sq(1.0, 0.0, 1.0)]), 1e-6).is_empty());
     }
 

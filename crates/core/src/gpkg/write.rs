@@ -12,7 +12,6 @@ use crate::fieldtype::FieldType;
 use crate::view::{GeomKind, VectorData};
 use crate::{Error, Result, check_cancel};
 
-/// Una tabla de elementos que escribir.
 pub struct Table<'a> {
     pub name: &'a str,
     pub data: &'a VectorData,
@@ -270,7 +269,6 @@ fn create_table(con: &Connection, path: &Path, t: &Table) -> Result<()> {
     register_table(con, path, t.name, kind, srs, false, &rows.boxes)
 }
 
-/// Crea la tabla vacía: `fid`, `geom` y las columnas.
 fn define(con: &Connection, path: &Path, name: &str, columns: &[(String, FieldType)]) -> Result<()> {
     let names = column_names(&columns.iter().map(|c| &c.0).collect::<Vec<_>>());
     let mut sql = format!("CREATE TABLE {} (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, geom BLOB", quote(name));
@@ -363,7 +361,6 @@ fn register_table(con: &Connection, path: &Path, name: &str, geometry: &str, srs
 /// Escribe una tabla fila a fila, sin tener la capa entera en memoria. Nada queda en el archivo
 /// hasta [`Stream::finish`]; si se abandona antes, el archivo se queda como estaba.
 pub struct Stream {
-    /// El archivo de destino.
     path: PathBuf,
     /// Dónde se escribe un archivo nuevo antes de que ocupe su sitio.
     temp: Option<PathBuf>,
@@ -378,7 +375,6 @@ pub struct Stream {
     /// La columna `fid` de números enteros que traen los datos: es el identificador de la fila,
     /// no una columna más.
     ident: Option<usize>,
-    /// El último identificador usado.
     last: i64,
     single: bool,
     multi: bool,
@@ -553,7 +549,6 @@ fn triggers(table: &str, tree: &str, geom: &str, pk: &str) -> Vec<String> {
     ]
 }
 
-/// Si el archivo tiene una tabla con ese nombre.
 fn exists(con: &Connection, name: &str) -> rusqlite::Result<bool> {
     Ok(object(con, name)?.is_some())
 }
@@ -589,7 +584,6 @@ fn remove_table(con: &Connection, table: &str, keep_styles: bool) -> rusqlite::R
     Ok(())
 }
 
-/// Borra una capa de un GeoPackage.
 pub fn drop_table(path: &Path, table: &str) -> Result<()> {
     let mut con = open_write(path)?;
     let tx = con

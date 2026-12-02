@@ -9,7 +9,6 @@ use crate::fieldtype::FieldType;
 use crate::view::{Feature, GeomKind, VectorData};
 use crate::{Error, Result};
 
-/// Una carpeta temporal que se borra al terminar.
 struct Dir(PathBuf);
 
 impl Dir {
@@ -206,7 +205,6 @@ fn only_what_changed_is_written() -> Result<()> {
     sql(&path, "INSERT INTO uno (fid, Nombre) VALUES (10, 'sin dibujo')")?;
     let (mut d, ids) = open(&path, "uno")?;
     assert_eq!(d.features.len(), 3);
-    // cambia un atributo del 1, se borra el 2, el 3 se mueve y se añade uno
     d.text[0][1] = "primero".into();
     d.features.remove(1);
     d.text.remove(1);
@@ -252,7 +250,6 @@ fn untouched_rows_keep_their_heights_and_nulls_and_edited_ones_keep_them_too() -
     drop(con);
     let first: Vec<u8> = query(&path, "SELECT geom FROM ejes WHERE fid = 1")?;
     let (mut d, ids) = open(&path, "ejes")?;
-    // la segunda línea alarga su último vértice
     d.features[1].parts[0][1] = [12.0, 5.0];
     let r = save_layer(&path, "ejes", &d, GeomKind::Line, &ids)?;
     assert_eq!(r.updated, 1);
@@ -311,7 +308,6 @@ fn copies_become_new_rows_and_multipoints_stay_together() -> Result<()> {
     // el multipunto se ve como dos puntos con el mismo identificador
     assert_eq!(d.features.len(), 2);
     assert_eq!(save_layer(&path, "p", &d, GeomKind::Point, &ids)?, SaveReport { fids: vec![1, 1], ..SaveReport::default() });
-    // una copia cambiada es una fila nueva
     d.features.push(d.features[0].clone());
     let mut copy = d.text[0].clone();
     copy[1] = "copia".into();

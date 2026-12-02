@@ -1014,8 +1014,8 @@ enum Cmd {
         output: Option<PathBuf>,
         /// Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que
         /// sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la
-        /// propia hoja (0: desactivado)
-        #[arg(long, default_value_t = 0.0)]
+        /// propia hoja (0: cada hoja por separado)
+        #[arg(long, default_value_t = 50.0)]
         neighbors: f64,
         #[command(flatten)]
         steps: StepArgs,
@@ -1051,7 +1051,7 @@ enum Cmd {
         /// Hace el MDT de cada hoja con las hojas que estén a menos de tantos metros de ella,
         /// recortado a su propia extensión: sin costura en los bordes de las hojas (0: cada hoja
         /// por separado)
-        #[arg(long, default_value_t = 0.0)]
+        #[arg(long, default_value_t = 50.0)]
         neighbors: f64,
         #[command(flatten)]
         steps: StepArgs,
@@ -1098,8 +1098,8 @@ enum Cmd {
         mosaic: bool,
         /// Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que
         /// sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la
-        /// propia hoja (0: desactivado)
-        #[arg(long, default_value_t = 0.0)]
+        /// propia hoja (0: cada hoja por separado)
+        #[arg(long, default_value_t = 50.0)]
         neighbors: f64,
     },
     /// Modelo digital de superficie (retornos más altos) como GeoTIFF, uno por hoja
@@ -1134,8 +1134,8 @@ enum Cmd {
         smoothing: SmoothArg,
         /// Lee las hojas que estén a menos de tantos metros de cada hoja como contexto, de modo que
         /// sus bordes salgan como saldrían de todo el bloque, y escribe solo los puntos de la
-        /// propia hoja (0: desactivado)
-        #[arg(long, default_value_t = 0.0)]
+        /// propia hoja (0: cada hoja por separado)
+        #[arg(long, default_value_t = 50.0)]
         neighbors: f64,
     },
     /// Árboles individuales a partir de un modelo de altura de copas: cimas (máximos locales),
@@ -2362,7 +2362,7 @@ enum Cmd {
         /// Capa de líneas
         input: PathBuf,
         /// Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son
-        /// lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico)
+        /// lo mismo, en metros si la capa está en grados; por defecto 1 mm
         #[arg(long)]
         tolerance: Option<f64>,
         /// Capa de polígonos; por defecto: <resultados>/<entrada>_poligonos.gpkg
@@ -2378,7 +2378,7 @@ enum Cmd {
         #[arg(long)]
         lines: PathBuf,
         /// Distancia (unidades del mapa) por debajo de la cual dos puntos, o un punto y una línea, son
-        /// lo mismo; por defecto 1 mm (0,001 en un sistema métrico, 0,00000001° en uno geográfico)
+        /// lo mismo, en metros si la capa está en grados; por defecto 1 mm
         #[arg(long)]
         tolerance: Option<f64>,
         /// Capa de polígonos; por defecto: <resultados>/<entrada>_dividida.gpkg
@@ -2933,8 +2933,8 @@ enum Cmd {
     Buffer {
         /// Capa que ampliar o reducir (.gpkg, .shp, .geojson; en un GeoPackage, `archivo.gpkg:tabla`)
         input: PathBuf,
-        /// Distancia en las unidades de la capa (metros en un sistema proyectado; grados si es
-        /// geográfico)
+        /// Distancia en las unidades de la capa; en metros si la capa está en grados. Negativa,
+        /// reduce
         #[arg(long, allow_hyphen_values = true)]
         distance: f64,
         /// Repara antes los polígonos inválidos
@@ -3097,7 +3097,7 @@ enum Cmd {
     RegularPoints {
         /// La capa que da dónde caen (polígonos, líneas o puntos)
         input: PathBuf,
-        /// Separación entre puntos en las unidades de la capa
+        /// Separación entre puntos en las unidades de la capa (metros si está en grados)
         #[arg(long)]
         spacing: f64,
         /// Separación en Y, si es otra que --spacing
@@ -3816,7 +3816,7 @@ enum Cmd {
     TransformFeatures {
         /// La capa
         input: PathBuf,
-        /// Desplazamiento en X, en las unidades de la capa
+        /// Desplazamiento en X, en las unidades de la capa (metros si está en grados)
         #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
         dx: f64,
         /// Desplazamiento en Y
@@ -4006,7 +4006,7 @@ enum Cmd {
     FixTopology {
         /// La capa de polígonos o de líneas
         input: PathBuf,
-        /// Distancia de ajuste, en las unidades de la capa: los vértices (en líneas, los extremos) más cercanos se unen y los que quedan cerca del borde de otro elemento se apoyan en él. 0 no ajusta
+        /// Distancia de ajuste, en las unidades de la capa (metros si está en grados): los vértices (en líneas, los extremos) más cercanos se unen y los que quedan cerca del borde de otro elemento se apoyan en él. 0 no ajusta
         #[arg(long, default_value_t = 0.0)]
         snap: f64,
         /// Superficie máxima de un hueco entre polígonos que se rellena con el vecino con el que comparte más borde. 0 no rellena huecos
@@ -4023,7 +4023,7 @@ enum Cmd {
     Simplify {
         /// La capa de líneas o de polígonos
         input: PathBuf,
-        /// Tolerancia en las unidades de la capa: un vértice se queda si se aleja de la recta entre sus vecinos más de esta distancia
+        /// Tolerancia en las unidades de la capa (metros si está en grados): un vértice se queda si se aleja de la recta entre sus vecinos más de esta distancia
         #[arg(long)]
         tolerance: f64,
         /// Simplifica cada contorno por separado, sin cuidar que los bordes comunes sigan coincidiendo
@@ -4037,7 +4037,7 @@ enum Cmd {
     Parallel {
         /// La capa de líneas
         input: PathBuf,
-        /// Distancia en las unidades de la capa (positiva: a la izquierda; negativa: a la derecha)
+        /// Distancia en las unidades de la capa, o en metros si está en grados (positiva: a la izquierda; negativa: a la derecha)
         #[arg(long, allow_hyphen_values = true)]
         distance: f64,
         /// Límite de la inglete en las esquinas exteriores, en múltiplos de la distancia; más allá se corta con un bisel
@@ -4143,9 +4143,15 @@ enum Cmd {
         /// Altura de corte para las métricas de cobertura
         #[arg(long, default_value_t = 2.0)]
         heightbreak: f64,
+        /// Solo cuentan los puntos por encima de esta altura (m). Usa el mismo valor que
+        /// `clip --minht` al sacar las métricas de las parcelas de un modelo: si no, las de las
+        /// celdas incluyen el suelo y el mapa del modelo sale mal (por defecto, todos)
+        #[arg(long)]
+        minht: Option<f64>,
         /// Con varias hojas, da a las celdas del borde de cada hoja los puntos de las vecinas a
-        /// menos de tantos metros (al menos una celda) y escribe cada celda una sola vez
-        #[arg(long, default_value_t = 0.0)]
+        /// menos de tantos metros (al menos una celda) y escribe cada celda una sola vez (0: cada
+        /// hoja por separado)
+        #[arg(long, default_value_t = 50.0)]
         neighbors: f64,
         /// Menor número de puntos con que una celda tiene métricas; con menos queda vacía
         #[arg(long, default_value_t = 4)]
@@ -4231,14 +4237,37 @@ fn xy(text: &str, option: &str) -> std::result::Result<[f64; 2], hipso_core::Err
     Ok([n(x)?, n(y)?])
 }
 
-/// La tolerancia con que se unen puntos y líneas casi coincidentes: 1 mm, que es 0,001 en un sistema
-/// métrico y 0,00000001° en uno geográfico (el de la capa, o el que sugiere su extensión).
-fn snap_tolerance(input: &Path, d: &hipso_core::view::VectorData) -> f64 {
+/// La tolerancia con que se unen puntos y líneas casi coincidentes: 1 mm. En grados (0,00000001°)
+/// solo si la capa no declara su sistema y su extensión sugiere que lo son.
+fn snap_tolerance(input: &Path, d: &hipso_core::view::VectorData, projected: bool) -> f64 {
+    if projected {
+        return 1e-3;
+    }
     let geographic = match hipso_core::crs::epsg_of(input) {
         Some(e) => (4000..5000).contains(&e),
         None => d.bounds[2].abs() <= 360.0 && d.bounds[0].abs() <= 360.0 && d.bounds[3].abs() <= 90.0 && d.bounds[1].abs() <= 90.0,
     };
     if geographic { 1e-8 } else { 1e-3 }
+}
+
+/// Una capa en la que medir en metros: si está en grados, su copia en UTM y cómo devolverla.
+type Measured = (hipso_core::view::VectorData, hipso_core::view::GeomKind, Option<String>, Option<hipso_core::metric::Metric>);
+
+fn metric_layer(path: &Path) -> Result<Measured> {
+    let (mut d, kind, prj) = hipso_core::vecops::read_layer(path)?;
+    let metric = hipso_core::metric::Metric::of(path, d.bounds);
+    if let Some(m) = &metric {
+        eprintln!("aviso: {}", m.note());
+        d = m.project(&d)?;
+    }
+    Ok((d, kind, prj, metric))
+}
+
+fn restore(metric: &Option<hipso_core::metric::Metric>, d: &mut hipso_core::view::VectorData) -> Result<()> {
+    match metric {
+        Some(m) => m.restore(d),
+        None => Ok(()),
+    }
 }
 
 /// La extensión de la capa de salida: GeoJSON si la entrada lo es y, si no, la de los resultados
@@ -4250,6 +4279,29 @@ fn layer_ext(p: &Path) -> String {
     }
 }
 
+/// Lleva la segunda capa al sistema de la primera cuando las dos declaran uno y es distinto.
+/// Devuelve el aviso que lo cuenta.
+fn align_polygons(first: &Path, second: &Path, b: &mut hipso_core::geomops::PolyLayer) -> Result<String> {
+    match (hipso_core::crs::epsg_of(first), hipso_core::crs::epsg_of(second)) {
+        (Some(x), Some(y)) if x != y => {
+            *b = hipso_core::geomops::reproject_layer(b, y, x)?;
+            Ok(format!("\naviso: «{}» estaba en EPSG:{y} y se ha pasado a EPSG:{x}, el de «{}»", paths::stem(second), paths::stem(first)))
+        }
+        _ => Ok(String::new()),
+    }
+}
+
+/// Lo mismo para una capa leída como datos de visor.
+fn align_data(first: &Path, second: &Path, b: &mut hipso_core::view::VectorData) -> Result<String> {
+    match (hipso_core::crs::epsg_of(first), hipso_core::crs::epsg_of(second)) {
+        (Some(x), Some(y)) if x != y => {
+            hipso_core::reproject::vector_data(b, y, x)?;
+            Ok(format!("\naviso: «{}» estaba en EPSG:{y} y se ha pasado a EPSG:{x}, el de «{}»", paths::stem(second), paths::stem(first)))
+        }
+        _ => Ok(String::new()),
+    }
+}
+
 /// Diferencia (o diferencia simétrica) de dos capas de polígonos.
 fn difference_layers(first: &Path, second: &Path, make_valid: bool, output: Option<PathBuf>, symmetric: bool) -> Result<String> {
     use hipso_core::geomops;
@@ -4258,10 +4310,7 @@ fn difference_layers(first: &Path, second: &Path, make_valid: bool, output: Opti
         a = geomops::make_valid(&a)?.0;
         b = geomops::make_valid(&b)?.0;
     }
-    let warn = match (hipso_core::crs::epsg_of(first), hipso_core::crs::epsg_of(second)) {
-        (Some(x), Some(y)) if x != y => format!("\naviso: las capas están en EPSG:{x} y EPSG:{y}: reproyecta antes"),
-        _ => String::new(),
-    };
+    let warn = align_polygons(first, second, &mut b)?;
     let r = if symmetric { geomops::symmetric_difference(&a, &b)? } else { geomops::difference(&a, &b)? };
     let out = out_path(output, first, if symmetric { "difsimetrica" } else { "diferencia" }, hipso_core::paths::vector_ext());
     geomops::write_polygons(&r, &out)?;
@@ -4313,7 +4362,8 @@ fn query_env<'a>(layers: &'a [QueryLayer], relations: &[String]) -> hipso_core::
         links.push(Link { name: name.trim().into(), parent: pl.trim().into(), parent_field: pf.trim().into(), child: cl.trim().into(), child_field: cf.trim().into() });
     }
     let current = layers.first().map_or("", |l| l.name.as_str());
-    Ok(Env::new(current, layers.iter().map(|l| Layer { name: &l.name, data: &l.data, kind: l.kind }).collect(), links))
+    let metric = layers.first().and_then(|l| hipso_core::metric::Metric::of(&l.path, l.data.bounds));
+    Ok(Env::new(current, layers.iter().map(|l| Layer { name: &l.name, data: &l.data, kind: l.kind }).collect(), links).with_metric(metric))
 }
 
 /// Escribe el resultado de una consulta: CSV, o una capa si trae geometría.
@@ -4477,6 +4527,11 @@ fn run(cmd: Cmd) -> Result<()> {
                 }
                 None => (0..data.features.len()).collect(),
             };
+            let metric = hipso_core::metric::Metric::of(&input, data.bounds);
+            if let Some(m) = &metric {
+                eprintln!("aviso: {}", m.note());
+                data = m.project(&data)?;
+            }
             let all: Vec<Vec<[f64; 2]>> = idx.iter().flat_map(|&i| data.features[i].parts.clone()).collect();
             let pivot = hipso_core::editops::center_of(&all).ok_or_else(|| hipso_core::Error::Param("no hay elementos que transformar".into()))?;
             for &i in &idx {
@@ -4484,6 +4539,7 @@ fn run(cmd: Cmd) -> Result<()> {
             }
             let b = data.features.iter().flat_map(|f| f.parts.iter().flatten()).fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
             data.bounds = b;
+            restore(&metric, &mut data)?;
             let out = out_path(output, &input, "transformada", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &data, loaded[0].kind, loaded[0].prj.as_deref())?;
             format!("{} elementos transformados -> {}", idx.len(), out.display())
@@ -4609,6 +4665,10 @@ fn run(cmd: Cmd) -> Result<()> {
             format!("{} elementos ({} se descartan por no dejar nada) -> {}", d.features.len(), dropped, out.display())
         }
         Cmd::Near { input, to, carry, max, output } => {
+            let bounds = hipso_core::vecops::read_layer(&input)?.0.bounds;
+            if let Some(m) = hipso_core::metric::Metric::of(&input, bounds) {
+                eprintln!("aviso: {}", m.note());
+            }
             let (d, kind, prj, without) = hipso_core::geoproc::near(&input, &to, carry.as_deref(), max)?;
             let out = out_path(output, &input, "cercania", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &d, kind, prj.as_deref())?;
@@ -4623,18 +4683,20 @@ fn run(cmd: Cmd) -> Result<()> {
         }
         Cmd::Topology { input, tolerance, output } => {
             use hipso_core::topology;
-            let (d, kind, _) = hipso_core::vecops::read_layer(&input)?;
-            let issues = topology::check(&d, kind, tolerance);
+            let (d, kind, _, metric) = metric_layer(&input)?;
+            let mut issues = topology::check(&d, kind, tolerance);
+            if let Some(m) = &metric {
+                for i in &mut issues {
+                    i.at = m.unpoint(i.at);
+                }
+            }
             let out = out_path(output, &input, "topologia", "csv");
             std::fs::write(&out, topology::report_csv(&issues))?;
             format!("{} incumplimientos -> {}", issues.len(), out.display())
         }
         Cmd::FixTopology { input, snap, max_gap, overlaps, output } => {
             use hipso_core::topofix::{self, OverlapRule};
-            let (mut d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
-            if hipso_core::crs::epsg_of(&input).is_some_and(|e| (4000..5000).contains(&e)) && (snap > 0.0 || max_gap > 0.0) {
-                eprintln!("aviso: el sistema es geográfico: el ajuste y la superficie están en grados, no en metros");
-            }
+            let (mut d, kind, prj, metric) = metric_layer(&input)?;
             let opts = topofix::Options {
                 snap,
                 max_gap,
@@ -4646,16 +4708,20 @@ fn run(cmd: Cmd) -> Result<()> {
                 },
             };
             let r = topofix::repair(&mut d, kind, &opts)?;
+            restore(&metric, &mut d)?;
             let out = out_path(output, &input, "reparada", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &d, kind, prj.as_deref())?;
             format!(
-                "{} vértices movidos, {} insertados; {} elementos reparados, solapes quitados en {} (superficie {:.3}), huecos rellenados {} (superficie {:.3}), {} mayores que --max-gap, {} elementos sin geometría quitados -> {}",
-                r.moved, r.inserted, r.made_valid, r.overlaps_fixed, r.overlap_area, r.gaps_filled, r.gap_area, r.gaps_left, r.dropped, out.display()
+                "{} vértices movidos, {} insertados; {} elementos reparados, solapes quitados en {} (superficie {:.3}), huecos rellenados {} (superficie {:.3}), {} mayores que --max-gap, {} elementos sin geometría quitados{} -> {}",
+                r.moved, r.inserted, r.made_valid, r.overlaps_fixed, r.overlap_area, r.gaps_filled, r.gap_area, r.gaps_left, r.dropped,
+                if r.overlaps_failed > 0 { format!("; {} solapes no se han podido quitar (geometría degenerada): prueba otro --snap", r.overlaps_failed) } else { String::new() },
+                out.display()
             )
         }
         Cmd::Simplify { input, tolerance, independent, output } => {
-            let (mut d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
+            let (mut d, kind, prj, metric) = metric_layer(&input)?;
             let r = hipso_core::geomedit::simplify(&mut d, kind, tolerance, !independent)?;
+            restore(&metric, &mut d)?;
             let out = out_path(output, &input, "simplificada", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &d, kind, prj.as_deref())?;
             format!(
@@ -4668,11 +4734,12 @@ fn run(cmd: Cmd) -> Result<()> {
             )
         }
         Cmd::Parallel { input, distance, miter, output } => {
-            let (mut d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
+            let (mut d, kind, prj, metric) = metric_layer(&input)?;
             if kind != hipso_core::view::GeomKind::Line {
                 return Err(hipso_core::Error::Param("la paralela solo se traza en capas de líneas (para polígonos, usa el búfer)".into()));
             }
             let r = hipso_core::geomedit::parallel(&mut d, distance, miter)?;
+            restore(&metric, &mut d)?;
             let out = out_path(output, &input, "paralela", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &d, kind, prj.as_deref())?;
             format!(
@@ -4724,7 +4791,17 @@ fn run(cmd: Cmd) -> Result<()> {
         }
         Cmd::Rasterize { layer, reference, cell, field, output } => {
             use hipso_core::rasterproc::{self, Frame};
-            let (d, kind, _) = hipso_core::vecops::read_layer(&layer)?;
+            // con un ráster de referencia manda su malla; con --cell, la celda son metros
+            let (d, kind, metric) = match reference {
+                Some(_) => {
+                    let (d, kind, _) = hipso_core::vecops::read_layer(&layer)?;
+                    (d, kind, None)
+                }
+                None => {
+                    let (d, kind, _, metric) = metric_layer(&layer)?;
+                    (d, kind, metric)
+                }
+            };
             let frame = match (&reference, cell) {
                 (Some(r), _) => Frame::Reference(r),
                 (None, Some(c)) => Frame::Cell(c),
@@ -4732,7 +4809,14 @@ fn run(cmd: Cmd) -> Result<()> {
             };
             let g = rasterproc::rasterize(&d, kind, frame, field.as_deref())?;
             let out = out_path(output, &layer, "raster", "tif");
-            rasterproc::write_like(&g, &out, reference.as_deref().unwrap_or(&layer))?;
+            match &metric {
+                // un ráster no puede volver a grados sin remuestrearlo: queda en UTM
+                Some(m) => {
+                    paths::ensure_parent(&out)?;
+                    g.write_tiff(&out, Some(m.to))?;
+                }
+                None => rasterproc::write_like(&g, &out, reference.as_deref().unwrap_or(&layer))?,
+            }
             format!("ráster de {} x {} celdas -> {}", g.cols, g.rows, out.display())
         }
         Cmd::Focal { input, stat, radius, circle, sigma, min_valid, output } => {
@@ -5579,11 +5663,13 @@ fn run(cmd: Cmd) -> Result<()> {
                     read = read.iter().flat_map(|r| r.split_parts()).collect();
                 }
                 if let Some(d) = buffer.filter(|d| *d != 0.0) {
-                    let geographic = hipso_core::crs::epsg_of(path)
-                        .or_else(|| inputs.first().and_then(|p| hipso_core::crs::epsg_of(p)))
-                        .is_some_and(|e| (4000..5000).contains(&e));
+                    // las zonas pasan al sistema de la nube y el buffer se mide en sus unidades
+                    let geographic = inputs
+                        .first()
+                        .and_then(|p| hipso_core::crs::epsg_of(p))
+                        .is_some_and(hipso_core::crs::is_geographic);
                     if geographic {
-                        eprintln!("aviso: el sistema es geográfico: el buffer de {d} está en grados, no en metros");
+                        eprintln!("aviso: la nube está en un sistema geográfico: el buffer de {d} está en grados, no en metros");
                     }
                     read = read.iter().map(|r| r.buffered(d)).collect();
                 }
@@ -5904,7 +5990,12 @@ fn run(cmd: Cmd) -> Result<()> {
                     hipso_core::paths::vector_ext(),
                 ))
             });
-            let n = hipso_core::ops::write_contours(&g, interval, &out, None)?;
+            let n = hipso_core::ops::write_contours(
+                &g,
+                interval,
+                &out,
+                hipso_core::grid::Grid::read_epsg(&input),
+            )?;
             format!("{n} curvas de nivel: {}", out.display())
         }
         Cmd::Tile {
@@ -6864,6 +6955,9 @@ fn run(cmd: Cmd) -> Result<()> {
         Cmd::ShapeMetrics { input, output } => {
             use hipso_core::{geomops, shapemetrics};
             let layer = geomops::read_polygons(&input)?;
+            if let Some(m) = geomops::metric_of(&layer) {
+                eprintln!("aviso: {}", m.note());
+            }
             let r = shapemetrics::shape_metrics(&layer);
             let out = out_path(output, &input, "forma", hipso_core::paths::vector_ext());
             geomops::write_polygons(&r, &out)?;
@@ -6876,8 +6970,8 @@ fn run(cmd: Cmd) -> Result<()> {
         }
         Cmd::Grid { input, extent, cell, cell_y, hexagons, flat_top, clip, touch, epsg, output } => {
             use hipso_core::vecbuild::{GridOpts, GridShape, make_grid};
-            let clip_layer = clip.as_deref().map(hipso_core::vecops::read_layer).transpose()?;
-            let ext: [f64; 4] = match (&extent, &input) {
+            let mut clip_layer = clip.as_deref().map(hipso_core::vecops::read_layer).transpose()?;
+            let mut ext: [f64; 4] = match (&extent, &input) {
                 (Some(e), _) if e.len() == 4 => [e[0], e[1], e[2], e[3]],
                 (_, Some(p)) => {
                     let is_raster = p.extension().is_some_and(|e| hipso_core::raster::is_raster_ext(&e.to_string_lossy().to_ascii_lowercase()));
@@ -6889,9 +6983,22 @@ fn run(cmd: Cmd) -> Result<()> {
                 }
                 _ => return Err(hipso_core::Error::Param("indica la capa o el ráster que cubre la malla, o --extent".into())),
             };
-            let shape = if flat_top { GridShape::HexagonFlat } else if hexagons { GridShape::Hexagon } else { GridShape::Square };
-            let d = make_grid(ext, &GridOpts { shape, cell, cell_y, touch }, clip_layer.as_ref().map(|c| &c.0))?;
             let code = epsg.or_else(|| input.as_deref().and_then(hipso_core::crs::epsg_of)).or_else(|| clip.as_deref().and_then(hipso_core::crs::epsg_of));
+            let metric = hipso_core::metric::Metric::new(code, ext);
+            if let Some(m) = &metric {
+                eprintln!("aviso: {}", m.note());
+                ext = m.extent(ext);
+                if let Some(c) = &mut clip_layer {
+                    c.0 = m.project(&c.0)?;
+                }
+            }
+            let shape = if flat_top { GridShape::HexagonFlat } else if hexagons { GridShape::Hexagon } else { GridShape::Square };
+            let mut d = make_grid(ext, &GridOpts { shape, cell, cell_y, touch }, clip_layer.as_ref().map(|c| &c.0))?;
+            if let Some(m) = &metric {
+                m.restore(&mut d)?;
+                // los campos del centro de cada celda, en el sistema de la capa
+                m.unpoint_fields(&mut d, "X", "Y")?;
+            }
             let prj = clip_layer
                 .as_ref()
                 .and_then(|c| c.2.clone())
@@ -6906,6 +7013,9 @@ fn run(cmd: Cmd) -> Result<()> {
         }
         Cmd::TableToPoints { input, x, y, epsg, output } => {
             let t = hipso_core::vecbuild::table_to_points(&input, x.as_deref(), y.as_deref())?;
+            if let Some(p) = hipso_core::vecbuild::coordinate_problem(epsg, t.data.bounds) {
+                eprintln!("aviso: {p}");
+            }
             let out = out_path(output, &input, "puntos", hipso_core::paths::vector_ext());
             let prj = epsg.and_then(hipso_core::vector::prj_for_epsg);
             hipso_core::vector::write_layer(&out, &t.data, hipso_core::view::GeomKind::Point, prj.as_deref())?;
@@ -6921,14 +7031,15 @@ fn run(cmd: Cmd) -> Result<()> {
         }
         Cmd::Bounding { input, shape, by_feature, output } => {
             use hipso_core::vecbuild::{Bound, bounding};
-            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
+            let (d, _, prj, metric) = metric_layer(&input)?;
             let shape = match shape {
                 BoundArg::Hull => Bound::Hull,
                 BoundArg::Rectangle => Bound::Rectangle,
                 BoundArg::Circle => Bound::Circle,
                 BoundArg::Envelope => Bound::Envelope,
             };
-            let (r, left) = bounding(&d, shape, by_feature)?;
+            let (mut r, left) = bounding(&d, shape, by_feature)?;
+            restore(&metric, &mut r)?;
             let out = out_path(output, &input, "envolvente", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
             format!(
@@ -6946,18 +7057,23 @@ fn run(cmd: Cmd) -> Result<()> {
             format!("{} líneas -> {}", r.features.len(), out.display())
         }
         Cmd::LinesToPolygons { input, tolerance, output } => {
-            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
-            let tolerance = tolerance.unwrap_or_else(|| snap_tolerance(&input, &d));
-            let r = hipso_core::vecbuild::lines_to_polygons(&d, tolerance)?;
+            let (d, _, prj, metric) = metric_layer(&input)?;
+            let tolerance = tolerance.unwrap_or_else(|| snap_tolerance(&input, &d, metric.is_some()));
+            let mut r = hipso_core::vecbuild::lines_to_polygons(&d, tolerance)?;
+            restore(&metric, &mut r)?;
             let out = out_path(output, &input, "poligonos", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
             format!("{} polígonos -> {}", r.features.len(), out.display())
         }
         Cmd::SplitPolygons { input, lines, tolerance, output } => {
-            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
-            let (l, _, _) = hipso_core::vecops::read_layer(&lines)?;
-            let tolerance = tolerance.unwrap_or_else(|| snap_tolerance(&input, &d));
-            let r = hipso_core::vecbuild::split_polygons(&d, &l, tolerance)?;
+            let (d, _, prj, metric) = metric_layer(&input)?;
+            let (mut l, _, _) = hipso_core::vecops::read_layer(&lines)?;
+            if let Some(m) = &metric {
+                l = m.project(&l)?;
+            }
+            let tolerance = tolerance.unwrap_or_else(|| snap_tolerance(&input, &d, metric.is_some()));
+            let mut r = hipso_core::vecbuild::split_polygons(&d, &l, tolerance)?;
+            restore(&metric, &mut r.data)?;
             let out = out_path(output, &input, "dividida", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &r.data, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
             format!(
@@ -6976,8 +7092,9 @@ fn run(cmd: Cmd) -> Result<()> {
             format!("{} vértices -> {}", r.features.len(), out.display())
         }
         Cmd::RemoveHoles { input, max_area, output } => {
-            let (d, _, prj) = hipso_core::vecops::read_layer(&input)?;
-            let (r, n) = hipso_core::vecbuild::remove_holes(&d, max_area)?;
+            let (d, _, prj, metric) = metric_layer(&input)?;
+            let (mut r, n) = hipso_core::vecbuild::remove_holes(&d, max_area)?;
+            restore(&metric, &mut r)?;
             let out = out_path(output, &input, "sin_huecos", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
             format!("{n} huecos quitados -> {}", out.display())
@@ -7009,14 +7126,17 @@ fn run(cmd: Cmd) -> Result<()> {
             }
             let (a, b) = (hipso_core::crs::epsg_of(&raster), hipso_core::crs::epsg_of(&regions));
             let mut warn = String::new();
+            let mut prj_out = hipso_core::vecops::prj_of(&regions).or_else(|| b.or(a).and_then(vector::prj_for_epsg));
             if let (Some(a), Some(b)) = (a, b)
                 && a != b
             {
-                warn = format!("\naviso: el ráster es EPSG:{a} y los polígonos EPSG:{b}: los resultados no tendrán sentido; reproyecta antes");
+                // las estadísticas se leen en el sistema del ráster; el resultado conserva su geometría
+                list = hipso_core::reproject::regions(&list, b, a)?;
+                prj_out = vector::prj_for_epsg(a).or(prj_out);
+                warn = format!("\naviso: los polígonos estaban en EPSG:{b} y se han pasado a EPSG:{a}, el del ráster");
             }
             let mut layer = zonal::zonal_layer_with(&g, &list, &prefix, positions)?;
-            layer.prj = hipso_core::vecops::prj_of(&regions)
-                .or_else(|| b.or(a).and_then(vector::prj_for_epsg));
+            layer.prj = prj_out;
             let out = out_path(output, &raster, "zonal", hipso_core::paths::vector_ext());
             geomops::write_polygons(&layer, &out)?;
             let with = layer
@@ -7076,8 +7196,8 @@ fn run(cmd: Cmd) -> Result<()> {
             if make_valid {
                 layer = geomops::make_valid(&layer)?.0;
             }
-            if hipso_core::crs::epsg_of(&input).is_some_and(|e| (4000..5000).contains(&e)) {
-                eprintln!("aviso: el sistema es geográfico: la distancia de {distance} está en grados, no en metros");
+            if let Some(m) = geomops::metric_of(&layer) {
+                eprintln!("aviso: {}", m.note());
             }
             let r = geomops::buffer(&layer, distance)?;
             let out = out_path(output, &input, "buffer", hipso_core::paths::vector_ext());
@@ -7119,11 +7239,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 a = geomops::make_valid(&a)?.0;
                 b = geomops::make_valid(&b)?.0;
             }
-            let (ea, eb) = (hipso_core::crs::epsg_of(&first), hipso_core::crs::epsg_of(&second));
-            let warn = match (ea, eb) {
-                (Some(x), Some(y)) if x != y => format!("\naviso: las capas están en EPSG:{x} y EPSG:{y}: reproyecta antes"),
-                _ => String::new(),
-            };
+            let warn = align_polygons(&first, &second, &mut b)?;
             let r = geomops::union(&a, &b)?;
             let out = out_path(output, &first, "union", hipso_core::paths::vector_ext());
             geomops::write_polygons(&r, &out)?;
@@ -7141,11 +7257,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 a = geomops::make_valid(&a)?.0;
                 b = geomops::make_valid(&b)?.0;
             }
-            let (ea, eb) = (hipso_core::crs::epsg_of(&first), hipso_core::crs::epsg_of(&second));
-            let warn = match (ea, eb) {
-                (Some(x), Some(y)) if x != y => format!("\naviso: las capas están en EPSG:{x} y EPSG:{y}: reproyecta antes"),
-                _ => String::new(),
-            };
+            let warn = align_polygons(&first, &second, &mut b)?;
             let r = geomops::intersect(&a, &b)?;
             let out = out_path(output, &first, "interseccion", hipso_core::paths::vector_ext());
             geomops::write_polygons(&r, &out)?;
@@ -7158,17 +7270,19 @@ fn run(cmd: Cmd) -> Result<()> {
         Cmd::SpatialJoin { first, second, relation, mode, prefix, output } => {
             use hipso_core::vecops;
             let (a, ka, prj) = vecops::read_layer(&first)?;
-            let (b, kb, _) = vecops::read_layer(&second)?;
+            let (mut b, kb, _) = vecops::read_layer(&second)?;
+            let warn = align_data(&first, &second, &mut b)?;
             let mode = if mode == JoinArg::First { vecops::JoinMode::First } else { vecops::JoinMode::Summary };
             let r = vecops::spatial_join(&a, ka, &b, kb, relation.into(), mode, &prefix)?;
             let out = out_path(output, &first, "unido", &layer_ext(&first));
             hipso_core::vector::write_layer(&out, &r, ka, prj.as_deref())?;
-            format!("{} elementos con los campos de la segunda capa -> {}", r.features.len(), out.display())
+            format!("{} elementos con los campos de la segunda capa -> {}{warn}", r.features.len(), out.display())
         }
         Cmd::SelectByLocation { first, second, relation, invert, output } => {
             use hipso_core::vecops;
             let (a, ka, prj) = vecops::read_layer(&first)?;
-            let (b, kb, _) = vecops::read_layer(&second)?;
+            let (mut b, kb, _) = vecops::read_layer(&second)?;
+            let warn = align_data(&first, &second, &mut b)?;
             let hit: std::collections::HashSet<usize> = vecops::select_by_location(&a, ka, &b, kb, relation.into()).into_iter().collect();
             let keep: Vec<usize> = (0..a.features.len()).filter(|i| hit.contains(i) != invert).collect();
             let mut r = a.clone();
@@ -7177,7 +7291,7 @@ fn run(cmd: Cmd) -> Result<()> {
             r.num = keep.iter().map(|&i| a.num[i].clone()).collect();
             let out = out_path(output, &first, "extraido", &layer_ext(&first));
             hipso_core::vector::write_layer(&out, &r, ka, prj.as_deref())?;
-            format!("{} de {} elementos -> {}", r.features.len(), a.features.len(), out.display())
+            format!("{} de {} elementos -> {}{warn}", r.features.len(), a.features.len(), out.display())
         }
         Cmd::Explode { input, output } => {
             let (mut d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
@@ -7189,16 +7303,18 @@ fn run(cmd: Cmd) -> Result<()> {
             format!("{before} elementos pasan a {} -> {}", d.features.len(), out.display())
         }
         Cmd::RandomPoints { input, count, per_feature, min_distance, seed, output } => {
-            let (d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
+            let (d, kind, prj, metric) = metric_layer(&input)?;
             let o = hipso_core::pointgen::RandomOptions { count, per_feature, min_distance, seed };
-            let r = hipso_core::pointgen::random_points(&d, kind, &o)?;
+            let mut r = hipso_core::pointgen::random_points(&d, kind, &o)?;
+            restore(&metric, &mut r)?;
             let out = out_path(output, &input, "aleatorios", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Point, prj.as_deref())?;
             format!("{} puntos -> {}", r.features.len(), out.display())
         }
         Cmd::RegularPoints { input, spacing, spacing_y, centered, output } => {
-            let (d, kind, prj) = hipso_core::vecops::read_layer(&input)?;
-            let r = hipso_core::pointgen::regular_points(&d, kind, spacing, spacing_y.unwrap_or(spacing), centered)?;
+            let (d, kind, prj, metric) = metric_layer(&input)?;
+            let mut r = hipso_core::pointgen::regular_points(&d, kind, spacing, spacing_y.unwrap_or(spacing), centered)?;
+            restore(&metric, &mut r)?;
             let out = out_path(output, &input, "regulares", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Point, prj.as_deref())?;
             format!("{} puntos -> {}", r.features.len(), out.display())
@@ -7932,6 +8048,7 @@ fn run(cmd: Cmd) -> Result<()> {
             output,
             cell,
             heightbreak,
+            minht,
             neighbors,
             min_points,
             memory_mb,
@@ -7975,6 +8092,7 @@ fn run(cmd: Cmd) -> Result<()> {
                 params: MetricParams {
                     cell,
                     heightbreak,
+                    min_height: minht.unwrap_or(f64::NEG_INFINITY),
                     min_points,
                     memory: memory_mb.saturating_mul(1 << 20),
                     strata: strata_limits,
@@ -8047,7 +8165,6 @@ fn check_output(command: &clap::Command, matches: &clap::ArgMatches, force: bool
     let (mut output, mut inputs) = (None, Vec::new());
     for a in sub.get_arguments() {
         let id = a.get_id().as_str();
-        // los rásteres de la calculadora se dan como `NOMBRE=archivo`
         let named = name == "calc" && id == "inputs";
         let path = a.get_value_parser().type_id() == std::any::TypeId::of::<PathBuf>();
         if (!path && !named) || id == "results_dir" || id == "dir" {

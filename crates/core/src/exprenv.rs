@@ -4,6 +4,7 @@
 //! elemento). Guarda lo caro de calcular (el índice espacial de cada capa, la geometría de cada
 //! elemento, las claves de una relación) la primera vez que una expresión lo pide.
 
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -14,7 +15,6 @@ use crate::rtree::RTree;
 use crate::vecops::{bbox, geometry_of};
 use crate::view::{GeomKind, VectorData};
 
-/// Una capa a la que pueden referirse las expresiones.
 #[derive(Clone, Copy)]
 pub struct Layer<'a> {
     pub name: &'a str,
@@ -45,6 +45,8 @@ pub struct Env<'a> {
     pub current: &'a str,
     pub layers: Vec<Layer<'a>>,
     pub links: Vec<Link>,
+    /// Con capas en grados, las superficies, longitudes y distancias se miden en metros.
+    pub metric: Option<Rc<crate::metric::Metric>>,
     spatial: RefCell<HashMap<usize, Rc<SpatialCache>>>,
     keys: RefCell<HashMap<(usize, String), Rc<HashMap<String, Vec<usize>>>>>,
 }
@@ -78,7 +80,20 @@ pub fn key_of(text: &str) -> String {
 
 impl<'a> Env<'a> {
     pub fn new(current: &'a str, layers: Vec<Layer<'a>>, links: Vec<Link>) -> Self {
-        Self { current, layers, links, spatial: RefCell::default(), keys: RefCell::default() }
+        Self { current, layers, links, metric: None, spatial: RefCell::default(), keys: RefCell::default() }
+    }
+
+    pub fn with_metric(mut self, metric: Option<crate::metric::Metric>) -> Self {
+        self.metric = metric.map(Rc::new);
+        self
+    }
+
+    /// Los anillos tal como se miden.
+    pub fn measured<'p>(&self, parts: &'p [Vec<[f64; 2]>]) -> Cow<'p, [Vec<[f64; 2]>]> {
+        match &self.metric {
+            Some(m) => m.parts(parts),
+            None => Cow::Borrowed(parts),
+        }
     }
 
     /// Un entorno sin otras capas ni relaciones.
@@ -100,7 +115,7 @@ impl<'a> Env<'a> {
             return c.clone();
         }
         let l = self.layers[i];
-        let boxes: Vec<[f64; 4]> = l.data.features.iter().map(|f| bbox(&f.parts)).collect();
+        let boxes: Vec<[f64; 4]> = l.data.features.iter().map(|f| bbox(&self.measured(&f.parts))).collect();
         let c = Rc::new(SpatialCache {
             tree: RTree::new(&boxes),
             geoms: (0..boxes.len()).map(|_| OnceCell::new()).collect(),
@@ -120,10 +135,9 @@ impl<'a> Env<'a> {
         hits
     }
 
-    /// La geometría del elemento `row` de la capa `i`.
     pub fn geometry(&self, i: usize, row: usize) -> Option<Geometry<f64>> {
         let c = self.spatial(i);
-        c.geoms.get(row)?.get_or_init(|| geometry_of(&self.layers[i].data.features[row].parts, self.layers[i].kind)).clone()
+        c.geoms.get(row)?.get_or_init(|| geometry_of(&self.measured(&self.layers[i].data.features[row].parts), self.layers[i].kind)).clone()
     }
 
     /// La distancia del elemento más cercano de la capa `i` a `g`, y cuál es. Se busca por ventanas

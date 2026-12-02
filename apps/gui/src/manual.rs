@@ -325,7 +325,6 @@ pub fn render(ui: &mut egui::Ui, lines: &[&str], goto: &mut Option<usize>, needl
 
 }
 
-/// Dibuja un texto en Markdown en el ancho disponible.
 pub fn markdown(ui: &mut egui::Ui, text: &str, salt: &'static str) {
     let lines: Vec<&str> = text.lines().collect();
     render(ui, &lines, &mut None, "", salt);

@@ -7,6 +7,9 @@ use crate::grid::Grid;
 /// relleno de huecos.
 pub const MAX_EDGE: f64 = 50.0;
 
+/// Puntos de suelo por debajo de los cuales se triangulan todos, sin adelgazar.
+const ALL_POINTS_LIMIT: usize = 6_000_000;
+
 /// Qué punto de una celda entra en la triangulación.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Thin {
@@ -58,6 +61,13 @@ pub fn rasterize_with(pts: &[[f64; 3]], grid: &mut Grid, max_edge: f64, thin: Th
     let Some(cells) = lcols.checked_mul(lrows).filter(|n| *n <= 1 << 28) else {
         return;
     };
+    // El terreno se triangula entero (como lidR, LAStools o PDAL) mientras quepa en memoria; solo
+    // por encima de este número de puntos se adelgaza a uno por celda.
+    if thin == Thin::Nearest && pts.len() <= ALL_POINTS_LIMIT {
+        let kept: Vec<[f64; 3]> = pts.iter().copied().filter(|q| q[0].is_finite() && q[1].is_finite()).collect();
+        triangulate_into(&kept, grid, max_edge);
+        return;
+    }
     let mut best: Vec<(u32, f32)> = vec![(u32::MAX, f32::INFINITY); cells];
     for (k, q) in pts.iter().enumerate() {
         let (fc, fr) = ((q[0] - grid.x0) / grid.cell, (q[1] - grid.y0) / grid.cell);
@@ -79,6 +89,11 @@ pub fn rasterize_with(pts: &[[f64; 3]], grid: &mut Grid, max_edge: f64, thin: Th
         .filter_map(|e| pts.get(e.0 as usize).copied())
         .collect();
     drop(best);
+    triangulate_into(&kept, grid, max_edge);
+}
+
+/// Triangula `kept` y escribe la superficie en las celdas vacías de `grid`.
+fn triangulate_into(kept: &[[f64; 3]], grid: &mut Grid, max_edge: f64) {
     if kept.len() < 3 {
         return;
     }

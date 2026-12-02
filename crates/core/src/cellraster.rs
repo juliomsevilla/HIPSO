@@ -32,7 +32,6 @@ const MAX_BYTES: usize = 4 << 30;
 /// Columnas que sitúan la celda y no son una métrica.
 const POSITION: [&str; 4] = ["row", "col", "center X", "center Y"];
 
-/// Lo que se escribió.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
     pub bands: usize,
@@ -53,7 +52,6 @@ fn metric_columns(header: &[String]) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// Lee una tabla: su cabecera y sus filas ya partidas.
 fn read_table(path: &Path) -> Result<(Vec<String>, Vec<Vec<String>>)> {
     let mut lines = std::io::BufReader::new(std::fs::File::open(path)?).lines();
     let header: Vec<String> = match lines.next() {
@@ -91,8 +89,6 @@ pub fn metrics_to_raster(positions: &Path, table: &Path, out: &Path, cell: f64, 
         Some((r.get(ir)?.parse().ok()?, r.get(ic)?.parse().ok()?))
     };
     let (mut nrows, mut ncols) = (0usize, 0usize);
-    // una fila de la tabla (su número, el borde oeste de la tabla y su centro Y) y el sentido en que
-    // crece el centro Y con el número de fila
     let mut sample: Option<(usize, f64, f64)> = None;
     let mut slope: Option<f64> = None;
     for r in &prows {

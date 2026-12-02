@@ -22,8 +22,6 @@ pub struct Segment {
     pub max_passes: u32,
 }
 
-// ------------------------------------------------------------------------------------- MQ coder
-
 /// (Qe, estado siguiente tras un símbolo más probable, tras uno menos probable, cambio del MPS).
 const QE: [(u16, u8, u8, u8); 47] = [
     (0x5601, 1, 1, 1),
@@ -176,7 +174,6 @@ impl<'a> Mq<'a> {
                 next = nmps;
             }
         }
-        // renormalisation
         loop {
             if self.ct == 0 {
                 self.bytein();
@@ -223,8 +220,6 @@ impl<'a> Raw<'a> {
         (self.cur >> self.left) & 1
     }
 }
-
-// ------------------------------------------------------------------------------- context tables
 
 const SIG: u16 = 1 << 8;
 const VISIT: u16 = 1 << 9;
@@ -333,8 +328,6 @@ fn tables() -> &'static Tables {
         sc: sc_table(),
     })
 }
-
-// -------------------------------------------------------------------------------------- el bloque
 
 struct Block {
     w: usize,

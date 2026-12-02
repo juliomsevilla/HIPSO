@@ -121,7 +121,6 @@ impl Breaklines {
             }
             verts.retain(|v| v[2].is_finite());
         }
-        // los puntos de suelo junto a una línea le dejan paso
         let near: HashSet<(i64, i64)> = verts.iter().map(|v| key(v[0], v[1], step)).collect();
         ground.retain(|p| !near.contains(&key(p[0], p[1], step)));
         let n = verts.len();

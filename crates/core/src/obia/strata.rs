@@ -11,7 +11,6 @@ use crate::{Result, check_cancel};
 /// etiqueta 0).
 pub struct Strata {
     pub labels: Labels,
-    /// La clase del área `i + 1`.
     pub class: Vec<u16>,
     /// La clase de cada celda, después de que las áreas pequeñas tomaran la clase de sus vecinas.
     pub cell_class: Vec<u16>,

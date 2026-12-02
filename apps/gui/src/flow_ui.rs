@@ -17,7 +17,6 @@ const HEAD: f32 = 28.0;
 const ROW: f32 = 20.0;
 const PORT: f32 = 5.5;
 
-/// Lo que el hilo que ejecuta el flujo comunica a la ventana.
 enum Msg {
     Log(String),
     State(String, State),
@@ -29,7 +28,6 @@ struct Running {
     cancel: Arc<AtomicBool>,
 }
 
-/// Todo lo que la vista de flujos conserva entre fotogramas.
 pub struct Flow {
     pub model: Model,
     schema: Option<Result<Arc<Schema>, String>>,
@@ -107,7 +105,6 @@ impl Flow {
     }
 }
 
-/// El ejecutable `hipso` que viaja con este programa.
 pub fn hipso_exe() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     let name = if cfg!(windows) { "hipso.exe" } else { "hipso" };
@@ -447,7 +444,6 @@ impl App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(t.canvas))
             .show(ui, |ui| self.flow_canvas(ui, ctx, &schema));
-        // lo que han cambiado los paneles y el lienzo
         if self.flow.model != before {
             self.flow.push_undo_typing(&before);
             self.flow.status.clear();
@@ -566,7 +562,6 @@ impl App {
         }
     }
 
-    /// Añade un nodo en el centro de lo que muestra el lienzo.
     fn flow_add(&mut self, kind: NodeKind) {
         self.flow.push_undo();
         let z = self.flow.zoom.max(0.1);
@@ -602,8 +597,6 @@ impl App {
             self.flow.fit_next = false;
             self.flow_fit(&lays);
         }
-        // zoom con Ctrl y la rueda o con un gesto de pellizco, alrededor del puntero; la rueda sola
-        // desplaza
         if let Some(p) = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p)) {
             let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta));
             if zoom != 1.0 {
@@ -623,7 +616,6 @@ impl App {
         let origin = rect.min.to_vec2() + self.flow.pan;
         let to_s = |p: Pos2| Pos2::new(p.x * z, p.y * z) + origin;
         let rect_s = |r: Rect| Rect::from_min_max(to_s(r.min), to_s(r.max));
-        // un fondo de puntos
         let step = 24.0 * z;
         if step > 8.0 {
             let (ox, oy) = (origin.x.rem_euclid(step), origin.y.rem_euclid(step));
@@ -638,7 +630,6 @@ impl App {
             }
         }
         let index: HashMap<&str, usize> = lays.iter().enumerate().map(|(i, l)| (l.id.as_str(), i)).collect();
-        // los hilos, bajo los nodos
         let mut wires: Vec<Vec<Pos2>> = Vec::new();
         for (k, e) in self.flow.model.edges.iter().enumerate() {
             let (Some(&a), Some(&b)) = (index.get(e.from.as_str()), index.get(e.to.as_str())) else {
@@ -667,7 +658,6 @@ impl App {
                 self.flow.selected.clear();
             }
         }
-        // los nodos
         let font = |s: f32| egui::FontId::proportional((s * z).clamp(5.0, 22.0));
         let mut connect: Option<Edge> = None;
         let mut moved: Option<(String, Vec2)> = None;
@@ -698,7 +688,6 @@ impl App {
                 Stroke::new(if selected { 2.5 } else { 1.0 }, if selected { t.accent } else { t.border }),
                 egui::StrokeKind::Inside,
             );
-            // el estado de la ejecución
             let lamp = match self.flow.states.get(&n.id) {
                 Some(State::Running) => Some(Color32::from_rgb(0xFF, 0xB0, 0x30)),
                 Some(State::Done) => Some(Color32::from_rgb(0x6C, 0xE0, 0x6C)),
@@ -720,7 +709,6 @@ impl App {
                 font(12.5),
                 Color32::WHITE,
             );
-            // el nodo se mueve por su cabecera y su cuerpo; un clic lo selecciona
             let resp = ui.interact(r, egui::Id::new(("flow_node", &n.id)), Sense::click_and_drag());
             if resp.dragged() {
                 moved = Some((n.id.clone(), resp.drag_delta() / z));
@@ -756,7 +744,6 @@ impl App {
                     "Conservar los resultados de este nodo (los demás se borran al acabar)"
                 });
             }
-            // el cuerpo
             match &n.kind {
                 NodeKind::Input { path } => {
                     let name = std::path::Path::new(path)
@@ -777,8 +764,6 @@ impl App {
                         let p = to_s(lay.in_pos(k));
                         let wired = self.flow.model.edges.iter().any(|e| e.to == n.id && e.port == *id);
                         let mut ring = kind_color(*kind);
-                        // mientras se arrastra un hilo, solo quedan iluminados los puertos a los
-                        // que puede llegar
                         if let Some(w) = &self.flow.wiring
                             && let (Some(src), NodeKind::Tool { tool, .. }) = (self.flow.model.node(w), &n.kind)
                             && !model::can_feed(src, tool, id)
@@ -799,7 +784,6 @@ impl App {
                     }
                 }
             }
-            // el puerto de salida y el hilo que se arrastra desde él
             let o = to_s(lay.out_pos());
             let makes = match &n.kind {
                 NodeKind::Tool { tool, .. } => model::entry(tool).and_then(|e| e.makes.first().copied()).unwrap_or(Kind::Any),
@@ -826,7 +810,6 @@ impl App {
                 && let (Some(from), Some(p)) = (self.flow.wiring.clone(), pointer)
                 && let Some(src) = self.flow.model.node(&from)
             {
-                // el puerto de entrada que hay bajo el puntero, si el hilo puede ir allí
                 'ports: for (m, l2) in self.flow.model.nodes.iter().zip(&lays) {
                     let NodeKind::Tool { tool, .. } = &m.kind else { continue };
                     for (k, (id, _, _, _)) in l2.ins.iter().enumerate() {
@@ -835,7 +818,6 @@ impl App {
                             break 'ports;
                         }
                     }
-                    // soltado sobre el nodo: la primera entrada libre que lo admite
                     if m.id != from && rect_s(l2.rect).contains(p) {
                         let free = l2.ins.iter().find(|(id, _, _, kind)| {
                             let used = self.flow.model.edges.iter().any(|e| e.to == m.id && e.port == *id);
@@ -849,7 +831,6 @@ impl App {
                 }
             }
         }
-        // el hilo en el aire
         if let (Some(from), Some(p)) = (&self.flow.wiring, pointer)
             && let Some(&a) = index.get(from.as_str())
         {
@@ -917,7 +898,6 @@ impl App {
         let _ = ctx;
     }
 
-    /// Encuadra el flujo entero en el lienzo.
     fn flow_fit(&mut self, lays: &[Lay]) {
         let c = self.flow.canvas;
         if lays.is_empty() || !c.is_positive() {
@@ -1013,7 +993,6 @@ impl App {
             self.flow.model.nodes.push(c);
             fresh.insert(id);
         }
-        // los hilos entre los nodos copiados también se copian
         for e in self.flow.model.edges.clone() {
             if let (Some(a), Some(b)) = (map.get(&e.from), map.get(&e.to)) {
                 self.flow.model.edges.push(Edge { from: a.clone(), to: b.clone(), port: e.port });
@@ -1068,7 +1047,6 @@ impl App {
             })
             .collect();
         let is_final = !self.flow.model.edges.iter().any(|e| e.from == id);
-        // las opciones que ya son parámetros, y lo que el panel pida cambiar en ellos
         let exposed: HashMap<String, String> = self
             .flow
             .model
@@ -1137,9 +1115,6 @@ impl App {
                     ui.label(egui::RichText::new(&spec.about).size(11.5).color(t.weak));
                     ui.add_space(8.0);
                     let wired = |a: &str| edges.iter().any(|e| e.port == a);
-                    // primero lo necesario y lo conectado; el resto, plegado
-                    // una opción de un método o de una casilla solo sale cuando se usa, como en las
-                    // ventanas de cada herramienta del programa
                     let main: Vec<&model::ArgSpec> = spec
                         .args
                         .iter()
@@ -1153,7 +1128,6 @@ impl App {
                         .filter(|a| !(a.required || wired(&a.id)))
                         .filter(|a| spec.shown(a, args))
                         .collect();
-                    // bajo cada opción que no llega por un hilo, si es un parámetro del flujo
                     let mut parameter = |ui: &mut egui::Ui, a: &model::ArgSpec| {
                         let mut on = exposed.contains_key(&a.id);
                         let text = egui::RichText::new("Parámetro del flujo").size(10.5).color(t.weak);
@@ -1206,7 +1180,6 @@ impl App {
                 }
             }
         });
-        // lo escrito en una opción que es parámetro pasa a las que lo comparten
         if let Some(before) = before
             && let Some(NodeKind::Tool { args, .. }) = self.flow.model.node(&id).map(|n| &n.kind)
         {
@@ -1368,7 +1341,6 @@ impl App {
         }
     }
 
-    /// Los datos del flujo, sin ningún nodo seleccionado.
     fn flow_settings(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens();
         ui.label(egui::RichText::new("Flujo").size(15.0).strong().color(t.text));
@@ -1388,7 +1360,6 @@ impl App {
         }
     }
 
-    /// Lo que la cinta pide a la vista de flujos.
     pub fn flow_action(&mut self, ctx: &egui::Context, a: Action) {
         self.flow_start();
         let Some(Ok(schema)) = self.flow.schema.clone() else { return };

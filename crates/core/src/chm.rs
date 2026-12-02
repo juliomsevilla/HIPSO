@@ -13,7 +13,6 @@ pub fn chm(reader: &Reader, dtm: &Grid, cell: f64, fill: bool) -> Result<Grid> {
     chm_in(reader, &[], 0.0, dtm, cell, fill)
 }
 
-/// La extensión de la hoja ampliada `margin` por cada lado.
 fn grown(h: &crate::las::Header, margin: f64) -> [f64; 4] {
     [
         h.bounds[0] - margin,

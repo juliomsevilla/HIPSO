@@ -10,11 +10,8 @@ use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 /// Un elipsoide normalizado a un semieje mayor de 1, como lo usan las proyecciones.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Ell {
-    /// El semieje mayor en metros.
     pub a: f64,
-    /// La excentricidad al cuadrado.
     pub es: f64,
-    /// La excentricidad.
     pub e: f64,
     /// `1 - es`.
     pub one_es: f64,

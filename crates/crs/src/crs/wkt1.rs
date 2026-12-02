@@ -17,7 +17,6 @@ pub(crate) struct Node {
 }
 
 impl Node {
-    /// El primer nodo hijo con una palabra clave.
     pub fn child(&self, key: &str) -> Option<&Node> {
         self.args.iter().find_map(|a| match a {
             Arg::Node(n) if n.key.eq_ignore_ascii_case(key) => Some(n),
@@ -25,7 +24,6 @@ impl Node {
         })
     }
 
-    /// Los nodos hijos con una palabra clave.
     pub fn children<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
         self.args.iter().filter_map(move |a| match a {
             Arg::Node(n) if n.key.eq_ignore_ascii_case(key) => Some(n),
@@ -41,7 +39,6 @@ impl Node {
         }
     }
 
-    /// El `i`-ésimo argumento como número.
     pub fn num(&self, i: usize) -> Option<f64> {
         match self.args.get(i) {
             Some(Arg::Num(v)) => Some(*v),
@@ -64,7 +61,6 @@ impl Node {
     }
 }
 
-/// Analiza WKT y lo convierte en su árbol.
 pub(crate) fn parse(s: &str) -> Option<Node> {
     let b = s.as_bytes();
     let mut i = 0;

@@ -281,8 +281,6 @@ fn parse_segment(marker: u16, body: &[u8], ncomps: usize, p: &mut Params) -> Res
         }
         0xFF5F => p.poc = true,
         0xFF60 | 0xFF61 => p.packed = true,
-        // longitudes de parte de tesela, longitudes de paquete, registro de componentes,
-        // comentarios
         0xFF55 | 0xFF57 | 0xFF58 | 0xFF63 | 0xFF64 => {}
         _ => {}
     }
@@ -306,7 +304,6 @@ pub fn scan(file: &File, start: u64, end: u64) -> Result<Codestream> {
     }
     let mut siz: Option<Siz> = None;
     let mut main = Params::default();
-    // la cabecera principal, hasta la primera parte de tesela
     let mut marker;
     loop {
         marker = read_u16(&mut r)?;
@@ -336,7 +333,6 @@ pub fn scan(file: &File, start: u64, end: u64) -> Result<Codestream> {
     }
     let ntiles = (siz.tiles_across() * siz.tiles_down()) as usize;
     let mut tiles = vec![TileHeader::default(); ntiles];
-    // las partes de tesela
     while marker == 0xFF90 {
         let sot_at = r.stream_position()? - 2;
         let (lsot, isot, psot) = (read_u16(&mut r)?, read_u16(&mut r)?, {
@@ -349,7 +345,6 @@ pub fn scan(file: &File, start: u64, end: u64) -> Result<Codestream> {
             return Err(bad("tesela fuera de la cuadrícula"));
         }
         let tile = &mut tiles[usize::from(isot)];
-        // la cabecera de la parte de tesela, hasta SOD
         loop {
             let m = read_u16(&mut r)?;
             if m == 0xFF93 {

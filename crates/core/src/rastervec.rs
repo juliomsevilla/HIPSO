@@ -196,7 +196,6 @@ pub fn vectorize(g: &Grid, job: &VecJob) -> Result<VectorData> {
     Ok(d)
 }
 
-/// Vectoriza `job.input` en `job.output`; devuelve el resumen.
 pub fn run(job: &VecJob) -> Result<String> {
     if let Ok(pyr) = crate::pyramid::Pyramid::open(&job.input)
         && let Some(mem) = crate::copc_cache::total_memory()

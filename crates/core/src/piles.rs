@@ -71,7 +71,6 @@ impl PileJob {
     }
 }
 
-/// La medida de una pila.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PileRow {
     pub id: usize,

@@ -65,7 +65,6 @@ struct ViewJob {
     rev: u64,
 }
 
-/// Una capa de imagen multibanda.
 pub struct ImageLayer {
     pub pyr: Arc<Pyramid>,
     /// La imagen entera a una resolución reducida: vista previa, estadísticos, valores e índices.
@@ -130,7 +129,6 @@ pub fn warp_pair(
 /// Una imagen abierta: su pirámide, la imagen entera reducida y la reducción.
 type Opened = Result<(Arc<Pyramid>, BandImage, usize), String>;
 
-/// Una imagen grande que se está abriendo en segundo plano.
 pub struct ImageJob {
     pub path: PathBuf,
     pub rx: Receiver<Opened>,
@@ -525,8 +523,6 @@ impl ImageLayer {
     }
 }
 
-// ------------------------------------------------------------------------------ rejillas
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GridMode {
     Stretch,
@@ -624,7 +620,6 @@ fn ramp_legend(lo: f32, hi: f32, colour: impl Fn(f64) -> [u8; 3]) -> Vec<(String
         .collect()
 }
 
-/// La imagen de una rejilla.
 pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
     use rayon::prelude::{IndexedParallelIterator, ParallelIterator, ParallelSliceMut};
     let mut img = Image {
@@ -632,6 +627,9 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
         h: g.rows,
         rgba: vec![0; g.cols * g.rows * 4],
     };
+    // fuera del bucle: consultar la biblioteca de paletas en cada celda frenaría a los hilos
+    let palette = crate::palettes::get(st.ramp).colors;
+    let colour = |t: f64| crate::palettes::interpolate(&palette, t, st.invert);
     let span = f64::from(st.hi - st.lo).max(1e-9);
     let t_of = |v: f32| (f64::from(v - st.lo) / span).clamp(0.0, 1.0);
     let (zen, az) = (
@@ -655,11 +653,11 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
                     continue;
                 }
                 let c = match st.mode {
-                    GridMode::Stretch => ramp_rgb(st.ramp, t_of(v), st.invert),
+                    GridMode::Stretch => colour(t_of(v)),
                     GridMode::Classified => {
                         let n = st.classes.clamp(2, 20);
                         let k = ((t_of(v) * n as f64).floor() as usize).min(n - 1);
-                        ramp_rgb(st.ramp, (k as f64 + 0.5) / n as f64, st.invert)
+                        colour((k as f64 + 0.5) / n as f64)
                     }
                     GridMode::Hillshade => {
                         let (x0, x1) = (x.saturating_sub(1), (x + 1).min(cols - 1));
@@ -678,7 +676,7 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
                         let shade = (zen.cos() * slope.cos()
                             + zen.sin() * slope.sin() * (az - aspect).cos())
                         .clamp(0.0, 1.0);
-                        let base = ramp_rgb(st.ramp, t_of(v), st.invert);
+                        let base = colour(t_of(v));
                         let k = 0.25 + 0.75 * shade;
                         let b = f64::from(st.blend);
                         let mix = |c: u8| ((f64::from(c) * b + 255.0 * (1.0 - b)) * k) as u8;
@@ -691,8 +689,6 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
         });
     img
 }
-
-// ------------------------------------------------------------------------------ la aplicación
 
 /// Si un archivo tiene más de una banda (o es demasiado grande para leerlo entero), de modo que es
 /// una imagen.
@@ -926,7 +922,6 @@ impl App {
         }
     }
 
-    /// Índices de las capas de imagen en `refs`.
     fn image_layers(&self) -> Vec<usize> {
         self.refs
             .iter()
@@ -1094,7 +1089,6 @@ impl App {
 
 const ROLES: [&str; 6] = ["RED", "GREEN", "BLUE", "NIR", "SWIR1", "SWIR2"];
 
-/// Estado de la ventana de índices.
 pub struct RsState {
     pub open: bool,
     pub layer: usize,

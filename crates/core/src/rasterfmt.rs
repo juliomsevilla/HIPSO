@@ -35,6 +35,8 @@ pub enum Kind {
     Hgt,
     /// Un ráster binario plano que describe su `.hdr` (ENVI o ESRI).
     Binary,
+    /// Una rejilla ASCII de ESRI (`.asc`).
+    Asc,
 }
 
 pub fn kind_of(path: &Path) -> Option<Kind> {
@@ -49,6 +51,9 @@ pub fn kind_of(path: &Path) -> Option<Kind> {
     let ext = ext_of(path);
     if ext == "hgt" {
         return Some(Kind::Hgt);
+    }
+    if ext == "asc" {
+        return Some(Kind::Asc);
     }
     if n > 0
         && matches!(
@@ -76,12 +81,10 @@ pub fn load(path: &Path) -> Result<Option<Loaded>> {
         Some(Kind::Jpeg) => load_jpeg(path)?,
         Some(Kind::Hgt) => load_hgt(path)?,
         Some(Kind::Binary) => load_binary(path)?,
+        Some(Kind::Asc) => load_asc(path)?,
         None => return Ok(None),
     }))
 }
-
-// ------------------------------------------------------------------------------------ archivo de
-// coordenadas
 
 /// La rejilla de píxeles que da un archivo de coordenadas: borde oeste, borde norte y tamaño de
 /// celda.
@@ -159,8 +162,6 @@ fn deinterleave(raw: impl Iterator<Item = f32>, n: usize, nb: usize) -> Vec<Vec<
     bands
 }
 
-// ------------------------------------------------------------------------------------------ PNG
-
 fn load_png(path: &Path) -> Result<Loaded> {
     let (x0, y_top, cell) = world_file(path, &["pgw", "pngw", "wld"])?;
     let mut dec = png::Decoder::new(BufReader::new(crate::open_file(path)?));
@@ -216,8 +217,6 @@ fn load_png(path: &Path) -> Result<Loaded> {
     })
 }
 
-// ----------------------------------------------------------------------------------------- JPEG
-
 fn load_jpeg(path: &Path) -> Result<Loaded> {
     let (x0, y_top, cell) = world_file(path, &["jgw", "jpgw", "jpegw", "wld"])?;
     let data = std::fs::read(path)?;
@@ -240,10 +239,21 @@ fn load_jpeg(path: &Path) -> Result<Loaded> {
     })
 }
 
-// ------------------------------------------------------------------------------------------ HGT
-
 /// Teselas SRTM: metros de 16 bits big-endian, 1201 o 3601 muestras por lado, con el nombre dando
 /// la esquina suroeste (`N37W006.hgt`).
+/// Una rejilla ASCII de ESRI como imagen de una banda; su sistema, si lo dice el `.prj` de al lado.
+fn load_asc(path: &Path) -> Result<Loaded> {
+    let g = crate::grid::Grid::read_asc(path)?;
+    let epsg = std::fs::read_to_string(path.with_extension("prj"))
+        .ok()
+        .and_then(|t| crate::vector::epsg_from_prj(&t));
+    Ok(Loaded {
+        image: Image { x0: g.x0, y0: g.y0, cell: g.cell, cols: g.cols, rows: g.rows, bands: vec![g.data] },
+        epsg,
+        bits: 32,
+    })
+}
+
 fn load_hgt(path: &Path) -> Result<Loaded> {
     let data = std::fs::read(path)?;
     let side = match data.len() {
@@ -308,8 +318,6 @@ fn load_hgt(path: &Path) -> Result<Loaded> {
         bits: 16,
     })
 }
-
-// ------------------------------------------------------------------------------- ENVI / ESRI
 
 #[derive(Default)]
 struct Header {

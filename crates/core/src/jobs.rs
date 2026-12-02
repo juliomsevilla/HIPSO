@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::grid::Grid;
 use crate::ground::GroundParams;
@@ -86,8 +86,60 @@ pub fn classify(j: &ClassifyJob) -> Result<String> {
 /// filtros cerca de los bordes de la hoja; el archivo escrito tiene solo los puntos de la hoja.
 pub fn classify_with(j: &ClassifyJob, context: &[PathBuf]) -> Result<String> {
     paths::ensure_parent(&j.output)?;
-    let r = pipeline::classify_with_context(&j.inputs, context, &j.output, &j.steps, &j.tiling)?;
-    Ok(format!("{}\n{}", report(&r), j.output.display()))
+    let mut steps = j.steps.clone();
+    let mut notes = Vec::new();
+    if steps.buildings.is_some() {
+        notes = building_warnings(&j.inputs);
+        let in_feet = j.inputs.first().is_some_and(|p| is_feet(p));
+        if in_feet && steps.buildings == Some(crate::buildings::BuildingParams::default()) {
+            steps.buildings = steps.buildings.map(|b| b.in_feet());
+            notes.push("los valores por defecto de edificios (altura mínima, ventana, área, celdas) se han pasado de metros a pies; los de los filtros de suelo no: dalos en pies".into());
+        }
+    }
+    let r = pipeline::classify_with_context(&j.inputs, context, &j.output, &steps, &j.tiling)?;
+    let mut text = format!("{}\n{}", report(&r), j.output.display());
+    for w in notes {
+        text.push_str(&format!("\nAVISO: {w}"));
+    }
+    Ok(text)
+}
+
+/// Si el sistema de coordenadas de una nube está en pies.
+fn is_feet(p: &Path) -> bool {
+    crate::las::Reader::open(p).is_ok_and(|r| {
+        r.meta.wkt.as_deref().is_some_and(|w| {
+            let w = w.to_ascii_lowercase();
+            w.contains("foot") || w.contains("feet") || w.contains("\"ft")
+        })
+    })
+}
+
+/// Lo que hace poco fiable la clasificación de edificios en unas nubes: poca densidad y unidades
+/// que no son metros (las alturas, el área mínima y las ventanas se dan en unidades del mapa).
+fn building_warnings(inputs: &[PathBuf]) -> Vec<String> {
+    let mut out = Vec::new();
+    for p in inputs {
+        let Ok(r) = crate::las::Reader::open(p) else { continue };
+        let b = r.header.bounds;
+        let area = (b[3] - b[0]).max(0.0) * (b[4] - b[1]).max(0.0);
+        let name = crate::paths::stem(p);
+        let feet = is_feet(p);
+        if feet {
+            out.push(format!(
+                "«{name}» está en pies: la altura mínima, el área mínima y la ventana de edificios se dan en pies y pies cuadrados (1 pie = 0,3048 m)"
+            ));
+        }
+        if area > 0.0 {
+            let d = r.header.count as f64 / area;
+            let d_m = if feet { d / 0.092_903_04 } else { d };
+            if d_m < 4.0 {
+                out.push(format!(
+                    "«{name}» tiene {d_m:.2} puntos/m²: con menos de 4 los tejados y las fachadas quedan sin puntos y los edificios no son fiables"
+                ));
+            }
+        }
+    }
+    out
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -166,6 +218,13 @@ pub fn dtm_with(j: &DtmJob, context: &[PathBuf]) -> Result<String> {
         dtm.rows,
         j.output.display()
     );
+    let empty = dtm.data.iter().filter(|v| v.is_nan()).count();
+    if empty * 200 > dtm.data.len() {
+        text.push_str(&format!(
+            "\nAVISO: {empty} celdas ({:.1} %) del MDT quedan sin dato: no hay puntos de suelo en huecos de más de unos 50 m (agua, edificios grandes). Rellénalas con `fill-nodata` antes de usarlo para flujo o inundación",
+            100.0 * empty as f64 / dtm.data.len() as f64
+        ));
+    }
     if let Some(l) = &lines {
         text.push_str(&format!(
             "\n  {} línea(s) de rotura {}",
@@ -256,8 +315,6 @@ pub fn dsm_with(j: &DsmJob, ctx: &SheetContext) -> Result<String> {
             &j.tiling,
         )?,
     };
-    // suavizado sobre toda la superficie y recortado después, de modo que el suavizado tampoco
-    // tiene costura
     let g = ctx.cut(smoothed(g, j.smooth, j.smoothing))?;
     g.write_tiff(&j.output, epsg)?;
     Ok(format!(
@@ -899,9 +956,12 @@ fn trees_run(j: &TreesJob) -> Result<String> {
     }
     paths::ensure_parent(&j.output)?;
     let hulls = forest::crown_hulls(&g, &ids);
-    let epsg = Reader::open(&j.cloud.as_ref().map_or(j.chm.clone(), |c| c.0.clone()))
-        .ok()
-        .and_then(|r| r.header.epsg);
+    // el sistema es el del CHM (un ráster) o, si no lo declara, el de la nube
+    let epsg = Grid::read_epsg(&j.chm).or_else(|| {
+        Reader::open(&j.cloud.as_ref().map_or(j.chm.clone(), |c| c.0.clone()))
+            .ok()
+            .and_then(|r| r.header.epsg)
+    });
     let f = j.formats.fixed();
     let mut written = Vec::new();
     if f.csv {
@@ -1017,7 +1077,7 @@ fn trees_run(j: &TreesJob) -> Result<String> {
                 let prj = epsg.and_then(crate::vector::prj_for_epsg);
                 crate::vector::write_layer(path, d, crate::view::GeomKind::Polygon, prj.as_deref())?;
             }
-            _ => forest::write_crowns_shp(path, &list, &hulls)?,
+            _ => forest::write_crowns_shp(path, &list, &hulls, epsg)?,
         }
         lines.push(format!("  individuos (polígonos): {}", path.display()));
     }
@@ -1090,7 +1150,6 @@ fn trees_run(j: &TreesJob) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-/// Recorta nubes con regiones y dice qué contiene cada salida.
 pub fn clip(job: &crate::clip::ClipJob) -> Result<String> {
     let (moved, unified) = crate::clip::unified(job)?;
     let r = crate::clip::run(&moved)?;

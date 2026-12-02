@@ -8,7 +8,6 @@
 
 use rayon::prelude::*;
 
-/// La caja de un conjunto de valores.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoxStats {
     pub n: usize,
@@ -41,14 +40,12 @@ pub fn quantile_sorted(sorted: &[f64], p: f64) -> f64 {
     }
 }
 
-/// Los valores finitos de `values`, ordenados.
 fn finite_sorted(values: &[f64]) -> Vec<f64> {
     let mut v: Vec<f64> = values.iter().copied().filter(|x| x.is_finite()).collect();
     v.par_sort_unstable_by(f64::total_cmp);
     v
 }
 
-/// La caja de `values`; `None` si no hay ningún valor finito.
 pub fn box_stats(values: &[f64]) -> Option<BoxStats> {
     let v = finite_sorted(values);
     box_of_sorted(&v)
@@ -78,7 +75,6 @@ pub fn box_of_sorted(v: &[f64]) -> Option<BoxStats> {
     })
 }
 
-/// El resumen de una columna numérica.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColumnStats {
     /// Valores finitos y valores que faltan (vacíos o no numéricos).

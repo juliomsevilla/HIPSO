@@ -12,7 +12,6 @@ use crate::grid::{Grid, MeanGrid};
 use crate::las::{Cloud, Point};
 use crate::{Error, Result};
 
-/// Los parámetros del filtro (valores por defecto).
 #[derive(Clone, Debug, PartialEq)]
 pub struct GroundParams {
     /// Separación de los nodos de la superficie intermedia.
@@ -186,7 +185,6 @@ impl Surface {
     }
 }
 
-/// Lo que hizo el filtro.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GroundReport {
     pub points: u64,

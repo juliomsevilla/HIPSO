@@ -94,7 +94,6 @@ impl PondJob {
     }
 }
 
-/// Lo que se midió de una charca.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pond {
     pub id: u32,

@@ -105,7 +105,6 @@ pub fn decode_tile(
         let qq = eff.quant(c).ok_or_else(|| bad("falta la cuantización"))?;
         tcs.push(build_comp(siz, c, tile, cc, qq, eff.roi_shift(c))?);
     }
-    // los paquetes
     let data = gather_tile(path, cs, t)?;
     let order = packet_order(tile, &tcs, cod.prog, usize::from(cod.layers))?;
     let mut pos = 0usize;
@@ -140,7 +139,6 @@ pub fn decode_tile(
         }
         let target = nl - reduce as usize;
         let rev = tc.cod.reversible;
-        // nivel 1 en cada bloque de código hasta la resolución objetivo
         let mut jobs = Vec::new();
         for r in 0..=target {
             for (b, band) in tc.res[r].bands.iter().enumerate() {
@@ -169,7 +167,6 @@ pub fn decode_tile(
                 )
             })
             .collect();
-        // búferes de subbanda y luego la transformada inversa nivel a nivel
         let mut cur_i: Vec<i32> = Vec::new();
         let mut cur_f: Vec<f32> = Vec::new();
         let mut at = 0;
@@ -220,7 +217,6 @@ pub fn decode_tile(
     }
     let rect = out_rect.ok_or_else(|| bad("ningún componente que decodificar"))?;
 
-    // component transform
     if mct {
         let [Some(a), Some(b), Some(cc)] = [planes[0].take(), planes[1].take(), planes[2].take()]
         else {
@@ -257,7 +253,6 @@ pub fn decode_tile(
         }
     }
 
-    // desplazamiento de nivel y limitación, a muestras f32
     let mut result = Vec::with_capacity(want.len());
     for &c in want {
         let comp = &siz.comps[c];

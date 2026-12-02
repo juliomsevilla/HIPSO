@@ -43,7 +43,6 @@ pub(crate) struct Node {
     pub points: Vec<u32>,
 }
 
-/// Lo que hizo una escritura.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CopcReport {
     pub points: u64,
@@ -136,7 +135,6 @@ fn vlr_header(user: &str, record: u16, len: usize, description: &str) -> Result<
     Ok(h)
 }
 
-/// Escribe `input` como archivo COPC en `output`.
 pub fn write(input: &Path, output: &Path) -> Result<CopcReport> {
     write_with(input, output, HOLD_MAX)
 }
@@ -247,7 +245,6 @@ pub fn write_with(input: &Path, output: &Path, hold_max: u64) -> Result<CopcRepo
     let all: Vec<u32> = (0..count as u32).collect();
     let mut nodes = build([0, 0, 0, 0], all, &pos, size);
     drop(pos);
-    // nivel a nivel, la raíz primero
     nodes.sort_by_key(|n| n.key);
     let counts: Vec<usize> = nodes.iter().map(|n| n.points.len()).collect();
     // una nube grande guarda, para cada punto, el nodo al que va; las listas de puntos se sueltan
@@ -267,7 +264,6 @@ pub fn write_with(input: &Path, output: &Path, hold_max: u64) -> Result<CopcRepo
     let (head, vlrs, vlr) = (&prep.head, &prep.vlrs, &prep.vlr);
     let point_offset = prep.point_offset;
 
-    // los fragmentos, uno por nodo, comprimidos en paralelo
     crate::paths::ensure_parent(output)?;
     // también se lee de vuelta: la tabla de fragmentos que escribe el compresor dice adónde fue
     // cada nodo
@@ -533,7 +529,6 @@ pub(crate) fn finish(
     file.seek(SeekFrom::Start(evlr_at))?;
     file.write_all(&evlr)?;
     file.write_all(&page)?;
-    // el registro COPC y el puntero al registro extendido
     let mut info = vec![0u8; 160];
     for (k, v) in [
         cube.center[0],

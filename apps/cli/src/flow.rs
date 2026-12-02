@@ -43,8 +43,6 @@ pub fn schema() -> Schema {
                 multiple: a.get_num_args().is_some_and(|n| n.max_values() > 1)
                     || matches!(action, clap::ArgAction::Append),
                 required: a.is_required_set(),
-                // los rásteres de la calculadora se dan como `NOMBRE=archivo`, que es un texto
-                // y el diseño de `cutfill` es un ráster o un texto como `level:500`
                 path: a.get_value_parser().type_id() == std::any::TypeId::of::<PathBuf>()
                     || (sub.get_name() == "calc" && id == "inputs")
                     || (sub.get_name() == "cutfill" && id == "design"),
@@ -106,7 +104,6 @@ pub fn validate(path: &Path) -> Result<()> {
     Err(Error::Param(format!("{} problemas", problems.len())))
 }
 
-/// Cómo ejecutar un flujo.
 pub struct Options {
     /// Sustituciones de entradas, `nombre=ruta`.
     pub inputs: Vec<String>,
@@ -124,7 +121,6 @@ fn pair<'a>(option: &str, text: &'a str) -> Result<(&'a str, &'a str)> {
         .ok_or_else(|| Error::Param(format!("{option} pide nombre=valor, no «{text}»")))
 }
 
-/// `hipso run`: ejecuta un flujo con este mismo ejecutable.
 pub fn run(path: &Path, options: &Options, results: Option<PathBuf>) -> Result<()> {
     let mut m = load(path)?;
     let schema = schema();

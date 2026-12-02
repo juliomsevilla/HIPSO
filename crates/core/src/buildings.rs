@@ -69,6 +69,23 @@ impl Default for BuildingParams {
     }
 }
 
+impl BuildingParams {
+    /// Los valores en metros expresados en pies (para nubes cuyas unidades son pies).
+    pub fn in_feet(&self) -> Self {
+        const K: f64 = 1.0 / 0.3048;
+        Self {
+            cell: self.cell * K,
+            offset: self.offset * K,
+            window: self.window * K,
+            min_area: self.min_area * K * K,
+            planar: self.planar * K,
+            roof_depth: self.roof_depth * K,
+            radius: self.radius * K,
+            ..self.clone()
+        }
+    }
+}
+
 pub const BUILDING: u8 = 6;
 pub const HIGH_VEGETATION: u8 = 5;
 
@@ -334,7 +351,6 @@ fn run(
             pos * cols + line
         }
     };
-    // f(a, b) == a significa que a es al menos tan bueno como b.
     let better = |a: f32, b: f32| f(a, b) == a;
     let mut q: VecDeque<usize> = VecDeque::new();
     for line in 0..lines {
@@ -363,6 +379,16 @@ fn run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_defaults_in_feet_are_the_same_buildings() {
+        let m = BuildingParams::default();
+        let f = m.in_feet();
+        assert!((f.offset * 0.3048 - m.offset).abs() < 1e-9);
+        assert!((f.window * 0.3048 - m.window).abs() < 1e-9);
+        assert!((f.min_area * 0.3048 * 0.3048 - m.min_area).abs() < 1e-9);
+        assert_eq!(f.seeds_per_cell, m.seeds_per_cell);
+    }
+
     use super::*;
 
     #[test]

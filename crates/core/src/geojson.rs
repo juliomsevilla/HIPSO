@@ -127,6 +127,10 @@ fn text_of(v: &Json) -> String {
 /// El código EPSG que nombra un miembro `crs` (`urn:ogc:def:crs:EPSG::25830`, `EPSG:25830`).
 fn epsg_of_crs(root: &Json) -> Option<u16> {
     let name = root.get("crs")?.get("properties")?.get("name")?.as_str()?;
+    // CRS84 es WGS 84 en longitud y latitud, el sistema por defecto del RFC 7946
+    if name.to_ascii_uppercase().contains("CRS84") {
+        return Some(4326);
+    }
     let at = name.to_ascii_uppercase().rfind("EPSG")?;
     let digits: String = name[at + 4..]
         .chars()
@@ -140,7 +144,8 @@ fn read_layer(path: &Path) -> Result<Layer> {
     let text = std::fs::read_to_string(path)?;
     let root = Json::parse(&text)?;
     drop(text);
-    let epsg = epsg_of_crs(&root);
+    let mut epsg = epsg_of_crs(&root);
+    let sin_crs = root.get("crs").is_none();
     let items: Vec<&Json> = match root.get("type").and_then(Json::as_str) {
         Some("FeatureCollection") => root
             .get("features")
@@ -202,7 +207,24 @@ fn read_layer(path: &Path) -> Result<Layer> {
             layer.feats.push(Feat { parts, props });
         }
     }
+    // el RFC 7946 no lleva miembro `crs` porque fija WGS 84; se acepta solo si las coordenadas caben
+    // en longitud y latitud, para no confundir un GeoJSON en metros que no declara su sistema
+    if epsg.is_none() && sin_crs && cabe_en_grados(&layer) {
+        epsg = Some(4326);
+        layer.epsg = epsg;
+    }
     Ok(layer)
+}
+
+fn cabe_en_grados(layer: &Layer) -> bool {
+    let mut hay = false;
+    for q in layer.feats.iter().flat_map(|f| f.parts.iter().flatten()) {
+        hay = true;
+        if q[0].abs() > 180.0 || q[1].abs() > 90.0 {
+            return false;
+        }
+    }
+    hay
 }
 
 /// Una capa GeoJSON para mostrar, con el número de elementos que se dejaron fuera (otro tipo de
@@ -311,6 +333,9 @@ pub fn read_regions(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
 
 /// Las regiones de una capa de cualquier origen.
 pub(crate) fn regions_of(layer: &Layer, opts: &ReadOptions) -> Result<Vec<Region>> {
+    if layer.skipped > 0 {
+        eprintln!("aviso: {} elementos sin geometría o de otro tipo que el primero no se usan", layer.skipped);
+    }
     let mut out = Vec::new();
     for (n, f) in layer.feats.iter().enumerate() {
         let by_name = |name: &str| {
@@ -368,8 +393,13 @@ pub fn epsg_hint(path: &Path) -> Option<u16> {
     let mut head = vec![0u8; 8192];
     let n = std::fs::File::open(path).ok()?.read(&mut head).ok()?;
     let text = String::from_utf8_lossy(&head[..n]).into_owned();
-    let at = text.find("\"crs\"")?;
+    let Some(at) = text.find("\"crs\"") else {
+        return epsg_rfc7946(&text);
+    };
     let tail = &text[at..];
+    if tail.to_ascii_uppercase().contains("CRS84") {
+        return Some(4326);
+    }
     let e = tail.to_ascii_uppercase().find("EPSG")?;
     let digits: String = tail[e + 4..]
         .chars()
@@ -377,6 +407,36 @@ pub fn epsg_hint(path: &Path) -> Option<u16> {
         .take_while(char::is_ascii_digit)
         .collect();
     digits.parse().ok()
+}
+
+/// Si las coordenadas del archivo llevan altura (un tercer número): el lector solo toma X e Y y las
+/// alturas se pierden, así que quien reescribe la capa debe avisarlo.
+pub fn has_z(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = vec![0u8; 65536];
+    let Ok(n) = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&head[..n]);
+    let Some(at) = text.find("\"coordinates\"") else {
+        return false;
+    };
+    let rest = text[at + 13..].trim_start_matches([':', ' ', '\n', '\r', '\t', '[']);
+    let first = rest.split(']').next().unwrap_or("");
+    first.split(',').filter(|t| t.trim().parse::<f64>().is_ok()).count() >= 3
+}
+
+/// Un GeoJSON sin miembro `crs` es WGS 84 según el RFC 7946; solo se da por bueno si las primeras
+/// coordenadas que se ven caben en longitud y latitud.
+fn epsg_rfc7946(head: &str) -> Option<u16> {
+    let at = head.find("\"coordinates\"")?;
+    let nums: Vec<f64> = head[at + 13..]
+        .split(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E')))
+        .filter(|t| !t.is_empty())
+        .filter_map(|t| t.parse().ok())
+        .take(2)
+        .collect();
+    (nums.len() == 2 && nums[0].abs() <= 180.0 && nums[1].abs() <= 90.0).then_some(4326)
 }
 
 fn coords(p: &[f64; 2]) -> String {
@@ -599,12 +659,37 @@ mod tests {
         )?;
         let (v, kind, epsg, skipped) = read_vector(&path)?;
         let _ = std::fs::remove_file(&path);
-        // dos puntos del multipunto; la línea y el elemento vacío se dejan fuera
+        // dos puntos del multipunto; la línea y el elemento vacío se dejan fuera; sin miembro `crs`
+        // y con coordenadas que caben en grados, el RFC 7946 dice WGS 84
         assert_eq!(
             (kind, epsg, skipped, v.features.len()),
-            (GeomKind::Point, None, 2, 2)
+            (GeomKind::Point, Some(4326), 2, 2)
         );
         assert_eq!(v.text[1][0], "1");
+        Ok(())
+    }
+
+    #[test]
+    fn without_crs_member_it_is_wgs84_only_if_the_coordinates_fit_degrees() -> Result<()> {
+        let degrees = temp("grados_sin_crs.geojson");
+        let metres = temp("metros_sin_crs.geojson");
+        let crs84 = temp("crs84.geojson");
+        let body = |c: &str, crs: &str| {
+            format!(r#"{{"type":"FeatureCollection"{crs},"features":[{{"type":"Feature","properties":{{}},"geometry":{{"type":"Point","coordinates":{c}}}}}]}}"#)
+        };
+        std::fs::write(&degrees, body("[-3.7,40.4]", ""))?;
+        std::fs::write(&metres, body("[440000,4474000]", ""))?;
+        std::fs::write(
+            &crs84,
+            body("[-3.7,40.4]", r#","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:OGC:1.3:CRS84"}}"#),
+        )?;
+        let got = (epsg_hint(&degrees), epsg_hint(&metres), epsg_hint(&crs84));
+        let read = (read_vector(&degrees)?.2, read_vector(&metres)?.2, read_vector(&crs84)?.2);
+        for p in [&degrees, &metres, &crs84] {
+            let _ = std::fs::remove_file(p);
+        }
+        assert_eq!(got, (Some(4326), None, Some(4326)));
+        assert_eq!(read, (Some(4326), None, Some(4326)));
         Ok(())
     }
 

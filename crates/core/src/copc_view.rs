@@ -111,7 +111,6 @@ impl ViewLoader {
         let proj = o.projector(w, h);
         let (sy, cy) = o.yaw.sin_cos();
         let (sp, cp) = o.pitch.sin_cos();
-        // la posición de la cámara en el mapa
         let eye = [
             o.target[0] - o.dist * cp * sy,
             o.target[1] - o.dist * cp * cy,

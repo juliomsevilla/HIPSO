@@ -37,7 +37,6 @@ pub enum Tab {
     Stats,
 }
 
-/// De dónde salen los datos.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Src {
     /// Una capa de `App.refs` (vectorial o ráster).
@@ -78,7 +77,6 @@ impl Data<'_> {
         }
     }
 
-    /// Las columnas numéricas.
     fn cols(&self) -> Vec<ColDef> {
         match self {
             Data::Vector(v) => (0..v.data.fields.len())
@@ -97,7 +95,6 @@ impl Data<'_> {
         }
     }
 
-    /// Las columnas por las que se pueden agrupar los datos.
     fn group_cols(&self) -> Vec<ColDef> {
         match self {
             Data::Vector(v) => (0..v.data.fields.len())
@@ -289,7 +286,6 @@ pub struct Charts {
 }
 
 impl Charts {
-    /// Si la fuente elegida es la nube, para las pruebas.
     #[cfg(test)]
     pub fn src_is_points_for_test(&self) -> bool {
         self.src == Some(Src::Points)
@@ -667,7 +663,6 @@ fn frame(ui: &mut egui::Ui, size: Vec2, title: &str, xl: &str, yl: &str, lo: [f6
         }
     }
     let f = Frame { resp, painter, plot, lo, hi, ylog };
-    // x: tantas marcas como quepan sin pisarse
     let widest = [lo[0], hi[0]].iter().map(|v| axis_text(*v, nice_step(hi[0] - lo[0], 4.0))).max_by_key(|t| t.chars().count()).unwrap_or_default();
     let step = nice_step(hi[0] - lo[0], ticks_that_fit(plot.width(), &widest));
     let mut t = (lo[0] / step).ceil() * step;
@@ -677,7 +672,6 @@ fn frame(ui: &mut egui::Ui, size: Vec2, title: &str, xl: &str, yl: &str, lo: [f6
         f.painter.text(Pos2::new(x, plot.bottom() + 3.0), Align2::CENTER_TOP, axis_text(t, step), FontId::proportional(10.0), weak);
         t += step;
     }
-    // y
     if ylog {
         let mut c = 1.0f64;
         while c <= hi[1] {
@@ -742,7 +736,6 @@ impl App {
         self.ch.height.clamp(170.0, (total * 0.7).max(240.0)).min(total)
     }
 
-    /// Las fuentes que ofrece el dock, con su nombre.
     fn chart_sources(&self) -> Vec<(Src, String)> {
         let mut v: Vec<(Src, String)> = self
             .refs
@@ -820,7 +813,6 @@ impl App {
                 if g.dragged() {
                     st.height = (st.height - g.drag_delta().y).clamp(170.0, max_h);
                 }
-                // ---- barra: fuente, pestañas, selección y cierre
                 ui.horizontal(|ui| {
                     crate::ribbon::draw_icon(ui.painter(), ui.cursor().left_center() + Vec2::new(9.0, 0.0), 15.0, "@charts", t.text);
                     ui.add_space(20.0);
@@ -913,13 +905,11 @@ impl App {
         self.ch.export = Some(Export { path, want: Want::All, wait: 40, requested: false });
     }
 
-    /// Dónde se dibujó cada gráfico, para las pruebas.
     #[cfg(test)]
     pub fn ch_rects_for_test(&self) -> [Rect; 3] {
         self.ch.rects
     }
 
-    /// La fuente elegida, para las pruebas.
     #[cfg(test)]
     pub fn ch_src_for_test(&self) -> Option<usize> {
         match self.ch.src {
@@ -928,7 +918,6 @@ impl App {
         }
     }
 
-    /// Aplica a la capa o a la nube lo que se marcó en un gráfico.
     fn apply_pick(&mut self, pick: Pick) {
         let Some(src) = self.ch.src else { return };
         match (pick, src) {
@@ -965,7 +954,6 @@ fn point_mode(mode: u8) -> Mode {
     }
 }
 
-/// Los tres gráficos, uno junto a otro.
 fn charts_body(ui: &mut egui::Ui, st: &mut Charts, data: &Data<'_>, point_rev: u64, sel_rev: u64, t: &Tokens, pick: &mut Option<Pick>, want: &mut Option<Want>, width: f32) {
     let cols = data.cols();
     if cols.is_empty() {
@@ -982,7 +970,6 @@ fn charts_body(ui: &mut egui::Ui, st: &mut Charts, data: &Data<'_>, point_rev: u
     if st.group > groups.len() {
         st.group = 0;
     }
-    // ---- elección de columnas (la fila salta de línea si no cabe, sin ensanchar el dock)
     ui.horizontal_wrapped(|ui| {
         let combo = |ui: &mut egui::Ui, id: &str, label: &str, sel: &mut usize, list: &[ColDef]| {
             ui.label(label);
@@ -1015,7 +1002,6 @@ fn charts_body(ui: &mut egui::Ui, st: &mut Charts, data: &Data<'_>, point_rev: u
     });
     let (xc, yc) = (cols[st.x].clone(), cols[st.y].clone());
     let gcol = (st.group > 0).then(|| groups[st.group - 1].clone());
-    // ---- cálculos de los datos
     let base_key = hash_of((data.data_sig(point_rev), xc.col, yc.col, gcol.as_ref().map(|g| g.col), st.bins as usize));
     if st.base.as_ref().is_none_or(|b| b.0 != base_key) {
         st.base = Some((base_key, compute_base(data, &xc, &yc, gcol.as_ref(), st.bins as usize)));
@@ -1082,13 +1068,9 @@ fn default_columns(data: &Data<'_>, cols: &[ColDef]) -> (usize, usize) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// cálculos
-
 fn compute_base(data: &Data<'_>, xc: &ColDef, yc: &ColDef, group: Option<&ColDef>, bins: usize) -> Base {
     let n = data.len();
     let hist = histogram::histogram(n, |i| data.value(xc.col, i), bins, xc.integer);
-    // dispersión: rango, puntos o densidad, ajuste lineal
     let pair = |i: usize| Some((data.value(xc.col, i)?, data.value(yc.col, i)?));
     let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
     let mut count = 0usize;
@@ -1111,7 +1093,6 @@ fn compute_base(data: &Data<'_>, xc: &ColDef, yc: &ColDef, group: Option<&ColDef
         }
     }
     let fit = chartstats::linear_fit(n, pair);
-    // cajas por grupo (sin grupo: una sola)
     let (gids, glabels) = match group {
         Some(g) => data.group_ids(g.col),
         None => (vec![0; n], vec![xc.name.clone()]),
@@ -1126,7 +1107,6 @@ fn compute_base(data: &Data<'_>, xc: &ColDef, yc: &ColDef, group: Option<&ColDef
         }
     }
     let all_groups = per.iter().filter(|v| !v.is_empty()).count();
-    // los más poblados y, entre ellos, en orden alfabético (numérico cuando son números)
     let mut order: Vec<usize> = (0..glabels.len()).filter(|k| !per[*k].is_empty()).collect();
     order.sort_by(|a, b| per[*b].len().cmp(&per[*a].len()).then_with(|| glabels[*a].cmp(&glabels[*b])));
     order.truncate(MAX_GROUPS);
@@ -1181,9 +1161,6 @@ fn compute_over(data: &Data<'_>, base: &Base, xc: &ColDef, yc: &ColDef) -> Over 
     }
     Over { n: sel.len(), hist, dots, boxes: per.iter().map(|v| chartstats::box_stats(v)).collect() }
 }
-
-// ---------------------------------------------------------------------------------------------
-// los tres gráficos
 
 #[allow(clippy::too_many_arguments)]
 fn histogram_chart(ui: &mut egui::Ui, size: Vec2, log: bool, base: &Base, over: &Over, xc: &ColDef, data: &Data<'_>, pick: &mut Option<Pick>, out: &mut Out<'_>) {
@@ -1412,7 +1389,6 @@ fn box_chart(ui: &mut egui::Ui, size: Vec2, base: &Base, over: &Over, xc: &ColDe
     if !data.can_select() {
         return;
     }
-    // un clic en una caja selecciona su grupo; un rectángulo, los grupos que cruza con ese rango de valores
     let slots_of = |rect: Rect| -> Vec<usize> {
         let (a, b) = (f.from(rect.left_top()).0, f.from(rect.right_top()).0);
         (0..n).filter(|s| (*s as f64) < a.max(b) && (*s as f64 + 1.0) > a.min(b)).collect()
@@ -1479,9 +1455,6 @@ fn select_groups(data: &Data<'_>, xc: &ColDef, group: Option<&ColDef>, labels: &
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// estadísticas
-
 fn compute_stats(data: &Data<'_>, group: Option<&ColDef>, only_selected: bool) -> Vec<StatRow> {
     let n = data.len();
     let rows: Vec<usize> = (0..n).filter(|&i| !only_selected || data.selected(i)).collect();
@@ -1489,7 +1462,6 @@ fn compute_stats(data: &Data<'_>, group: Option<&ColDef>, only_selected: bool) -
         Some(g) => data.group_ids(g.col),
         None => (Vec::new(), Vec::new()),
     };
-    // los grupos con datos, en orden numérico o alfabético
     let mut order: Vec<usize> = (0..labels.len()).collect();
     order.sort_by(|a, b| natural(&labels[*a]).total_cmp(&natural(&labels[*b])).then_with(|| labels[*a].cmp(&labels[*b])));
     let mut out = Vec::new();
@@ -1694,7 +1666,6 @@ mod tests {
         // edad 10 + i: el rectángulo [5, 6] x [10, 12] deja i = 0, 1, 2 (alturas 5, 5, 6)
         let Some(Pick::Rows(rows, _)) = select_rect(&d, &cols[0], &cols[1], [5.0, 10.0, 6.0, 12.0], none) else { panic!("sin filas") };
         assert_eq!(rows, vec![0, 1, 2]);
-        // un grupo de cajas
         let g = d.group_cols().into_iter().next();
         let pino = "pino".to_string();
         let Some(Pick::Rows(rows, _)) = select_groups(&d, &cols[0], g.as_ref(), &[&pino], None, none) else { panic!("sin filas") };
@@ -1743,7 +1714,6 @@ mod tests {
     #[test]
     fn the_default_columns_skip_an_identifier() {
         let mut v = layer();
-        // un campo de identificadores distintos, antes de los demás
         let id = v.data.add_field("parcela", hipso_core::fieldtype::FieldType::Integer);
         for i in 0..40 {
             let _ = v.data.set_value(i, id, &format!("{}", i + 1));
@@ -1775,7 +1745,6 @@ mod tests {
         let info = reader.next_frame(&mut buf).unwrap();
         assert_eq!((info.width, info.height), (20, 8));
         assert_eq!(&buf[0..4], &[200, 100, 50, 255]);
-        // fuera de la captura: error, sin archivo nuevo
         let out = Rect::from_min_size(Pos2::new(500.0, 500.0), Vec2::new(10.0, 10.0));
         assert!(save_crop(&img, out, 2.0, &dir.join("x.png")).is_err());
         let _ = std::fs::remove_dir_all(&dir);

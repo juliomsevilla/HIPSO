@@ -11,7 +11,6 @@ use crate::{Error, Result};
 /// La mayor parte XML que se acepta una vez descomprimida (los archivos son hostiles mientras no se
 /// demuestre lo contrario).
 const MAX_PART: u64 = 256 << 20;
-/// El tope de todo lo que se descomprime de un archivo.
 const MAX_TOTAL: u64 = 512 << 20;
 /// Las columnas de una hoja de Excel.
 const MAX_COLUMNS: usize = 16_384;
@@ -95,7 +94,6 @@ pub(crate) fn zip_parts(zip: &[u8], want: impl Fn(&str) -> bool) -> Result<Vec<(
     Ok(out)
 }
 
-/// El texto con las entidades XML decodificadas.
 pub(crate) fn unescape(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();

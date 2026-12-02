@@ -15,7 +15,6 @@ use crate::grid::Grid;
 use crate::vector::Region;
 use crate::{Error, Result};
 
-/// La curva de una zona.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Curve {
     pub name: String,
@@ -34,7 +33,6 @@ pub struct Curve {
 }
 
 impl Curve {
-    /// La altura de cada punto de la curva.
     pub fn height(&self, j: usize) -> f64 {
         let bins = self.area_above.len().saturating_sub(1).max(1);
         self.min + (self.max - self.min) * j as f64 / bins as f64
@@ -96,7 +94,6 @@ fn curve(name: &str, values: &[f64], cell: f64, bins: usize) -> Curve {
     let span = max - min;
     let mut area_above = vec![0.0; bins + 1];
     if span > 0.0 {
-        // histograma en `bins` intervalos; el máximo cae en el último
         let mut hist = vec![0u64; bins];
         for v in values {
             hist[(((v - min) / span * bins as f64) as usize).min(bins - 1)] += 1;

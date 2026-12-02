@@ -64,7 +64,6 @@ fn count<T: std::str::FromStr>(key: &str, value: &str) -> Result<T> {
     })
 }
 
-/// Lee una receta.
 pub fn parse(text: &str) -> Result<Loaded> {
     let tokens = rules::recipe_args(text)?;
     let mut options: HashMap<String, String> = HashMap::new();

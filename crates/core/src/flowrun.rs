@@ -62,7 +62,6 @@ const THREADS_ENV: &str = "RAYON_NUM_THREADS";
 /// Los archivos de una entrada, compartidos entre las unidades que los reciben todos.
 type Files = Arc<Vec<PathBuf>>;
 
-/// Un proceso que hay que lanzar.
 #[derive(Clone)]
 struct Unit {
     ports: BTreeMap<String, Files>,
@@ -337,7 +336,6 @@ fn is_fatal(message: &str) -> bool {
     .any(|m| message.contains(m))
 }
 
-/// Lo que se sabe de una unidad ya hecha (o fallida).
 #[derive(Clone)]
 struct Record {
     node: String,
@@ -380,7 +378,6 @@ impl Journal {
                         Some((f.first()?.as_str()?.to_string(), f.get(1)?.as_f64()? as u64))
                     })
                     .collect();
-                // rehecha después de borrarla: vuelve a depender de sus archivos
                 purged_units.remove(&u);
                 done.insert(u, Record { node, files });
             }
@@ -540,7 +537,6 @@ struct Made {
     valid: HashSet<PathBuf>,
 }
 
-/// Un nodo de herramienta preparado para ejecutarse.
 struct Member<'a> {
     node: &'a Node,
     tool: &'a str,
@@ -692,7 +688,6 @@ fn shape(
 
 /// El recorrido de una tesela (o de una unidad suelta) por los nodos de una tanda.
 struct Track {
-    /// Su número, para el avance.
     number: usize,
     /// La unidad de una tanda de un solo nodo, o la tesela que recorre la cadena.
     start: Start,
@@ -765,7 +760,6 @@ enum Planned {
     Nothing,
 }
 
-/// Una orden en marcha.
 struct Running {
     track: Track,
     unit: Unit,
@@ -784,14 +778,12 @@ struct Running {
     lines: Vec<String>,
 }
 
-/// Lo que cuenta una orden en marcha.
 enum Message {
     Line(usize, String),
     Announced(usize, PathBuf),
     Done(usize, Result<()>),
 }
 
-/// Lo que hay que lanzar.
 struct Job {
     argv: Vec<String>,
     env: Vec<(&'static str, PathBuf)>,
@@ -838,7 +830,6 @@ fn looks_starved(message: &str) -> bool {
     message.starts_with("la orden terminó con") || message.contains("memory allocation") || message.contains("memoria")
 }
 
-/// El estado de una ejecución mientras avanza.
 struct Exec<'a> {
     r: &'a Run<'a>,
     work: PathBuf,
@@ -939,7 +930,6 @@ impl Exec<'_> {
         block
     }
 
-    /// Los argumentos con los que se lanza una unidad.
     fn argv(&self, m: &Member, unit: &Unit, dir: &Path) -> Vec<String> {
         // una herramienta a la que hay que decir dónde escribir recibe un nombre en la carpeta
         let output = m.spec.output_arg().filter(|a| a.required).map(|_| {
@@ -1061,7 +1051,6 @@ struct Tally {
 }
 
 impl Tally {
-    /// Suma lo de un recorrido terminado.
     fn commit(&mut self, x: &mut Exec, track: &Track) {
         for (s, step) in track.steps.iter().enumerate() {
             self.reused[s] += step.reused;
@@ -1072,7 +1061,6 @@ impl Tally {
     }
 }
 
-/// Una unidad lista para lanzarse.
 struct Next {
     unit: Unit,
     key: Hash,
@@ -1258,7 +1246,6 @@ impl Plant<'_> {
     }
 }
 
-/// Lo que sale de un nodo de una tanda.
 struct Outcome {
     node: usize,
     products: Vec<Product>,
@@ -1671,7 +1658,6 @@ fn begin(
     ))
 }
 
-/// Una línea de una orden en marcha.
 fn heard(
     x: &mut Exec,
     plant: &Plant,
@@ -1947,7 +1933,6 @@ pub(crate) fn execute(
     })();
     for d in dirs.values() {
         let _ = std::fs::remove_dir_all(d.join(STAGING));
-        // solo se quita si ha quedado vacía
         let _ = std::fs::remove_dir(d);
     }
     let _ = x.log_file.flush();

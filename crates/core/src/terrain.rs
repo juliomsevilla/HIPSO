@@ -18,7 +18,6 @@ use rayon::prelude::*;
 use crate::grid::Grid;
 use crate::{Error, Result};
 
-/// Qué calcular.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Product {
     Slope,
@@ -217,11 +216,10 @@ impl TerrainJob {
     }
 }
 
-/// Calcula el producto sobre una rejilla en memoria.
 pub fn compute(g: &Grid, job: &TerrainJob) -> Result<Grid> {
     if !(g.cell > 1e-3) {
         return Err(Error::Param(
-            "la celda mide menos de 1 mm: el ráster parece estar en grados; reproyéctalo a un sistema métrico (UTM)"
+            "la celda mide menos de 1 mm: el ráster parece estar en grados, y --z-factor no lo arregla (cambia las alturas, no el tamaño de celda); reproyéctalo a un sistema métrico con `hipso reproject mdt.tif --to 25830 -o mdt_utm.tif`"
                 .into(),
         ));
     }

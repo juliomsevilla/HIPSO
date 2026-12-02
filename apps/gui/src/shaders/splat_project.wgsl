@@ -56,7 +56,6 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    // la posición en la cámara
     let d = p - P.centre.xyz;
     let t = vec3<f32>(dot(P.w0.xyz, d), dot(P.w1.xyz, d), dot(P.w2.xyz, d)) + P.off.xyz;
     if t.z < 0.05 {

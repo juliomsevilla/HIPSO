@@ -131,7 +131,6 @@ impl App {
                         t.stands = None;
                     }
                     ui.label("Campo del nombre");
-                    // los campos de la capa, en una lista; sin capa o si no se lee, un cuadro de texto
                     match t.stands.as_deref().map(crate::fieldpick::fields_of) {
                         Some(Ok(fields)) => {
                             crate::fieldpick::combo(ui, "change_stand_field", &mut t.stand_field, &fields, false, true, "");

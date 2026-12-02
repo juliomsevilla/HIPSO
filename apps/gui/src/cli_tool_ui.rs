@@ -105,7 +105,6 @@ fn help_for(name: &str) -> &'static str {
 /// Los nombres cortos de las opciones en la ventana: la etiqueta va junto al control, como en las
 /// demás ventanas, así que no caben frases; lo que explica una opción está en su ayuda de debajo.
 fn short_label(tool: &str, id: &str) -> Option<String> {
-    // las opciones de las herramientas nuevas
     let own = match (tool, id) {
         ("dtm-validate", "dtm") => Some("MDT"),
         ("dtm-validate", "reference") => Some("Puntos de control"),
@@ -304,7 +303,6 @@ struct Running {
     started: std::time::Instant,
 }
 
-/// Lo que guarda la ventana entre fotogramas.
 #[derive(Default)]
 pub struct CliTool {
     /// Las herramientas cuya ventana está abierta (índices de [`TOOLS`]), por orden de apertura:
@@ -415,7 +413,6 @@ fn cli_option_row(
 }
 
 impl App {
-    /// Abre la ventana de la herramienta `k` de [`TOOLS`].
     pub fn open_cli_tool(&mut self, k: usize) {
         if self.cli.args.len() < TOOLS.len() {
             self.cli.args.resize(TOOLS.len(), BTreeMap::new());
@@ -460,7 +457,6 @@ impl App {
             .collect()
     }
 
-    /// Pide detener la herramienta `k` si está en marcha.
     pub fn cli_stop(&mut self, k: usize) {
         for r in self.cli.running.iter().filter(|r| r.tool == k) {
             r.cancel.store(true, Ordering::Relaxed);
@@ -470,7 +466,6 @@ impl App {
     /// Lo que han dicho las órdenes en marcha: líneas al registro y, al terminar, los archivos
     /// nombrados tras `->` abiertos en el mapa.
     fn cli_tool_poll(&mut self, ctx: &egui::Context) {
-        // las líneas nuevas van al registro y se ve cuáles herramientas han terminado
         let mut finished: Vec<(usize, Result<(), String>)> = Vec::new();
         for run in &mut self.cli.running {
             while let Ok(m) = run.rx.try_recv() {
@@ -567,7 +562,6 @@ impl App {
             Kind::Cloud => "No hay nubes cargadas",
             _ => "No hay capas cargadas",
         };
-        // unir tabla admite también la tabla de otra capa
         let joins = tool == "join-table" && a.id == "table";
         let (filter_name, exts): (&str, Vec<&str>) = match kind {
             Kind::Raster => ("Ráster", hipso_core::raster::EXTENSIONS.to_vec()),
@@ -657,7 +651,6 @@ impl App {
         }
     }
 
-    /// La ventana de la herramienta abierta.
     pub fn cli_tool_window(&mut self, ctx: &egui::Context) {
         self.cli_tool_poll(ctx);
         if self.cli.open.is_empty() {
@@ -685,7 +678,6 @@ impl App {
         let t = self.tokens();
         let mut open = true;
         let running = self.cli.running.iter().any(|r| r.tool == k);
-        // lo que lleva la herramienta en marcha: segundos y la última línea que dijo
         let progress = self.cli.running.iter().find(|r| r.tool == k).map(|r| {
             let last = r.lines.last().map(|l| format!(" · {l}")).unwrap_or_default();
             format!("Ejecutando… {:.0} s{last}", r.started.elapsed().as_secs_f64())
@@ -693,7 +685,6 @@ impl App {
         let mut run = false;
         let mut stop = false;
         let mut args = std::mem::take(&mut self.cli.args[k]);
-        // lo que falta antes de poder ejecutar
         let missing: Vec<String> = spec
             .args
             .iter()
@@ -701,7 +692,6 @@ impl App {
             .filter(|a| args.get(&a.id).is_none_or(|v| v.iter().all(|s| s.trim().is_empty())))
             .map(|a| short_label(name, &a.id).unwrap_or_else(|| a.long.clone().map_or(a.id.clone(), |l| format!("--{l}"))))
             .collect();
-        // las opciones de un método o de una casilla solo salen cuando se usa
         let visible: Vec<&model::ArgSpec> = spec
             .args
             .iter()
@@ -719,8 +709,6 @@ impl App {
                     crate::procwin::note(format!("Falta: {}", missing.join(", ")));
                 }
                 for a in visible.iter().copied() {
-                    // las opciones que nombran un campo: una lista con los campos de la tabla del archivo
-                    // elegido (si no se lee, el cuadro de texto de siempre)
                     if let Some(fs) = model::field_source(name, &a.id) {
                         let title = {
                             let n = short_label(name, &a.id).unwrap_or_else(|| a.long.clone().map_or(a.id.clone(), |l| format!("--{l}")));
@@ -733,7 +721,6 @@ impl App {
                             continue;
                         }
                     }
-                    // las opciones de archivo: el archivo, «Archivo…» y las capas cargadas
                     if model::wirable(name, a) || (a.path && a.id != "output") {
                         let kind = model::arg_kind(name, &a.id);
                         let mut files = self.map_files(kind);
@@ -775,7 +762,6 @@ impl App {
         let Some(schema) = self.tool_schema() else { return };
         let Some(exe) = crate::flow_ui::hipso_exe() else { return };
         let Some(spec) = schema.tool(TOOLS[k].0) else { return };
-        // «Guardar en» de la ventana: la carpeta de resultados de la orden
         let dir = self.tools.out_dir.trim().to_string();
         if dir.is_empty() {
             self.cli.args[k].remove("results_dir");
@@ -825,17 +811,14 @@ mod tests {
         app.open_cli_tool(0);
         assert_eq!(app.cli.open, vec![0, 5], "abrir otra ventana no cierra las demás ni se repite");
         assert!(app.cli_tool_open(0) && app.cli_tool_open(5) && !app.cli_tool_open(1));
-        // dos herramientas en marcha a la vez
         let (r0, tx0, c0) = running(0);
         let (r5, tx5, c5) = running(5);
         app.cli.running.push(r0);
         app.cli.running.push(r5);
         let list = app.cli_running_list();
         assert_eq!(list.iter().map(|x| x.0).collect::<Vec<_>>(), vec![0, 5]);
-        // detener una no toca la otra
         app.cli_stop(0);
         assert!(c0.load(Ordering::Relaxed) && !c5.load(Ordering::Relaxed));
-        // una línea de una va al registro y no acaba a la otra; al terminar la 5 queda la 0
         tx0.send(Msg::Line("avanza".into())).unwrap();
         tx5.send(Msg::Line("hecho".into())).unwrap();
         tx5.send(Msg::Done(Ok(()))).unwrap();
@@ -845,7 +828,6 @@ mod tests {
         assert_eq!(app.cli.running[0].lines, vec!["avanza".to_string()]);
         assert_eq!(app.cli.messages[5], "hecho");
         assert!(app.log.iter().any(|l| l == "avanza") && app.log.iter().any(|l| l.contains("terminado")));
-        // la que falla deja su mensaje y avisa, sin tocar la otra
         let (r1, tx1, _) = running(1);
         app.cli.running.push(r1);
         tx1.send(Msg::Done(Err("sin memoria".into()))).unwrap();

@@ -313,7 +313,6 @@ impl Config {
         if m.trim().is_empty() { provider(&self.provider).model.to_string() } else { m.trim().to_string() }
     }
 
-    /// La dirección base del servicio activo.
     pub fn base(&self) -> String {
         let p = provider(&self.provider);
         if p.id == "custom" {
@@ -327,7 +326,6 @@ impl Config {
         !self.current().key.trim().is_empty()
     }
 
-    /// El nombre del perfil elegido.
     pub fn role_name(&self) -> String {
         match self.role.as_str() {
             roles::NONE => "Sin rol".into(),
@@ -345,7 +343,6 @@ impl Config {
         }
     }
 
-    /// La carpeta de las conversaciones, si se guardan.
     pub fn conversations_dir(&self) -> Option<PathBuf> {
         match self.storage {
             Storage::Off => None,
@@ -394,7 +391,6 @@ mod tests {
         assert_eq!(c.model(), "deepseek-chat");
         assert_eq!(c.base(), "https://api.deepseek.com");
         assert!(!c.has_key());
-        // un archivo roto da los valores por defecto
         assert_eq!(Config::from_json("{no"), Config::default());
     }
 }

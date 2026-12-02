@@ -42,7 +42,6 @@ impl ClassSel {
         self.set.contains(class)
     }
 
-    /// Pone una clase dentro o fuera.
     pub fn set(&mut self, class: u8, on: bool) {
         self.set.set(class, on);
     }
@@ -124,7 +123,6 @@ impl ReturnSel {
     }
 }
 
-/// Los puntos que toma una herramienta.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Filter {
     pub classes: ClassSel,

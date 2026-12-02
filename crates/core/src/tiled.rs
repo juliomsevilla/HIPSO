@@ -34,7 +34,6 @@ pub enum Compression {
     Jpeg(u8),
 }
 
-/// Lo que se escribe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
     pub cols: usize,

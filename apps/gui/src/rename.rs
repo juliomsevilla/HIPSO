@@ -5,9 +5,7 @@
 use super::*;
 use std::path::{Path, PathBuf};
 
-/// La ventana del cambio de nombre.
 pub struct Rename {
-    /// El fichero (vacío: una capa sin guardar).
     path: PathBuf,
     /// La capa sin fichero a la que se cambia el nombre.
     memory: Option<String>,
@@ -106,7 +104,6 @@ fn file_name(p: &Path) -> String {
 }
 
 impl App {
-    /// Abre la ventana para cambiar el nombre de la capa `k`.
     pub fn ask_layer_rename(&mut self, k: usize) {
         let Some(r) = self.refs.get(k) else { return };
         let on_disk = r.path.is_file();
@@ -119,7 +116,6 @@ impl App {
         });
     }
 
-    /// Abre la ventana para cambiar el nombre de la nube `k`.
     pub fn ask_cloud_rename(&mut self, k: usize) {
         let Some(p) = self.clouds.get(k) else { return };
         self.renaming = Some(Rename {
@@ -209,7 +205,6 @@ impl App {
         }
     }
 
-    /// La ventana del cambio de nombre, si está abierta.
     pub fn rename_window(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.renaming.take() else {
             return;

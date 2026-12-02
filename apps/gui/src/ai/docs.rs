@@ -168,7 +168,6 @@ impl Docs {
         hits.into_iter().take(n).map(|(_, s)| s).collect()
     }
 
-    /// Los subapartados directos de un apartado.
     pub fn children<'a>(&'a self, s: &Section) -> Vec<&'a Section> {
         let list = if s.id.starts_with('m') { &self.manual } else { &self.cli };
         let Some(pos) = list.iter().position(|x| x.id == s.id) else { return Vec::new() };

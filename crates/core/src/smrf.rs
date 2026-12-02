@@ -313,10 +313,8 @@ mod tests {
             "{}",
             count("ground", true)
         );
-        // el edificio y el árbol no son suelo
         assert_eq!(count("building", true), 0);
         assert_eq!(count("tree", true), 0);
-        // tampoco lo es el pico bajo
         assert_eq!(count("spike", true), 0);
     }
 

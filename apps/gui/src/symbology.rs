@@ -111,22 +111,9 @@ pub const PALETTE: [[u8; 3]; 12] = [
 /// en vez de repartirse por una rampa.
 pub const CATEGORICAL: usize = RAMPS.len();
 
-/// El nombre de una paleta, también el de la de categorías.
-pub fn ramp_name(ramp: usize) -> &'static str {
-    RAMPS.get(ramp).map_or("Categorías", |r| r.0)
-}
-
-/// El color de la rampa `ramp` en `t` de 0…1 (invertida cuando `invert`).
+/// El color de la paleta `ramp` en `t` de 0…1 (invertida cuando `invert`).
 pub fn ramp_rgb(ramp: usize, t: f64, invert: bool) -> [u8; 3] {
-    let stops = &RAMPS[ramp.min(RAMPS.len() - 1)].1;
-    let t = if invert { 1.0 - t } else { t };
-    let t = t.clamp(0.0, 1.0) * 4.0;
-    let i = (t.floor() as usize).min(3);
-    let f = t - i as f64;
-    let c = |k: usize| {
-        (f64::from(stops[i][k]) + (f64::from(stops[i + 1][k]) - f64::from(stops[i][k])) * f) as u8
-    };
-    [c(0), c(1), c(2)]
+    crate::palettes::interpolate(&crate::palettes::get(ramp).colors, t, invert)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -197,7 +184,6 @@ impl Default for Symbology {
 const GREY: [u8; 3] = [150, 150, 150];
 
 impl Symbology {
-    /// Los campos que contienen números.
     pub fn numeric_fields(data: &VectorData) -> Vec<usize> {
         (0..data.fields.len())
             .filter(|&c| {
@@ -256,9 +242,8 @@ impl Symbology {
                         }
                     })
                     .collect();
-                self.colors = (0..n)
-                    .map(|k| ramp_rgb(self.ramp, (k as f64 + 0.5) / n as f64, self.invert))
-                    .collect();
+                self.colors = vec![GREY; n];
+                self.recolor();
             }
             SymKind::Unique => {
                 let mut cats: Vec<String> = data
@@ -270,19 +255,9 @@ impl Symbology {
                 cats.sort();
                 cats.dedup();
                 cats.truncate(300);
-                // la última categoría cae en el extremo de la rampa
-                let last = cats.len().saturating_sub(1).max(1);
-                self.colors = (0..cats.len())
-                    .map(|k| {
-                        if self.ramp >= CATEGORICAL {
-                            let k = if self.invert { cats.len() - 1 - k } else { k };
-                            PALETTE[k % PALETTE.len()]
-                        } else {
-                            ramp_rgb(self.ramp, k as f64 / last as f64, self.invert)
-                        }
-                    })
-                    .collect();
+                self.colors = vec![GREY; cats.len()];
                 self.categories = cats;
+                self.recolor();
             }
             SymKind::Proportional => {
                 let v = self.values(data);
@@ -293,6 +268,31 @@ impl Symbology {
                     self.range = (0.0, 1.0);
                 }
             }
+        }
+    }
+
+    /// Vuelve a dar color a las clases que ya hay, sin recalcular sus límites.
+    pub fn recolor(&mut self) {
+        let n = self.colors.len();
+        let palette = crate::palettes::get(self.ramp);
+        let unique = self.kind == SymKind::Unique;
+        if !matches!(self.kind, SymKind::Graduated | SymKind::Unique) {
+            return;
+        }
+        for (k, c) in self.colors.iter_mut().enumerate() {
+            *c = if unique && palette.discrete {
+                let k = if self.invert { n - 1 - k } else { k };
+                palette.colors[k % palette.colors.len()]
+            } else {
+                // en valores únicos la última categoría cae en el extremo de la rampa; en las
+                // clases graduadas cada una toma el centro de su tramo
+                let t = if unique {
+                    k as f64 / (n - 1).max(1) as f64
+                } else {
+                    (k as f64 + 0.5) / n as f64
+                };
+                crate::palettes::interpolate(&palette.colors, t, self.invert)
+            };
         }
     }
 
@@ -454,7 +454,6 @@ impl Default for Labels {
 }
 
 impl Labels {
-    /// Si la capa se etiqueta (con un campo o con una expresión).
     pub fn active(&self) -> bool {
         self.field.is_some() || !self.expr.trim().is_empty()
     }

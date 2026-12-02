@@ -20,7 +20,6 @@ use crate::{Error, Result};
 /// Por qué se cortan las celdas.
 #[derive(Clone, Debug)]
 pub enum Clip {
-    /// Nada: las celdas que no tienen fin se dejan fuera.
     None,
     /// A rectangle: min x, min y, max x, max y.
     Bbox([f64; 4]),
@@ -28,7 +27,6 @@ pub enum Clip {
     Polygon(Polygon),
 }
 
-/// Las celdas de un conjunto de sitios.
 pub struct Diagram {
     /// La celda de cada sitio, en el orden en que se dieron; `None` para los que no tienen.
     pub cells: Vec<Option<MultiPolygon<f64>>>,
@@ -41,7 +39,6 @@ struct Mesh {
     /// Coordenadas centradas de los sitios distintos.
     pts: Vec<[f64; 2]>,
     centre: [f64; 2],
-    /// Índice (en la entrada) de cada sitio distinto.
     orig: Vec<usize>,
     /// Para cada sitio de la entrada, el sitio distinto que es.
     unique_of: Vec<usize>,
@@ -240,7 +237,6 @@ fn reaches(ring: &[[f64; 2]], b: [f64; 4]) -> bool {
     })
 }
 
-/// Las celdas de Voronoi de `sites`, cortadas por `clip`.
 pub fn diagram(sites: &[[f64; 2]], clip: &Clip) -> Result<Diagram> {
     let m = mesh(sites)?;
     let (bx, poly) = clip_box(&m, clip);
@@ -345,7 +341,9 @@ pub fn clip_from_layer(path: &std::path::Path) -> Result<Clip> {
 /// Una caja algo mayor que los puntos de `d` (5 % del lado mayor, al menos 1).
 pub fn clip_box_of(d: &VectorData) -> Clip {
     let b = d.bounds;
-    let m = ((b[2] - b[0]).max(b[3] - b[1]) * 0.05).max(1.0);
+    // un margen mínimo de 1 serían más de 100 km en una capa en grados
+    let degrees = b[0] >= -180.0 && b[2] <= 180.0 && b[1] >= -90.0 && b[3] <= 90.0;
+    let m = ((b[2] - b[0]).max(b[3] - b[1]) * 0.05).max(if degrees { 1e-5 } else { 1.0 });
     Clip::Bbox([b[0] - m, b[1] - m, b[2] + m, b[3] + m])
 }
 
@@ -440,7 +438,24 @@ pub fn run(
             "el diagrama de Voronoi parte de una capa de puntos".into(),
         ));
     }
-    let cells = layer(&d, clip)?;
+    let metric = crate::metric::Metric::of(input, d.bounds);
+    let (sites, projected_clip) = match &metric {
+        Some(m) => {
+            let ring = |r: &[[f64; 2]]| r.iter().map(|p| m.point(*p)).collect::<Vec<_>>();
+            let c = match clip {
+                Clip::None => Clip::None,
+                Clip::Bbox(b) => Clip::Polygon(Polygon::new(vec![ring(&[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]])])),
+                Clip::Polygon(p) => Clip::Polygon(Polygon::new(p.rings.iter().map(|r| ring(r)).collect())),
+            };
+            (Some(m.project(&d)?), Some(c))
+        }
+        None => (None, None),
+    };
+    let (sites, clip) = (sites.as_ref().unwrap_or(&d), projected_clip.as_ref().unwrap_or(clip));
+    let mut cells = layer(sites, clip)?;
+    if let Some(m) = &metric {
+        m.restore(&mut cells)?;
+    }
     crate::paths::ensure_parent(output)?;
     crate::vector::write_layer(output, &cells, GeomKind::Polygon, prj.as_deref())?;
     let mut text = format!(
@@ -455,8 +470,14 @@ pub fn run(
             d.features.len() - cells.features.len()
         ));
     }
+    if let Some(m) = &metric {
+        text.push_str(&format!("\n  {}", m.note()));
+    }
     if delaunay {
-        let lines = edges_layer(&d)?;
+        let mut lines = edges_layer(sites)?;
+        if let Some(m) = &metric {
+            m.restore(&mut lines)?;
+        }
         let p = output.with_file_name(format!(
             "{}_delaunay.{}",
             crate::paths::stem(output),

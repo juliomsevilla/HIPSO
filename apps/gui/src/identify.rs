@@ -3,7 +3,6 @@
 
 use super::*;
 
-/// Cuántos campos se ven de una vez.
 const ROWS: usize = 20;
 
 /// Un elemento encontrado bajo el cursor: un punto de la nube, un elemento vectorial, el valor de un
@@ -13,7 +12,6 @@ pub struct Found {
     pub lines: Vec<String>,
 }
 
-/// Lo que se encontró en la última consulta.
 #[derive(Default)]
 pub struct Results {
     pub items: Vec<Found>,

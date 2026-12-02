@@ -68,7 +68,6 @@ pub struct Layer {
     pub resource: Option<String>,
 }
 
-/// Lo que dice un servicio de sí mismo.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capabilities {
     pub kind: Kind,

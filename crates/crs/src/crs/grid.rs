@@ -386,9 +386,6 @@ impl GridSet {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Lectura de archivos de rejillas.
-
 /// Un archivo de rejillas leído: su formato y sus rejillas en el orden del archivo.
 struct GridFile {
     /// La extensión y los valores de cada rejilla, con su nombre y el de su padre (nombres de las
@@ -849,9 +846,6 @@ fn read_file(name: &str, bytes: Arc<[u8]>) -> Option<GridFile> {
     None
 }
 
-// ---------------------------------------------------------------------------------------------
-// Búsqueda de rejillas.
-
 /// Las rutas de búsqueda y el ajuste de red fijados por la API, que sustituyen a los del entorno.
 #[derive(Default)]
 struct Config {
@@ -921,7 +915,6 @@ pub fn set_grid_options(o: GridOptions) {
     reset_grid_cache();
 }
 
-/// Rejillas registradas en memoria, por nombre.
 fn registered() -> &'static Mutex<HashMap<String, Arc<[u8]>>> {
     static R: OnceLock<Mutex<HashMap<String, Arc<[u8]>>>> = OnceLock::new();
     R.get_or_init(|| Mutex::new(HashMap::new()))
@@ -1005,7 +998,6 @@ pub(crate) fn cache_dir() -> Option<std::path::PathBuf> {
     home().map(|h| h.join(".cache").join("terrio").join("grids"))
 }
 
-/// Los directorios en los que se buscan las rejillas.
 #[cfg(not(target_family = "wasm"))]
 fn search_dirs() -> Vec<std::path::PathBuf> {
     let extra = config()
@@ -1290,7 +1282,6 @@ fn download(name: &str) -> Option<Arc<[u8]>> {
     std::fs::read(path).ok().map(Arc::from)
 }
 
-/// El archivo de rejillas de un nombre, leído una sola vez.
 fn load(name: &str) -> Option<Arc<GridFile>> {
     if name == "null" {
         static NULL: OnceLock<Arc<GridFile>> = OnceLock::new();
@@ -1639,9 +1630,6 @@ pub(crate) fn generic_grids(spec: &str) -> Option<Vec<Arc<GridSet>>> {
         _ => None,
     })
 }
-
-// ---------------------------------------------------------------------------------------------
-// Interpolación, según grids.cpp y transformations/*.cpp de PROJ.
 
 fn find_hgrid(sets: &[Arc<GridSet>], lon: f64, lat: f64) -> Option<(&Grid, &GridSet)> {
     sets.iter()

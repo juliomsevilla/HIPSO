@@ -284,7 +284,6 @@ fn each_vertex<R: BufRead>(
     Ok(())
 }
 
-/// Lo que hizo una conversión.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlyReport {
     pub points: u64,
@@ -345,7 +344,6 @@ pub fn convert(input: &Path, output: &Path, epsg: Option<u16>) -> Result<PlyRepo
     let mut r = BufReader::with_capacity(1 << 20, File::open(input)?);
     let header = read_header(&mut r)?;
     let cols = Columns::of(&header);
-    // pasada 1: la extensión
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     let mut finite = 0u64;
     each_vertex(&mut r, &header, &cols, |v| {
@@ -405,7 +403,6 @@ pub fn convert(input: &Path, output: &Path, epsg: Option<u16>) -> Result<PlyRepo
             .map_or(0.0, |i| (i * int_scale).clamp(0.0, 65535.0));
         max_int = max_int.max(i);
         rec[12..14].copy_from_slice(&(i.round() as u16).to_le_bytes());
-        // primero de un retorno, sin clasificar
         rec[14] = 0x09;
         rec[15] = 1;
         if let Some(c) = v.rgb {
@@ -437,7 +434,6 @@ pub fn converted_path(input: &Path, dir: &Path) -> PathBuf {
     dir.join(format!("{}.laz", crate::paths::stem(input)))
 }
 
-/// Un texto corto para el informe de una conversión.
 pub fn describe(r: &PlyReport, output: &Path) -> String {
     let mut s = format!("{} puntos", r.points);
     if r.colour {

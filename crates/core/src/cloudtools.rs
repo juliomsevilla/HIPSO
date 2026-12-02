@@ -43,8 +43,6 @@ fn pack(ix: i64, iy: i64, iz: i64) -> u64 {
         | ((iz + (1 << 20)) as u64 & M)
 }
 
-// ----------------------------------------------------------------------------- duplicates
-
 /// Qué atributos deben coincidir también para que dos puntos en el mismo lugar sean duplicados.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DupFields {
@@ -234,8 +232,6 @@ fn dedup(
 fn dup_part_count(r: &Reader) -> u64 {
     dup_parts(r.header.count)
 }
-
-// ----------------------------------------------------------------------------- comparing
 
 /// Puntos de referencia en una rejilla de celda `cell`, adelgazados a un tercio de ella, para
 /// pruebas de punto más cercano.
@@ -474,8 +470,6 @@ pub fn compare_text(r: &CompareReport, out: &Path) -> String {
         out.display()
     )
 }
-
-// ----------------------------------------------------------------------------- aligning
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FitParams {
@@ -956,7 +950,6 @@ pub fn fit_cloud(
             break;
         }
     }
-    // toda la nube sigue el movimiento
     crate::paths::ensure_parent(output)?;
     let mut w = Writer::create(output, &r)?;
     let rec_len = usize::from(r.header.record_len);
@@ -978,7 +971,6 @@ pub fn fit_cloud(
         Ok(())
     })?;
     w.finish()?;
-    // el desplazamiento del centro de la nube
     let mid = m.apply(c0);
     rep.shift = [mid[0] - c0[0], mid[1] - c0[1], mid[2] - c0[2]];
     // ángulos de la rotación final (orden x-y-z)
@@ -1007,8 +999,6 @@ pub fn fit_text(r: &FitReport, out: &Path) -> String {
         out.display()
     )
 }
-
-// ----------------------------------------------------------------------------- swaths
 
 /// Qué retornos cuentan en la separación entre pasadas.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

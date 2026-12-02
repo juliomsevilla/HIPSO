@@ -67,7 +67,6 @@ pub enum ToolId {
     FlightLines,
     /// Densidad de puntos por celdas de Voronoi.
     VDensity,
-    /// Puntos por metro cuadrado como GeoTIFF, uno por nube.
     IntensityImage,
     Volume,
     Hag,
@@ -415,7 +414,6 @@ pub struct Tools {
     /// Ejecuta la herramienta abierta en cuanto se carga una nube (línea de comandos `--run`).
     pub autorun: bool,
     confirm: Option<ToolId>,
-    // classification
     ground: GroundChoice,
     gp: GroundParams,
     mcc: MccParams,
@@ -450,13 +448,11 @@ pub struct Tools {
     recipe_note: String,
     /// La pestaña de la ventana de clasificación: pasos, reglas, teselas.
     class_tab: usize,
-    // rasters
     dtm_cell: f64,
     dtm_surface: Surface,
     chm_cell: f64,
     max_edge: f64,
     fill: bool,
-    // metrics
     mp: MetricParams,
     intensity: bool,
     strata: bool,
@@ -465,7 +461,6 @@ pub struct Tools {
     fmt_csv: bool,
     /// Métricas por celda como un ráster multibanda (una banda por métrica) en lugar de capa vectorial.
     metrics_raster: bool,
-    // árboles
     tops: TopParams,
     crown: CrownParams,
     smooth: f64,
@@ -483,7 +478,6 @@ pub struct Tools {
     field: String,
     field_radius: f64,
     match_dist: f64,
-    // clip
     regions_file: String,
     name_field: String,
     radius: f64,
@@ -500,7 +494,6 @@ pub struct Tools {
     exclusive: bool,
     keep_empty: bool,
     clip_metrics: bool,
-    // export
     items: Vec<Item>,
     delimiter: usize,
     header: bool,
@@ -511,7 +504,6 @@ pub struct Tools {
     ex_fmt: usize,
     ex_norm: bool,
     ex_dtm: String,
-    // paths
     /// Carpeta que eligió el usuario para todo resultado (vacío: junto a cada entrada).
     pub out_dir: String,
     out_classify: OutPath,
@@ -831,7 +823,6 @@ impl Tools {
         });
     }
 
-    /// Pone en la ventana los pasos y las teselas de una receta.
     fn apply_recipe(&mut self, r: &Recipe) {
         let st = &r.steps;
         self.overlap = st.overlap.is_some();
@@ -984,7 +975,6 @@ impl Tools {
         }
     }
 
-    /// El método en el nombre de archivo del MDT.
     fn surface_tag(&self) -> &'static str {
         match self.dtm_surface {
             Surface::Mean => "_media",
@@ -1128,7 +1118,7 @@ impl Tools {
         egui::Window::new(tool.title())
             .open(&mut open)
             .default_width(crate::procwin::WIDTH)
-            .default_pos([(right - 600.0).max(320.0), 190.0])
+            .default_pos([(right - 600.0).max(320.0), crate::procwin::top_y(ctx)])
             .show(ctx, |ui| {
                 if self.autorun && !busy && first.is_some() {
                     run = true;
@@ -1920,8 +1910,6 @@ impl Tools {
         confirmed: bool,
     ) -> Option<Launch> {
         let input = inputs.first()?.clone();
-        // las herramientas que trabajan hoja a hoja, y las parcelas, construyen sus propios
-        // trabajos
         match tool {
             ToolId::Classify | ToolId::Dtm | ToolId::Chm | ToolId::Metrics | ToolId::Crs => {
                 return self.build_sheets(tool, inputs, log);

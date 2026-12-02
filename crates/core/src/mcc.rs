@@ -45,7 +45,13 @@ pub fn ground(pts: &[Point], p: &MccParams) -> Vec<bool> {
     let Some(&first) = cand.first() else {
         return ground;
     };
-    let (ox, oy) = pts.get(first).map_or((0.0, 0.0), |q| (q.x, q.y));
+    // El origen no depende del orden del archivo: las sumas en coma flotante de las splines
+    // darían otros redondeos y algún punto cambiaría de clase.
+    let _ = first;
+    let (ox, oy) = cand.iter().filter_map(|&i| pts.get(i)).fold(
+        (f64::INFINITY, f64::INFINITY),
+        |(mx, my), q| (mx.min(q.x), my.min(q.y)),
+    );
 
     // Puntos apilados: de los que comparten x e y, solo el más bajo puede ser suelo; los duplicados
     // del más bajo se apartan y toman la clase del que se conserva.
@@ -75,9 +81,14 @@ pub fn ground(pts: &[Point], p: &MccParams) -> Vec<bool> {
         k = e;
     }
 
-    // Las coordenadas relativas al primer punto mantienen bien condicionadas las splines. En orden
-    // de archivo, en orden de archivo.
-    keep.sort_unstable();
+    // Las coordenadas relativas a la esquina mantienen bien condicionadas las splines. Se ordenan por
+    // coordenadas, no por posición en el archivo, para que el resultado no dependa del orden.
+    keep.sort_unstable_by(|&a, &b| {
+        let (a, b) = (at(a), at(b));
+        a.x.total_cmp(&b.x)
+            .then(a.y.total_cmp(&b.y))
+            .then(a.z.total_cmp(&b.z))
+    });
     let mut u: Vec<(usize, [f64; 3])> = keep
         .iter()
         .map(|&i| (i, [at(i).x - ox, at(i).y - oy, at(i).z]))
@@ -481,5 +492,35 @@ mod tests {
         );
         assert!(g[..1600].iter().filter(|g| **g).count() > 1550);
         assert!(g[1600..].iter().all(|g| !g));
+    }
+
+    #[test]
+    fn the_result_does_not_depend_on_the_order_of_the_points() {
+        // terreno ondulado con ruido determinista y una copa: el orden del archivo no debe cambiar qué puntos son suelo
+        let mut pts = Vec::new();
+        let mut seed = 12345u64;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) as f64) / f64::from(1u32 << 31)
+        };
+        for _ in 0..3000 {
+            let (x, y) = (rnd() * 60.0, rnd() * 60.0);
+            let tree = (20.0..30.0).contains(&x) && (20.0..30.0).contains(&y);
+            pts.push(Point {
+                x,
+                y,
+                z: 100.0 + 0.8 * (x / 7.0).sin() + 0.03 * rnd() + if tree { 9.0 } else { 0.0 },
+                ..Default::default()
+            });
+        }
+        let p = MccParams { spacing: 1.5, threshold: 0.3 };
+        let a = ground(&pts, &p);
+        let mut order: Vec<usize> = (0..pts.len()).collect();
+        order.sort_by_key(|&i| (i * 7919) % 3001);
+        let shuffled: Vec<Point> = order.iter().map(|&i| pts[i]).collect();
+        let b = ground(&shuffled, &p);
+        for (k, &i) in order.iter().enumerate() {
+            assert_eq!(a[i], b[k], "el punto {i} cambia de clase con el orden");
+        }
     }
 }

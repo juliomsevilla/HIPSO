@@ -264,7 +264,6 @@ fn shift_click_cuts_perpendicular_and_the_cursor_is_shared() {
             ..egui::RawInput::default()
         }
     };
-    // las teclas modificadoras llegan con los eventos de botón
     let sbutton = |p: Pos2, pressed: bool, button: egui::PointerButton| egui::Event::PointerButton {
         pos: p,
         button,
@@ -287,7 +286,6 @@ fn shift_click_cuts_perpendicular_and_the_cursor_is_shared() {
     assert!((b.length() - 20.0).abs() < 1e-6 && (b.a[1] + b.b[1]).abs() < 1e-6, "{b:?}");
     assert_eq!(b.width, 4.0);
     assert_eq!(app.profile_back.len(), 1);
-    // Mayús + clic derecho: vuelve a la caja anterior
     let q = at(10.0, 12.0);
     run(&mut app, t + 0.8, vec![mv(q)]);
     run(&mut app, t + 0.85, vec![sbutton(q, true, egui::PointerButton::Secondary)]);
@@ -329,7 +327,6 @@ fn the_attribute_table_is_docked_and_filters_rows() {
         assert_eq!(h, 250.0);
         let area = Rect::from_min_max(Pos2::new(300.0, 100.0 + total - h), Pos2::new(1200.0, 100.0 + total));
         let out = ctx.run_ui(input, |ui| app.table_window(ui, area, total * 0.75));
-        // la barra de herramientas se dibuja dentro de la franja
         let mut found = false;
         for cs in &out.shapes {
             if let egui::epaint::Shape::Text(ts) = &cs.shape
@@ -504,7 +501,6 @@ fn a_line_selection_is_seen_in_the_profile_and_can_be_edited() {
             .map(|s| (0..s.len()).filter(|&i| s.selected.get(i).copied().unwrap_or(false)).count())
             .unwrap_or(0);
         assert!(picked > 100, "{}: solo {picked} puntos seleccionados", nav.name());
-        // y se puede editar lo seleccionado
         app.queue(editing::Cmd::Reclass(9));
         app.process_edit_cmds();
         let store = app.store.clone().unwrap();
@@ -626,7 +622,6 @@ fn the_cloud_on_top_of_the_list_hides_the_one_below_where_they_overlap() {
     let s = app.store.clone().unwrap();
     let shown = (0..n).filter(|&i| app.style.visible(&s, i)).count();
     assert_eq!(shown, n / 2, "solo se ve la de arriba");
-    // al ocultar la de arriba (bit 0) se ve la de abajo
     app.style.files = 0b10;
     app.update_shadows();
     let shown = (0..n).filter(|&i| app.style.visible(&s, i)).count();
@@ -969,7 +964,6 @@ fn the_wand_selects_the_roof_and_not_the_ground_and_a_class_change_sticks() {
     let picked: Vec<usize> = (0..store.len()).filter(|&i| store.selected[i]).collect();
     assert!(picked.iter().all(|&i| on_roof(i)), "se coló suelo");
     assert!(picked.len() * 10 > n_roof * 8, "{} de {n_roof}", picked.len());
-    // clasificar lo seleccionado y comprobar que el archivo de ediciones lo repite
     app.queue(editing::Cmd::Reclass(6));
     app.process_edit_cmds();
     let store = app.store.clone().unwrap();
@@ -1025,7 +1019,6 @@ fn marking_a_histogram_range_selects_those_rows_and_the_rest_stay() {
         charts_frame(&mut app, &ctx, f64::from(k) * 0.05, vec![mv(Pos2::new(5.0, 5.0))]);
     }
     assert_eq!(app.ch_src_for_test(), Some(0));
-    // arrastrar sobre la parte izquierda del histograma (alturas bajas)
     let (a, b) = (Pos2::new(110.0, 640.0), Pos2::new(200.0, 640.0));
     let mut t = 0.2;
     charts_frame(&mut app, &ctx, t, vec![mv(a)]);
@@ -1091,7 +1084,6 @@ fn the_vector_ribbon_groups_are_in_order_and_hold_their_tools() {
     let groups = app.vector_groups();
     let captions: Vec<&str> = groups.iter().map(|g| g.caption).collect();
     assert_eq!(captions, vec!["Geometría", "Conversión", "Tabla", "Geoprocesos"]);
-    // los botones de un grupo: los grandes, los de sus menús y los pequeños
     let labels = |caption: &str| -> Vec<String> {
         groups
             .iter()
@@ -1181,7 +1173,6 @@ fn clicking_the_map_with_the_coordinates_tool_notes_the_point_and_opens_the_list
     frame_at(&mut app, 0.35, vec![]);
     assert_eq!(app.crd.list.len(), 1, "el clic no anotó ninguna coordenada");
     assert!(app.crd.open, "la ventana de capturas no se abrió");
-    // otro clic, otro punto distinto
     let q = Pos2::new(500.0, 350.0);
     frame_at(&mut app, 0.4, vec![mv(q)]);
     frame_at(&mut app, 0.45, vec![button(q, true, egui::PointerButton::Primary)]);
@@ -1266,7 +1257,6 @@ fn the_table_toolbar_does_not_overlap_its_texts_even_with_a_long_layer_name() {
     }
 }
 
-/// Una carpeta temporal para una prueba, borrada al soltarla.
 struct Carpeta(PathBuf);
 
 impl Carpeta {
@@ -1321,7 +1311,6 @@ fn saving_a_layer_over_its_file_keeps_long_texts_or_leaves_it_alone() {
     assert!(matches!(&app.refs[0].kind, RefKind::Vector(v) if v.dirty));
 }
 
-/// Una nube LAS 1.2 mínima de diez puntos.
 fn write_las(path: &Path) {
     let mut h = vec![0u8; 227];
     h[..4].copy_from_slice(b"LASF");
@@ -1344,7 +1333,6 @@ fn write_las(path: &Path) {
     std::fs::write(path, h).unwrap();
 }
 
-/// Espera a que termine la tarea en marcha.
 fn finish_task(app: &mut App, ctx: &egui::Context) {
     for _ in 0..500 {
         app.poll(ctx);
@@ -1378,13 +1366,11 @@ fn an_edit_is_marked_as_saved_only_when_the_cloud_was_written() {
     app.ed.session = Some(session);
     app.ed.auto_save = true;
     app.clouds = vec![cloud_path.clone()];
-    // primero falla: el archivo de entrada ha desaparecido
     std::fs::remove_file(&cloud_path).unwrap();
     app.save_edited(&ctx);
     assert_eq!(app.ed.saved, 0, "no se marca antes de terminar");
     finish_task(&mut app, &ctx);
     assert_eq!(app.ed.saved, 0, "un guardado fallido no marca nada");
-    // ahora va bien
     std::fs::write(&cloud_path, &original).unwrap();
     app.save_edited(&ctx);
     finish_task(&mut app, &ctx);
@@ -1427,7 +1413,6 @@ fn a_cloud_is_dragged_above_another_in_the_contents_tree() {
     draw(&mut app, 0.0, vec![]);
     let before = draw(&mut app, 0.05, vec![]);
     assert_eq!(names(&before), ["primera.laz", "segunda.laz", "tercera.laz"]);
-    // la tercera, a lo alto
     let (a, b) = (before[2].1, before[0].1 - Vec2::new(0.0, 8.0));
     let press = |pos, pressed| egui::Event::PointerButton {
         pos,
@@ -1473,7 +1458,6 @@ fn the_cloud_group_moves_above_and_below_the_layers() {
     assert_eq!(app.order_items(), [layers::Item::Clouds, layers::Item::Layer(0)]);
 }
 
-/// Un shapefile de un punto, con sistema declarado o sin él.
 fn write_point_shp(path: &Path, x: f64, y: f64, epsg: Option<u16>) {
     let data = view::VectorData {
         features: vec![view::Feature { parts: vec![vec![[x, y]]] }],
@@ -1536,7 +1520,6 @@ fn without_an_answer_the_first_layer_with_a_crs_sets_it() {
     let mut app = App::default();
     app.add_vector(&sin);
     crs_frame(&mut app, &ctx);
-    // «Seguir sin sistema»
     app.crs_skipped.insert(sin.clone());
     assert!(crs_frame(&mut app, &ctx).is_empty());
     assert_eq!(app.project_crs(), None);
@@ -1640,7 +1623,6 @@ fn rectangle_rotated_rectangle_and_circle_are_digitized_as_closed_rings() {
     let f = layer_parts(&app);
     assert_eq!(f.len(), 1);
     assert_eq!(f[0][0], vec![[0.0, 0.0], [10.0, 0.0], [10.0, 5.0], [0.0, 5.0], [0.0, 0.0]]);
-    // el círculo: centro y un punto
     app.vm.shape = vecmore::DrawShape::Circle;
     app.digitize_click((20.0, 0.0));
     app.digitize_click((25.0, 0.0));
@@ -1648,7 +1630,6 @@ fn rectangle_rotated_rectangle_and_circle_are_digitized_as_closed_rings() {
     assert_eq!(f.len(), 2);
     assert_eq!(f[1][0].len(), hipso_core::shapes::CIRCLE_SIDES + 1);
     assert!(f[1][0].iter().all(|p| ((p[0] - 20.0).hypot(p[1]) - 5.0).abs() < 1e-9));
-    // el rectángulo girado: un lado y el ancho
     app.vm.shape = vecmore::DrawShape::RotatedRectangle;
     app.digitize_click((0.0, 10.0));
     app.digitize_click((10.0, 10.0));
@@ -1657,7 +1638,6 @@ fn rectangle_rotated_rectangle_and_circle_are_digitized_as_closed_rings() {
     let f = layer_parts(&app);
     assert_eq!(f.len(), 3);
     assert_eq!(f[2][0], vec![[0.0, 10.0], [10.0, 10.0], [10.0, 13.0], [0.0, 13.0], [0.0, 10.0]]);
-    // el botón derecho cancela una forma a medias
     app.vm.shape = vecmore::DrawShape::Circle;
     app.digitize_click((50.0, 0.0));
     assert_eq!(app.dig_draft.len(), 1);
@@ -1682,11 +1662,9 @@ fn snapping_picks_the_class_the_user_chose_on_the_layers_the_user_chose() {
     assert_eq!(app.snap_hit((5.3, 4.8), None), None);
     app.vedit.snap.midpoints = true;
     assert_eq!(app.snap_hit((5.3, 4.8), None).map(|h| h.kind), Some(SnapKind::Midpoint));
-    // una capa excluida no cuenta
     app.vedit.snap_off.insert("edicion".into());
     assert_eq!(app.snap_hit((5.3, 4.8), None), None);
     app.vedit.snap_off.clear();
-    // el ajuste apagado deja el punto como está
     app.vedit.snap_on = false;
     assert_eq!(app.snap_hit((5.3, 4.8), None), None);
     // un elemento que se mueve no cuenta para sí mismo
@@ -1820,7 +1798,6 @@ fn the_view_crs_can_be_changed_and_layers_follow() {
     app.add_vector(&b);
     let RefKind::Vector(w) = &app.refs.last().unwrap().kind else { panic!() };
     assert!(w.data.bounds[0] < 0.0 && w.data.bounds[0] > -4.0, "{:?}", w.data.bounds);
-    // volver al original devuelve las coordenadas
     assert!(app.set_view_crs(&ctx, 25830));
     let RefKind::Vector(v) = &app.refs[0].kind else { panic!() };
     assert!((v.data.bounds[0] - 500_000.0).abs() < 0.01, "{:?}", v.data.bounds);
@@ -1841,7 +1818,6 @@ fn clouds_can_be_moved_to_another_view_crs_after_a_confirmation() {
     app.clouds.push(cloud.clone());
     app.style.files = 1;
     assert_eq!(app.project_crs(), Some(25830));
-    // primero solo se prepara el aviso: no se escribe nada
     let plan = app.plan_cloud_swap(25829);
     assert_eq!(plan.jobs.len(), 1);
     assert!(plan.left.is_empty());
@@ -1850,7 +1826,6 @@ fn clouds_can_be_moved_to_another_view_crs_after_a_confirmation() {
     assert!(app.plan_cloud_swap(25830).jobs.is_empty());
     app.run_cloud_swap(&ctx, plan);
     finish_task(&mut app, &ctx);
-    // la copia sustituye a la original y la vista pasa al sistema nuevo
     assert_eq!(app.clouds.len(), 1, "{:?}", app.clouds);
     assert_ne!(app.clouds[0], cloud);
     assert!(app.clouds[0].exists());
@@ -1934,7 +1909,6 @@ fn the_header_undo_buttons_are_off_until_there_is_something_to_undo() {
     // con una nube en edición pero sin ediciones tampoco hay nada que deshacer
     let app2 = app_with_profile(Nav::Zoom);
     assert_eq!(app2.undo_state(), (false, false));
-    // Deshacer sin nada que deshacer no falla
     app.undo_active(&egui::Context::default(), false);
 }
 
@@ -1948,11 +1922,9 @@ fn ribbon_commands_that_need_context_say_why_they_are_off() {
     assert!(g.block(Action::SaveLayer).is_some());
     assert!(g.block(Action::LayerTable).is_some());
     assert!(g.block(Action::FlowUndo).is_some());
-    // las que traen su propia entrada o no dependen de nada siguen disponibles
     assert!(g.block(Action::Open).is_none());
     assert!(g.block(Action::Reproject).is_none());
     assert!(g.block(Action::VectorOp(0)).is_none());
-    // con una nube cargada se encienden
     let with = app_with_profile(Nav::Zoom).gate();
     assert!(with.block(Action::Color(ColorBy::Elevation)).is_none());
     assert!(with.block(Action::ToggleTin).is_none());
@@ -1968,7 +1940,6 @@ fn escape_cancels_the_gesture_first_then_the_tool() {
     press(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE);
     assert!(app.measure.is_empty());
     assert_eq!(app.nav, Nav::Measure);
-    // la segunda deja la herramienta
     press(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE);
     assert_eq!(app.nav, Nav::Zoom);
 }
@@ -2012,7 +1983,6 @@ fn an_inline_list_inside_a_popup_menu_lets_you_choose_without_closing_it() {
                     value.set(v);
                 });
         });
-        // dónde ha quedado cada rótulo
         let texts: Vec<(String, Pos2)> = out
             .shapes
             .iter()
@@ -2076,7 +2046,6 @@ fn a_project_gives_back_the_symbology_of_rasters_images_and_vectors() {
     let other = raster("otro.tif", &["z"]);
     let many = raster("varias.tif", &["alto", "bajo"]);
     let ctx = egui::Context::default();
-    // abre y espera a las imágenes, que se leen en segundo plano
     let wait = |app: &mut App| {
         for _ in 0..500 {
             if app.img_jobs.is_empty() {
@@ -2128,7 +2097,6 @@ fn a_project_gives_back_the_symbology_of_rasters_images_and_vectors() {
         panic!("era una imagen");
     };
     assert_eq!((il.pseudo, il.bands[0]), (Some((2, true)), 1));
-    // pegar en otra capa: la rampa pasa de la imagen a la rejilla
     back.copy_style(k);
     let target = find(&back, &other);
     back.paste_style(&ctx, &[target], crate::style_copy::Values::Own);
@@ -2196,7 +2164,6 @@ fn multiband_rasters_are_offered_and_the_selected_layer_prefills_the_tools() {
         std::thread::sleep(Duration::from_millis(10));
         app.poll_images(&ctx);
     }
-    // la franja dice lo que se ha añadido
     assert_eq!(app.added.as_ref().map(|a| a.names.clone()), Some(vec!["varias.tif".to_string()]));
     assert_eq!(app.loaded_rasters().len(), 1);
     assert!(app.loaded_grids().is_empty());
@@ -2328,8 +2295,40 @@ fn a_new_layer_goes_into_a_geopackage_and_reopens_with_its_symbology() {
         _ => None,
     });
     assert_eq!(seen, Some(([10, 20, 30], 9.0)));
-    // la ventana de tablas ve la capa abierta
     again.manage_gpkg(path.clone());
     assert!(again.gpkg_manage.as_ref().is_some_and(|m| m.path == path));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn changing_a_palette_repaints_its_layers_and_keeps_their_classes() {
+    let mut app = editing_app(view::GeomKind::Point, Vec::new());
+    app.vedit.snap_on = false;
+    app.digitize_click((1.0, 1.0));
+    app.digitize_click((2.0, 2.0));
+    let ramp = palettes::add(palettes::Palette::new("De la prueba", vec![[0, 0, 0], [10, 10, 10]], false));
+    if let RefKind::Vector(v) = &mut app.refs[0].kind {
+        v.sym.kind = symbology::SymKind::Graduated;
+        (v.sym.ramp, v.sym.breaks) = (ramp, vec![0.0, 5.0, 10.0]);
+        v.sym.colors = vec![[1, 1, 1], [2, 2, 2]];
+    }
+    app.palette_editor = Some(palettes::Editor::new(ramp));
+    let ctx = egui::Context::default();
+    let draw = |app: &mut App| {
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx().clone();
+            app.palettes_window(&ctx);
+            app.apply_palette_changes(&ctx);
+        })
+        .drop_without_applying_deltas();
+    };
+    draw(&mut app);
+    palettes::set(ramp, palettes::Palette::new("De la prueba", vec![[0, 0, 0], [200, 100, 40]], false));
+    draw(&mut app);
+    let seen = app.refs.first().and_then(|r| match &r.kind {
+        RefKind::Vector(v) => Some((v.sym.breaks.clone(), v.sym.colors.clone())),
+        _ => None,
+    });
+    assert_eq!(seen, Some((vec![0.0, 5.0, 10.0], vec![[50, 25, 10], [150, 75, 30]])));
+    assert!(app.palette_editor.is_some());
 }

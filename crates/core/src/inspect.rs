@@ -9,7 +9,6 @@ use crate::las::{self, Reader, VlrInfo};
 /// Intervalos del histograma sobre el rango de elevación.
 const Z_BINS: usize = 8192;
 
-/// El informe de un archivo.
 #[derive(Clone, Debug, Default)]
 pub struct FileReport {
     pub path: PathBuf,
@@ -58,6 +57,12 @@ pub struct FileReport {
     pub has_rgb: bool,
     pub rgb_max: u16,
     pub withheld: u64,
+    /// Puntos cuyo número de retorno es 0 o mayor que el número de retornos de su pulso.
+    pub invalid_returns: u64,
+    /// El sistema de coordenadas está en pies (las áreas y densidades se dan en metros).
+    pub in_feet: bool,
+    /// Bytes de puntos que sobran al final del archivo respecto de lo que declara la cabecera (LAS sin comprimir).
+    pub trailing_bytes: u64,
     pub overlap: u64,
     pub synthetic: u64,
     pub key_points: u64,
@@ -96,7 +101,6 @@ pub fn format_description(format: u8) -> &'static str {
     }
 }
 
-/// Lee un archivo una vez e informa sobre él.
 pub fn inspect(path: &Path) -> Result<FileReport> {
     let reader = Reader::open(path)?;
     let h = &reader.header;
@@ -197,6 +201,7 @@ pub fn inspect(path: &Path) -> Result<FileReport> {
                 let i = rw * gc + c;
                 occupied[i / 64] |= 1 << (i % 64);
             }
+            r.invalid_returns += u64::from(p.return_number == 0 || p.return_number > p.number_of_returns.max(1));
             r.returns[usize::from(p.return_number.min(15))] += 1;
             r.pulse_sizes[usize::from(p.number_of_returns.min(15))] += 1;
             first_returns += u64::from(p.return_number <= 1);
@@ -288,6 +293,15 @@ pub fn inspect(path: &Path) -> Result<FileReport> {
         .sum::<u64>() as f64
         * cell
         * cell;
+    // en pies, las densidades y las áreas se dan en metros para que se puedan comparar
+    r.in_feet = r.wkt.as_deref().is_some_and(|w| {
+        let w = w.to_ascii_lowercase();
+        w.contains("foot") || w.contains("feet") || w.contains("\"ft")
+    });
+    if r.in_feet {
+        r.area_covered *= 0.092_903_04;
+        r.area_bbox *= 0.092_903_04;
+    }
     if r.area_covered > 0.0 {
         r.density = n / r.area_covered;
         r.pulse_density = first_returns as f64 / r.area_covered;
@@ -304,6 +318,10 @@ pub fn inspect(path: &Path) -> Result<FileReport> {
             })
         })
         .collect();
+    if !r.compressed && r.record_len > 0 && r.version.1 < 4 {
+        let declared = u64::from(h.point_offset) + r.points * u64::from(r.record_len);
+        r.trailing_bytes = r.file_size.saturating_sub(declared);
+    }
     r.warnings = warnings(&r);
     Ok(r)
 }
@@ -328,9 +346,40 @@ fn warnings(r: &FileReport) -> Vec<String> {
         .map(|k| (r.header_bounds[k] - r.bounds[k]).abs())
         .fold(0.0, f64::max);
     if r.points_read > 0 && off > tol.max(1e-6) {
+        let axes: Vec<String> = ["X", "Y", "Z"]
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| {
+                (r.header_bounds[*k] - r.bounds[*k]).abs() > tol.max(1e-6)
+                    || (r.header_bounds[*k + 3] - r.bounds[*k + 3]).abs() > tol.max(1e-6)
+            })
+            .map(|(k, a)| {
+                format!(
+                    "{a}: real {:.2} a {:.2}, cabecera {:.2} a {:.2}",
+                    r.bounds[k], r.bounds[k + 3], r.header_bounds[k], r.header_bounds[k + 3]
+                )
+            })
+            .collect();
         w.push(format!(
-            "Las extensiones de la cabecera no coinciden con los puntos (z real {:.2} a {:.2}, cabecera {:.2} a {:.2}).",
-            r.bounds[2], r.bounds[5], r.header_bounds[2], r.header_bounds[5]
+            "Las extensiones de la cabecera no coinciden con los puntos ({}). Las órdenes que recortan a la cabecera perderían puntos.",
+            axes.join("; ")
+        ));
+    }
+    if r.in_feet {
+        w.push("El sistema de coordenadas está en pies: las extensiones se dan en pies; la densidad y las áreas, en metros. Los tamaños por defecto de las órdenes (celdas, ventanas, alturas) son metros: conviértelos.".into());
+    }
+    if r.trailing_bytes >= u64::from(r.record_len.max(1)) {
+        w.push(format!(
+            "Tras los {} puntos que declara la cabecera quedan {} bytes de datos (unos {} puntos más): la cabecera está mal o el archivo se ha pegado a otro.",
+            r.points,
+            r.trailing_bytes,
+            r.trailing_bytes / u64::from(r.record_len.max(1))
+        ));
+    }
+    if r.invalid_returns > 0 {
+        w.push(format!(
+            "{} puntos tienen un número de retorno 0 o mayor que el número de retornos de su pulso.",
+            r.invalid_returns
         ));
     }
     let by_hdr: Vec<u64> = (1..=5)
@@ -396,17 +445,19 @@ pub fn render(r: &FileReport) -> String {
     let _ = writeln!(s, "  Puntos: {}", r.points_read);
     let _ = writeln!(
         s,
-        "  Extensión X: {:.2} a {:.2} ({:.1} m)",
+        "  Extensión X: {:.2} a {:.2} ({:.1} {})",
         r.bounds[0],
         r.bounds[3],
-        r.bounds[3] - r.bounds[0]
+        r.bounds[3] - r.bounds[0],
+        if r.in_feet { "pies" } else { "m" }
     );
     let _ = writeln!(
         s,
-        "  Extensión Y: {:.2} a {:.2} ({:.1} m)",
+        "  Extensión Y: {:.2} a {:.2} ({:.1} {})",
         r.bounds[1],
         r.bounds[4],
-        r.bounds[4] - r.bounds[1]
+        r.bounds[4] - r.bounds[1],
+        if r.in_feet { "pies" } else { "m" }
     );
     let _ = writeln!(s, "  Elevación Z: {:.2} a {:.2}", r.bounds[2], r.bounds[5]);
     let p = &r.z_percentiles;
@@ -481,7 +532,6 @@ pub fn render(r: &FileReport) -> String {
     s
 }
 
-/// Informa sobre varios archivos y su suma.
 pub struct Summary {
     pub files: Vec<FileReport>,
     pub points: u64,

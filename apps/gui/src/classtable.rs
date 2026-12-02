@@ -94,7 +94,6 @@ impl ClassTable {
         self.save();
     }
 
-    /// Aplica los colores guardados.
     pub fn paint(&self, colors: &mut [[u8; 3]; 256]) {
         for (c, (_, k)) in &self.custom {
             colors[usize::from(*c)] = *k;

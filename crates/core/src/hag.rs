@@ -42,7 +42,6 @@ pub fn run(input: &Path, output: &Path, p: &HagParams) -> Result<String> {
     }
     let r = Reader::open(input)?;
     let rec_len = usize::from(r.header.record_len);
-    // pasada 1: los puntos de suelo
     let mut ground: Vec<[f64; 3]> = Vec::new();
     r.scan(|q| {
         if q.class == p.ground_class && !q.is_noise() {
@@ -96,7 +95,16 @@ pub fn run(input: &Path, output: &Path, p: &HagParams) -> Result<String> {
             let ground_z = surface
                 .sample(q.x, q.y)
                 .filter(|_| surface.index(q.x, q.y).is_some());
-            let height = ground_z.map(|g| (q.z - f64::from(g)) as f32);
+            // un punto de suelo es el suelo: el TIN pasa por él, así que su altura es 0 aunque la
+            // superficie muestreada en celdas difiera unos centímetros por el ruido
+            let on_ground = q.class == p.ground_class && !q.is_noise();
+            let height = ground_z.map(|g| {
+                if on_ground {
+                    0.0
+                } else {
+                    (q.z - f64::from(g)) as f32
+                }
+            });
             if let Some(v) = height {
                 lo = lo.min(v);
                 hi = hi.max(v);
@@ -248,7 +256,6 @@ pub(crate) mod tests {
         // en el borde de la nube la superficie se rellena, desviada en aproximadamente la celda por
         // la pendiente
         assert!(flat.iter().all(|h| h.abs() < 0.06));
-        // normalizada: la elevación es la altura
         let p = HagParams {
             replace_z: true,
             ..p

@@ -112,7 +112,6 @@ mod tests {
         assert_eq!(v.data[20 * 41 + 20], 1.0);
         assert_eq!(v.data[20 * 41 + 30], 1.0);
         assert_eq!(v.data[8 * 41 + 20], 1.0);
-        // beyond 15 m: empty
         assert!(v.data[20 * 41 + 38].is_nan());
         assert!(v.data[0].is_nan());
         let seen = v.data.iter().filter(|x| **x == 1.0).count() as f64;

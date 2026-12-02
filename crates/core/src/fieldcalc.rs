@@ -320,7 +320,6 @@ pub(crate) enum V {
     T(String),
     /// El valor de un campo de texto o de hipervínculo: se compara como texto, nunca como número.
     S(String),
-    /// Un valor sí/no.
     B(bool),
     /// Una fecha, como días desde 1970-01-01.
     D(f64),
@@ -432,6 +431,13 @@ impl<'a> Ctx<'a> {
         &self.d.features[self.row].parts
     }
 
+    fn measured(&self) -> std::borrow::Cow<'_, [Vec<[f64; 2]>]> {
+        match self.env {
+            Some(env) => env.measured(self.parts()),
+            None => std::borrow::Cow::Borrowed(self.parts()),
+        }
+    }
+
     fn var(&self, name: &str) -> Result<V> {
         let need = |k: GeomKind, what: &str| {
             if self.kind == k { Ok(()) } else { Err(bad(format!("{what} solo existe en capas de {}", if k == GeomKind::Polygon { "polígonos" } else { "líneas" }))) }
@@ -441,17 +447,17 @@ impl<'a> Ctx<'a> {
             "npoints" => V::N(self.parts().iter().map(Vec::len).sum::<usize>() as f64),
             "area" => {
                 need(GeomKind::Polygon, "$area")?;
-                V::N(multipolygon_of(self.parts()).unsigned_area())
+                V::N(multipolygon_of(&self.measured()).unsigned_area())
             }
             "perimeter" => {
                 need(GeomKind::Polygon, "$perimeter")?;
-                V::N(self.parts().iter().map(|r| ring_length(r)).sum())
+                V::N(self.measured().iter().map(|r| ring_length(r)).sum())
             }
             "length" => {
                 if self.kind == GeomKind::Point {
                     return Err(bad("$length no existe en capas de puntos"));
                 }
-                V::N(self.parts().iter().map(|r| ring_length(r)).sum())
+                V::N(self.measured().iter().map(|r| ring_length(r)).sum())
             }
             "xmin" | "xmax" | "ymin" | "ymax" => {
                 let b = bbox(self.parts());
@@ -785,8 +791,9 @@ impl<'a> Ctx<'a> {
         let env = self.env(f)?;
         let lname = self.name_arg(args, 0, f)?;
         let li = env.layer_index(&lname).ok_or_else(|| bad(format!("no hay una capa «{lname}» cargada")))?;
-        let g = geometry_of(self.parts(), self.kind);
-        let b = bbox(self.parts());
+        let parts = self.measured();
+        let g = geometry_of(&parts, self.kind);
+        let b = bbox(&parts);
         let Some(g) = g else {
             return Ok(match f {
                 "overlay_count" => V::N(0.0),
@@ -801,7 +808,6 @@ impl<'a> Ctx<'a> {
             "overlay_contains" => Relation::Contains,
             "overlay_touches" => Relation::Touches,
             "overlay_crosses" => Relation::Crosses,
-            // «no toca a ninguno» es lo contrario de intersectar con alguno
             _ => Relation::Intersects,
         };
         let hits = |rel: Relation| -> Vec<usize> {
@@ -823,7 +829,7 @@ impl<'a> Ctx<'a> {
                 if self.kind != GeomKind::Polygon || other.kind != GeomKind::Polygon {
                     return Err(bad("area_overlap necesita capas de polígonos"));
                 }
-                let mine = multipolygon_of(self.parts());
+                let mine = multipolygon_of(&parts);
                 // lo que cubre la capa es la unión de sus polígonos: dos que se solapan no cuentan dos veces
                 let covered = covered_by(env, li, &hits(Relation::Intersects));
                 Ok(V::N(covered.map_or(0.0, |u| mine.intersection(&u).unsigned_area())))
@@ -965,7 +971,6 @@ fn eval_rows<'a>(env: &'a Env<'a>, d: &'a VectorData, kind: GeomKind, expr: &str
     Ok(out)
 }
 
-/// Una expresión leída, para evaluarla muchas veces.
 pub(crate) struct Compiled(E);
 
 pub(crate) fn compile(expr: &str) -> Result<Compiled> {

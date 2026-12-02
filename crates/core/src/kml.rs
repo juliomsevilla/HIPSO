@@ -23,7 +23,6 @@ fn is_kmz(path: &Path) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case("kmz"))
 }
 
-/// El texto KML de un archivo `.kml` o `.kmz`.
 fn text_of_file(path: &Path) -> Result<String> {
     if !is_kmz(path) {
         let bytes = std::fs::read(path)?;
@@ -42,8 +41,6 @@ fn text_of_file(path: &Path) -> Result<String> {
     }
     Ok(String::from_utf8_lossy(&best.1).into_owned())
 }
-
-// ------------------------------------------------------------------------------------- reading
 
 enum Ev<'a> {
     Start(&'a str, &'a str),
@@ -152,7 +149,6 @@ struct Placemark {
     data: Option<String>,
 }
 
-/// La capa de un texto KML.
 fn parse(xml: &str) -> Layer {
     let mut layer = Layer { kind: GeomKind::Point, feats: Vec::new(), epsg: Some(4326), skipped: 0, types: Vec::new(), fields: Vec::new() };
     let mut first = true;
@@ -293,12 +289,9 @@ pub fn read_vector(path: &Path) -> Result<(VectorData, GeomKind, Option<u16>, us
     Ok(crate::geojson::vector_of(read_layer(path)?))
 }
 
-/// Los polígonos de un KML o KMZ como regiones.
 pub fn read_regions(path: &Path, opts: &crate::vector::ReadOptions) -> Result<Vec<crate::vector::Region>> {
     crate::geojson::regions_of(&read_layer(path)?, opts)
 }
-
-// ------------------------------------------------------------------------------------- writing
 
 fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());

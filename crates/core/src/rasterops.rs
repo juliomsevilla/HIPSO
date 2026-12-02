@@ -31,7 +31,6 @@ fn same(a: f32, b: f32) -> bool {
 pub fn sieve(g: &Grid, threshold: usize, conn: Connectivity) -> Grid {
     let (cols, rows) = (g.cols, g.rows);
     let n = cols * rows;
-    // etiquetar las componentes conexas con unión-búsqueda
     let mut dsu = crate::cluster::Dsu::new(n);
     let offs: &[(isize, isize)] = match conn {
         Connectivity::Four => &[(0, -1), (-1, 0)],
@@ -64,7 +63,6 @@ pub fn sieve(g: &Grid, threshold: usize, conn: Connectivity) -> Grid {
         }
     }
     let mut value: Vec<f32> = g.data.clone();
-    // valor de la mancha por raíz
     let mut patch_value = vec![f32::NAN; n];
     for i in 0..n {
         if !g.data[i].is_nan() {

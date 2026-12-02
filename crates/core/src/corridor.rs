@@ -140,8 +140,6 @@ impl CorridorJob {
     }
 }
 
-// ----------------------------------------------------------------------------- clustering
-
 /// Grupos de puntos más cercanos que `link` (encadenados), en 3D cuando `three_d`, si no en planta.
 fn cluster(pts: &[[f64; 3]], link: f64, three_d: bool) -> Vec<Vec<usize>> {
     let labels = crate::cluster::link_labels(
@@ -528,8 +526,6 @@ fn fit(points: &[[f64; 3]], p: &CorridorParams) -> Vec<Conductor> {
     out
 }
 
-// ----------------------------------------------------------------------------- la escena
-
 /// A pole.
 #[derive(Clone, Debug)]
 pub struct Pole {
@@ -563,7 +559,6 @@ struct SpanStats {
     tallest: f64,
 }
 
-/// Un grupo de puntos de vegetación.
 #[derive(Clone, Copy)]
 struct Cell {
     max_h: f64,
@@ -575,7 +570,6 @@ struct Cell {
     along: f64,
 }
 
-/// Un peligro encontrado.
 #[derive(Clone, Debug)]
 pub struct Hazard {
     pub x: f64,
@@ -591,7 +585,6 @@ pub struct Hazard {
     pub span: usize,
 }
 
-/// Lo que halló una ejecución.
 pub struct Scene {
     pub conductors: Vec<Conductor>,
     pub poles: Vec<Pole>,
@@ -679,7 +672,6 @@ impl Index {
     }
 }
 
-/// Postes a partir de los puntos de poste.
 fn find_poles(pts: &[[f64; 3]], p: &CorridorParams) -> Vec<Pole> {
     cluster(pts, p.pole_link, false)
         .into_iter()
@@ -965,7 +957,6 @@ fn name(c: usize, s: &Span) -> String {
     format!("C{}-V{}", c + 1, s.index + 1)
 }
 
-/// Ejecuta todo el análisis y escribe los resultados.
 pub fn run(j: &CorridorJob) -> Result<String> {
     let mut inputs: Vec<&PathBuf> = j.inputs.iter().collect();
     inputs.push(&j.dtm);
@@ -1004,7 +995,6 @@ pub fn run(j: &CorridorJob) -> Result<String> {
         sc.vegetation_points,
         j.params.half_width
     )];
-    // spans
     let mut csv = std::io::BufWriter::new(std::fs::File::create(&out.spans)?);
     writeln!(
         csv,
@@ -1037,7 +1027,6 @@ pub fn run(j: &CorridorJob) -> Result<String> {
     }
     csv.flush()?;
     lines.push(format!("  vanos: {}", out.spans.display()));
-    // hazards
     let mut csv = std::io::BufWriter::new(std::fs::File::create(&out.hazards_table)?);
     writeln!(
         csv,
@@ -1072,7 +1061,6 @@ pub fn run(j: &CorridorJob) -> Result<String> {
         j.params.min_distance,
         out.hazards_table.display()
     ));
-    // shapefiles
     if let Some(path) = &out.conductors {
         let table = Table {
             columns: vec![
@@ -1316,7 +1304,6 @@ mod tests {
             .find(|h| !h.invasion)
             .ok_or(Error::Cancelled)?;
         assert!(b.fall && (b.x - (x0 + 20.0)).abs() < 3.0);
-        // el informe y los archivos
         let text = run(&job)?;
         assert!(
             text.contains("2 conductor(es), 2 poste(s), 2 vano(s)"),
@@ -1327,7 +1314,6 @@ mod tests {
         assert_eq!(spans.lines().count(), 3, "{spans}");
         assert!(out.conductors.as_ref().is_some_and(|p| p.exists()));
         assert!(out.hazards.as_ref().is_some_and(|p| p.exists()));
-        // una nube sin cables lo dice
         let none = dir.join("sin.las");
         let mut w = Writer::create_with(&none, &tpl, &WriterOptions::default())?;
         w.write(&record(x0, y0, 1.0, 2))?;

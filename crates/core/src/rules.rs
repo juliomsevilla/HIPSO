@@ -105,7 +105,6 @@ impl ClassRule {
             && within(self.intensity, f64::from(p.intensity))
     }
 
-    /// Si la regla mira la forma del entorno.
     pub fn needs_features(&self) -> bool {
         self.slope.is_some()
             || self.planarity.is_some()

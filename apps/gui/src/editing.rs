@@ -23,11 +23,8 @@ pub enum Cmd {
     /// Activa o desactiva la edición del historial en esta posición.
     Toggle(usize),
     Discard,
-    /// Fija el foco en lo que elige la selección actual.
     Focus,
-    /// Quita el foco: la vista vuelve a toda la nube.
     Unfocus,
-    /// Aplica estas ediciones, leídas de un archivo, a la sesión.
     Apply(Vec<Edit>),
 }
 
@@ -39,7 +36,6 @@ pub struct Focus {
     pub inner: Vec<SelOp>,
     /// La ventana (x mínima, y mínima, x máxima, y máxima) que se lee a toda densidad.
     pub window: [f64; 4],
-    /// Puntos del foco en pantalla.
     pub shown: usize,
 }
 
@@ -54,12 +50,10 @@ pub fn with_focus(ops: &[SelOp], focus: &Option<Focus>) -> Vec<SelOp> {
     v
 }
 
-/// Qué lado del plano local se selecciona.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PlaneSide {
     /// Los puntos por encima de la superficie (vegetación, ruido alto).
     Above,
-    /// Los puntos por debajo (ruido bajo suelo).
     Below,
     /// Los puntos cerca de la superficie, a menos de la tolerancia (añadir al suelo).
     Near,
@@ -121,7 +115,6 @@ pub struct Editing {
     pub i_hi: String,
     /// Ediciones ya escritas en un archivo.
     pub saved: usize,
-    /// Se activó o desactivó una edición desde el último guardado.
     pub toggled: bool,
     /// El guardado en curso: cuántas ediciones escribe y si se activó o desactivó alguna después de
     /// empezarlo. Las marcas de guardado solo se ponen si termina bien.
@@ -210,7 +203,6 @@ pub fn is_brush(n: Nav) -> bool {
     matches!(n, Nav::SelBrush | Nav::SelBrushSq)
 }
 
-/// Por encima o por debajo de una línea dibujada en el perfil.
 pub fn is_line(n: Nav) -> bool {
     matches!(
         n,
@@ -261,7 +253,6 @@ fn brush_stroke(
     }
     let mut path = std::mem::take(draft);
     if path.is_empty() {
-        // un clic pinta una pincelada
         path.push(to(end?));
     }
     Some(edit::Brush::new(
@@ -335,7 +326,6 @@ fn finished_shape(
         Nav::SelRect if stopped => {
             let (a, b) = (start?, end?);
             let (p, q) = if (a - b).length() < 4.0 {
-                // un clic elige lo que está a unos pocos píxeles
                 let r = 4.0 / px;
                 let c = to(a);
                 ([c[0] - r, c[1] - r], [c[0] + r, c[1] + r])
@@ -702,7 +692,6 @@ impl App {
             return;
         }
         if self.nav == Nav::SelPlane {
-            // el círculo con el que se ajustará el plano, a escala
             if let Some(h) = resp.hover_pos() {
                 let c = Color32::from_rgb(0, 255, 255);
                 painter.circle(
@@ -715,7 +704,6 @@ impl App {
             return;
         }
         if self.nav == Nav::SelWand {
-            // hasta dónde puede llegar la región desde el punto pulsado
             if let Some(h) = resp.hover_pos() {
                 let c = Color32::from_rgb(0, 255, 255);
                 painter.circle(
@@ -850,8 +838,6 @@ impl App {
             return;
         }
         if is_line(self.nav) {
-            // una recta se arrastra; una línea quebrada se hace con un clic por vértice, y se acaba
-            // con doble clic o con el botón derecho
             let mut done: Option<Vec<[f64; 2]>> = None;
             if resp.drag_stopped_by(egui::PointerButton::Primary)
                 && let (Some(a), Some(b)) = (self.ed.pstart, resp.interact_pointer_pos())
@@ -884,7 +870,6 @@ impl App {
                     self.finish_line(ctx, bx, edit::sorted_path(path));
                 }
             }
-            // lo que se está trazando: la recta que se arrastra, o los vértices de la línea quebrada
             let mut trace: Vec<Pos2> = self.ed.pdraft.iter().map(|p| back(p[0], p[1])).collect();
             if let (true, Some(a), Some(b)) = (
                 resp.dragged_by(egui::PointerButton::Primary),
@@ -902,7 +887,6 @@ impl App {
                 painter.add(egui::Shape::line(trace.clone(), Stroke::new(2.0, color)));
                 let pts: Vec<[f64; 2]> = trace.iter().map(|p| to(*p)).collect();
                 let (up, down) = self.line_band();
-                // la franja que se toma, a escala; sin límite, un trazo grueso a ese lado
                 for w in pts.windows(2).zip(trace.windows(2)) {
                     let (v, sc) = w;
                     match (up, down) {
@@ -1013,7 +997,6 @@ impl App {
                 let Some(ses) = &self.ed.session else { return };
                 let group = ses.new_group();
                 let attr = visible_attr(&self.style, self.ed.attr.clone());
-                // tres franjas que no se solapan: sobre la tolerancia, dentro de ella y bajo ella
                 let bands = [
                     ("sobre", f64::INFINITY, -up),
                     ("cerca", up, down),
@@ -1024,7 +1007,6 @@ impl App {
                     .zip(self.ed.line_classes)
                     .filter(|(_, (on, _))| *on)
                     .map(|((name, above, below), (_, class))| Edit {
-                        // con un foco puesto, la edición no sale de él
                         sel: with_focus(
                             &[SelOp {
                                 mode: Mode::New,
@@ -1170,7 +1152,6 @@ impl App {
                         region: Region::All,
                         attr: Attr::default(),
                     });
-                    // lo oculto por los filtros de la vista no entra en la inversión
                     self.ed.ops.push(SelOp {
                         mode: Mode::Intersect,
                         region: Region::All,
@@ -1390,7 +1371,6 @@ impl App {
         }
     }
 
-    /// Lee un archivo de ediciones y las aplica a la nube abierta.
     pub fn load_edits_file(&mut self) {
         let Some(path) = crate::prefs::dialog()
             .add_filter("Ediciones de HIPSO", &["json"])
@@ -1550,8 +1530,6 @@ impl App {
             self.ed.class = code as u8;
         }
     }
-
-    // ---------------------------------------------------------------------------- pestaña lateral
 
     /// El panel de edición: todas las herramientas de edición de puntos en un solo sitio, junto a
     /// la cinta, de modo que las herramientas de Vista y estas pueden estar a mano juntas.

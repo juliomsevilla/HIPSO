@@ -191,7 +191,6 @@ impl App {
     }
 }
 
-/// Lo que conserva la página «Ajustes» entre fotogramas.
 #[derive(Default)]
 pub struct Settings {
     /// La carpeta de la caché tal como se está escribiendo.
@@ -264,7 +263,6 @@ impl App {
     fn advanced_settings(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens();
         let weak = |s: &str| egui::RichText::new(s.to_string()).size(11.5).color(t.weak);
-        // un valor «automático / sí / no»
         fn tri(ui: &mut egui::Ui, id: &str, v: &mut Option<bool>, auto: &str) -> bool {
             let text = |v: Option<bool>| match v {
                 None => auto.to_string(),
@@ -416,7 +414,6 @@ impl App {
         }
     }
 
-    /// La página «Ajustes».
     fn settings_body(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens();
         if !self.settings.started {
@@ -610,7 +607,6 @@ fn recent_row(ui: &mut egui::Ui, t: &theme::Tokens, f: &Path) -> bool {
     r.on_hover_text(f.display().to_string()).clicked()
 }
 
-/// Los atajos de teclado.
 fn shortcuts(ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         egui::Grid::new("shortcuts")

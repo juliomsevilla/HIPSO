@@ -23,7 +23,6 @@ pub struct Geom {
     pub tris: Vec<std::sync::OnceLock<Vec<Tri>>>,
     /// Qué elementos caen en una ventana, calculado la primera vez que se pide.
     pub index: std::sync::OnceLock<hipso_core::rtree::RTree>,
-    /// Vértices de todos los elementos.
     pub nverts: usize,
 }
 
@@ -64,6 +63,8 @@ pub struct VecLayer {
     /// se vuelve a escribir cuando se guarda sobre su propia tabla.
     pub file_epsg: Option<u16>,
     pub geom: Geom,
+    /// Las alturas de los vértices cuando el archivo es 3D: se devuelven al guardar.
+    pub heights: Option<std::sync::Arc<crate::heights::HeightIndex>>,
     /// Cambia con la geometría: aquello para lo que se hace una imagen de la capa.
     pub rev: u64,
     /// La imagen de una capa grande.
@@ -224,6 +225,7 @@ impl VecLayer {
             gpkg_shared: false,
             file_epsg: None,
             geom: Geom::default(),
+            heights: None,
             rev: 0,
             raster: Default::default(),
         };
@@ -283,7 +285,6 @@ impl VecLayer {
         (b, anchor)
     }
 
-    /// Los elementos cuya extensión toca la ventana, en orden.
     pub fn in_window(&self, w: [f64; 4]) -> Vec<usize> {
         self.geom
             .index
@@ -347,7 +348,6 @@ impl VecLayer {
         );
     }
 
-    /// El elemento `i` cambió su geometría.
     pub fn update_feature(&mut self, i: usize) {
         let Some(f) = self.data.features.get(i) else {
             return;
@@ -394,7 +394,6 @@ impl VecLayer {
         n - 1
     }
 
-    /// Quita los elementos de los índices dados.
     pub fn remove_features(&mut self, which: &HashSet<usize>) {
         let mut k = 0;
         self.data.features.retain(|_| {
@@ -450,7 +449,6 @@ impl VecLayer {
         self.sym.classify(&self.data);
     }
 
-    /// Pone la capa en edición, si no lo estaba.
     pub fn start_editing(&mut self) {
         if !self.editing {
             self.editing = true;
@@ -459,7 +457,6 @@ impl VecLayer {
         self.stop_pending = false;
     }
 
-    /// Cierra la edición sin tocar los datos.
     pub fn finish_editing(&mut self) {
         self.editing = false;
         self.edit_base = None;
@@ -481,10 +478,12 @@ impl VecLayer {
     pub fn push_undo(&mut self) {
         // cualquier cambio abre la edición de la capa, con lo que había antes como punto de vuelta
         self.start_editing();
-        let keep = if self.data.features.len() > 50_000 {
-            3
-        } else {
-            40
+        // cada paso guarda una copia de la capa: pocos en las enormes y muchos en las pequeñas, donde
+        // cincuenta ediciones seguidas siguen siendo deshacibles
+        let keep = match self.data.features.len() {
+            n if n > 50_000 => 3,
+            n if n > 5_000 => 40,
+            _ => 200,
         };
         self.undo.push(self.data.clone());
         if self.undo.len() > keep {
@@ -591,7 +590,6 @@ pub fn dist_to_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     (p[0] - (a[0] + t * dx)).hypot(p[1] - (a[1] + t * dy))
 }
 
-/// El diálogo que hace una capa vectorial nueva.
 #[derive(Default)]
 pub struct NewLayerDlg {
     pub name: String,
@@ -817,7 +815,7 @@ impl App {
             path.display()
         ));
         if tables.is_empty() {
-            self.open_path(ctx, path, false);
+            self.open_path(ctx, path);
             return;
         }
         self.remove_paths(&path);
@@ -1004,6 +1002,27 @@ impl App {
                                     .map(|l| l.table)
                             });
                             vl.file_epsg = layer_crs;
+                            // un archivo 3D conserva las alturas de sus vértices al guardarlo
+                            let source = match table {
+                                Some(t) => PathBuf::from(format!("{}:{t}", p.display())),
+                                None => p.to_path_buf(),
+                            };
+                            let z_capable = gpkg_path || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp"));
+                            if z_capable
+                                && let Ok(dr) = hipso_core::vector::read_drawing(&source)
+                                && dr.has_z
+                            {
+                                let zs: Vec<f64> = if kind == view::GeomKind::Point {
+                                    dr.points.iter().map(|q| q[2]).collect()
+                                } else {
+                                    dr.lines.iter().flat_map(|(l, _)| l.iter().map(|q| q[2])).collect()
+                                };
+                                let at: Vec<[f64; 2]> = vl.data.features.iter().flat_map(|f| f.parts.iter().flatten().copied()).collect();
+                                if zs.len() == at.len() {
+                                    let pairs: Vec<([f64; 2], f64)> = at.into_iter().zip(zs).collect();
+                                    vl.heights = Some(std::sync::Arc::new(crate::heights::HeightIndex::new(&pairs)));
+                                }
+                            }
                             if let Some(t) = &vl.table {
                                 vl.gpkg_fids = hipso_core::gpkg::fids(p, t, &vl.data).unwrap_or_default();
                                 vl.gpkg_shared = gpkg_path && hipso_core::gpkg::layers(p).is_ok_and(|l| l.len() > 1);
@@ -1091,7 +1110,6 @@ impl App {
         b.iter().all(|v| v.is_finite()).then_some(b)
     }
 
-    /// La extensión de las capas visibles.
     pub fn refs_bounds(&self) -> Option<[f64; 4]> {
         let mut b = [
             f64::INFINITY,
@@ -1202,7 +1220,6 @@ impl App {
         }
     }
 
-    /// Dibuja las capas vectoriales en el orden de la lista.
     pub fn paint_vectors(
         &self,
         painter: &egui::Painter,
@@ -1309,7 +1326,6 @@ impl App {
                         v.tris(i);
                     });
             }
-            // áreas: primero los rellenos, como una sola malla
             if v.kind == view::GeomKind::Polygon {
                 let mut mesh = egui::Mesh::default();
                 for &i in &visible {
@@ -1463,7 +1479,6 @@ impl App {
             return;
         }
         let font = FontId::proportional(lb.size);
-        // los elementos, en el orden en que compiten por el sitio
         let mut order: Vec<usize> = visible.to_vec();
         let key = |i: usize| -> f64 {
             if let Some(c) = lb.priority {
@@ -1488,7 +1503,6 @@ impl App {
                 order = order.into_iter().step_by(step).collect();
             }
         }
-        // el texto: un campo o una expresión
         let texts: std::collections::HashMap<usize, String> = if lb.expr.trim().is_empty() {
             let Some(c) = lb.field else { return };
             order
@@ -1514,7 +1528,6 @@ impl App {
             }
             let galley = clip.layout_no_wrap(text.clone(), font.clone(), color32(lb.color));
             let size = galley.size();
-            // los sitios donde puede ir: (centro, ángulo)
             let mut spots: Vec<(Pos2, f32)> = Vec::new();
             let at = xf.s(&v.geom.anchor[i]);
             match v.kind {
@@ -1541,7 +1554,6 @@ impl App {
                     for f in [0.5, 0.35, 0.65, 0.2, 0.8] {
                         if let Some((p, a)) = along(&pts, total * f) {
                             let angle = if lb.follow_line && total >= size.x * 0.8 { a } else { 0.0 };
-                            // la normal hacia arriba de la pantalla
                             spots.push((p + Vec2::new(angle.sin(), -angle.cos()) * lift, angle));
                         }
                     }
@@ -1585,7 +1597,7 @@ impl App {
             if lb.halo && !crate::halo::is_dark() {
                 let dark = clip.layout_no_wrap(text.clone(), font.clone(), Color32::from_black_alpha(220));
                 for d in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-                    clip.add(egui::epaint::TextShape::new(c + Vec2::new(d.0, d.1), dark.clone(), Color32::BLACK).with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER));
+                    clip.add(egui::epaint::TextShape::new(c + Vec2::new(d.0, d.1) - centre, dark.clone(), Color32::BLACK).with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER));
                 }
             }
             clip.add(shape(c, Color32::WHITE));
@@ -1719,8 +1731,6 @@ impl App {
         }
         out
     }
-
-    // ------------------------------------------------------------------------ panel de capas
 
     /// El orden de dibujo, desde abajo: las capas bajo las nubes de puntos, las nubes como un solo
     /// elemento y las capas encima.
@@ -2006,8 +2016,6 @@ impl App {
         ]);
     }
 
-    // ------------------------------------------------------------------------ capa nueva, guardar
-
     pub fn new_layer_window(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.new_layer.take() else {
             return;
@@ -2155,7 +2163,6 @@ impl App {
             })
         })
         .or_else(|| {
-            // el sistema que fijó una capa o el que se escribió en la ventana
             self.work_crs
                 .or_else(|| self.clouds.iter().find_map(|p| self.crs_given.get(p).copied()))
                 .and_then(hipso_core::vector::prj_for_epsg)
@@ -2311,7 +2318,6 @@ impl App {
         };
         let saved = msg.starts_with("Capa guardada");
         self.log(msg);
-        // la simbología va con la capa
         if saved {
             self.save_gpkg_style(k, false);
         }
@@ -2333,7 +2339,6 @@ impl App {
         }
     }
 
-    /// Escribe la capa en `path`, que pasa a ser su archivo.
     fn write_layer_to(&mut self, k: usize, path: PathBuf) {
         let prj = self.work_prj();
         let Some(r) = self.refs.get_mut(k) else {
@@ -2342,7 +2347,14 @@ impl App {
         let RefKind::Vector(v) = &mut r.kind else {
             return;
         };
-        let res = hipso_core::vector::write_layer(&path, &v.data, v.kind, prj.as_deref());
+        let keeps_z = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp")) || hipso_core::paths::is_gpkg(&path);
+        let res = match (&v.heights, keeps_z) {
+            (Some(h), true) => {
+                let h = h.clone();
+                hipso_core::vector::write_layer_z(&path, &v.data, v.kind, prj.as_deref(), Some(&move |x, y| h.at(x, y)))
+            }
+            _ => hipso_core::vector::write_layer(&path, &v.data, v.kind, prj.as_deref()),
+        };
         match res {
             Ok(()) => {
                 r.path = path.clone();
@@ -2354,6 +2366,22 @@ impl App {
                 v.table = None;
                 v.gpkg_fids.clear();
                 v.file_epsg = prj.as_deref().and_then(hipso_core::vector::epsg_from_prj);
+                // un campo de más de 10 caracteres no cabe en un .dbf: se avisa de cómo ha quedado
+                let shortened: Vec<String> = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp")) {
+                    hipso_core::vector::dbf_names(&v.data.fields)
+                        .into_iter()
+                        .filter(|(short, long)| short != long)
+                        .map(|(short, long)| format!("{long} → {short}"))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                if !shortened.is_empty() {
+                    self.log(format!(
+                        "Nombres de campo recortados a los 10 caracteres del shapefile ({}); los largos quedan en el archivo _campos.txt.",
+                        shortened.join(", ")
+                    ));
+                }
                 let msg = if prj.is_some() {
                     format!("Capa guardada: {}", path.display())
                 } else {
@@ -2460,7 +2488,6 @@ fn disc(mesh: &mut egui::Mesh, c: Pos2, r: f32, sides: u32, col: Color32) {
 
 // ------------------------------------------------------------------------ Gaussian Splatting
 
-/// Una escena de Gaussian Splatting que se lee en su hilo.
 pub struct SplatJob {
     path: PathBuf,
     /// La escena y, si salió de una nube de puntos, la nota de cuántos puntos se tomaron.
@@ -2686,7 +2713,6 @@ impl App {
         }
     }
 
-    /// La pestaña de simbología de una escena.
     pub fn splat_tab(&mut self, ui: &mut egui::Ui, k: usize) {
         if let RefKind::Splat(l) = &mut self.refs[k].kind {
             crate::splat_view::controls(ui, l);
@@ -2730,19 +2756,15 @@ mod order_tests {
         for n in ["a", "b", "c"] {
             a.add_ref(layer(n), false);
         }
-        // nubes bajo todo, por defecto (posición 0), capas a b c desde abajo
         assert_eq!(names(&a), ["NUBES", "a", "b", "c"]);
         a.step_item(Item::Clouds, true);
         a.step_item(Item::Clouds, true);
         assert_eq!(names(&a), ["a", "b", "NUBES", "c"]);
         assert_eq!(a.cloud_slot, 2);
-        // una capa cruza las nubes sin mover las demás
         a.sel_layer = Some(1);
         a.step_item(Item::Layer(1), true);
         assert_eq!(names(&a), ["a", "NUBES", "b", "c"]);
-        // la selección sigue a su capa
         assert_eq!(a.refs[a.sel_layer.unwrap_or(99)].name, "b");
-        // arriba del todo y abajo del todo
         a.step_item(Item::Clouds, true);
         a.step_item(Item::Clouds, true);
         assert_eq!(names(&a), ["a", "b", "c", "NUBES"]);
@@ -2773,7 +2795,6 @@ mod order_tests {
         assert_eq!(names(&a), ["NUBES", "a", "c", "e", "b", "d"]);
         a.group_command(&egui::Context::default(), GroupCmd::Down);
         assert_eq!(names(&a), ["NUBES", "a", "c", "b", "d", "e"]);
-        // remove both
         a.group_command(&egui::Context::default(), GroupCmd::Remove);
         assert_eq!(names(&a), ["NUBES", "a", "c", "e"]);
         assert!(a.sel_layers.is_empty());
@@ -2786,7 +2807,6 @@ mod order_tests {
         a.sel_layer = Some(0);
         let k = a.add_ref(layer("ortofoto"), true);
         assert_eq!(k, 0);
-        // la capa vectorial seleccionada sigue siendo la misma capa
         assert_eq!(a.refs[a.sel_layer.unwrap_or(99)].name, "v1");
         a.add_ref(layer("v2"), false);
         assert_eq!(names(&a), ["ortofoto", "NUBES", "v1", "v2"]);

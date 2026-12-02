@@ -294,7 +294,6 @@ fn centre_dist(x: f64, y: f64, z: Option<f64>, cell: f64, vcell: f64) -> f64 {
     f(x, cell) + f(y, cell) + z.map_or(0.0, |z| f(z, vcell))
 }
 
-/// La línea de informe de un adelgazamiento.
 pub fn report(read: u64, kept: u64, output: &Path) -> String {
     format!(
         "{read} puntos leídos, {kept} conservados ({:.1} %): {}",

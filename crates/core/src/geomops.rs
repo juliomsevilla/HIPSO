@@ -23,7 +23,6 @@ pub struct Feature {
     pub attrs: Vec<(String, String)>,
 }
 
-/// Una capa de polígonos.
 #[derive(Clone, Debug, Default)]
 pub struct PolyLayer {
     pub features: Vec<Feature>,
@@ -83,14 +82,26 @@ pub fn read_polygons(path: &Path) -> Result<PolyLayer> {
 /// `opts.radius`.
 pub fn read_polygons_with(path: &Path, opts: &vector::ReadOptions) -> Result<PolyLayer> {
     let regions = vector::read_regions(path, opts)?;
+    let prj = crate::vecops::prj_of(path);
+    if prj.is_none() {
+        crate::crs::warn_undeclared(path);
+    }
+    let epsg = prj.as_deref().and_then(vector::epsg_from_prj);
     let features = regions
         .iter()
-        .map(|r| Feature {
-            geom: multipolygon_of(&rings_of(r)),
-            attrs: r.attrs.clone(),
+        .map(|r| {
+            let geom = match r.shape {
+                // el radio son metros: en grados el círculo se traza en UTM y se devuelve
+                vector::Shape2::Circle { cx, cy, r: radius } if let Some(m) = crate::metric::Metric::new(epsg, [cx, cy, cx, cy]) => {
+                    let [x, y] = m.point([cx, cy]);
+                    let circle = vector::Region { name: r.name.clone(), shape: vector::Shape2::Circle { cx: x, cy: y, r: radius }, attrs: Vec::new() };
+                    m.polygons(&multipolygon_of(&rings_of(&circle)), true)?
+                }
+                _ => multipolygon_of(&rings_of(r)),
+            };
+            Ok(Feature { geom, attrs: r.attrs.clone() })
         })
-        .collect();
-    let prj = crate::vecops::prj_of(path);
+        .collect::<Result<_>>()?;
     Ok(PolyLayer { features, prj })
 }
 
@@ -232,11 +243,41 @@ fn require_valid(layer: &PolyLayer, what: &str) -> Result<()> {
 /// redondeadas. Los elementos que desaparecen al reducirse conservan su fila sin geometría.
 pub fn buffer(layer: &PolyLayer, dist: f64) -> Result<PolyLayer> {
     require_valid(layer, "hacer el buffer")?;
+    let metric = metric_of(layer);
     let mut out = layer.clone();
     for f in &mut out.features {
-        f.geom = f.geom.buffer(dist);
+        f.geom = match &metric {
+            Some(m) => m.polygons(&m.polygons(&f.geom, false)?.buffer(dist), true)?,
+            None => f.geom.buffer(dist),
+        };
     }
     Ok(out)
+}
+
+/// Una capa llevada de un sistema de coordenadas a otro; el `.prj` pasa a ser el del destino.
+pub fn reproject_layer(layer: &PolyLayer, from: u16, to: u16) -> Result<PolyLayer> {
+    use geo::MapCoords;
+    let t = crate::reproject::transformer(from, to)?;
+    let mut out = layer.clone();
+    for f in &mut out.features {
+        f.geom = f.geom.try_map_coords(|c| match t.transform(c.x, c.y).ok() {
+            Some((x, y)) if x.is_finite() && y.is_finite() => Ok(geo::Coord { x, y }),
+            _ => Err(Error::Param(format!("un vértice cae fuera del sistema EPSG:{to}"))),
+        })?;
+    }
+    out.prj = vector::prj_for_epsg(to).or_else(|| layer.prj.clone());
+    Ok(out)
+}
+
+/// La conversión a metros de una capa en grados.
+pub fn metric_of(layer: &PolyLayer) -> Option<crate::metric::Metric> {
+    use geo::BoundingRect;
+    let epsg = layer.prj.as_deref().and_then(vector::epsg_from_prj);
+    let b = layer.features.iter().filter_map(|f| f.geom.bounding_rect()).fold(
+        [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY],
+        |b, r| [b[0].min(r.min().x), b[1].min(r.min().y), b[2].max(r.max().x), b[3].max(r.max().y)],
+    );
+    crate::metric::Metric::new(epsg, b)
 }
 
 /// Fusiona elementos. Con `field`, los que comparten su valor pasan a ser un elemento (se conserva

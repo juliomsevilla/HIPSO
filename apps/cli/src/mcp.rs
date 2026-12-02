@@ -222,7 +222,6 @@ fn error(id: &Json, code: i64, message: &str) -> String {
 /// Cuántas órdenes se ejecutan a la vez; las demás llamadas esperan su turno.
 const MAX_RUNNING: usize = 4;
 
-/// Un cupo de [`MAX_RUNNING`] órdenes a la vez.
 #[derive(Default)]
 struct Slots {
     taken: Mutex<usize>,
@@ -230,7 +229,6 @@ struct Slots {
 }
 
 impl Slots {
-    /// Ejecuta `f` cuando haya un hueco.
     fn run<T>(&self, f: impl FnOnce() -> T) -> T {
         let guard = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
         let mut guard = self
@@ -246,7 +244,6 @@ impl Slots {
     }
 }
 
-/// Atiende peticiones hasta que se cierra la entrada.
 pub fn serve(schema: Schema) -> Result<()> {
     let schema = Arc::new(schema);
     let out = Arc::new(Mutex::new(std::io::stdout()));

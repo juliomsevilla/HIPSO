@@ -77,7 +77,6 @@ pub fn ground(pts: &[Point], p: &PmfParams) -> Vec<bool> {
         return vec![false; pts.len()];
     };
     for (w, dh) in schedule(p) {
-        // El candidato a suelo restante más bajo por celda.
         let mut low = base.like();
         for (q, g) in pts.iter().zip(&ground) {
             if *g

@@ -99,7 +99,7 @@ impl Op {
             Op::Zonal => "Para cada polígono calcula, con las celdas del ráster cuyo centro cae dentro: número de celdas, mínimo, máximo, media, suma, desviación típica y mediana. El resultado es una capa de polígonos nueva con los campos originales y un campo más por cada estadístico. Sirve, por ejemplo, para obtener el CHM medio de cada rodal.",
             Op::Validate => "Busca polígonos con anillos sin cerrar, autointersecciones, huecos fuera del polígono o partes solapadas.",
             Op::Repair => "Repara los polígonos no válidos con la regla par-impar (un lazo se convierte en dos partes, los bordes repetidos se cancelan). Los válidos no se tocan y la tabla de atributos se conserva.",
-            Op::Buffer => "Amplía cada polígono la distancia indicada (negativa: lo reduce), con esquinas redondeadas. En una capa de puntos da un círculo de ese radio alrededor de cada punto. La distancia va en las unidades de la capa: metros en un sistema proyectado, grados en uno geográfico.",
+            Op::Buffer => "Amplía cada polígono la distancia indicada (negativa: lo reduce), con esquinas redondeadas. En una capa de puntos da un círculo de ese radio alrededor de cada punto. La distancia va en las unidades de la capa; en una capa en grados son metros.",
             Op::Dissolve => "Une los polígonos que comparten el valor de un campo (o todos, si no eliges campo). El campo «n» cuenta cuántos se unieron.",
             Op::Intersect => "Se queda solo con las piezas que están en las dos capas, con los campos de ambas (los de la segunda precedidos por «b_»). Lo que solo está en una de ellas se descarta.",
             Op::Difference => "A la primera capa le quita lo que cubre la segunda; cada pieza que queda conserva los campos de la primera. Los polígonos que quedan cubiertos del todo desaparecen.",
@@ -191,7 +191,6 @@ fn pick_vector(slot: &mut Option<PathBuf>, ui: &mut egui::Ui, label: &str, loade
 }
 
 impl App {
-    /// Las ventanas de los geoprocesos: cada una abre la suya.
     pub fn vector_windows(&mut self, ctx: &egui::Context) {
         for i in 0..self.vt.len() {
             self.vector_window(ctx, i);
@@ -304,7 +303,6 @@ impl App {
                     Op::Dissolve => {
                         ui.horizontal(|ui| {
                             ui.label("Campo (vacío: todos en uno)");
-                            // los campos de la capa elegida, en una lista; sin capa, un cuadro de texto
                             match t.layer.as_deref().map(crate::fieldpick::fields_of) {
                                 Some(Ok(fields)) => {
                                     crate::fieldpick::combo(ui, "dissolve_field", &mut t.field, &fields, false, true, "");
@@ -395,7 +393,6 @@ impl App {
                     Op::PointOnSurface => "puntos_sup",
                     Op::SpatialJoin => "unido",
                     Op::Voronoi => "voronoi",
-                    // ya atendida arriba: no escribe ningún archivo
                     Op::Validate => return,
                 };
                 let out = paths::unique(&paths::product(&layer, tag, hipso_core::paths::vector_ext()));

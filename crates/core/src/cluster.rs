@@ -214,7 +214,6 @@ mod tests {
         assert_eq!(l[0], l[2]);
         assert_ne!(l[0], l[3]);
         assert_ne!(l[0], l[4], "5 m above is not linked in space");
-        // solo en planta, el punto 5 m por encima se une; con las alturas pesando menos, también
         assert_eq!(link_labels(5, at, 1.2, 0.0)[4], l[0]);
         assert_eq!(link_labels(5, at, 1.2, 0.2)[4], l[0]);
         assert_eq!(groups(&l).len(), 3);

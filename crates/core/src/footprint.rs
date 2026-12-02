@@ -53,7 +53,6 @@ impl Footprint {
         }
     }
 
-    /// Marca la celda gruesa que contiene `(x, y)`.
     #[inline]
     pub fn add(&self, x: f64, y: f64) {
         let c = ((x - self.x0) / self.size).floor();

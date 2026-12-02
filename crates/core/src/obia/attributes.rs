@@ -27,7 +27,6 @@ impl AttrTable {
             .map(|c| self.cols[c].as_slice())
     }
 
-    /// El número de objeto de la fila `o`.
     pub fn id(o: usize) -> u32 {
         o as u32 + 1
     }

@@ -135,7 +135,9 @@ pub fn write_crowns_shp(
     path: &Path,
     trees: &[Tree],
     hulls: &std::collections::BTreeMap<u32, Vec<[f64; 2]>>,
+    epsg: Option<u16>,
 ) -> Result<()> {
+    let prj = epsg.and_then(crate::vector::prj_for_epsg);
     if crate::paths::is_gpkg(path) {
         use crate::vector::{ColKind, Table, Val};
         let with: Vec<(&Tree, &Vec<[f64; 2]>)> = trees.iter().filter_map(|t| hulls.get(&t.id).filter(|h| h.len() >= 3).map(|h| (t, h))).collect();
@@ -144,7 +146,7 @@ pub fn write_crowns_shp(
             rows: with.iter().map(|(t, h)| vec![Val::Int(i64::from(t.id)), Val::Num(f64::from(t.height)), Val::Num(polygon_area(h))]).collect(),
         };
         let polygons: Vec<crate::vector::Polygon> = with.iter().map(|(_, h)| crate::vector::Polygon::new(vec![(*h).clone()])).collect();
-        return crate::vector::write_polygons(path, &polygons, &table, None);
+        return crate::vector::write_polygons(path, &polygons, &table, prj.as_deref());
     }
     use shapefile::dbase::{FieldName, FieldValue, Record, TableWriterBuilder};
     use shapefile::{Point, Polygon, PolygonRing};
@@ -168,6 +170,9 @@ pub fn write_crowns_shp(
         r.insert("AREA".into(), FieldValue::Numeric(Some(polygon_area(h))));
         w.write_shape_and_record(&Polygon::new(PolygonRing::Outer(pts)), &r)
             .map_err(fmt_err)?;
+    }
+    if let Some(prj) = prj {
+        std::fs::write(path.with_extension("prj"), prj)?;
     }
     Ok(())
 }
@@ -203,7 +208,6 @@ pub fn write_tree_ids(input: &Path, output: &Path, chm: &Grid, ids: &[u32]) -> R
     Ok(inside)
 }
 
-/// Un árbol de campo.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldTree {
     pub x: f64,
@@ -293,7 +297,6 @@ pub fn read_field(path: &Path, cols: &FieldColumns) -> Result<Vec<FieldTree>> {
     Ok(out)
 }
 
-/// Detecciones frente a árboles de campo.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Evaluation {
     pub field: usize,

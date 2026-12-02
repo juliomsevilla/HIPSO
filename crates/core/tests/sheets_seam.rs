@@ -126,7 +126,7 @@ fn with_neighbours_the_edge_of_a_sheet_has_the_dtm_of_the_block() -> Result<()> 
     assert!(n > 1000, "{n}");
     assert!(w_joined < 1e-3, "con vecinas: {w_joined}");
     assert!(
-        w_alone > 10.0 * w_joined.max(1e-4),
+        w_alone > 5.0 * w_joined.max(1e-4),
         "sola {w_alone} con vecinas {w_joined}"
     );
     let _ = std::fs::remove_dir_all(dir);

@@ -25,7 +25,6 @@ pub fn set_limit(bytes: u64) {
     LIMIT.store(bytes, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// El máximo de bytes que guarda la caché.
 pub fn limit() -> u64 {
     LIMIT.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -127,7 +126,6 @@ pub fn find(src: &Path) -> Option<PathBuf> {
     }
     let p = path_for(src);
     if p.is_file() && crate::copc::Copc::open(&p).ok().flatten().is_some() {
-        // se usa ahora: será la última en borrarse cuando se pode la caché
         if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&p) {
             let _ = f.set_modified(std::time::SystemTime::now());
         }
@@ -189,7 +187,6 @@ fn prune_in(folder: &Path, max_bytes: u64, keep: &[PathBuf]) -> u64 {
     freed
 }
 
-/// La memoria del equipo en bytes, cuando se puede saber.
 pub fn total_memory() -> Option<u64> {
     if cfg!(target_os = "macos") {
         let out = std::process::Command::new("sysctl")

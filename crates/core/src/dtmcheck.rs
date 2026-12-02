@@ -16,7 +16,6 @@ use crate::las::Reader;
 use crate::view::{Feature, GeomKind, VectorData};
 use crate::{Error, Result, paths};
 
-/// Cómo se toma el valor del MDT bajo cada punto.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sampling {
     /// Interpolación bilineal entre los cuatro centros de celda más cercanos.
@@ -65,7 +64,6 @@ impl DtmCheckJob {
     }
 }
 
-/// Lo que se mide del error.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Accuracy {
     pub n: usize,
@@ -165,7 +163,6 @@ pub fn accuracy(e: &[f64], refs: &[f64]) -> Accuracy {
     }
 }
 
-/// Los puntos de referencia `(x, y, z)` de `path`.
 fn read_reference(job: &DtmCheckJob) -> Result<Vec<[f64; 3]>> {
     let ext = job
         .reference

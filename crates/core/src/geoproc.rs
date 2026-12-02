@@ -31,19 +31,24 @@ fn write(path: &Path, d: &VectorData, kind: GeomKind, prj: Option<&str>) -> Resu
     crate::vector::write_layer(path, d, kind, prj)
 }
 
-/// Falla cuando dos archivos declaran sistemas de coordenadas distintos.
-fn same_system(a: &Path, b: &Path) -> Result<()> {
-    match (crate::crs::epsg_of(a), crate::crs::epsg_of(b)) {
-        (Some(x), Some(y)) if x != y => Err(Error::Param(format!(
-            "{} está en EPSG:{x} y {} en EPSG:{y}: llévese una al sistema de la otra antes de combinarlas",
-            a.display(),
-            b.display()
-        ))),
-        _ => Ok(()),
+/// Lee `other` en el sistema de coordenadas de `base` cuando los dos declaran uno y es distinto, y lo
+/// cuenta por la salida de error: combinar capas sin pasarlas al mismo sistema da resultados sin sentido.
+fn read_like(base: &Path, other: &Path) -> Result<Layer> {
+    let (mut d, kind, prj) = read(other)?;
+    if let (Some(x), Some(y)) = (crate::crs::epsg_of(base), crate::crs::epsg_of(other))
+        && x != y
+    {
+        crate::reproject::vector_data(&mut d, y, x)?;
+        refit(&mut d);
+        eprintln!(
+            "aviso: «{}» estaba en EPSG:{y} y se ha pasado a EPSG:{x}, el de «{}»",
+            crate::paths::stem(other),
+            crate::paths::stem(base)
+        );
     }
+    Ok((d, kind, prj))
 }
 
-/// Recalcula la caja de una capa.
 fn refit(d: &mut VectorData) {
     let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for p in d.features.iter().flat_map(|f| f.parts.iter().flatten()) {
@@ -112,9 +117,6 @@ fn representative(f: &Feature, kind: GeomKind) -> Option<[f64; 2]> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// extraer valores de un ráster
-
 /// Qué se hace con los valores del ráster que caen bajo cada elemento.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sampling {
@@ -167,7 +169,6 @@ fn sample_band(img: &crate::raster::Image, band: usize, x: f64, y: f64, how: Sam
     }
 }
 
-/// Resultado de una extracción.
 pub struct Extracted {
     pub layer: VectorData,
     pub kind: GeomKind,
@@ -188,7 +189,19 @@ pub fn extract(layer: &Path, rasters: &[PathBuf], bands: Option<&[usize]>, how: 
     let mut without = vec![false; d.features.len()];
     let mut names = Vec::new();
     for r in rasters {
-        same_system(layer, r)?;
+        // los puntos de muestreo pasan al sistema del ráster; la capa de salida conserva el suyo
+        let moved: Vec<Option<[f64; 2]>> = match (crate::crs::epsg_of(layer), crate::crs::epsg_of(r)) {
+            (Some(x), Some(y)) if x != y => {
+                let t = crate::reproject::transformer(x, y)?;
+                eprintln!(
+                    "aviso: «{}» está en EPSG:{x} y «{}» en EPSG:{y}: los puntos se leen en el sistema del ráster",
+                    crate::paths::stem(layer),
+                    crate::paths::stem(r)
+                );
+                sites.iter().map(|s| s.and_then(|p| t.transform(p[0], p[1]).ok().map(|(a, b)| [a, b]))).collect()
+            }
+            _ => sites.clone(),
+        };
         let img = crate::raster::read_image(r)?;
         let stem = short_name(&crate::paths::stem(r));
         let chosen: Vec<usize> = match bands {
@@ -202,7 +215,7 @@ pub fn extract(layer: &Path, rasters: &[PathBuf], bands: Option<&[usize]>, how: 
             let base = if img.bands.len() == 1 { format!("{prefix}{stem}") } else { format!("{prefix}{stem}{}", k + 1) };
             let name = free_field(&d.fields, &short_name(&base));
             let col = d.add_field(&name, FieldType::Real);
-            for (i, s) in sites.iter().enumerate() {
+            for (i, s) in moved.iter().enumerate() {
                 let v = s.map_or(f64::NAN, |p| sample_band(&img, k, p[0], p[1], how));
                 if v.is_finite() {
                     d.set_value(i, col, &format!("{v}")).map_err(Error::Param)?;
@@ -217,13 +230,9 @@ pub fn extract(layer: &Path, rasters: &[PathBuf], bands: Option<&[usize]>, how: 
     Ok(Extracted { layer: d, kind, prj, without, fields: names })
 }
 
-/// Escribe el resultado de [`extract`].
 pub fn write_extracted(e: &Extracted, out: &Path) -> Result<()> {
     write(out, &e.layer, e.kind, e.prj.as_deref())
 }
-
-// ---------------------------------------------------------------------------------------------
-// unir una tabla a una capa
 
 /// Una clave comparable entre tablas: `7`, `7.0` y ` 7 ` son la misma; el texto no distingue
 /// mayúsculas.
@@ -293,9 +302,6 @@ pub fn join_table(layer: &Path, table: &Path, layer_key: &str, table_key: &str, 
     Ok(Joined { layer: d, kind, prj, matched, unused: t.len() - used.len(), fields: names })
 }
 
-// ---------------------------------------------------------------------------------------------
-// combinar y dividir
-
 /// Combina capas del mismo tipo de geometría en una: los campos son la unión de los de todas (por
 /// nombre, sin distinguir mayúsculas) y, con `origin`, un campo más dice de qué archivo vino cada
 /// elemento.
@@ -304,10 +310,7 @@ pub fn merge(inputs: &[PathBuf], origin: Option<&str>) -> Result<(VectorData, Ge
     let (d0, kind, prj) = read(first)?;
     let mut out = empty_like(&d0);
     let layers: Vec<Layer> = std::iter::once(Ok((d0, kind, prj.clone())))
-        .chain(inputs[1..].iter().map(|p| {
-            same_system(first, p)?;
-            read(p)
-        }))
+        .chain(inputs[1..].iter().map(|p| read_like(first, p)))
         .collect::<Result<_>>()?;
     for (p, (d, k, _)) in inputs.iter().zip(&layers) {
         if *k != kind {
@@ -396,12 +399,23 @@ pub fn split_by(layer: &Path, field: &str, dir: &Path, ext: &str) -> Result<Vec<
     Ok(files)
 }
 
-// ---------------------------------------------------------------------------------------------
-// recortar y borrar con polígonos
-
 /// El conjunto de los polígonos de una capa como un solo multipolígono.
-fn mask_of(path: &Path) -> Result<MultiPolygon<f64>> {
-    let layer = crate::geomops::read_polygons(path)?;
+fn mask_of_like(base: &Path, path: &Path) -> Result<MultiPolygon<f64>> {
+    let mut layer = crate::geomops::read_polygons(path)?;
+    if let (Some(x), Some(y)) = (crate::crs::epsg_of(base), crate::crs::epsg_of(path))
+        && x != y
+    {
+        layer = crate::geomops::reproject_layer(&layer, y, x)?;
+        eprintln!(
+            "aviso: «{}» estaba en EPSG:{y} y se ha pasado a EPSG:{x}, el de «{}»",
+            crate::paths::stem(path),
+            crate::paths::stem(base)
+        );
+    }
+    mask_of_layer(path, &layer)
+}
+
+fn mask_of_layer(path: &Path, layer: &crate::geomops::PolyLayer) -> Result<MultiPolygon<f64>> {
     let mut mask = MultiPolygon::<f64>::new(vec![]);
     for f in &layer.features {
         mask = mask.union(&f.geom);
@@ -424,9 +438,27 @@ fn line_parts(m: &MultiLineString<f64>) -> Vec<Vec<[f64; 2]>> {
 /// polígonos (intersección o diferencia); cada pieza conserva los atributos de su elemento y el
 /// que no deja nada se descarta. Devuelve la capa y cuántos elementos se descartaron.
 pub fn clip_layer(layer: &Path, mask: &Path, erase: bool) -> Result<(VectorData, GeomKind, Option<String>, usize)> {
-    same_system(layer, mask)?;
     let (d, kind, prj) = read(layer)?;
-    let m = mask_of(mask)?;
+    if kind == GeomKind::Polygon {
+        let tmp = crate::geomops::PolyLayer {
+            features: d
+                .features
+                .iter()
+                .map(|f| crate::geomops::Feature { geom: crate::geomops::multipolygon_of(&f.parts), attrs: Vec::new() })
+                .collect(),
+            prj: None,
+        };
+        let bad = crate::geomops::invalid(&tmp);
+        if !bad.is_empty() {
+            eprintln!(
+                "aviso: {} entidades de «{}» no son válidas (la primera, la {}): se recortan tal cual, con la regla par-impar; repáralas antes con make-valid",
+                bad.len(),
+                crate::paths::stem(layer),
+                bad[0].0 + 1
+            );
+        }
+    }
+    let m = mask_of_like(layer, mask)?;
     let mut out = empty_like(&d);
     let mut dropped = 0;
     for (i, f) in d.features.iter().enumerate() {
@@ -464,17 +496,22 @@ pub fn clip_layer(layer: &Path, mask: &Path, erase: bool) -> Result<(VectorData,
     Ok((out, kind, prj, dropped))
 }
 
-// ---------------------------------------------------------------------------------------------
-// cercanía
-
 /// Copia de la capa con la distancia al elemento más cercano de otra capa (campo `dist`), su
 /// número de orden (`near_id`) y, si se pide, un campo suyo (`near_<campo>`). La distancia es la
 /// mínima entre geometrías, en las unidades de la capa.
 pub fn near(layer: &Path, to: &Path, carry: Option<&str>, max: Option<f64>) -> Result<(VectorData, GeomKind, Option<String>, usize)> {
     use geo::Distance;
-    same_system(layer, to)?;
     let (mut d, kind, prj) = read(layer)?;
-    let (t, tk, _) = read(to)?;
+    let (mut t, tk, _) = read_like(layer, to)?;
+    let metric = crate::metric::Metric::of(layer, d.bounds);
+    // la capa de salida conserva sus coordenadas: las medidas se toman sobre una copia
+    let measured = match &metric {
+        Some(m) => {
+            t = m.project(&t)?;
+            Some(m.project(&d)?)
+        }
+        None => None,
+    };
     let carry_col = match carry {
         Some(c) => Some(
             t.fields
@@ -508,8 +545,9 @@ pub fn near(layer: &Path, to: &Path, carry: Option<&str>, max: Option<f64>) -> R
     let carry_new = carry_col.and_then(|c| name.as_ref().map(|n| (c, d.add_field(n, t.field_type(c)))));
     let mut without = 0;
     for i in 0..d.features.len() {
-        let g = crate::vecops::geometry_of(&d.features[i].parts, kind);
-        let c = representative(&d.features[i], kind);
+        let f = &measured.as_ref().unwrap_or(&d).features[i];
+        let g = crate::vecops::geometry_of(&f.parts, kind);
+        let c = representative(f, kind);
         let (Some(g), Some(c)) = (g, c) else {
             without += 1;
             continue;
@@ -552,9 +590,6 @@ fn extent_slack(g: &geo::Geometry<f64>) -> f64 {
     use geo::BoundingRect;
     g.bounding_rect().map_or(0.0, |r| r.width().hypot(r.height()))
 }
-
-// ---------------------------------------------------------------------------------------------
-// estadísticas de resumen
 
 /// Qué se calcula de cada campo numérico.
 pub const STATS: [&str; 6] = ["count", "sum", "mean", "min", "max", "std"];

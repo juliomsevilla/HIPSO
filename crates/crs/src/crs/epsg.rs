@@ -26,7 +26,6 @@ static DATUM_NAMES: &[u8] = include_bytes!("../../data/datums.tsv.zst");
 /// Un sistema EPSG (o ESRI) de la tabla.
 #[derive(Debug)]
 pub(crate) struct Entry {
-    /// El nombre oficial.
     pub name: String,
     /// El código EPSG de su datum, 0 cuando se desconoce.
     pub datum: u32,
@@ -419,12 +418,10 @@ pub(crate) fn prefetch() {
     });
 }
 
-/// La entrada de la tabla para un código EPSG.
 pub(crate) fn get(code: u32) -> Option<&'static Entry> {
     table().entry(code)
 }
 
-/// La entrada de la tabla para un código ESRI.
 pub(crate) fn esri(code: u32) -> Option<&'static Entry> {
     esri_table().entry(code)
 }
@@ -734,7 +731,6 @@ pub(crate) fn pair(from: u32, to: u32) -> Option<(Vec<Arc<Op>>, bool)> {
     Some((usable(&p.lists.0, &p.lists.1), reverse))
 }
 
-/// Un sistema vertical EPSG.
 pub(crate) fn vertical(code: u32) -> Option<&'static Vertical> {
     let t = table();
     t.verticals
@@ -755,7 +751,6 @@ pub(crate) fn vertical(code: u32) -> Option<&'static Vertical> {
         .as_ref()
 }
 
-/// Un sistema compuesto EPSG.
 pub(crate) fn compound(code: u32) -> Option<&'static Compound> {
     let t = table();
     t.compounds

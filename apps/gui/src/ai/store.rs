@@ -65,7 +65,6 @@ fn now() -> std::time::Duration {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
 }
 
-/// Un título corto sacado de la primera pregunta.
 pub fn title_of(first: &str) -> String {
     let one: String = first.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut t: String = one.chars().take(60).collect();
@@ -297,7 +296,6 @@ mod tests {
         assert_eq!(back[1].tools, vec!["buscar_manual".to_string()]);
         assert_eq!(back[1].tokens, Some((120, 40)));
         assert_eq!(back[1].flow, Some(PathBuf::from("/x/flujo.model.json")));
-        // renombrar conserva los mensajes
         store.rename(&mut c, "Otro título")?;
         let again = store.load(c.meta.path.as_deref().unwrap_or(Path::new("")));
         assert_eq!(again.as_ref().map(|c| c.meta.title.clone()), Some("Otro título".to_string()));

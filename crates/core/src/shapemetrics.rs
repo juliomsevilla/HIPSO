@@ -39,7 +39,6 @@ pub const FIELDS: [&str; 10] = [
     "R_GIRO",
 ];
 
-/// Las medidas de un polígono.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
     pub area: f64,
@@ -226,16 +225,18 @@ fn text(v: f64, decimals: usize) -> String {
 /// La capa con los campos de [`FIELDS`] añadidos (o sustituidos, si ya estaban) a cada polígono. Los
 /// que no tienen área quedan con los campos vacíos.
 pub fn shape_metrics(layer: &PolyLayer) -> PolyLayer {
+    let metric = crate::geomops::metric_of(layer);
     let mut out = layer.clone();
     for f in &mut out.features {
-        put(f);
+        let projected = metric.as_ref().and_then(|m| m.polygons(&f.geom, false).ok());
+        put(f, projected);
     }
     out
 }
 
-fn put(f: &mut Feature) {
+fn put(f: &mut Feature, projected: Option<MultiPolygon<f64>>) {
     f.attrs.retain(|(k, _)| !FIELDS.contains(&k.as_str()));
-    let values: Vec<String> = match measure(&f.geom) {
+    let values: Vec<String> = match measure(projected.as_ref().unwrap_or(&f.geom)) {
         // las longitudes y las áreas, al diezmilésimo; los cocientes, con cifras de sobra: el
         // perímetro entre el área de un rodal grande es 0,000982
         Some(s) => vec![

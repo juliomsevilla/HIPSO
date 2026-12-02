@@ -20,7 +20,6 @@ use super::jsonw::{arr, dump, n, num, obj, s, text};
 use super::store::{Message, Who};
 use super::tools::{self, Env};
 
-/// Lo que el hilo cuenta a la interfaz.
 pub enum Event {
     Token(String),
     /// El asistente consulta una herramienta.
@@ -222,7 +221,6 @@ fn answer(req: &Request, tx: &Sender<Event>, cancel: &AtomicBool) -> Result<(), 
         if round.calls.is_empty() {
             break;
         }
-        // lo que el modelo dijo antes de llamar a las herramientas queda separado de lo que sigue
         if !round.content.trim().is_empty() {
             let _ = tx.send(Event::Token("\n\n".into()));
         }
@@ -257,7 +255,6 @@ fn answer(req: &Request, tx: &Sender<Event>, cancel: &AtomicBool) -> Result<(), 
     Ok(())
 }
 
-/// Lanza la respuesta en un hilo.
 pub fn spawn(req: Request, tx: Sender<Event>, cancel: Arc<AtomicBool>, ctx: eframe::egui::Context) {
     std::thread::spawn(move || {
         let result = answer(&req, &tx, &cancel);
@@ -269,7 +266,6 @@ pub fn spawn(req: Request, tx: Sender<Event>, cancel: Arc<AtomicBool>, ctx: efra
     });
 }
 
-/// Comprueba la clave y el modelo con una petición mínima.
 pub fn test(cfg: &Config) -> Result<String, String> {
     if !cfg.has_key() {
         return Err("Falta la clave de la API.".into());
@@ -289,7 +285,6 @@ pub fn test(cfg: &Config) -> Result<String, String> {
     Err(explain(code, &resp.body_mut().read_to_string().unwrap_or_default()))
 }
 
-/// Los modelos que ofrece el servicio.
 pub fn list_models(cfg: &Config) -> Result<Vec<String>, String> {
     if !cfg.has_key() {
         return Err("Pega primero la clave de la API.".into());
@@ -351,12 +346,10 @@ mod tests {
         assert_eq!(m.len(), 6);
         assert_eq!(m[0].0, "system");
         assert_eq!(m[5], ("user".to_string(), "nueva".to_string()));
-        // de las respuestas, la penúltima va recortada y la última entera
         let answers: Vec<&String> = m.iter().filter(|x| x.0 == "assistant").map(|x| &x.1).collect();
         assert_eq!(answers.len(), 2);
         assert!(answers[0].chars().count() <= OLD_ANSWER + 1);
         assert!(answers[1].ends_with("9") && answers[1].chars().count() > 3000);
-        // los errores y los mensajes vacíos no se envían
         let mut e = Message::assistant("falló");
         e.error = true;
         let m2 = msgs(&build_messages(&c, &[e, Message::user("  ")], "q"));
@@ -451,12 +444,10 @@ mod tests {
         assert_eq!(usage, (500, 12));
         let bodies = server.join().unwrap_or_default();
         assert_eq!(bodies.len(), 2);
-        // la primera petición lleva las instrucciones, la historia, la pregunta y las herramientas
         let first = Json::parse(&bodies[0]).unwrap_or(Json::Null);
         let m = first.get("messages").and_then(Json::as_array).map_or(0, <[Json]>::len);
         assert_eq!(m, 4);
         assert!(first.get("tools").is_some() && first.get("stream") == Some(&Json::Bool(true)));
-        // la segunda añade lo que dijo el asistente y el resultado de la herramienta (el resumen de HIPSO)
         let second = Json::parse(&bodies[1]).unwrap_or(Json::Null);
         let msgs = second.get("messages").and_then(Json::as_array).unwrap_or(&[]);
         assert_eq!(msgs.len(), 6);

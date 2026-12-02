@@ -7,7 +7,6 @@ use super::*;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use hipso_core::aba::normal_quantile;
 
-/// Una parcela del modelo como la tiene la tabla.
 #[derive(Clone)]
 pub struct Row {
     pub key: String,
@@ -20,14 +19,12 @@ pub struct Row {
     pub flag: bool,
 }
 
-/// Los diagnósticos del último modelo.
 pub struct Diag {
     pub rows: Vec<Row>,
     pub response: String,
 }
 
 impl Diag {
-    /// Lee la tabla de parcelas de un modelo.
     pub fn read(path: &Path, response: &str) -> Option<Self> {
         let text = std::fs::read_to_string(path).ok()?;
         let mut rows = Vec::new();
@@ -168,7 +165,6 @@ fn chart(
             plot.bottom() - ((y - lo[1]) / (hi[1] - lo[1])) as f32 * plot.height(),
         )
     };
-    // marcas y cuadrícula
     for k in 0..2 {
         let step = nice_step(hi[k] - lo[k], 4.0);
         let mut t = (lo[k] / step).ceil() * step;
@@ -211,8 +207,6 @@ fn chart(
         FontId::proportional(11.0),
         weak,
     );
-    // la etiqueta del eje vertical se lee hacia arriba, en su propia franja a la izquierda de los
-    // números de las marcas
     let galley = painter.layout_no_wrap(yl.to_string(), FontId::proportional(11.0), weak);
     let gw = galley.size().x.min(plot.height());
     let at = Pos2::new(r.left() + 4.0, plot.center().y + gw / 2.0);
@@ -263,7 +257,6 @@ fn chart(
 }
 
 impl Diag {
-    /// La ventana con los cuatro gráficos.
     pub fn show(&self, ui: &mut egui::Ui) {
         const BLUE: Color32 = Color32::from_rgb(0, 122, 194);
         const ORANGE: Color32 = Color32::from_rgb(232, 145, 45);
@@ -273,7 +266,6 @@ impl Diag {
         let w = ((ui.available_width() - 16.0) / 2.0).max(240.0);
         let size = Vec2::new(w, 250.0);
         let mark = |r: &Row| if r.flag { RED } else { BLUE };
-        // 1. observado frente a predicho, por el ajuste y por la validación cruzada
         let mut obs_pred: Vec<Pt> = self
             .rows
             .iter()
@@ -297,7 +289,6 @@ impl Diag {
             lo = lo.min(p.x.min(p.y));
             hi = hi.max(p.x.max(p.y));
         }
-        // 3. Q–Q normal de los residuos estudentizados
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|&a, &b| self.rows[a].stud.total_cmp(&self.rows[b].stud));
         let qq: Vec<Pt> = order

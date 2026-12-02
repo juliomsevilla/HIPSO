@@ -225,7 +225,6 @@ impl Route {
         }
     }
 
-    /// La ruta de `src` a `dst`.
     pub fn new(src: &Def, dst: &Def) -> Self {
         let aoi = area_of_interest(src, dst);
         let keep = |op: &Op| relevant(op, src, dst, aoi.as_ref());
@@ -1344,7 +1343,6 @@ mod tests {
     use super::*;
     use crate::crs::{SpatialRef, Transformer};
 
-    /// Un punto movido de un sistema EPSG a otro.
     fn moved(src: u32, dst: u32, x: f64, y: f64) -> (f64, f64) {
         let (s, d) = (
             SpatialRef::from_epsg(src).unwrap(),

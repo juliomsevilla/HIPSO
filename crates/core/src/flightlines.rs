@@ -40,7 +40,6 @@ impl Default for FlightParams {
     }
 }
 
-/// Una pasada.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     /// Desde 1, en orden de tiempo.
@@ -61,7 +60,6 @@ pub struct Line {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TimeIndex {
     bin: f64,
-    /// Primer intervalo de cada tramo, ascendente.
     starts: Vec<i64>,
     /// Línea de cada tramo; 0 para los descartados.
     ids: Vec<u32>,
@@ -118,7 +116,6 @@ pub fn detect(inputs: &[PathBuf], p: &FlightParams) -> Result<FlightReport> {
     if inputs.is_empty() {
         return Err(Error::Param("no hay nubes de entrada".into()));
     }
-    // pasada 1: los intervalos de tiempo que tienen puntos
     let mut bins: HashSet<i64> = HashSet::new();
     let mut rep = FlightReport::default();
     let readers: Vec<Reader> = inputs
@@ -155,7 +152,6 @@ pub fn detect(inputs: &[PathBuf], p: &FlightParams) -> Result<FlightReport> {
             starts.push(*b);
         }
     }
-    // pasada 2: lo que contiene cada tramo
     struct Acc {
         /// Un punto por cada cuadrado de 5 m, para el contorno.
         sample: std::collections::HashMap<(i64, i64), [f64; 2]>,
@@ -319,7 +315,6 @@ pub fn assign(
     Ok(out)
 }
 
-/// Las líneas como tabla CSV.
 pub fn csv_text(rep: &FlightReport) -> String {
     let mut s = String::from(
         "Linea,T_inicio,T_fin,Duracion_s,Puntos,X_min,Y_min,X_max,Y_max,Angulo_medio\n",
@@ -370,12 +365,10 @@ pub fn layer(rep: &FlightReport) -> crate::view::VectorData {
     d
 }
 
-/// Lo que pidió el usuario de las pasadas.
 pub struct FlightJob {
     pub inputs: Vec<PathBuf>,
     pub params: FlightParams,
     pub into: Write,
-    /// Adónde van la tabla y las copias.
     pub output_dir: PathBuf,
     pub csv: bool,
     /// Una capa de polígonos con el contorno de cada línea.

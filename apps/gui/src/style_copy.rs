@@ -4,7 +4,8 @@
 
 use super::*;
 use crate::rs::{GridMode, ImageLayer, Stretch, render_grid};
-use crate::symbology::{CATEGORICAL, GREYS, Overlap, SymKind};
+use crate::palettes;
+use crate::symbology::{GREYS, Overlap, SymKind};
 use hipso_core::json::{Json, quote};
 
 /// Qué se hace con los valores (cortes, mínimo y máximo) al aplicar un estilo.
@@ -81,12 +82,39 @@ fn get_colour(j: &Json, key: &str, into: &mut [u8; 3]) {
     }
 }
 
-fn ramp_of(j: &Json, key: &str, into: &mut usize) {
-    get_usize(j, key, into);
-    *into = (*into).min(crate::symbology::RAMPS.len() - 1);
+/// La paleta entera, para que un estilo guardado valga en otro equipo.
+fn palette_json(ramp: usize) -> String {
+    let p = palettes::get(ramp);
+    format!(
+        "\"palette\":{{\"name\":{},\"discrete\":{},\"colors\":{}}}",
+        quote(&p.name),
+        p.discrete,
+        list(&p.colors, rgb),
+    )
 }
 
-// ------------------------------------------------------------------------------------- escritura
+/// La paleta que nombra un estilo, que se añade si aquí no está; en un estilo antiguo, la del
+/// número `fallback`. Una paleta local del mismo nombre manda sobre la guardada.
+fn palette_of(j: &Json, fallback: usize) -> usize {
+    if let Some(p) = j.get("palette")
+        && let Some(name) = get_str(p, "name")
+    {
+        if let Some(i) = palettes::find(name) {
+            return i;
+        }
+        let colors: Vec<[u8; 3]> = get_array(p, "colors").iter().filter_map(colour).collect();
+        if !colors.is_empty() {
+            let discrete = p.get("discrete") == Some(&Json::Bool(true));
+            return palettes::add(palettes::Palette::new(name, colors, discrete));
+        }
+    }
+    if palettes::exists(fallback) { fallback } else { 0 }
+}
+
+fn ramp_of(j: &Json, key: &str, into: &mut usize) {
+    get_usize(j, key, into);
+    *into = palette_of(j, *into);
+}
 
 fn image_json(il: &ImageLayer) -> String {
     let st = il.style();
@@ -94,9 +122,10 @@ fn image_json(il: &ImageLayer) -> String {
     let pseudo = il.pseudo.map_or("null".to_string(), |(ramp, invert)| {
         format!("[{ramp},{invert}]")
     });
+    let palette = il.pseudo.map_or(String::new(), |(ramp, _)| format!(",{}", palette_json(ramp)));
     format!(
         "\"kind\":\"image\",\"bands\":{},\"band_names\":{},\"stretch\":{},\"manual\":{},\"fixed\":{},\
-         \"lo\":{},\"hi\":{},\"brightness\":{},\"contrast\":{},\"gamma\":{},\"pseudo\":{pseudo}",
+         \"lo\":{},\"hi\":{},\"brightness\":{},\"contrast\":{},\"gamma\":{},\"pseudo\":{pseudo}{palette}",
         list(&il.bands, usize::to_string),
         list(&il.bands, name),
         quote(il.stretch.name()),
@@ -113,7 +142,7 @@ fn image_json(il: &ImageLayer) -> String {
 fn grid_json(s: &rs::GridStyle) -> String {
     format!(
         "\"kind\":\"grid\",\"mode\":{},\"ramp\":{},\"invert\":{},\"lo\":{},\"hi\":{},\"classes\":{},\
-         \"azimuth\":{},\"altitude\":{},\"zfactor\":{},\"blend\":{}",
+         \"azimuth\":{},\"altitude\":{},\"zfactor\":{},\"blend\":{},{}",
         quote(s.mode.name()),
         s.ramp,
         s.invert,
@@ -124,6 +153,7 @@ fn grid_json(s: &rs::GridStyle) -> String {
         num(f64::from(s.altitude)),
         num(f64::from(s.zfactor)),
         num(f64::from(s.blend)),
+        palette_json(s.ramp),
     )
 }
 
@@ -152,7 +182,7 @@ fn vector_json(v: &layers::VecLayer) -> String {
     format!(
         "\"kind\":\"vector\",\"symbol\":{},\"field\":{},\"ramp\":{},\"invert\":{},\"classes\":{},\
          \"quantile\":{},\"breaks\":{},\"colors\":{},\"categories\":{},\"size\":{},\"range\":{},\
-         \"color\":{},\"fill\":{},\"fill_alpha\":{},\"width\":{},\"point_size\":{},\"labels\":{labels}",
+         \"color\":{},\"fill\":{},\"fill_alpha\":{},\"width\":{},\"point_size\":{},\"labels\":{labels},{}",
         quote(s.kind.name()),
         field(s.field),
         s.ramp,
@@ -169,10 +199,9 @@ fn vector_json(v: &layers::VecLayer) -> String {
         num(f64::from(v.fill_alpha)),
         num(f64::from(v.width)),
         num(f64::from(v.point_size)),
+        palette_json(s.ramp),
     )
 }
-
-// ------------------------------------------------------------------------------------- lectura
 
 /// Aplica a una imagen el estilo de otra imagen o la rampa de un ráster de una banda.
 fn apply_image(il: &mut ImageLayer, j: &Json, values: Values, notes: &mut Vec<String>) {
@@ -201,10 +230,7 @@ fn apply_image(il: &mut ImageLayer, j: &Json, values: Values, notes: &mut Vec<St
         .collect();
     il.pseudo = j.get("pseudo").and_then(Json::as_array).and_then(|p| {
         let ramp = p.first()?.as_f64()? as usize;
-        Some((
-            ramp.min(crate::symbology::RAMPS.len() - 1),
-            p.get(1) == Some(&Json::Bool(true)),
-        ))
+        Some((palette_of(j, ramp), p.get(1) == Some(&Json::Bool(true))))
     });
     if nb == 1 && il.pseudo.is_none() {
         il.pseudo = Some((GREYS, false));
@@ -296,7 +322,7 @@ fn apply_grid(grid: &Grid, s: &mut rs::GridStyle, j: &Json, values: Values, note
             return;
         };
         if let Some(r) = p.first().and_then(Json::as_f64) {
-            s.ramp = (r as usize).min(crate::symbology::RAMPS.len() - 1);
+            s.ramp = palette_of(j, r as usize);
         }
         s.invert = p.get(1) == Some(&Json::Bool(true));
         let first = |key: &str| j.get(key).map(numbers).and_then(|v| v.first().copied());
@@ -375,8 +401,10 @@ fn apply_vector(v: &mut layers::VecLayer, j: &Json, values: Values, notes: &mut 
     }
     s.field = field;
     // una capa vectorial admite además la paleta de categorías
-    get_usize(j, "ramp", &mut s.ramp);
-    s.ramp = s.ramp.min(if s.kind == SymKind::Unique { CATEGORICAL } else { CATEGORICAL - 1 });
+    ramp_of(j, "ramp", &mut s.ramp);
+    if s.kind != SymKind::Unique && palettes::get(s.ramp).discrete {
+        s.ramp = 0;
+    }
     get_bool(j, "invert", &mut s.invert);
     get_usize(j, "classes", &mut s.classes);
     get_bool(j, "quantile", &mut s.quantile);
@@ -482,7 +510,6 @@ impl App {
         }
     }
 
-    /// Pega la simbología copiada en las capas `targets`.
     pub fn paste_style(&mut self, ctx: &egui::Context, targets: &[usize], values: Values) {
         let Some(j) = self.style_clip.as_deref().and_then(|s| Json::parse(s).ok()) else {
             return;
@@ -545,6 +572,29 @@ mod tests {
         apply_vector(&mut c, &j, Values::Same, &mut notes);
         assert_eq!(c.sym.kind, SymKind::Single);
         assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
+    fn a_style_carries_its_own_palette() {
+        let colors = vec![[9, 8, 7], [1, 2, 3], [4, 5, 6]];
+        let mine = palettes::add(palettes::Palette::new("De la capa", colors.clone(), true));
+        let mut a = layer(&["id"], &[&[1.0], &[2.0]]);
+        (a.sym.kind, a.sym.field, a.sym.ramp) = (SymKind::Unique, Some(0), mine);
+        a.reclassify();
+        assert_eq!(a.sym.colors, colors[..2]);
+        let text = format!("{{{}}}", vector_json(&a));
+        // en otro equipo la paleta no existe: llega con el estilo
+        let text = text.replace("De la capa", "De otro equipo");
+        let mut b = layer(&["id"], &[&[1.0], &[2.0]]);
+        apply_vector(&mut b, &Json::parse(&text).unwrap(), Values::Same, &mut Vec::new());
+        let arrived = palettes::get(b.sym.ramp);
+        assert_eq!((arrived.name.as_str(), arrived.discrete, arrived.colors), ("De otro equipo", true, colors));
+        // un estilo anterior solo trae el número
+        let old = Json::parse(r#"{"kind":"grid","ramp":3}"#).unwrap();
+        let g = Grid::new(0.0, 0.0, 1.0, 2, 2).unwrap();
+        let mut s = rs::GridStyle::new(&g);
+        apply_grid(&g, &mut s, &old, Values::Same, &mut Vec::new());
+        assert_eq!(s.ramp, 3);
     }
 
     #[test]

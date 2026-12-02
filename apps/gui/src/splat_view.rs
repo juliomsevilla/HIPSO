@@ -62,8 +62,6 @@ pub fn install(rs: &egui_wgpu::RenderState) {
     READY.store(true, Ordering::Relaxed);
 }
 
-// ------------------------------------------------------------------------------------- la GPU
-
 /// Las tuberías y los búferes de todas las escenas, guardados entre los recursos de egui.
 struct Gpu {
     /// Primer paso: proyecta cada gaussiana (cómputo).
@@ -110,7 +108,6 @@ impl Gpu {
         let read = Storage { read_only: true };
         let write = Storage { read_only: false };
 
-        // primer paso: el cómputo lee la escena y el orden, y escribe las elipses
         let project_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("splat_project_layout"),
             entries: &[
@@ -139,7 +136,6 @@ impl Gpu {
             cache: None,
         });
 
-        // segundo paso: los cuadriláteros leen las elipses
         let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("splat_draw_layout"),
             entries: &[
@@ -314,7 +310,6 @@ impl CallbackTrait for Draw {
             scene.sorted = true;
         }
         if scene.sorted {
-            // primer paso: las elipses de este fotograma, antes de que egui dibuje
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("splat_project"),
                 timestamp_writes: None,
@@ -343,8 +338,6 @@ impl CallbackTrait for Draw {
         pass.draw(0..4, 0..scene.n);
     }
 }
-
-// ------------------------------------------------------------------------------------- la capa
 
 /// Qué eje de la escena es el vertical. Los programas de entrenamiento heredan el sistema de la
 /// fotogrametría, con la Y hacia abajo; otros lo dejan con la Y o la Z hacia arriba.
@@ -389,7 +382,6 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// El JSON de un proyecto.
     pub fn json(&self) -> String {
         let o = &self.orbit;
         format!(
@@ -527,7 +519,6 @@ impl SplatLayer {
         }
     }
 
-    /// Pone lo que guardó un proyecto.
     pub fn apply(&mut self, s: &Settings) {
         self.up = s.up;
         self.size = s.size;
@@ -622,8 +613,6 @@ impl SplatLayer {
     }
 }
 
-// ------------------------------------------------------------------------------------ la vista
-
 /// Los controles de cómo se ve la escena: los mismos en la ventana del visor y en *Simbología*.
 pub fn controls(ui: &mut egui::Ui, l: &mut SplatLayer) {
     ui.horizontal_wrapped(|ui| {
@@ -705,7 +694,6 @@ pub fn show(
     navigate(ui, &resp, l, w as usize, h as usize);
 
     let (uniform, dir) = l.uniform(w, h);
-    // una capa oculta en Contenido no se dibuja
     if visible {
         l.sort_if_turned(dir);
     }

@@ -25,19 +25,16 @@ pub struct SqlWin {
     pub tab: Tab,
     sql: String,
     result: Option<Outcome>,
-    // estadísticas por grupos
     st_layer: usize,
     st_by: Vec<bool>,
     st_values: Vec<bool>,
     st_stats: Vec<bool>,
-    // tabla dinámica
     pv_layer: usize,
     pv_rows: Vec<bool>,
     pv_col: usize,
     /// 0 = contar elementos; k > 0, el campo k - 1.
     pv_value: usize,
     pv_agg: usize,
-    // relaciones
     l_name: String,
     l_parent: usize,
     l_pfield: usize,
@@ -126,10 +123,15 @@ impl App {
             .collect()
     }
 
-    /// Abre la ventana de consultas en la pestaña dada.
     pub fn open_sql_window(&mut self, tab: Tab) {
         self.sqlwin.open = true;
         self.sqlwin.tab = tab;
+    }
+
+    /// La conversión a metros de unos datos en el sistema del mapa, cuando este está en grados.
+    pub fn view_metric(&self, bounds: [f64; 4]) -> Option<hipso_core::metric::Metric> {
+        // con nubes el sistema del mapa es el suyo, que es proyectado
+        hipso_core::metric::Metric::new(self.work_crs.filter(|_| self.clouds.is_empty()), bounds)
     }
 
     /// Ejecuta `f` con las capas vectoriales abiertas y las relaciones como entorno de consulta.
@@ -142,7 +144,8 @@ impl App {
                 _ => None,
             })
             .collect();
-        let env = Env::new("", layers, self.links.clone());
+        let metric = layers.first().and_then(|l| self.view_metric(l.data.bounds));
+        let env = Env::new("", layers, self.links.clone()).with_metric(metric);
         f(&env)
     }
 
@@ -162,7 +165,12 @@ impl App {
                 _ => None,
             })
             .collect();
-        let env = Env::new(&self.refs[k].name, layers, self.links.clone());
+        let bounds = match &self.refs[k].kind {
+            RefKind::Vector(v) => v.data.bounds,
+            _ => [f64::NAN; 4],
+        };
+        let metric = self.view_metric(bounds);
+        let env = Env::new(&self.refs[k].name, layers, self.links.clone()).with_metric(metric);
         Some(f(&env, active))
     }
 
@@ -175,7 +183,6 @@ impl App {
         });
     }
 
-    /// Añade el resultado como capa del mapa (si trae geometría).
     fn add_result_layer(&mut self, name: &str) {
         let Some(Ok((t, _))) = &self.sqlwin.result else { return };
         let (data, kind) = self.with_query_env(|env| t.to_layer(env));
@@ -204,7 +211,6 @@ impl App {
         self.log(msg);
     }
 
-    /// La ventana de consultas.
     pub fn sql_window(&mut self, ctx: &egui::Context) {
         if !self.sqlwin.open {
             return;
@@ -212,7 +218,6 @@ impl App {
         let sources = self.query_sources();
         let t = self.tokens();
         let mut open = true;
-        // lo que el usuario pide en este fotograma, para hacerlo cuando ya no se pinta la ventana
         let (mut run, mut add_layer, mut save_csv): (Option<String>, bool, bool) = (None, false, false);
         let mut remove_link: Option<usize> = None;
         let mut new_link: Option<Link> = None;
@@ -511,7 +516,6 @@ impl App {
                         }
                     }
                 }
-                // el resultado
                 if matches!(w.tab, Tab::Sql | Tab::Stats | Tab::Pivot) {
                     ui.separator();
                     match &w.result {
@@ -646,7 +650,6 @@ mod tests {
         let failed = app.sqlwin.result.as_ref().map(|r| r.as_ref().err().cloned());
         let table = app.sqlwin.result.as_ref().and_then(|r| r.as_ref().ok()).map(|(t, _)| t.text.clone());
         assert_eq!(table, Some(vec![vec!["Ana".to_string(), "20".into()], vec!["Beto".into(), "20".into()]]), "la consulta falló: {failed:?}");
-        // una consulta con geometría se añade al mapa con ella
         app.run_query("SELECT *, overlay_count('arboles') AS n FROM parcelas WHERE overlay_count('arboles') > 1");
         app.add_result_layer("resultado");
         let got = app.refs.last().and_then(|r| match &r.kind {
@@ -654,7 +657,6 @@ mod tests {
             _ => None,
         });
         assert_eq!(got, Some(("resultado".to_string(), view::GeomKind::Polygon, 1, vec!["id".to_string(), "dueño".into(), "n".into()])));
-        // un error de la consulta se muestra, no rompe
         app.run_query("SELECT x FROM nada");
         assert!(matches!(&app.sqlwin.result, Some(Err(e)) if e.contains("no hay una capa")));
     }

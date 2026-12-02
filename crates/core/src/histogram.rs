@@ -89,7 +89,6 @@ impl Histogram {
         Some(vec![(f64::NEG_INFINITY, lo), (hi.next_up(), f64::INFINITY)])
     }
 
-    /// Bordes `[lo, hi)` de la barra `i`.
     pub fn bar(&self, i: usize) -> (f64, f64) {
         (
             self.lo + i as f64 * self.width,
@@ -133,7 +132,6 @@ impl Histogram {
             .collect()
     }
 
-    /// Cuántos valores contienen las barras elegidas.
     pub fn picked_count(&self, picked: &[bool]) -> u64 {
         self.counts
             .iter()

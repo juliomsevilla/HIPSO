@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use crate::las::Reader;
 use crate::{Error, Result};
 
-/// Lo que dice la cabecera de una hoja.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub path: PathBuf,
@@ -30,7 +29,6 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// Anchura y altura de la extensión.
     pub fn size(&self) -> (f64, f64) {
         (
             self.bounds[3] - self.bounds[0],
@@ -59,7 +57,6 @@ impl Entry {
 pub enum Severity {
     /// El resultado del proceso sería erróneo o la ejecución se detendría.
     Error,
-    /// El resultado es utilizable, con una salvedad.
     Warning,
     /// Worth knowing.
     Note,
@@ -279,7 +276,6 @@ impl Cover {
             x1 = x1.max(e.bounds[3]);
             y1 = y1.max(e.bounds[4]);
         }
-        // un margen de una celda vacía alrededor, con el que se distingue el exterior de los huecos
         let mut cell = cell;
         while ((x1 - x0) / cell + 3.0) * ((y1 - y0) / cell + 3.0) > 4.0e6 {
             cell *= 2.0;
@@ -504,7 +500,6 @@ impl Catalog {
                 ),
             );
         }
-        // coordinate systems
         let none: Vec<String> = es.iter().filter(|e| !e.has_crs).map(name).collect();
         if !none.is_empty() {
             add(
@@ -570,7 +565,6 @@ impl Catalog {
                 "las hojas cuantizan las coordenadas con escalas distintas".into(),
             );
         }
-        // solapes: barrido sobre los bordes oeste
         let mut order: Vec<usize> = (0..es.len()).collect();
         order.sort_by(|&a, &b| es[a].bounds[0].total_cmp(&es[b].bounds[0]));
         let (mut pairs, mut area, mut heavy) = (0usize, 0.0f64, 0usize);
@@ -655,7 +649,6 @@ impl Catalog {
         out
     }
 
-    /// El resumen y los problemas, como texto.
     pub fn report(&self, tolerance: f64) -> String {
         let es = &self.entries;
         let b = self.bounds();

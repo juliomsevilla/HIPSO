@@ -24,7 +24,6 @@ pub fn style(path: &Path, table: &str) -> Result<Option<String>> {
     read().map_err(|e| sql_err(path, e))
 }
 
-/// Guarda (o sustituye) la simbología de una capa.
 pub fn set_style(path: &Path, table: &str, style: &str) -> Result<()> {
     let mut con = open_write(path)?;
     let info = super::read::info_of(&con, path, Some(table))?;

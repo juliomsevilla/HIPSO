@@ -355,7 +355,6 @@ impl Extras {
     }
 }
 
-/// Lo mismo, para los ejemplos que miran alturas.
 #[doc(hidden)]
 pub fn ground_surface_pub(pts: &[Point], ground: &[bool], cell: f64) -> Option<Grid> {
     ground_surface(pts, ground, cell)
@@ -1569,7 +1568,6 @@ mod tests {
         }
         let ground = vec![true; pts.len()];
         let n_ground = pts.len();
-        // vegetación a 0,2, 1,0 y 6,0 m
         for (k, z) in [0.2, 1.0, 6.0].into_iter().enumerate() {
             pts.push(pt(5.0 + k as f64 * 0.3, 5.0, z));
         }
@@ -1817,13 +1815,10 @@ mod tests {
             for j in 0..40 {
                 let mut q = pt(f64::from(i) * 0.5, f64::from(j) * 0.5, 0.0);
                 if i < 20 {
-                    // road: dark, flat
                     q.intensity = 5000;
                 } else if j < 20 {
-                    // bright soil, flat
                     q.intensity = 30000;
                 } else {
-                    // suelo oscuro pero rugoso
                     q.intensity = 5000;
                     rough_seed = rough_seed
                         .wrapping_mul(6364136223846793005)

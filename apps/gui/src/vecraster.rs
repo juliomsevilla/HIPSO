@@ -20,7 +20,6 @@ pub const HEAVY_FEATURES: usize = 4_000;
 /// Cuánto tiempo debe estar quieta la vista antes de volver a hacer la imagen.
 const SETTLE: Duration = Duration::from_millis(150);
 
-/// La imagen de una capa y para qué se hizo.
 pub struct Cache {
     key: u64,
     /// La vista que muestra la imagen y el tamaño para el que se hizo.

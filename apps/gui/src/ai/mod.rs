@@ -26,7 +26,6 @@ use std::sync::mpsc::{Receiver, channel};
 pub use config::Config;
 use store::{Conversation, Message, Meta, Store};
 
-/// Una respuesta que se está recibiendo.
 struct Stream {
     rx: Receiver<client::Event>,
     cancel: Arc<AtomicBool>,
@@ -36,7 +35,6 @@ struct Stream {
     usage: Option<(u32, u32)>,
 }
 
-/// Todo el estado del asistente.
 pub struct Assistant {
     pub open: bool,
     pub cfg: Config,
@@ -48,11 +46,9 @@ pub struct Assistant {
     stream: Option<Stream>,
     /// Los tokens enviados y recibidos en esta conversación, mientras el programa está abierto.
     spent: (u32, u32),
-    /// El flujo que la persona pidió abrir desde una respuesta.
     pub open_flow: Option<PathBuf>,
     /// Pedir al programa que abra los ajustes.
     pub want_settings: bool,
-    // ajustes
     models: Vec<String>,
     models_rx: Option<Receiver<Result<Vec<String>, String>>>,
     test_rx: Option<Receiver<Result<String, String>>>,
@@ -97,7 +93,6 @@ impl Assistant {
         }
     }
 
-    /// Al abrir el panel, el cursor va a la caja de pregunta.
     pub fn want_focus(&mut self) {
         self.focus_input = self.open;
     }
@@ -158,7 +153,6 @@ impl Assistant {
         self.scroll_down = true;
     }
 
-    /// Recoge lo que ha llegado de la respuesta en marcha.
     fn poll(&mut self) {
         let mut finished: Option<Result<(), String>> = None;
         if let Some(s) = &mut self.stream {

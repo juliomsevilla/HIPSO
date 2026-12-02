@@ -26,7 +26,6 @@ pub fn dump(j: &Json) -> String {
     }
 }
 
-/// Un objeto con los miembros en el orden dado.
 pub fn obj(members: Vec<(&str, Json)>) -> Json {
     Json::Obj(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
@@ -43,12 +42,10 @@ pub fn arr(items: Vec<Json>) -> Json {
     Json::Arr(items)
 }
 
-/// El texto de un miembro, o vacío.
 pub fn text(j: &Json, key: &str) -> String {
     j.get(key).and_then(Json::as_str).unwrap_or_default().to_string()
 }
 
-/// El número de un miembro.
 pub fn num(j: &Json, key: &str) -> Option<f64> {
     j.get(key).and_then(Json::as_f64)
 }

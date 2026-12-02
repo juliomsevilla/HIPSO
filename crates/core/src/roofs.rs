@@ -309,7 +309,6 @@ pub fn segment(pts: &[[f64; 3]], p: &RoofParams) -> Result<Vec<Plane>> {
     Ok(planes)
 }
 
-/// El resultado de un plano.
 #[derive(Clone, Debug)]
 pub struct RoofReport {
     pub id: usize,
@@ -414,7 +413,6 @@ pub fn analyse(
     Ok((out, irradiation))
 }
 
-/// Qué pide [`run`].
 #[derive(Clone, Debug)]
 pub struct RoofJob {
     /// La nube clasificada (con los edificios en la clase de [`RoofParams::class`]).

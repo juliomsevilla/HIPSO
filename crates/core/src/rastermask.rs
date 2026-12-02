@@ -134,10 +134,13 @@ pub fn clip(job: &MaskJob) -> Result<String> {
     };
     // la ventana de celdas enteras de la entrada que cubre el resultado
     let (c0, c1, r0, r1) = if job.crop && !job.invert {
-        let c0 = (((mbox[0] - e[0]) / cell).floor().max(0.0) as usize).min(cols);
-        let c1 = (((mbox[2] - e[0]) / cell).ceil().max(0.0) as usize).min(cols);
-        let r0 = (((e[3] - mbox[3]) / cell).floor().max(0.0) as usize).min(rows);
-        let r1 = (((e[3] - mbox[1]) / cell).ceil().max(0.0) as usize).min(rows);
+        // la tolerancia de una millonésima de celda evita una fila o columna entera de más por el ruido
+        // de 1e-9 m que deja una conversión de sistema en los bordes de la máscara
+        const EPS: f64 = 1e-6;
+        let c0 = (((mbox[0] - e[0]) / cell + EPS).floor().max(0.0) as usize).min(cols);
+        let c1 = (((mbox[2] - e[0]) / cell - EPS).ceil().max(0.0) as usize).min(cols);
+        let r0 = (((e[3] - mbox[3]) / cell + EPS).floor().max(0.0) as usize).min(rows);
+        let r1 = (((e[3] - mbox[1]) / cell - EPS).ceil().max(0.0) as usize).min(rows);
         (c0, c1, r0, r1)
     } else {
         (0, cols, 0, rows)
@@ -174,7 +177,6 @@ pub fn clip(job: &MaskJob) -> Result<String> {
             .unwrap_or_else(|| crate::tiled::auto_compression(dtype, nb)),
         nearest: nb == 1 && dtype != Dtype::F32,
         bigtiff: false,
-        // el recorte tiene las mismas bandas que la entrada
         band_names: pyr.band_names.clone(),
     };
     crate::paths::ensure_parent(&job.output)?;

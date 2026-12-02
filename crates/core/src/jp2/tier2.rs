@@ -18,9 +18,6 @@ pub fn cdiv(a: i64, s: u32) -> i64 {
     (a + (1i64 << s) - 1) >> s
 }
 
-// ------------------------------------------------------------------------------------ lector de
-// bits
-
 /// Lee los bits de una cabecera de paquete: tras un byte `0xFF` el siguiente lleva solo 7 bits.
 pub struct Bits<'a> {
     d: &'a [u8],
@@ -67,9 +64,6 @@ impl<'a> Bits<'a> {
         self.cur = 0;
     }
 }
-
-// -------------------------------------------------------------------------------------- árbol de
-// etiquetas
 
 const NONE: usize = usize::MAX;
 
@@ -156,9 +150,6 @@ impl TagTree {
         Ok(self.nodes[leaf].value < threshold)
     }
 }
-
-// ---------------------------------------------------------------------------------- geometría de
-// teselas
 
 pub struct CodeBlock {
     pub rect: Rect,
@@ -276,7 +267,6 @@ pub fn build_comp(
                     y1: cdiv(rect.y1 - oy, nb),
                 }
             };
-            // cuantificación de esta banda
             let idx = if r == 0 {
                 0
             } else {
@@ -307,7 +297,6 @@ pub fn build_comp(
                 let rb = i32::from(comp.depth) + gain;
                 2f32.powi(rb - exp) * (1.0 + f32::from(mant) / 2048.0)
             };
-            // recintos de la banda y sus bloques de código
             let (cx, cy) = if r == 0 {
                 (u32::from(cod.xcb).min(ppx), u32::from(cod.ycb).min(ppy))
             } else {
@@ -383,8 +372,6 @@ pub fn build_comp(
         roishift,
     })
 }
-
-// -------------------------------------------------------------------------------- packet sequence
 
 #[derive(Clone, Copy)]
 pub struct Packet {
@@ -529,8 +516,6 @@ pub fn packet_order(tile: Rect, tcs: &[TileComp], prog: u8, layers: usize) -> Re
     }
     Ok(out)
 }
-
-// ------------------------------------------------------------------------------ packet headers
 
 fn read_passes(b: &mut Bits) -> Result<u32> {
     if b.bit()? == 0 {

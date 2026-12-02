@@ -369,6 +369,9 @@ pub struct MetricParams {
     pub cell: f64,
     /// Altura de corte para las métricas de cobertura.
     pub heightbreak: f64,
+    /// Solo cuentan los puntos por encima de esta altura (como `clip --minht`: para que las
+    /// métricas de las celdas y las de las parcelas midan lo mismo y un modelo sirva para el mapa).
+    pub min_height: f64,
     /// Las celdas con menos puntos no reciben métricas.
     pub min_points: u32,
     /// Máximo de bytes de alturas de puntos retenidos a la vez.
@@ -386,6 +389,7 @@ impl Default for MetricParams {
         Self {
             cell: 15.0,
             heightbreak: 2.0,
+            min_height: f64::NEG_INFINITY,
             min_points: 4,
             memory: 512 << 20,
             strata: vec![0.15, 1.37, 5.0, 10.0, 20.0, 30.0],
@@ -686,7 +690,6 @@ pub fn sample_row(
     row
 }
 
-/// Lo que hizo la ejecución.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MetricReport {
     pub cells: usize,
@@ -795,7 +798,8 @@ pub fn grid_metrics_in(
         if !is_owned(i) {
             return None;
         }
-        Some((i, pt.z as f32 - dtm.sample(pt.x, pt.y)?))
+        let h = pt.z as f32 - dtm.sample(pt.x, pt.y)?;
+        (f64::from(h) > p.min_height).then_some((i, h))
     };
 
     // Pasada 1: puntos por celda.

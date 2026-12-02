@@ -21,7 +21,6 @@ pub struct Advanced {
     pub grid_download: Option<bool>,
     /// Dirección de la CDN de rejillas (vacía: la de PROJ).
     pub grid_endpoint: String,
-    /// Carpeta donde se guardan las rejillas descargadas.
     pub grid_cache: Option<PathBuf>,
     /// Permitir transformaciones aproximadas cuando falta la rejilla exacta.
     pub allow_ballpark: Option<bool>,
@@ -182,12 +181,10 @@ fn apply_advanced(a: &Advanced) {
     hipso_core::terrain::set_stream_mode(a.stream);
 }
 
-/// Los ajustes avanzados en vigor.
 pub fn advanced() -> Advanced {
     with(|p| p.adv.clone()).unwrap_or_default()
 }
 
-/// Cambia los ajustes avanzados, los guarda y los aplica ya.
 pub fn set_advanced(a: Advanced) {
     let _ = with(|p| {
         p.adv = a;

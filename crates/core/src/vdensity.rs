@@ -57,7 +57,6 @@ impl VDensityJob {
     }
 }
 
-/// La densidad de la nube.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VDensityReport {
     pub mean: f64,

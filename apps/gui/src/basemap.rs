@@ -18,7 +18,6 @@ use hipso_core::reproject::{self, Transformer};
 use hipso_core::tilemap::{self, HALF_WORLD};
 use hipso_core::view::Plan;
 
-/// Un origen de teselas.
 pub struct Provider {
     pub name: &'static str,
     /// La dirección de una tesela, con `{z}`, `{x}` y `{y}`.
@@ -466,7 +465,6 @@ impl Basemap {
         }
         let (_, from_map, to_map) = self.mapped.clone()?;
         self.collect(ctx);
-        // lo que muestra la vista, en metros de Web Mercator
         let (lo, hi) = (
             plan.to_map(0.0, h as f64, w, h),
             plan.to_map(w as f64, 0.0, w, h),
@@ -507,7 +505,6 @@ impl Basemap {
                 credits.push(l.credit);
             }
         }
-        // mantener acotada la memoria: se sueltan las texturas menos recientes en pantalla
         if self.tiles.len() > KEEP_TEXTURES {
             let mut used: Vec<(u64, Key)> = self
                 .tiles
@@ -522,7 +519,6 @@ impl Basemap {
                 self.tiles.remove(&k);
             }
         }
-        // los créditos que piden los proveedores
         if !credits.is_empty() {
             let credit = credits.join(" · ");
             let font = FontId::proportional(11.0);
@@ -587,7 +583,6 @@ pub fn tiles_dir() -> Option<PathBuf> {
     Some(base.join("HIPSO").join("tiles"))
 }
 
-/// Dónde se guarda una tesela.
 fn cache_file(provider: u64, key: Key) -> Option<PathBuf> {
     Some(
         tiles_dir()?
@@ -721,7 +716,6 @@ fn fetch(agent: &ureq::Agent, job: &Job) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Una tesela PNG o JPEG como RGBA.
 pub fn decode(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>), String> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));

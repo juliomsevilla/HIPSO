@@ -14,7 +14,6 @@ pub struct ObiaTool {
     pub open: bool,
     pub chm: Option<PathBuf>,
     pub extra: Vec<PathBuf>,
-    /// Intensidad, retornos, proporción de suelo, densidad.
     pub cloud: [bool; 4],
     pub roughness: usize,
     /// Celdas sin puntos en las capas de nube: se rellenan desde la celda más cercana hasta tantas
@@ -30,13 +29,11 @@ pub struct ObiaTool {
     pub mask_max: f64,
     pub diagonal: bool,
     pub min_cells: u32,
-    /// 0 sin clasificación, 1 reglas, 2 muestras.
     pub classify: u8,
     pub rules: Option<PathBuf>,
     pub samples: Option<PathBuf>,
     pub class_field: String,
     pub trees: usize,
-    /// Estratos por similitud: cuántos.
     pub k: usize,
     pub strata: bool,
     pub strata_min_cells: u32,
@@ -266,8 +263,6 @@ impl App {
                             });
                             ui.horizontal(|ui| {
                                 ui.label("Campo de la clase");
-                                // los campos del shapefile de muestras, en una lista; si el que había no está,
-                                // se toma el primero de texto
                                 match t.samples.as_deref().map(crate::fieldpick::fields_of) {
                                     Some(Ok(fields)) => {
                                         if !fields.iter().any(|f| f.name.eq_ignore_ascii_case(&t.class_field))

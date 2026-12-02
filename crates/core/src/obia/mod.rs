@@ -111,7 +111,6 @@ pub struct Layer {
     pub data: Vec<f32>,
 }
 
-/// Las capas de un análisis, todas sobre un retículo.
 #[derive(Clone, Debug)]
 pub struct LayerStack {
     pub lat: Lattice,

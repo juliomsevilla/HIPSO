@@ -13,7 +13,6 @@ use crate::geomops::multipolygon_of;
 use crate::view::{Feature, GeomKind, VectorData};
 use crate::{Error, Result};
 
-/// El tipo de geometría de una capa leída para mostrar.
 pub fn kind_of(d: &VectorData) -> GeomKind {
     if d.points {
         GeomKind::Point
@@ -24,7 +23,6 @@ pub fn kind_of(d: &VectorData) -> GeomKind {
     }
 }
 
-/// Un campo de la tabla de una capa o de una tabla de texto.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldInfo {
     pub name: String,
@@ -44,7 +42,7 @@ pub fn field_list(path: &Path) -> Result<Vec<FieldInfo>> {
     match ext.as_str() {
         "shp" | "dbf" => {
             use shapefile::dbase::FieldType as Dbf;
-            let r = shapefile::dbase::Reader::from_path(path.with_extension("dbf"))
+            let r = crate::dbfenc::reader(&path.with_extension("dbf"))
                 .map_err(|e| Error::Format(format!("{}: {e}", path.display())))?;
             Ok(r.fields()
                 .iter()
@@ -97,7 +95,11 @@ pub fn prj_of(path: &Path) -> Option<String> {
 pub fn read_layer(path: &Path) -> Result<(VectorData, GeomKind, Option<String>)> {
     let d = crate::view::read_vector(path)?;
     let kind = kind_of(&d);
-    Ok((d, kind, prj_of(path)))
+    let prj = prj_of(path);
+    if prj.is_none() {
+        crate::crs::warn_undeclared(path);
+    }
+    Ok((d, kind, prj))
 }
 
 fn bounds_of(d: &mut VectorData) {
@@ -499,7 +501,6 @@ mod field_list_tests {
     fn the_fields_of_a_layer_and_of_a_table_come_with_their_numeric_flag() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("hipso_fieldlist_{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
-        // un GeoJSON
         let g = dir.join("a.geojson");
         std::fs::write(
             &g,

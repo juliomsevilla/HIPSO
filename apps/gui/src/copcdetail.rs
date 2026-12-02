@@ -107,7 +107,6 @@ impl App {
         self.mark_detail_selection();
     }
 
-    /// Recoge el final de la preparación de la copia COPC.
     pub fn poll_cache(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.cache_job
             && let Ok(r) = rx.try_recv()
@@ -190,7 +189,6 @@ impl App {
                 self.detail = None;
                 return;
             }
-            // la ventana se vuelve a leer cuando la vista se ha acercado mucho
             let covered = self
                 .detail
                 .as_ref()

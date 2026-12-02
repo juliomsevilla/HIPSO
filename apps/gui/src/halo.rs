@@ -42,7 +42,6 @@ pub fn text(
     color: Color32,
 ) -> Rect {
     let texto = texto.to_string();
-    // con el tema oscuro, texto blanco y sin halo
     if is_dark() {
         return painter.text(pos, anchor, texto, font, Color32::WHITE);
     }

@@ -50,11 +50,8 @@ pub struct State {
     pub save_as: Option<(usize, usize)>,
     /// Una capa cuyo archivo KML o GML se va a reescribir, a falta de confirmación.
     pub rewrite_loss: Option<usize>,
-    /// La ventana de mover, girar y escalar la selección.
     pub transform: Option<crate::editmore::TransformDlg>,
-    /// La ventana de la comprobación de topología.
     pub topo: Option<crate::editmore::TopoDlg>,
-    /// La ventana de la reparación de topología de la capa activa.
     pub repair: Option<crate::editmore::RepairDlg>,
     /// Los elementos copiados: sus datos y el tipo de geometría.
     pub clip: Option<(view::VectorData, view::GeomKind)>,
@@ -96,7 +93,6 @@ impl DrawShape {
         }
     }
 
-    /// Cuántos clics hacen falta para completar la forma.
     pub fn clicks(self) -> usize {
         match self {
             DrawShape::Free => 0,
@@ -266,7 +262,7 @@ impl App {
                     });
                 });
                 ui.add_enabled(nsel > 0, egui::Checkbox::new(&mut d.only_selected, format!("Solo los {nsel} seleccionados")));
-                let units = if kind == view::GeomKind::Polygon { "$area está en las unidades de la capa (m² en un sistema proyectado; 1 ha = 10000 m²)." } else { "Las longitudes están en las unidades de la capa." };
+                let units = if kind == view::GeomKind::Polygon { "$area está en las unidades de la capa (m² en un sistema proyectado o en grados; 1 ha = 10000 m²)." } else { "Las longitudes están en las unidades de la capa (metros si está en grados)." };
                 ui.label(egui::RichText::new(format!("Ejemplos:  $area / 10000   ·   round($length, 1)   ·   \"especie\" || '-' || $id   ·   if(\"n\" > 10, 'alto', 'bajo')\n{units}")).color(weak).size(11.0));
                 ui.horizontal(|ui| {
                     test = ui.button("Probar").clicked();

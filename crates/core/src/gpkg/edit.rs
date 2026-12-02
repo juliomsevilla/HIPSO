@@ -20,7 +20,6 @@ use crate::fieldtype::FieldType;
 use crate::view::{GeomKind, VectorData};
 use crate::{Error, Result};
 
-/// Lo que cambió al guardar.
 #[derive(Debug, Default, PartialEq)]
 pub struct SaveReport {
     pub inserted: usize,

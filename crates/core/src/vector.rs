@@ -517,7 +517,6 @@ impl<'a> RegionIndex<'a> {
         (f(lo), f(hi))
     }
 
-    /// La extensión de todas las regiones.
     pub fn bbox(&self) -> [f64; 4] {
         self.bbox
     }
@@ -624,7 +623,7 @@ fn restored_plot_names(fields: &[String]) -> HashMap<String, String> {
 pub(crate) fn attribute_table(path: &Path) -> Result<(Vec<String>, Vec<Vec<String>>)> {
     let dbf = path.with_extension("dbf");
     let bad = |e: dbase::Error| Error::Format(format!("{}: {e}", dbf.display()));
-    let mut reader = dbase::Reader::from_path(&dbf).map_err(bad)?;
+    let mut reader = crate::dbfenc::reader(&dbf).map_err(bad)?;
     let order: Vec<String> = reader
         .fields()
         .iter()
@@ -700,6 +699,28 @@ fn ring_points<P>(points: &[P], xy: impl Fn(&P) -> [f64; 2]) -> Vec<[f64; 2]> {
 
 /// Lee regiones de un shapefile (polígonos, o puntos con un radio) o de una lista de texto.
 pub fn read_regions(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
+    let mut regions = regions_as_written(path, opts)?;
+    if opts.square || opts.side.is_some() || opts.side_x_field.is_some() || opts.side_y_field.is_some() {
+        squares_in_metres(&mut regions, crate::crs::epsg_of(path));
+    }
+    Ok(regions)
+}
+
+/// Los lados de una parcela alrededor de un punto son metros también cuando la capa está en grados:
+/// la que se construyó sumando medio lado a la longitud y a la latitud se rehace en UTM.
+fn squares_in_metres(regions: &mut [Region], epsg: Option<u16>) {
+    for r in regions {
+        let Shape2::Rect(b) = r.shape else { continue };
+        let (cx, cy) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+        let Some(m) = crate::metric::Metric::new(epsg, [cx, cy, cx, cy]) else { continue };
+        let [x, y] = m.point([cx, cy]);
+        let (hx, hy) = ((b[2] - b[0]) / 2.0, (b[3] - b[1]) / 2.0);
+        let ring = [[x - hx, y - hy], [x - hx, y + hy], [x + hx, y + hy], [x + hx, y - hy], [x - hx, y - hy]];
+        r.shape = Shape2::Polygon(Polygon::new(vec![ring.iter().map(|p| m.unpoint(*p)).collect()]));
+    }
+}
+
+fn regions_as_written(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
     if let Some((file, table)) = crate::paths::gpkg_table(path) {
         return crate::geojson::regions_of(&crate::gpkg::read_layer(&file, Some(&table))?, opts);
     }
@@ -726,11 +747,14 @@ pub fn read_regions(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
 fn read_shapefile(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
     // Los campos de la tabla en el orden propio del archivo (un registro llega como un mapa sin
     // orden).
-    let order: Vec<String> = dbase::Reader::from_path(path.with_extension("dbf"))
+    let order: Vec<String> = crate::dbfenc::reader(&path.with_extension("dbf"))
         .map(|r| r.fields().iter().map(|f| f.name().to_string()).collect())
         .unwrap_or_default();
-    let mut reader = shapefile::Reader::from_path(path).map_err(shp_open_err(path))?;
+    let shapes = shapefile::ShapeReader::from_path(path).map_err(shp_open_err(path))?;
+    let table = crate::dbfenc::reader(&path.with_extension("dbf")).map_err(|e| Error::Format(format!("{}: {e}", path.display())))?;
+    let mut reader = shapefile::Reader::new(shapes, table);
     let mut out = Vec::new();
+    let mut without_shape = 0usize;
     for (n, item) in reader.iter_shapes_and_records().enumerate() {
         let (shape, record) = item.map_err(shp_err)?;
         let map: HashMap<String, FieldValue> = record.into();
@@ -785,7 +809,10 @@ fn read_shapefile(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
             Shape::Point(p) => plot_at(p.x, p.y, radius, opts, &by_name, path)?,
             Shape::PointM(p) => plot_at(p.x, p.y, radius, opts, &by_name, path)?,
             Shape::PointZ(p) => plot_at(p.x, p.y, radius, opts, &by_name, path)?,
-            Shape::NullShape => continue,
+            Shape::NullShape => {
+                without_shape += 1;
+                continue;
+            }
             other => {
                 return Err(Error::Unsupported(format!(
                     "{}: las formas de tipo {} no sirven para recortar puntos (usa polígonos, o puntos con un radio)",
@@ -795,6 +822,9 @@ fn read_shapefile(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
             }
         };
         out.push(Region { name, shape, attrs });
+    }
+    if without_shape > 0 {
+        eprintln!("aviso: {without_shape} filas de «{}» no tienen geometría y no se usan", crate::paths::stem(path));
     }
     Ok(out)
 }
@@ -895,12 +925,10 @@ fn shp_err(e: shapefile::Error) -> Error {
     Error::Format(format!("shapefile: {e}"))
 }
 
-/// El error de abrir un shapefile, con su ruta.
 fn shp_open_err(path: &Path) -> impl Fn(shapefile::Error) -> Error + '_ {
     move |e| Error::Format(format!("{}: {e}", path.display()))
 }
 
-/// Un valor de una tabla de atributos.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Val {
     Text(String),
@@ -908,7 +936,6 @@ pub enum Val {
     Int(i64),
 }
 
-/// Una columna de una tabla de atributos.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ColKind {
     /// Texto de hasta tantos bytes.
@@ -947,6 +974,25 @@ impl Table {
                 })
             })
             .collect()
+    }
+
+    /// La tabla con sus geometrías como capa en memoria, para los formatos que se escriben enteros.
+    fn layer(&self, kind: crate::view::GeomKind, features: Vec<(usize, Vec<Vec<[f64; 2]>>)>) -> crate::view::VectorData {
+        let columns = self.gpkg_columns();
+        let mut d = crate::view::VectorData {
+            fields: columns.iter().map(|c| c.0.clone()).collect(),
+            types: columns.iter().map(|c| c.1).collect(),
+            polygons: kind == crate::view::GeomKind::Polygon,
+            points: kind == crate::view::GeomKind::Point,
+            ..Default::default()
+        };
+        for (row, parts) in features {
+            let text = self.gpkg_row(row);
+            d.num.push(text.iter().map(|t| t.trim().parse().unwrap_or(f64::NAN)).collect());
+            d.text.push(text);
+            d.features.push(crate::view::Feature { parts });
+        }
+        d
     }
 
     fn gpkg_row(&self, row: usize) -> Vec<String> {
@@ -1019,6 +1065,11 @@ pub fn write_points(
         }
         return w.finish();
     }
+    if written_whole(path) {
+        let kind = crate::view::GeomKind::Point;
+        let features = pts.iter().enumerate().map(|(k, p)| (k, vec![vec![[p[0], p[1]]]])).collect();
+        return write_layer(path, &table.layer(kind, features), kind, prj);
+    }
     let mut w = shapefile::Writer::from_path(path, table.builder()?).map_err(shp_open_err(path))?;
     for (k, p) in pts.iter().enumerate() {
         let rec = table.record(k);
@@ -1051,6 +1102,15 @@ pub fn write_polygons(
             }
         }
         return w.finish();
+    }
+    if written_whole(path) {
+        let features = polys
+            .iter()
+            .enumerate()
+            .map(|(k, p)| (k, p.rings.iter().filter(|r| r.len() >= 3).map(|r| oriented(r, true)).collect::<Vec<_>>()))
+            .filter(|f| !f.1.is_empty())
+            .collect();
+        return write_layer(path, &table.layer(crate::view::GeomKind::Polygon, features), crate::view::GeomKind::Polygon, prj);
     }
     let mut w = shapefile::Writer::from_path(path, table.builder()?).map_err(shp_open_err(path))?;
     for (k, poly) in polys.iter().enumerate() {
@@ -1092,6 +1152,19 @@ pub fn write_polygon_layer(
             }
         }
         return w.finish();
+    }
+    if written_whole(path) {
+        let features = features
+            .iter()
+            .enumerate()
+            .map(|(k, rings)| {
+                let outers: Vec<&Vec<[f64; 2]>> = rings.iter().filter(|(r, hole)| !hole && r.len() >= 3).map(|r| &r.0).collect();
+                let holes: Vec<&Vec<[f64; 2]>> = rings.iter().filter(|(r, hole)| *hole && r.len() >= 3).map(|r| &r.0).collect();
+                (k, nested(&outers, &holes))
+            })
+            .filter(|f| !f.1.is_empty())
+            .collect();
+        return write_layer(path, &table.layer(crate::view::GeomKind::Polygon, features), crate::view::GeomKind::Polygon, prj);
     }
     let mut w = shapefile::Writer::from_path(path, table.builder()?).map_err(shp_open_err(path))?;
     for (k, rings) in features.iter().enumerate() {
@@ -1138,6 +1211,16 @@ pub fn write_polylines(
             }
         }
         return w.finish();
+    }
+    if written_whole(path) {
+        let kind = crate::view::GeomKind::Line;
+        let features = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.len() >= 2)
+            .map(|(k, l)| (k, vec![l.iter().map(|p| [p[0], p[1]]).collect()]))
+            .collect();
+        return write_layer(path, &table.layer(kind, features), kind, prj);
     }
     let mut w = shapefile::Writer::from_path(path, table.builder()?).map_err(shp_open_err(path))?;
     for (k, line) in lines.iter().enumerate() {
@@ -1192,6 +1275,12 @@ fn nested(outers: &[&Vec<[f64; 2]>], holes: &[&Vec<[f64; 2]>]) -> Vec<Vec<[f64; 
         out.extend(holes.iter().zip(&owner).filter(|(_, w)| **w == k).map(|(h, _)| oriented(h, false)));
     }
     out
+}
+
+/// Si la ruta pide un formato que se escribe a partir de la capa entera.
+fn written_whole(path: &Path) -> bool {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+    matches!(ext.as_deref(), Some("geojson" | "json" | "kml" | "kmz" | "gml"))
 }
 
 fn write_prj(path: &Path, prj: Option<&str>) -> Result<()> {
@@ -1307,6 +1396,21 @@ pub fn epsg_from_prj(text: &str) -> Option<u16> {
         return Some(code);
     }
     let up = text.to_uppercase().replace(['_', ' '], "");
+    // el dialecto ESRI no lleva identificador EPSG: se reconocen por su nombre
+    if up.contains("WEBMERCATOR") || up.contains("PSEUDOMERCATOR") || up.contains("POPULARVISUALISATION") {
+        return Some(3857);
+    }
+    if !up.contains("PROJECTION[") && up.starts_with("GEOGCS[") {
+        if up.contains("GCSETRS1989") || up.contains("\"ETRS89\"") {
+            return Some(4258);
+        }
+        if up.contains("GCSWGS1984") || up.contains("\"WGS84\"") {
+            return Some(4326);
+        }
+        if up.contains("GCSEUROPEAN1950") || up.contains("\"ED50\"") {
+            return Some(4230);
+        }
+    }
     let zone_at = up.find("UTMZONE")? + 7;
     let digits: String = up
         .get(zone_at..)?
@@ -1422,7 +1526,6 @@ mod tests {
         assert!(b.contains(-7.0, -7.0) && !b.contains(-7.2, -7.2));
         let bb = b.bbox();
         assert_eq!(bb, [-10.0, -10.0, 110.0, 110.0]);
-        // shrinking
         let s = r.buffered(-10.0);
         assert!(s.contains(50.0, 50.0) && !s.contains(5.0, 50.0) && s.contains(10.5, 50.0));
         // la pared de un hueco también crece, hacia dentro del hueco
@@ -2330,6 +2433,8 @@ pub fn write_layer_z(
     let dir = crate::paths::temp_sibling(path);
     std::fs::create_dir_all(&dir)?;
     let done = write_shapefile(&dir.join(name), d, kind, prj, z).and_then(|()| {
+        // el texto va en UTF-8: el .cpg lo dice a los demás programas
+        crate::dbfenc::write_cpg(&dir.join(name));
         let beside = path.parent().unwrap_or(Path::new(""));
         crate::paths::move_contents(&dir, beside)?;
         // un `<nombre>_tipos.txt` anterior sobra si la capa ya no tiene enlaces

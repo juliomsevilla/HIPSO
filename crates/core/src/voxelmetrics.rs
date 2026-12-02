@@ -138,7 +138,6 @@ pub fn column_metrics(
     ]
 }
 
-/// Las métricas calculadas: nombre y ráster.
 pub type Rasters = Vec<(&'static str, Grid)>;
 
 /// Las métricas pedidas, cada una como ráster, con el sistema de coordenadas de la nube.
@@ -312,7 +311,14 @@ pub fn run(job: &VoxelJob) -> Result<String> {
         job.max_height,
         grids.len(),
         if dropped > 0 {
-            format!(" ({dropped} puntos fuera de las alturas o del MDT no cuentan)")
+            format!(
+                " ({dropped} puntos fuera de las alturas o del MDT no cuentan{})",
+                if job.dtm.is_none() {
+                    "; sin MDT se toma la Z de la nube como altura sobre el suelo: ¿está normalizada? (`hag --replace-z`)"
+                } else {
+                    ""
+                }
+            )
         } else {
             String::new()
         }

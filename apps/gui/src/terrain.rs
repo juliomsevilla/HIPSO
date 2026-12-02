@@ -37,7 +37,6 @@ pub struct TerrainTool {
 }
 
 impl TerrainTool {
-    /// La ventana de un producto, con sus propios ajustes.
     pub fn new(product: Product) -> Self {
         Self {
             open: false,

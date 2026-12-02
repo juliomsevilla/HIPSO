@@ -23,13 +23,10 @@ use crate::{Error, Result};
 
 type P = [f64; 2];
 
-// ------------------------------------------------------------------------------------- utilidades
-
 fn number(t: &str) -> f64 {
     t.trim().parse().unwrap_or(f64::NAN)
 }
 
-/// Una capa vacía del tipo dado con unos campos.
 fn layer(kind: GeomKind, fields: Vec<String>) -> VectorData {
     VectorData {
         points: kind == GeomKind::Point,
@@ -97,8 +94,6 @@ fn line(r: &[P]) -> LineString<f64> {
     LineString::new(r.iter().map(|p| Coord { x: p[0], y: p[1] }).collect())
 }
 
-// -------------------------------------------------------------------------------------- la malla
-
 /// La forma de las celdas de una malla.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridShape {
@@ -111,7 +106,6 @@ pub enum GridShape {
     HexagonFlat,
 }
 
-/// Lo que se pide de una malla.
 #[derive(Clone, Copy, Debug)]
 pub struct GridOpts {
     pub shape: GridShape,
@@ -336,8 +330,6 @@ pub fn make_grid(extent: [f64; 4], o: &GridOpts, clip: Option<&VectorData>) -> R
     Ok(out)
 }
 
-// ------------------------------------------------------------------------------ tabla a puntos
-
 /// Los nombres de columna que se toman por la X y por la Y, sin distinguir mayúsculas.
 const X_NAMES: [&str; 11] = [
     "x", "coord_x", "coordx", "x_coord", "xcoord", "este", "easting", "lon", "long", "longitude", "longitud",
@@ -346,11 +338,65 @@ const Y_NAMES: [&str; 11] = [
     "y", "coord_y", "coordy", "y_coord", "ycoord", "norte", "northing", "lat", "latitude", "latitud", "ny",
 ];
 
+/// Un nombre de columna sin mayúsculas ni signos: `X_UTM` y `x utm` son `xutm`.
+fn squash(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Si la columna lleva la X (`axis` = `x`) o la Y: los nombres habituales, y los que añaden el
+/// sistema o la palabra coordenada (`X_UTM`, `UTM_X`, `X_ETRS89`, `Coord_X`).
+fn is_axis(name: &str, axis: char, plain: &[&str]) -> bool {
+    const TAILS: [&str; 8] = ["utm", "etrs89", "etrs", "wgs84", "ed50", "m", "metros", "coordenada"];
+    let n = squash(name);
+    let a = axis.to_string();
+    plain.iter().any(|p| squash(p) == n)
+        || n.strip_prefix(&a).is_some_and(|r| TAILS.contains(&r))
+        || n.strip_suffix(&a).is_some_and(|r| ["utm", "coord", "coordenada", "etrs89", "geo"].contains(&r))
+}
+
+/// Grados, minutos y segundos (`40º25'30,5"N`, `3° 42' 13.9" W`, `40 25 30.5 S`) como grados decimales:
+/// el hemisferio S u O (W) cambia el signo.
+fn degrees_minutes_seconds(t: &str) -> Option<f64> {
+    let up = t.trim().to_uppercase();
+    let hemi = up.chars().rev().find(|c| c.is_alphabetic());
+    if matches!(hemi, Some(h) if !"NSEWO".contains(h)) {
+        return None;
+    }
+    let mut nums = Vec::new();
+    let mut cur = String::new();
+    for c in up.chars() {
+        if c.is_ascii_digit() || c == '.' {
+            cur.push(c);
+        } else if c == ',' && !cur.is_empty() {
+            cur.push('.');
+        } else if !cur.is_empty() {
+            nums.push(cur.parse::<f64>().ok()?);
+            cur.clear();
+        }
+    }
+    if !cur.is_empty() {
+        nums.push(cur.parse().ok()?);
+    }
+    if nums.is_empty() || nums.len() > 3 {
+        return None;
+    }
+    let deg = nums.iter().zip([1.0, 60.0, 3600.0]).map(|(v, d)| v / d).sum::<f64>();
+    let negative = up.trim_start().starts_with('-') || matches!(hemi, Some('S' | 'W' | 'O'));
+    Some(if negative { -deg } else { deg })
+}
+
 /// Una coordenada con coma o punto decimal; con las dos (`1.234,5`), la última es la decimal.
+/// También se leen los grados, minutos y segundos.
 fn coordinate(t: &str) -> Option<f64> {
     let t = t.trim();
     if t.is_empty() {
         return None;
+    }
+    let marked = t.chars().any(|c| matches!(c, 'º' | '°' | '\'' | '"' | '′' | '″'))
+        || t.chars().last().is_some_and(|c| "NSEWOnsewo".contains(c))
+        || t.split_whitespace().count() > 1;
+    if marked {
+        return degrees_minutes_seconds(t);
     }
     let v: f64 = match (t.rfind(','), t.rfind('.')) {
         (Some(c), Some(p)) if c > p => t.replace('.', "").replace(',', ".").parse().ok()?,
@@ -361,7 +407,6 @@ fn coordinate(t: &str) -> Option<f64> {
     v.is_finite().then_some(v)
 }
 
-/// El resultado de pasar una tabla a puntos.
 pub struct TablePoints {
     pub data: VectorData,
     /// Las columnas que dieron la X y la Y.
@@ -369,6 +414,43 @@ pub struct TablePoints {
     pub y: String,
     /// Filas que se dejan fuera por no tener las dos coordenadas.
     pub skipped: usize,
+}
+
+/// Lo que delata unas coordenadas que no caben en el sistema que se dice, p. ej. una X que vale
+/// 4 474 000 en UTM (es un norte) o una latitud mayor de 90°. `None` si parecen razonables.
+pub fn coordinate_problem(epsg: Option<u16>, bounds: [f64; 4]) -> Option<String> {
+    let epsg = epsg?;
+    let swapped = |hint: bool| {
+        if hint {
+            " ¿Están cambiadas la X y la Y? Indica con --x y --y la columna del este y la del norte."
+        } else {
+            ""
+        }
+    };
+    if crate::crs::is_geographic(epsg) {
+        if bounds[0].abs() > 180.0 || bounds[2].abs() > 180.0 || bounds[1].abs() > 90.0 || bounds[3].abs() > 90.0 {
+            let hint = bounds[1].abs() <= 180.0 && bounds[3].abs() <= 180.0 && bounds[0].abs() <= 90.0 && bounds[2].abs() <= 90.0;
+            return Some(format!(
+                "las coordenadas ({:.5} a {:.5} en X, {:.5} a {:.5} en Y) no caben en grados (EPSG:{epsg}).{}",
+                bounds[0], bounds[2], bounds[1], bounds[3], swapped(hint)
+            ));
+        }
+        return None;
+    }
+    let utm = (25828..=25838).contains(&epsg)
+        || (32601..=32660).contains(&epsg)
+        || (32701..=32760).contains(&epsg)
+        || (23028..=23031).contains(&epsg);
+    // un este UTM cabe en ±1 000 000 m aun en un huso extendido; un norte es el que pasa de eso
+    if utm && (bounds[0].abs() > 2_000_000.0 || bounds[2].abs() > 2_000_000.0) {
+        let hint = bounds[1].abs() <= 2_000_000.0 && bounds[3].abs() <= 2_000_000.0;
+        return Some(format!(
+            "la X llega a {:.2}, que no es un este UTM válido (EPSG:{epsg}).{}",
+            bounds[0].abs().max(bounds[2].abs()),
+            swapped(hint)
+        ));
+    }
+    None
 }
 
 /// Una tabla (CSV, texto o Excel) como capa de puntos: cada fila con su X y su Y es un punto con
@@ -381,7 +463,7 @@ pub fn table_to_points(path: &Path, x: Option<&str>, y: Option<&str>) -> Result<
         let norm = |s: &str| s.trim().to_lowercase();
         let hit = match wanted {
             Some(w) => d.fields.iter().position(|f| norm(f) == norm(w)),
-            None => d.fields.iter().position(|f| names.contains(&norm(f).as_str())),
+            None => d.fields.iter().position(|f| is_axis(f, if what == "la X" { 'x' } else { 'y' }, names)),
         };
         hit.ok_or_else(|| {
             Error::Param(format!(
@@ -427,8 +509,6 @@ pub fn table_to_points(path: &Path, x: Option<&str>, y: Option<&str>) -> Result<
         skipped,
     })
 }
-
-// -------------------------------------------------------------------------- envolvente mínima
 
 /// Qué envolvente se calcula.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -566,8 +646,6 @@ pub fn bounding(d: &VectorData, shape: Bound, by_feature: bool) -> Result<(Vecto
     Ok((out, 0))
 }
 
-// ------------------------------------------------------------------------ de polígonos a líneas
-
 /// Los contornos de una capa de polígonos como líneas: cada anillo es una línea cerrada, con los
 /// atributos de su polígono y el campo `HUECO` (0 el contorno exterior, 1 el de un hueco).
 pub fn polygons_to_lines(d: &VectorData) -> Result<VectorData> {
@@ -593,8 +671,6 @@ pub fn polygons_to_lines(d: &VectorData) -> Result<VectorData> {
     set_bounds(&mut out);
     Ok(out)
 }
-
-// ------------------------------------------------------------------------------ poligonizador
 
 fn cross(a: P, b: P) -> f64 {
     a[0] * b[1] - a[1] * b[0]
@@ -902,9 +978,6 @@ pub fn lines_to_polygons(d: &VectorData, tol: f64) -> Result<VectorData> {
     Ok(out)
 }
 
-// --------------------------------------------------------------------- dividir polígonos con líneas
-
-/// El resultado de dividir polígonos con líneas.
 pub struct Split {
     pub data: VectorData,
     /// Polígonos que alguna línea partió.
@@ -985,8 +1058,6 @@ pub fn split_polygons(polys: &VectorData, lines: &VectorData, tol: f64) -> Resul
     Ok(Split { data: out, divided })
 }
 
-// ------------------------------------------------------------------------------ vértices a puntos
-
 /// Los vértices de una capa de líneas o de polígonos como puntos, con los atributos del elemento y
 /// los campos `PARTE` y `ORDEN` (de 1, dentro de la parte). En un polígono no se repite el vértice
 /// que cierra el anillo. Con `ends_only`, solo el primero y el último de cada línea.
@@ -1032,8 +1103,6 @@ pub fn vertices(d: &VectorData, ends_only: bool) -> Result<VectorData> {
     Ok(out)
 }
 
-// ---------------------------------------------------------------------------------- quitar huecos
-
 /// Quita los huecos de los polígonos: todos, o los de área menor o igual que `max_area` si es
 /// positiva. Devuelve la capa y cuántos huecos se quitaron.
 pub fn remove_holes(d: &VectorData, max_area: f64) -> Result<(VectorData, usize)> {
@@ -1065,8 +1134,6 @@ pub fn remove_holes(d: &VectorData, max_area: f64) -> Result<(VectorData, usize)
     set_bounds(&mut out);
     Ok((out, removed))
 }
-
-// ------------------------------------------------------------------------------------- suavizar
 
 /// Suaviza líneas y contornos cortando esquinas (Chaikin, 1974): en cada pasada, cada segmento se
 /// sustituye por los puntos a un cuarto y a tres cuartos de su longitud, de modo que el número de
@@ -1169,8 +1236,6 @@ mod tests {
             .map(|p| ring_area(&coords(p.exterior())).abs() - p.interiors().iter().map(|h| ring_area(&coords(h)).abs()).sum::<f64>())
             .sum()
     }
-
-    // ------------------------------------------------------------------------------ malla
 
     #[test]
     fn a_square_grid_covers_the_extent_with_ordered_ids() {
@@ -1278,8 +1343,6 @@ mod tests {
         assert!(make_grid([0.0, 0.0, 10.0, 10.0], &o, Some(&lines_layer)).is_err());
     }
 
-    // ---------------------------------------------------------------------- tabla a puntos
-
     #[test]
     fn a_table_with_decimal_commas_becomes_points_and_bad_rows_are_counted() {
         let p = std::env::temp_dir().join(format!("hipso_{}_tabla.csv", std::process::id()));
@@ -1318,8 +1381,6 @@ mod tests {
         assert_eq!(coordinate("abc"), None);
         assert_eq!(coordinate("inf"), None);
     }
-
-    // ------------------------------------------------------------------ envolvente mínima
 
     fn cloud(pts: &[P]) -> VectorData {
         let mut d = layer(GeomKind::Point, vec!["ID".into()]);
@@ -1390,8 +1451,6 @@ mod tests {
         assert!((area(&h, 0) - 8.0).abs() < 1e-9);
     }
 
-    // ----------------------------------------------------------- de polígonos a líneas
-
     #[test]
     fn polygon_outlines_become_lines_with_their_attributes_and_the_hole_flag() {
         let d = polys(&[&square(0.0, 0.0, 20.0), &square(5.0, 5.0, 4.0)]);
@@ -1405,8 +1464,6 @@ mod tests {
         assert!(l.features.iter().all(|f| f.parts[0].first() == f.parts[0].last()));
         assert!(polygons_to_lines(&lines(&[&[[0.0, 0.0], [1.0, 0.0]]])).is_err());
     }
-
-    // ------------------------------------------------------------------- poligonizador
 
     fn areas(rings: &[Vec<Vec<P>>]) -> Vec<f64> {
         let mut v: Vec<f64> = rings
@@ -1553,8 +1610,6 @@ mod tests {
         assert!(lines_to_polygons(&polys(&[&square(0.0, 0.0, 1.0)]), 1e-6).is_err());
     }
 
-    // ------------------------------------------------------------ dividir polígonos con líneas
-
     #[test]
     fn a_line_crossing_a_polygon_splits_it_and_keeps_the_attributes() {
         let d = polys(&[&square(0.0, 0.0, 10.0)]);
@@ -1589,12 +1644,9 @@ mod tests {
         let total: f64 = (0..s.data.features.len()).map(|i| area(&s.data, i)).sum();
         assert!((total - 84.0).abs() < 1e-6, "{total}");
         assert_eq!(s.data.features.len(), 2);
-        // tipos equivocados
         assert!(split_polygons(&l, &l, 1e-6).is_err());
         assert!(split_polygons(&d, &d, 1e-6).is_err());
     }
-
-    // -------------------------------------------------------------------------- vértices
 
     #[test]
     fn vertices_become_points_without_repeating_the_closing_one() {
@@ -1613,8 +1665,6 @@ mod tests {
         assert!(vertices(&d, true).is_err(), "un polígono no tiene extremos");
         assert!(vertices(&cloud(&[[0.0, 0.0]]), false).is_err());
     }
-
-    // ------------------------------------------------------------------- quitar huecos
 
     #[test]
     fn holes_are_removed_all_or_only_the_small_ones() {
@@ -1636,8 +1686,6 @@ mod tests {
         assert!(remove_holes(&lines(&[&[[0.0, 0.0], [1.0, 1.0]]]), 0.0).is_err());
         assert!(remove_holes(&d, -1.0).is_err());
     }
-
-    // ----------------------------------------------------------------------- suavizar
 
     #[test]
     fn smoothing_a_line_keeps_its_ends_and_cuts_its_corners() {
@@ -1669,5 +1717,28 @@ mod tests {
         assert_eq!(s.text, d.text);
         assert!(smooth(&d, 0).is_err() && smooth(&d, 9).is_err());
         assert!(smooth(&cloud(&[[0.0, 0.0]]), 1).is_err());
+    }
+    #[test]
+    fn utm_column_names_and_degrees_minutes_seconds_are_understood() {
+        for (name, axis, plain) in [("X_UTM", 'x', &X_NAMES[..]), ("UTM_Y", 'y', &Y_NAMES[..]), ("Coord_X", 'x', &X_NAMES[..]), ("Este", 'x', &X_NAMES[..])] {
+            assert!(is_axis(name, axis, plain), "{name}");
+        }
+        assert!(!is_axis("PARCELA", 'x', &X_NAMES) && !is_axis("VOL (m3/ha)", 'y', &Y_NAMES));
+        let near = |t: &str, want: f64| coordinate(t).is_some_and(|v| (v - want).abs() < 1e-9);
+        assert!(near("40º25'30,5\"N", 40.0 + 25.0 / 60.0 + 30.5 / 3600.0));
+        assert!(near("3° 42' 13.9\" W", -(3.0 + 42.0 / 60.0 + 13.9 / 3600.0)));
+        assert!(near("440123,45", 440_123.45) && near("1.234,5", 1234.5) && near("1e5", 100_000.0));
+        assert!(coordinate("abc").is_none());
+    }
+
+    #[test]
+    fn swapped_or_out_of_range_coordinates_are_reported() {
+        let utm = coordinate_problem(Some(25830), [4_474_005.0, 440_123.0, 4_474_120.0, 440_310.0]);
+        assert!(utm.is_some_and(|m| m.contains("cambiadas")));
+        assert!(coordinate_problem(Some(25830), [440_000.0, 4_474_000.0, 440_300.0, 4_474_200.0]).is_none());
+        assert!(coordinate_problem(Some(25829), [-29_883.0, 4_781_359.0, -29_883.0, 4_781_359.0]).is_none(), "huso extendido");
+        assert!(coordinate_problem(Some(4258), [4_474_000.0, 440_000.0, 4_474_000.0, 440_000.0]).is_some());
+        assert!(coordinate_problem(Some(4258), [-3.7, 40.4, -3.7, 40.4]).is_none());
+        assert!(coordinate_problem(None, [4.0e6, 4.0e6, 4.0e6, 4.0e6]).is_none());
     }
 }

@@ -115,9 +115,6 @@ pub(crate) fn build(name: &str, s: &mut Setup<'_>) -> Result<Option<Box<dyn Proj
     }))
 }
 
-// ---------------------------------------------------------------------------------------------
-// Mercator transversa: el algoritmo «exacto» de Poder y Engsager que PROJ usa por defecto.
-
 const ETMERC_ORDER: usize = 6;
 
 /// Suma de Clenshaw de una serie real de sin(2kB) (`gatg` de PROJ).
@@ -286,9 +283,6 @@ impl Proj for Tmerc {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Lambert Conformal Conic.
-
 #[derive(Debug)]
 struct Lcc {
     e: f64,
@@ -399,9 +393,6 @@ impl Proj for Lcc {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Mercator.
-
 #[derive(Debug)]
 struct Merc {
     e: f64,
@@ -450,9 +441,6 @@ impl Proj for Merc {
         Some((x / self.k0, phi))
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Albers Equal Area.
 
 #[derive(Debug)]
 struct Aea {
@@ -591,9 +579,6 @@ impl Proj for Aea {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Equidistant Conic.
-
 #[derive(Debug)]
 struct Eqdc {
     en: Mlfn,
@@ -677,9 +662,6 @@ impl Proj for Eqdc {
         Some((x.atan2(y) / self.n, phi))
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Lambert Azimuthal Equal Area.
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Mode {
@@ -1312,9 +1294,6 @@ impl Proj for Sterea {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Swiss Oblique Mercator.
-
 #[derive(Debug)]
 struct Somerc {
     e: f64,
@@ -1395,9 +1374,6 @@ impl Proj for Somerc {
         None
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Cassini-Soldner.
 
 #[derive(Debug)]
 struct Cass {
@@ -1485,9 +1461,6 @@ impl Proj for Cass {
         generic_inverse_2d(|lam, phi| self.fwd(lam, phi), x, y0, lam, phi, 1e-12)
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// American Polyconic.
 
 #[derive(Debug)]
 struct Poly {
@@ -1701,9 +1674,6 @@ impl Proj for Sinu {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Bonne.
-
 #[derive(Debug)]
 struct Bonne {
     es: f64,
@@ -1801,9 +1771,6 @@ fn authalic_radius(ell: Ell) -> f64 {
     let es = ell.es;
     1.0 - es * (1.0 / 6.0 + es * (17.0 / 360.0 + es * 67.0 / 3024.0))
 }
-
-// ---------------------------------------------------------------------------------------------
-// Miller Cylindrical (spherical).
 
 #[derive(Debug)]
 struct Mill {
@@ -2076,9 +2043,6 @@ impl Proj for Gnom {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Cylindrical Equal Area.
-
 #[derive(Debug)]
 struct Cea {
     k0: f64,
@@ -2146,9 +2110,6 @@ impl Proj for Cea {
         ))
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Equal Earth.
 
 #[derive(Debug)]
 struct EqEarth {
@@ -2582,9 +2543,6 @@ impl Proj for Krovak {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Laborde (Madagascar).
-
 #[derive(Debug)]
 struct Labrd {
     e: f64,
@@ -2708,9 +2666,6 @@ impl Proj for Labrd {
         Some((x * (i9 + x2 * (-i10 + x2 * i11)), pe + x2 * (-i7 + i8 * x2)))
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Rejilla del mapa de Nueva Zelanda.
 
 #[derive(Debug)]
 struct Nzmg {
@@ -2901,9 +2856,6 @@ impl Proj for ColUrban {
         Some((x / (self.c * nu * phi.cos()), phi))
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Acimutal equidistante (con la variante de Guam).
 
 #[derive(Debug)]
 struct Aeqd {
@@ -3649,9 +3601,6 @@ impl Proj for Wink2 {
         generic_inverse_2d(|lam, phi| self.fwd(lam, phi), x, y, x, y, 1e-12)
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Gall stereographic.
 
 #[derive(Debug)]
 struct Gall;

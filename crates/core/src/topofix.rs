@@ -55,7 +55,6 @@ impl Default for Options {
     }
 }
 
-/// Lo que se hizo.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Report {
     /// Vértices o extremos que cambiaron de sitio al ajustarlos.
@@ -68,6 +67,8 @@ pub struct Report {
     pub overlaps_fixed: usize,
     /// Superficie quitada en total por los solapes.
     pub overlap_area: f64,
+    /// Solapes que no se pudieron operar y siguen en la capa.
+    pub overlaps_failed: usize,
     /// Huecos rellenados y superficie que sumaban.
     pub gaps_filled: usize,
     pub gap_area: f64,
@@ -88,9 +89,6 @@ pub fn repair(d: &mut VectorData, kind: GeomKind, opts: &Options) -> Result<Repo
         GeomKind::Point => Err(Error::Param("la topología se repara en capas de polígonos o de líneas, no de puntos".into())),
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// índices de rejilla
 
 /// Una rejilla de cajas: los elementos que pueden estar cerca de una caja dada.
 pub(crate) struct BoxIndex {
@@ -153,9 +151,6 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> bool {
 pub(crate) fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
-
-// ---------------------------------------------------------------------------------------------
-// ajuste de vértices
 
 /// Una línea poligonal (cerrada o no) cuyos vértices se ajustan; `owner` es su índice.
 struct Path {
@@ -371,9 +366,6 @@ fn dedupe(pts: &mut Vec<[f64; 2]>, closed: bool) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// polígonos
-
 fn repair_polygons(d: &mut VectorData, opts: &Options) -> Report {
     let mut rep = Report::default();
     let n = d.features.len();
@@ -426,7 +418,13 @@ fn repair_polygons(d: &mut VectorData, opts: &Options) -> Report {
     // tras cada una, los vértices se llevan a un mismo sitio con una tolerancia mínima
     let tol = scale * 1e-6;
     if let Some(rule) = opts.overlaps {
-        remove_overlaps(&mut polys, rule, scale, &mut rep);
+        // en otro hilo: aunque el pánico se capture, uno en el hilo principal de la interfaz abre
+        // el aviso de cierre del programa
+        std::thread::scope(|s| {
+            if let Err(e) = s.spawn(|| remove_overlaps(&mut polys, rule, scale, &mut rep)).join() {
+                std::panic::resume_unwind(e);
+            }
+        });
         harmonise(&mut polys, tol);
     }
     if opts.max_gap > 0.0 {
@@ -546,7 +544,6 @@ fn harmonise(polys: &mut [MultiPolygon<f64>], tol: f64) {
     }
 }
 
-/// Recalcula la caja de una capa.
 fn refit(d: &mut VectorData) {
     let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for p in d.features.iter().flat_map(|f| f.parts.iter().flatten()) {
@@ -583,7 +580,12 @@ fn remove_overlaps(polys: &mut [MultiPolygon<f64>], rule: OverlapRule, scale: f6
         for j in done.query(bi) {
             let j = j as usize;
             if boxes[j].is_some_and(|bj| overlap(bi, bj)) && !g.0.is_empty() {
-                g = g.difference(&polys[j]);
+                // la biblioteca de operaciones booleanas entra en pánico con algunas geometrías
+                // degeneradas: ese solape se deja y se dice, en lugar de perder toda la reparación
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| g.difference(&polys[j]))) {
+                    Ok(cut) => g = cut,
+                    Err(_) => rep.overlaps_failed += 1,
+                }
             }
         }
         let removed = before - g.unsigned_area();
@@ -656,9 +658,6 @@ fn fill_gaps(polys: &mut [MultiPolygon<f64>], opts: &Options, scale: f64, rep: &
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// líneas
-
 fn repair_lines(d: &mut VectorData, opts: &Options) -> Report {
     let mut rep = Report::default();
     if opts.snap <= 0.0 {
@@ -696,7 +695,6 @@ fn repair_lines(d: &mut VectorData, opts: &Options) -> Report {
     rep
 }
 
-/// Una línea poligonal de `geo` a partir de puntos.
 #[allow(dead_code)]
 fn line_of(pts: &[[f64; 2]]) -> LineString<f64> {
     LineString::new(pts.iter().map(|p| Coord { x: p[0], y: p[1] }).collect())

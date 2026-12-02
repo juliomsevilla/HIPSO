@@ -232,7 +232,6 @@ fn features<'a, 'i>(doc: &'a Document<'i>) -> Vec<Node<'a, 'i>> {
     out
 }
 
-/// Lee un texto GML como una capa.
 pub(crate) fn parse(text: &str) -> Result<Layer> {
     let doc = Document::parse_with_options(
         text,
@@ -297,7 +296,6 @@ pub(crate) fn parse(text: &str) -> Result<Layer> {
     Ok(layer)
 }
 
-/// El texto de un archivo GML.
 fn text_of_file(path: &Path) -> Result<String> {
     let len = std::fs::metadata(path)?.len();
     if len > MAX_GML {
@@ -326,7 +324,6 @@ pub fn read_regions(path: &Path, opts: &crate::vector::ReadOptions) -> Result<Ve
     crate::geojson::regions_of(&read_layer(path)?, opts)
 }
 
-/// El sistema que declara un GML, leyendo lo mínimo.
 pub fn epsg_hint(path: &Path) -> Option<u16> {
     read_layer(path).ok().and_then(|l| l.epsg)
 }

@@ -102,8 +102,6 @@ impl Table {
     }
 }
 
-// ------------------------------------------------------------------------------------ análisis
-
 /// Los límites de las cláusulas de nivel superior de una consulta: dónde empieza cada palabra
 /// clave, sin mirar dentro de paréntesis ni de comillas.
 fn top_level(sql: &str, words: &[&str]) -> Vec<(usize, usize, String)> {
@@ -301,8 +299,6 @@ fn parse_select(env: &Env, sql: &str) -> Result<Select> {
     };
     Ok(Select { distinct, items, from, joins, filter: clause("where"), group, having: clause("having"), order, limit })
 }
-
-// ------------------------------------------------------------------------------------ ejecución
 
 /// Una tabla de trabajo: las filas del `FROM` y los `JOIN` (para cada una, la fila de cada tabla o
 /// ninguna en un `LEFT JOIN` sin pareja) y las columnas que ven las expresiones.
@@ -505,16 +501,16 @@ fn expand_items(env: &Env, sel: &Select, w: &Work) -> Result<Vec<Item>> {
     Ok(out)
 }
 
-/// Ejecuta una consulta sobre las capas de `env`.
 pub fn run(env: &Env, sql: &str) -> Result<Table> {
     let sel = parse_select(env, sql)?;
     // las funciones de relación (`rel_*`, `parent`) miran desde la capa del `FROM`: se evalúa en un
     // entorno con las mismas capas y relaciones que dice que está en ella
     let current = env.layers[sel.from.layer].name;
-    let env = &Env::new(current, env.layers.clone(), env.links.clone());
+    let mut own = Env::new(current, env.layers.clone(), env.links.clone());
+    own.metric = env.metric.clone();
+    let env = &own;
     let work = build_rows(env, &sel)?;
     let (d, kind) = materialize(env, &work);
-    // WHERE
     let rows: Vec<usize> = match &sel.filter {
         Some(f) => fieldcalc::select_in(env, &d, kind, f)?,
         None => (0..d.features.len()).collect(),
@@ -600,7 +596,6 @@ pub fn run(env: &Env, sql: &str) -> Result<Table> {
         }
         std::cmp::Ordering::Equal
     });
-    // DISTINCT, LIMIT y el texto de las celdas
     let mut table = Table::default();
     let geom_layer = items.iter().any(|i| matches!(i, Item::Geometry)).then_some(work.refs[0].layer);
     let mut geom_rows: Vec<Option<usize>> = Vec::new();
@@ -642,8 +637,6 @@ pub fn run(env: &Env, sql: &str) -> Result<Table> {
     table.geometry = geom_layer.map(|l| (l, geom_rows));
     Ok(table)
 }
-
-// ------------------------------------------------------------------------- estadísticas y dinámicas
 
 fn q(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))

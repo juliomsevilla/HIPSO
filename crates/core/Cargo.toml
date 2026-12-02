@@ -13,7 +13,7 @@ tiff.workspace = true
 delaunator.workspace = true
 rayon.workspace = true
 flate2.workspace = true
-shapefile.workspace = true
+shapefile = { workspace = true, features = ["yore"] }
 png.workspace = true
 zune-jpeg.workspace = true
 jpeg-encoder.workspace = true

@@ -60,7 +60,6 @@ impl CutFillJob {
     }
 }
 
-/// Desmonte y terraplén de todo el ráster o de un polígono.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Totals {
     pub name: String,

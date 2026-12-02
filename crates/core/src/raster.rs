@@ -29,7 +29,6 @@ pub const EXTENSIONS: &[&str] = &[
     "hgt", "flt",
 ];
 
-/// Si una extensión en minúsculas es una de [`EXTENSIONS`].
 pub fn is_raster_ext(ext: &str) -> bool {
     EXTENSIONS.contains(&ext)
 }
@@ -51,9 +50,7 @@ pub fn read_image(path: &Path) -> Result<Image> {
     }
     let mut d = crate::tiffio::open(path)?;
     let (w, h) = d.dimensions().map_err(tiff_err)?;
-    let scale = d
-        .get_tag_f64_vec(Tag::ModelPixelScaleTag)
-        .map_err(tiff_err)?;
+    let scale = crate::tiffio::pixel_scale(&mut d, path)?;
     let tie = d.get_tag_f64_vec(Tag::ModelTiepointTag).map_err(tiff_err)?;
     let (Some(&sx), Some(&sy), Some(&tx), Some(&ty)) =
         (scale.first(), scale.get(1), tie.get(3), tie.get(4))
@@ -88,6 +85,7 @@ pub fn read_image(path: &Path) -> Result<Image> {
             )));
         }
     };
+    crate::tiffio::warn_undeclared_nodata(path, nodata.is_some(), raw.iter().copied());
     let n = cols * rows;
     if n == 0 || !raw.len().is_multiple_of(n) {
         return Err(Error::Format(format!(

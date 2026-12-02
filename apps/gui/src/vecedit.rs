@@ -7,7 +7,6 @@ use crate::layers::{VecLayer, dist_to_segment};
 use hipso_core::fieldtype::FieldType;
 use std::collections::HashMap;
 
-/// Una comparación para seleccionar por atributo.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Op {
     Eq,
@@ -68,7 +67,6 @@ impl Op {
 type Vertex = (usize, usize, usize);
 
 pub struct VecEditState {
-    /// El ajuste está activo.
     pub snap_on: bool,
     /// A qué se ajusta: vértices, extremos, intersecciones, puntos medios, centros y bordes.
     pub snap: hipso_core::snapping::Modes,
@@ -152,7 +150,6 @@ impl Default for VecEditState {
 }
 
 impl VecLayer {
-    /// Mueve los elementos seleccionados.
     fn translate_selected(&mut self, dx: f64, dy: f64) {
         let sel: Vec<usize> = self.selected.iter().copied().collect();
         for i in sel {
@@ -164,7 +161,6 @@ impl VecLayer {
         }
     }
 
-    /// Fija un vértice, manteniendo cerrados los anillos cerrados.
     fn set_vertex(&mut self, (f, p, v): Vertex, pos: [f64; 2]) {
         let part = &mut self.data.features[f].parts[p];
         let closed = part.len() > 3 && part.first() == part.last();
@@ -568,7 +564,6 @@ impl App {
         }
     }
 
-    /// Selecciona el elemento superior en un punto del mapa.
     fn select_at(&mut self, m: (f64, f64), additive: bool) {
         let tol = self.tol(6.0);
         let hit = (0..self.refs.len()).rev().find_map(|k| {
@@ -939,7 +934,6 @@ impl App {
                 }
             }
         }
-        // los vértices de los elementos seleccionados de la capa que se edita
         if matches!(self.nav, Nav::VecVertex | Nav::VecMove)
             && let Some(v) = self.active_vec()
         {
@@ -1007,7 +1001,6 @@ impl App {
                         }
                         clip.add(egui::Shape::line(s, Stroke::new(self.line_weight, yellow)));
                     }
-                    // aún sin tamaño: la guía de los puntos puestos hasta el cursor
                     None => {
                         pts.extend(aim.map(|(q, _)| to_s(&q)));
                         clip.add(egui::Shape::dashed_line(&pts, Stroke::new(1.2, yellow), 5.0, 4.0));
@@ -1022,7 +1015,6 @@ impl App {
                 clip.add(egui::Shape::line(pts, Stroke::new(self.line_weight, yellow)));
             }
         }
-        // el marcador de ajuste, con el nombre de a qué se ajusta
         if let Some((q, Some(hit))) = aim {
             use hipso_core::snapping::SnapKind;
             let c = to_s(&q);
@@ -1072,8 +1064,6 @@ impl App {
             clip.rect_filled(r, 0.0, cyan.gamma_multiply(0.12));
         }
     }
-
-    // ------------------------------------------------------------------------ la tabla
 
     /// Si hay una tabla de atributos que mostrar acoplada (la de una capa vectorial).
     pub fn table_open(&self) -> bool {
@@ -1126,7 +1116,6 @@ impl App {
             .show(&mut child, |ui| {
                 ui.set_min_size(Vec2::new(area.width() - 18.0, area.height() - 10.0));
                 ui.set_max_size(Vec2::new(area.width() - 18.0, area.height() - 10.0));
-                // el borde superior se arrastra para cambiar la altura
                 let grip = Rect::from_min_size(
                     Pos2::new(area.left(), area.top() - 3.0),
                     Vec2::new(area.width(), 8.0),
@@ -1138,7 +1127,6 @@ impl App {
                 if g.dragged() {
                     ed.height = (ed.height - g.drag_delta().y).clamp(130.0, max_h);
                 }
-                // ---- la barra de herramientas: título, iconos, filtro y cierre
                 ui.horizontal(|ui| {
                     // la zona de la derecha (filtro, «solo seleccionados» y cierre) se reserva primero: los
                     // iconos de la izquierda no pueden pasar de lo que queda, y lo que no cabe se recorta
@@ -1282,7 +1270,6 @@ impl App {
                     });
                 });
                 ui.add_space(2.0);
-                // ---- el orden de las filas
                 let nfields = v.data.fields.len();
                 if ed.sort.is_some_and(|(c, _)| c >= nfields) {
                     ed.sort = None;
@@ -1331,7 +1318,6 @@ impl App {
                 } else {
                     rows
                 };
-                // ---- las columnas: sus anchos se guardan para la capa y se ajustan al contenido
                 let widths = ed.col_w.entry(k).or_default();
                 widths.resize(nfields + 1, 0.0);
                 widths[0] = NUM_W;
@@ -1385,7 +1371,6 @@ impl App {
                                 Color32::TRANSPARENT
                             };
                             painter.rect_filled(row_rect, 0.0, fill);
-                            // número de fila: un clic selecciona la fila
                             let num_rect = Rect::from_min_max(row_rect.min, Pos2::new(xs[1], y + ROW_H));
                             let nr = ui.interact(num_rect, ui.id().with(("tn", i)), Sense::click());
                             painter.rect_filled(num_rect, 0.0, t.header);
@@ -1408,7 +1393,6 @@ impl App {
                                     if resp.lost_focus() {
                                         let before = v.data.text.get(i).and_then(|r| r.get(c)).cloned().unwrap_or_default();
                                         if !cancel && ed.edit_buf != before {
-                                            // el valor debe ser de los del tipo de su campo
                                             match v.data.field_type(c).parse(&ed.edit_buf) {
                                                 Ok(_) => {
                                                     v.push_undo();
@@ -1480,7 +1464,6 @@ impl App {
                                     clip.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, ink));
                                 }
                             }
-                            // líneas de cuadrícula
                             painter.line_segment([Pos2::new(row_rect.left(), y + ROW_H), Pos2::new(row_rect.right(), y + ROW_H)], Stroke::new(1.0, t.border.gamma_multiply(0.5)));
                         }
                         // ---- la cabecera se queda arriba en la vista
@@ -1535,8 +1518,6 @@ impl App {
                                 FontId::proportional(12.0),
                                 t.text,
                             );
-                            // el borde derecho se arrastra para cambiar el tamaño; un doble clic lo
-                            // ajusta al contenido
                             let handle = Rect::from_min_max(Pos2::new(cell.right() - 4.0, top), Pos2::new(cell.right() + 4.0, top + HEAD_H));
                             let hd = ui.interact(handle, ui.id().with(("tr", c)), Sense::click_and_drag());
                             if hd.hovered() || hd.dragged() {
@@ -1705,3 +1686,7 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "vecedit_bateria.rs"]
+mod bateria;

@@ -110,7 +110,6 @@ pub(super) fn bulk_load(con: &Connection, tree: &str, items: &[(i64, [f64; 4])])
         depth += 1;
     }
     let root = level[0];
-    // la raíz es el nodo 1, los demás siguen en el orden en que se hicieron
     let mut no = vec![0i64; nodes.len()];
     let mut n = 1;
     no[root] = 1;

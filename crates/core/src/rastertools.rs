@@ -255,20 +255,60 @@ fn frame_of(job: &RasterJob, ins: &[Opened]) -> Result<Frame> {
     if b[2] <= b[0] || b[3] <= b[1] {
         return Err(Error::Param("los rásteres no se solapan".into()));
     }
-    let (cols, rows) = (
-        ((b[2] - b[0]) / cell).round().max(1.0) as usize,
-        ((b[3] - b[1]) / cell).round().max(1.0) as usize,
-    );
+    // la rejilla de salida se apoya en la del primer ráster cuando tienen la misma celda: sin eso, un
+    // ráster solapado con un desfase de fracción de celda movería los valores del primero
+    let on_first = job.extent == Extent::Union && (ins[0].pyr.cell - cell).abs() <= cell * 1e-9;
+    let (x0, top) = if on_first {
+        (
+            ext[0][0] - ((ext[0][0] - b[0]) / cell - 1e-6).ceil().max(0.0) * cell,
+            ext[0][3] + ((b[3] - ext[0][3]) / cell - 1e-6).ceil().max(0.0) * cell,
+        )
+    } else {
+        (b[0], b[3])
+    };
+    let (cols, rows) = if on_first {
+        (
+            (((b[2] - x0) / cell) - 1e-6).ceil().max(1.0) as usize,
+            (((top - b[1]) / cell) - 1e-6).ceil().max(1.0) as usize,
+        )
+    } else {
+        (
+            ((b[2] - b[0]) / cell).round().max(1.0) as usize,
+            ((b[3] - b[1]) / cell).round().max(1.0) as usize,
+        )
+    };
     if (cols as u64) * (rows as u64) > (1 << 36) {
         return Err(Error::Param("el resultado sería demasiado grande".into()));
     }
     Ok(Frame {
-        x0: b[0],
-        top: b[3],
+        x0,
+        top,
         cell,
         cols,
         rows,
     })
+}
+
+/// Avisa de los rásteres cuyas celdas no caen sobre las de la salida (otra celda o un desfase de una
+/// fracción de celda): sus valores se remuestrean, no se copian.
+fn warn_unaligned(ins: &[Opened], f: &Frame) {
+    for o in ins {
+        let e = o.pyr.extent();
+        let (dx, dy) = ((e[0] - f.x0) / f.cell, (f.top - e[3]) / f.cell);
+        let frac = |v: f64| (v - v.round()).abs();
+        if (o.pyr.cell - f.cell).abs() > f.cell * 1e-9 {
+            eprintln!(
+                "aviso: un ráster tiene celda de {} y la salida de {}: sus valores se remuestrean",
+                o.pyr.cell, f.cell
+            );
+        } else if frac(dx) > 1e-6 || frac(dy) > 1e-6 {
+            eprintln!(
+                "aviso: un ráster está desplazado ({:.3}, {:.3}) m de la rejilla de la salida: sus valores se remuestrean",
+                frac(dx) * f.cell,
+                frac(dy) * f.cell
+            );
+        }
+    }
 }
 
 /// El valor de la banda `b` de `img` para el píxel de salida centrado en `(x, y)` con lado `cell`.
@@ -447,8 +487,6 @@ fn block_rows(f: &Frame, nb: usize, layers: usize) -> usize {
     (4_000_000 / (f.cols * nb * layers.max(1))).clamp(8, 2048)
 }
 
-// -------------------------------------------------------------------------------- writing
-
 /// Escribe el marco como GeoTIFF optimizado para la nube (teselas, vistas reducidas), pidiendo a
 /// `rows_of(r0, r1)` las muestras entrelazadas de esas filas, `step` filas cada vez. BigTIFF cuando
 /// la imagen podría pasar de 4 GB.
@@ -492,8 +530,6 @@ fn dtype_of(job: &RasterJob, first: &Pyramid) -> Dtype {
         _ => Dtype::F32,
     })
 }
-
-// -------------------------------------------------------------------------------- stack
 
 /// Una imagen multibanda: las bandas de cada entrada, en orden, una tras otra.
 pub fn stack(job: &RasterJob) -> Result<String> {
@@ -539,9 +575,6 @@ pub fn stack(job: &RasterJob) -> Result<String> {
     ))
 }
 
-// -------------------------------------------------------------------------------- warp
-
-/// Dónde pone una deformación un ráster.
 #[derive(Clone, Debug)]
 pub enum Target {
     /// Las celdas de este ráster: su sistema, origen, celda y tamaño.
@@ -558,7 +591,6 @@ pub struct WarpJob {
     pub input: PathBuf,
     pub output: PathBuf,
     pub target: Target,
-    /// El sistema de la entrada cuando el archivo no lo declara.
     pub from: Option<u16>,
     /// `None` elige según los datos y los tamaños de celda (véase [`Resample::describe`]).
     pub resample: Option<Resample>,
@@ -1024,8 +1056,6 @@ pub fn warp(job: &WarpJob) -> Result<String> {
     ))
 }
 
-// -------------------------------------------------------------------------------- align
-
 /// Pone rásteres sobre las celdas de otro: mismo sistema, origen, celda y tamaño, de modo que capa
 /// a capa se puedan comparar y apilar. Un ráster en otro sistema se lleva al de la referencia.
 #[derive(Clone, Debug)]
@@ -1068,8 +1098,6 @@ pub fn align(job: &AlignJob) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-// -------------------------------------------------------------------------------- mosaic
-
 /// Un mosaico de rásteres con las mismas bandas, que resuelve los solapes como dice `job.overlap`.
 pub fn mosaic(job: &RasterJob) -> Result<String> {
     let ins = open_all(job)?;
@@ -1085,6 +1113,7 @@ pub fn mosaic(job: &RasterJob) -> Result<String> {
         )));
     }
     let f = frame_of(job, &ins)?;
+    warn_unaligned(&ins, &f);
     let dtype = if job.overlap == Overlap::Count {
         job.dtype.unwrap_or(Dtype::U16)
     } else {

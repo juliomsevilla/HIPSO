@@ -19,10 +19,6 @@ use crate::{Error, Result};
 /// El número de versión del formato; sube cuando cambia algo que un lector antiguo no entendería.
 pub const VERSION: u32 = 1;
 
-// ---------------------------------------------------------------------------------------------
-// Escritura
-// ---------------------------------------------------------------------------------------------
-
 /// Un número JSON. Lo que no es finito se acota a lo mayor que cabe: los límites abiertos de un
 /// filtro valen igual.
 fn num(v: f64) -> String {
@@ -237,7 +233,6 @@ fn ops_json(ops: &[SelOp]) -> String {
     format!("[{}]", items.join(","))
 }
 
-/// Las ediciones como un documento JSON.
 pub fn to_json(edits: &[Edit]) -> String {
     let items: Vec<String> = edits
         .iter()
@@ -277,10 +272,6 @@ pub fn write(path: &Path, edits: &[Edit]) -> Result<()> {
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
-
-// ---------------------------------------------------------------------------------------------
-// Lectura
-// ---------------------------------------------------------------------------------------------
 
 fn bad(what: &str) -> Error {
     Error::Format(format!("ediciones: {what}"))
@@ -569,7 +560,6 @@ pub fn from_json(text: &str) -> Result<Vec<Edit>> {
     Ok(out)
 }
 
-/// Lee un archivo de ediciones.
 pub fn read(path: &Path) -> Result<Vec<Edit>> {
     from_json(&std::fs::read_to_string(path)?)
 }

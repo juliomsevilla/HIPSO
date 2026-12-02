@@ -12,7 +12,6 @@ use std::path::Path;
 use crate::las::{Writer, WriterOptions};
 use crate::{Error, Result};
 
-/// Lo que hizo una conversión.
 #[derive(Clone, Debug, PartialEq)]
 pub struct E57Report {
     pub scans: usize,
@@ -75,7 +74,6 @@ pub fn convert(input: &Path, output: &Path, epsg: Option<u16>) -> Result<E57Repo
     let colour = has("Color");
     let intensity = has("Intensity");
     drop(reader);
-    // pasada 1: la extensión
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     let mut finite = 0u64;
     each_point(input, |_, p, _, _| {

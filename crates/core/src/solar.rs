@@ -546,7 +546,6 @@ fn heat_load(latitude: f64, gx: f64, gy: f64) -> f64 {
     0.339 + 0.808 * l.cos() * s.cos() - 0.196 * l.sin() * s.sin() - 0.482 * folded.cos() * s.sin()
 }
 
-/// Qué pide [`run`].
 #[derive(Clone, Debug)]
 pub struct SolarJob {
     pub input: PathBuf,

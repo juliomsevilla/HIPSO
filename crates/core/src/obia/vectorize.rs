@@ -162,7 +162,6 @@ impl<'a> Tracer<'a> {
                     _ => break,
                 }
             }
-            // se conservan solo las esquinas
             let m = ring.len();
             let mut pts: Vec<[f64; 2]> = Vec::new();
             for k in 0..m {

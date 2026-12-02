@@ -59,7 +59,6 @@ impl App {
         }
     }
 
-    /// El panel del asistente, acoplado a la derecha.
     pub fn ai_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if let Some(p) = self.ai.open_flow.take() {
             self.flow_load_path(&p);
@@ -157,7 +156,6 @@ impl App {
                 }
             });
         ui.add_space(4.0);
-        // la caja de pregunta
         let id = egui::Id::new("ai_input");
         let focused = ctx.memory(|m| m.has_focus(id));
         let enter = focused && ctx.input(|i| i.key_pressed(Key::Enter) && !i.modifiers.shift && !i.modifiers.command);
@@ -335,10 +333,8 @@ impl App {
         }
     }
 
-    /// La sección «Asistente de IA» de la página de Ajustes.
     pub fn ai_settings(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens();
-        // lo que han devuelto las peticiones en segundo plano
         if let Some(rx) = &self.ai.models_rx
             && let Ok(r) = rx.try_recv() {
                 match r {
@@ -367,7 +363,6 @@ impl App {
         ui.add_space(8.0);
         let mut changed = false;
 
-        // --- servicio ---
         ui.label(egui::RichText::new("Servicio").strong());
         let current = self.ai.cfg.provider.clone();
         egui::ComboBox::from_id_salt("ai_provider").selected_text(provider(&current).name).width(280.0).show_ui(ui, |ui| {
@@ -457,7 +452,6 @@ impl App {
             ui.label(egui::RichText::new("Claude se usa con la capa de compatibilidad con la API de OpenAI de Anthropic.").size(11.5).color(t.weak));
         }
 
-        // --- perfil ---
         ui.add_space(14.0);
         ui.label(egui::RichText::new("Perfil (rol)").strong());
         ui.label(egui::RichText::new("Por defecto, sin rol: el asistente de HIPSO tal cual. Un perfil le da el enfoque y el estilo de un especialista.").size(11.5).color(t.weak));
@@ -493,7 +487,6 @@ impl App {
             ui.label(egui::RichText::new(format!("El perfil añade unos {} tokens a cada pregunta (los servicios que guardan el inicio del mensaje en caché lo cobran mucho más barato).", approx_tokens(role_chars))).size(11.5).color(t.weak));
         }
 
-        // --- respuestas ---
         ui.add_space(14.0);
         ui.label(egui::RichText::new("Respuestas y gasto de tokens").strong());
         ui.horizontal(|ui| {
@@ -520,7 +513,6 @@ impl App {
                 .color(t.weak),
         );
 
-        // --- conversaciones ---
         ui.add_space(14.0);
         ui.label(egui::RichText::new("Conversaciones").strong());
         let storage = self.ai.cfg.storage;
@@ -547,7 +539,6 @@ impl App {
         if changed {
             let new_dir = self.ai.cfg.conversations_dir();
             self.ai.apply_cfg();
-            // si cambió la carpeta y la anterior tenía conversaciones, se ofrece moverlas
             if let (Some(o), Some(n)) = (old_dir, new_dir)
                 && o != n
                 && Assistant::count_in(&o) > 0
@@ -608,7 +599,6 @@ impl App {
 }
 
 impl Assistant {
-    /// Cuántas conversaciones hay en una carpeta.
     fn count_in(dir: &std::path::Path) -> usize {
         std::fs::read_dir(dir).map_or(0, |rd| rd.filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "jsonl")).count())
     }

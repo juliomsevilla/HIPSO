@@ -17,7 +17,6 @@ use std::path::{Path, PathBuf};
 use crate::las::{Point, Reader};
 use crate::{Error, Result, check_cancel};
 
-/// Un nodo del octree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Node {
     pub level: i32,
@@ -77,7 +76,6 @@ impl Copc {
         let header_size = u64::from(u16_at(&head, 94).unwrap_or(0));
         let n_vlrs = u32_at(&head, 100).unwrap_or(0);
         let end = u64::from(u32_at(&head, 96).unwrap_or(0));
-        // los registros entre las cabeceras
         let (mut info, mut laszip) = (None, None);
         let mut pos = header_size;
         for _ in 0..n_vlrs.min(1000) {
@@ -457,7 +455,6 @@ pub(crate) mod tests {
         block[..8].copy_from_slice(&(relative + point_start as i64).to_le_bytes());
         let mut vlr_bytes = Vec::new();
         vlr.write_to(&mut vlr_bytes)?;
-        // las cabeceras
         let mut info = vec![0u8; 160];
         let hier_len = (chunks.len() * 32) as u64;
         let vlr_total = 54 + 160 + 54 + vlr_bytes.len();
@@ -506,7 +503,6 @@ pub(crate) mod tests {
         file.extend(vlr_header("laszip encoded", 22204, vlr_bytes.len()));
         file.extend(&vlr_bytes);
         file.extend(&block);
-        // el registro extendido con la jerarquía
         let mut evlr = vec![0u8; 60];
         evlr[2..6].copy_from_slice(b"copc");
         evlr[18..20].copy_from_slice(&1000u16.to_le_bytes());
@@ -535,12 +531,9 @@ pub(crate) mod tests {
         let copc = Copc::open(&path)?.ok_or_else(|| bad("el archivo de prueba no se reconoce"))?;
         assert_eq!(copc.nodes(None, None)?.len(), 9);
         assert_eq!(copc.nodes(None, Some(0))?.len(), 1);
-        // everything
         let mut all = 0;
         let n = copc.scan_in([-1.0, -1.0, 101.0, 101.0], None, |_| all += 1)?;
         assert_eq!((n, all), (400, 400));
-        // una ventana en la esquina inferior izquierda toca la raíz y un octante de cada z
-        // solamente
         let bbox = [10.0, 10.0, 30.0, 30.0];
         let expected = pts
             .iter()

@@ -12,7 +12,6 @@ pub mod spain;
 
 pub use crs::*;
 
-/// Errores de este crate.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]

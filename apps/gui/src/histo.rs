@@ -260,7 +260,6 @@ impl App {
                 color,
             );
         }
-        // dónde cortaría el estadístico elegido
         let span = h.width * nb as f64;
         let x_of =
             |v: f64| rect.left() + (((v - h.lo) / span) as f32).clamp(0.0, 1.0) * rect.width();

@@ -29,7 +29,6 @@ pub struct State {
     pub tls_stems: bool,
     pub dup: DupFields,
     pub dup_all: bool,
-    /// Nubes cargadas que el usuario excluye de la unión.
     pub merge_skip: std::collections::HashSet<PathBuf>,
     /// Qué hacer con los duplicados al unir: 0 mantener, 1 marcar, 2 eliminar.
     pub merge_dups: usize,

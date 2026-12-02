@@ -203,7 +203,6 @@ pub(crate) fn accumulate(g: &Grid, dir: &[u8]) -> (Vec<u32>, Vec<u32>) {
     (acc, order)
 }
 
-/// Superficie drenada por cada celda, m².
 pub fn flow_accumulation(g: &Grid, z: f64) -> Result<Grid> {
     let mut out = g.like();
     let d = drainage(g, z)?;
@@ -325,8 +324,6 @@ pub fn subbasins(g: &Grid, z: f64, area: f64) -> Result<Grid> {
     Ok(out)
 }
 
-// ----------------------------------------------------------------------------------- opciones
-
 /// Cómo se reparte el agua de una celda entre sus vecinas.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Flow {
@@ -378,8 +375,6 @@ impl Opts {
         })
     }
 }
-
-// ----------------------------------------------------------------------------------- desbaste
 
 /// Si `i` es una depresión de una sola celda: está rodeada de ocho celdas con valor, todas más
 /// altas. Una celda junto a un hueco de datos o al borde ya es una salida.
@@ -525,8 +520,6 @@ pub fn breached_filled(g: &Grid, z: f64, o: &Breach) -> Result<Grid> {
     Ok(out)
 }
 
-// -------------------------------------------------------------------------- flujo multidireccional
-
 /// Las vecinas más bajas de la celda `i` en la superficie rellena, con su peso `pendiente^p`
 /// normalizado a suma 1 (`weights[k]`, 0 donde no baja); devuelve también la pendiente efectiva
 /// (media de las pendientes ponderada por esos pesos), o `None` si ninguna vecina es más baja.
@@ -670,8 +663,6 @@ pub fn wetness_with(g: &Grid, z: f64, o: &Opts) -> Result<Grid> {
     });
     Ok(out)
 }
-
-// ------------------------------------------------------------------------------------------ HAND
 
 /// Altura de cada celda sobre el cauce al que drena (HAND, Nobre et al., 2011): se sigue el agua
 /// (direcciones D8, con las depresiones tratadas según `o`) hasta la primera celda de la red de

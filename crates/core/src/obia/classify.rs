@@ -126,7 +126,6 @@ impl Cond {
 /// Una regla lista para ejecutar: su código de clase y, por condición, la columna que lee.
 type Compiled<'a> = (u16, Vec<(&'a [f32], &'a Cond)>);
 
-/// Clasifica los objetos por reglas.
 pub fn classify_rules(table: &AttrTable, rules: &[Rule]) -> Result<Classified> {
     let mut names: Vec<String> = Vec::new();
     for r in rules {
@@ -998,7 +997,6 @@ mod tests {
         assert!(a.class[60..90].iter().all(|&c| c == 2));
         assert!(a.class[0..30].iter().all(|&c| c == 3));
         assert_eq!(a.names, vec!["estrato 1", "estrato 2", "estrato 3"]);
-        // same seed, same strata
         assert_eq!(classify_kmeans(&t, 3, &[], 7)?.class, a.class);
         assert!(classify_kmeans(&t, 1, &[], 7).is_err());
         assert!(classify_kmeans(&t, 3, &["nada".into()], 7).is_err());

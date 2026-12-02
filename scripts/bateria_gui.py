@@ -8,7 +8,7 @@ Después ejecuta con `target/release/hipso` las mismas herramientas que lanzan l
 interfaz sobre datos reales y anota si terminan, cuánto tardan y qué dicen.
 
 Uso: python3 scripts/bateria_gui.py [--solo gui|cli] [--filtro texto] [carpeta de datos]
-La carpeta de datos por defecto es /Volumes/Ext1Tb/EasyLiDAR_data. Los resultados van a target/bateria.
+La carpeta de datos por defecto es /Volumes/Lexar/HIPSO_data. Los resultados van a target/bateria.
 Solo usa la biblioteca estándar.
 """
 import glob
@@ -25,27 +25,27 @@ SALIDA = os.path.join(RAIZ, "target/bateria")
 
 
 def datos():
-    return "/Volumes/Ext1Tb/EasyLiDAR_data"
+    return "/Volumes/Lexar/HIPSO_data"
 
 
 def parcela_tls(D):
     """La ruta, sin extensión, de la parcela de escáner terrestre que ya tiene su cubicación."""
-    hechas = sorted(glob.glob(f"{D}/TLS/*_cubicado.shp"))
-    return hechas[0][: -len("_cubicado.shp")] if hechas else f"{D}/TLS/parcela_tls"
+    hechas = sorted(glob.glob(f"{D}/LiDAR/TLS/TLS_troncos/*_cubicado.shp"))
+    return hechas[0][: -len("_cubicado.shp")] if hechas else f"{D}/LiDAR/TLS/TLS_troncos/parcela_tls"
 
 
 def escenarios(D):
-    pnoa = f"{D}/PNOA/LiDAR/PNOA_2023_EXT_655-4371_H29_NPC02.laz"
-    pnoa4 = [f"{D}/PNOA/LiDAR/PNOA_2023_EXT_{a}_H29_NPC02.laz" for a in ("655-4371", "655-4372", "656-4371", "656-4372")]
-    aba = f"{D}/ABA/LiDAR/PNOA_2010_Lote7_CYL-MAD_434-4540_ORT-CLA-COL.LAZ"
+    pnoa = f"{D}/LiDAR/hojas_PNOA/Extremadura_2023_NPC02/PNOA_2023_EXT_655-4371_H29_NPC02.laz"
+    pnoa4 = [f"{D}/LiDAR/hojas_PNOA/Extremadura_2023_NPC02/PNOA_2023_EXT_{a}_H29_NPC02.laz" for a in ("655-4371", "655-4372", "656-4371", "656-4372")]
+    aba = f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/LiDAR/PNOA_2010_Lote7_CYL-MAD_434-4540_ORT-CLA-COL.LAZ"
     # el MDT de la nube ABA se calcula si no está ya hecho: no se escribe nada junto a los datos
     aba_mdt = os.path.join(SALIDA, "aba_mdt.tif")
     if not os.path.exists(aba_mdt):
         os.makedirs(SALIDA, exist_ok=True)
         subprocess.run([CLI, "dtm", aba, "-o", aba_mdt], check=False, capture_output=True)
     # macOS deja en discos externos un archivo «._nombre» junto a cada uno: no son datos
-    ortos = sorted(f for f in os.listdir(f"{D}/PNOA/Raster") if f.endswith(".tif") and not f.startswith("."))
-    orto = f"{D}/PNOA/Raster/{ortos[0]}" if ortos else ""
+    ortos = sorted(f for f in os.listdir(f"{D}/Raster/ortofotos_PNOA") if f.endswith(".tif") and not f.startswith("."))
+    orto = f"{D}/Raster/ortofotos_PNOA/{ortos[0]}" if ortos else ""
     s = []
 
     def add(nombre, args, espera=6, limite=240):
@@ -68,50 +68,50 @@ def escenarios(D):
     add("p13_pnoa_edicion", [pnoa, "--side-edit"])
     for k, nombre in ((0, "osm"), (1, "pnoa_orto"), (2, "ign_base"), (3, "sentinel_natural"), (4, "sentinel_infrarrojo")):
         add(f"p14_pnoa_mapa_base_{nombre}", [pnoa, "--basemap", str(k)], 14)
-    add("p15_copc_autzen", [f"{D}/autzen-classified.copc.laz"], 8)
-    add("p16_copc_lion", [f"{D}/lion_takanawa.copc.laz"])
-    add("p17_copc_sofi", [f"{D}/sofi.copc.laz"], 25)
-    add("p18_dron_Z1_65M", sorted(glob.glob(f"{D}/*/Z1_170426.las")), 45, 400)
+    add("p15_copc_autzen", [f"{D}/LiDAR/clasificacion_referencia/autzen-classified.copc.laz"], 8)
+    add("p16_copc_lion", [f"{D}/LiDAR/formatos_COPC/lion_takanawa.copc.laz"])
+    add("p17_copc_sofi", [f"{D}/LiDAR/formatos_COPC/sofi.copc.laz"], 25)
+    add("p18_dron_Z1_65M", sorted(glob.glob(f"{D}/LiDAR/agricola_dron/QULTIVA/Z1_170426.las")), 45, 400)
     add("p19_tls_5G", [f"{parcela_tls(D)}.las"], 100, 600)
-    add("p20_lineas_raildata", [f"{D}/Powerlines/RAILDATA.laz"], 25)
-    add("p21_lineas_editada", [f"{D}/Powerlines/20200207_editada.laz"], 8)
-    add("p22_kladno_6G", [f"{D}/Kladno station pointcloud.las"], 100, 600)
-    dales = sorted(f for f in os.listdir(f"{D}/DALES2") if not f.startswith("."))
+    add("p20_lineas_raildata", [f"{D}/LiDAR/lineas_electricas/Powerlines/RAILDATA.laz"], 25)
+    add("p21_lineas_editada", [f"{D}/LiDAR/lineas_electricas/Powerlines/20200207_editada.laz"], 8)
+    add("p22_kladno_6G", [f"{D}/LiDAR/TLS/Kladno station pointcloud.las"], 100, 600)
+    dales = sorted(f for f in os.listdir(f"{D}/LiDAR/clasificacion_referencia/DALES2") if not f.startswith("."))
     if dales:
-        add("p23_dales", [f"{D}/DALES2/{dales[0]}", "--color", "class"])
-    npc3 = sorted(f for f in os.listdir(f"{D}/NPC03") if not f.startswith("."))
+        add("p23_dales", [f"{D}/LiDAR/clasificacion_referencia/DALES2/{dales[0]}", "--color", "class"])
+    npc3 = sorted(f for f in os.listdir(f"{D}/LiDAR/hojas_PNOA/Cantabria_Navarra_NPC03") if not f.startswith("."))
     if npc3:
-        add("p24_npc03", [f"{D}/NPC03/{npc3[0]}"])
+        add("p24_npc03", [f"{D}/LiDAR/hojas_PNOA/Cantabria_Navarra_NPC03/{npc3[0]}"])
     add("p25_aba_2010", [aba])
     add("p26_aba_2010_mdt", [aba, aba_mdt, "--layout", "3d"])
-    add("p27_muestra_copc_las", [f"{D}/2485_1109.copc-sample.las"], 8)
+    add("p27_muestra_copc_las", [f"{D}/LiDAR/formatos_COPC/2485_1109.copc-sample.las"], 8)
     # capas vectoriales y tablas
-    add("v01_finca", [f"{D}/PNOA/FINCA.geojson"])
-    add("v02_galicia2_shp_136M", [f"{D}/galicia2.shp"], 40, 400)
-    add("v03_extremadura_gpkg", [f"{D}/extremadura.gpkg"], 25, 400)
-    add("v04_galicia_gpkg_431M", [f"{D}/galicia.gpkg"], 60, 600)
-    add("v05_aba_parcelas_rodales", [f"{D}/ABA/Campo/Parcelas.shp", f"{D}/ABA/Vectorial/rodales.shp", f"{D}/ABA/Campo/parcelas_metricas.shp", "--table"])
-    add("v06_aba_metricas_eda", [f"{D}/ABA/Campo/parcelas_metricas.shp", "--charts", "--table"], 8)
-    add("v07_inventario_xlsx_eda", [f"{D}/ABA/Campo/Datos_Inventario.xlsx", "--charts"], 8)
+    add("v01_finca", [f"{D}/Vectorial/FINCA.geojson"])
+    add("v02_galicia2_shp_136M", [f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp"], 40, 400)
+    add("v03_extremadura_gpkg", [f"{D}/Vectorial/GIS_Galicia_Extremadura/extremadura.gpkg"], 25, 400)
+    add("v04_galicia_gpkg_431M", [f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia.gpkg"], 60, 600)
+    add("v05_aba_parcelas_rodales", [f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/Parcelas.shp", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/parcelas_metricas.shp", "--table"])
+    add("v06_aba_metricas_eda", [f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/parcelas_metricas.shp", "--charts", "--table"], 8)
+    add("v07_inventario_xlsx_eda", [f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/Datos_Inventario.xlsx", "--charts"], 8)
     add("v08_tls_cubicado", [f"{parcela_tls(D)}_cubicado.shp", "--charts", "--table"], 8)
     add("v09_tls_trozas_csv", [f"{parcela_tls(D)}_cubicado_trozas.csv", "--charts"], 8)
-    add("v10_galicia2_eda", [f"{D}/galicia2.shp", "--charts"], 45, 400)
-    add("v11_vsel_all", [f"{D}/ABA/Campo/parcelas_metricas.shp", "--charts", "--vsel-all"], 8)
+    add("v10_galicia2_eda", [f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp", "--charts"], 45, 400)
+    add("v11_vsel_all", [f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/parcelas_metricas.shp", "--charts", "--vsel-all"], 8)
     # rásteres
     if orto:
         add("r01_ortofoto", [orto], 40, 300)
     if len(ortos) > 1:
-        add("r02_dos_ortofotos", [f"{D}/PNOA/Raster/{ortos[0]}", f"{D}/PNOA/Raster/{ortos[1]}"], 70, 400)
+        add("r02_dos_ortofotos", [f"{D}/Raster/ortofotos_PNOA/{ortos[0]}", f"{D}/Raster/ortofotos_PNOA/{ortos[1]}"], 70, 400)
     add("r05_ortofoto_abriendo", [orto, "--basemap", "0"], 3)
     add("r03_mdt_aba", [aba_mdt])
     add("r04_mdt_aba_3d", [aba_mdt, "--layout", "3d", "--exag", "2"])
     # pestañas de la cinta con datos delante
     for t, nombre in enumerate(("archivo", "vista", "lidar", "vectorial", "raster", "flujos")):
-        add(f"c0{t}_cinta_{nombre}", [pnoa, f"{D}/PNOA/FINCA.geojson", "--tab", str(t)], 6)
+        add(f"c0{t}_cinta_{nombre}", [pnoa, f"{D}/Vectorial/FINCA.geojson", "--tab", str(t)], 6)
     # ventanas de herramientas
     for a in ("terrain", "obia", "align", "reproject", "rasterops", "vector", "change", "model", "corridor",
               "clitool", "clitool-near", "clitool-fields", "clitool-topology"):
-        add(f"w_accion_{a}", [pnoa, f"{D}/PNOA/FINCA.geojson", "--action", a], 5)
+        add(f"w_accion_{a}", [pnoa, f"{D}/Vectorial/FINCA.geojson", "--action", a], 5)
     for t in ("classify", "dtm", "chm", "metrics", "trees", "clip", "export", "tls", "vdensity", "intensityimage", "flightlines", "swath"):
         add(f"w_herramienta_{t}", [pnoa, "--tool", t], 5)
     return s
@@ -166,8 +166,8 @@ def lanza(esc):
 
 
 def comandos(D):
-    pnoa = f"{D}/PNOA/LiDAR/PNOA_2023_EXT_655-4371_H29_NPC02.laz"
-    aba = f"{D}/ABA/LiDAR/PNOA_2010_Lote7_CYL-MAD_434-4540_ORT-CLA-COL.LAZ"
+    pnoa = f"{D}/LiDAR/hojas_PNOA/Extremadura_2023_NPC02/PNOA_2023_EXT_655-4371_H29_NPC02.laz"
+    aba = f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/LiDAR/PNOA_2010_Lote7_CYL-MAD_434-4540_ORT-CLA-COL.LAZ"
     o = os.path.join(SALIDA, "salidas")
     c = []
 
@@ -183,20 +183,20 @@ def comandos(D):
     add("info_aba", ["info", aba])
     add("mdt_aba", ["dtm", aba, "--results-dir", o])
     add("chm_aba", ["chm", aba, "--results-dir", o])
-    parcelas = f"{D}/ABA/Campo/parcelas_metricas.shp"
+    parcelas = f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/parcelas_metricas.shp"
     add("resumen_parcelas", ["summary", parcelas, "--results-dir", o])
     add("campos_parcelas", ["fields", parcelas, "--rename", "PARCELA=parcela_id", "--results-dir", o])
-    add("simplificar_rodales", ["simplify", f"{D}/ABA/Vectorial/rodales.shp", "--tolerance", "5", "--results-dir", o])
-    add("reparar_rodales", ["fix-topology", f"{D}/ABA/Vectorial/rodales.shp", "--snap", "1", "--max-gap", "100", "--results-dir", o])
-    add("reproyectar_rodales_4326", ["reproject", f"{D}/ABA/Vectorial/rodales.shp", "--force", "--to", "4326", "-o", os.path.join(o, "rodales_4326.shp")])
-    add("reproyectar_finca", ["reproject", f"{D}/PNOA/FINCA.geojson", "--force", "--to", "25829", "-o", os.path.join(o, "finca_25829.geojson")])
-    add("simplificar_galicia", ["simplify", f"{D}/galicia2.shp", "--tolerance", "10", "--results-dir", o], 900)
-    add("reparar_galicia", ["fix-topology", f"{D}/galicia2.shp", "--snap", "0.5", "--results-dir", o], 900)
-    add("validar_galicia", ["is-valid", f"{D}/galicia2.shp"], 600)
-    add("topologia_rodales", ["topology", f"{D}/ABA/Vectorial/rodales.shp", "--results-dir", o])
-    add("catalogo_pnoa", ["catalog", f"{D}/PNOA/LiDAR"], 900)
-    add("copc_autzen_info", ["info", f"{D}/autzen-classified.copc.laz"])
-    add("lineas_info", ["info", f"{D}/Powerlines/20200207_editada.laz"])
+    add("simplificar_rodales", ["simplify", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", "--tolerance", "5", "--results-dir", o])
+    add("reparar_rodales", ["fix-topology", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", "--snap", "1", "--max-gap", "100", "--results-dir", o])
+    add("reproyectar_rodales_4326", ["reproject", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", "--force", "--to", "4326", "-o", os.path.join(o, "rodales_4326.shp")])
+    add("reproyectar_finca", ["reproject", f"{D}/Vectorial/FINCA.geojson", "--force", "--to", "25829", "-o", os.path.join(o, "finca_25829.geojson")])
+    add("simplificar_galicia", ["simplify", f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp", "--tolerance", "10", "--results-dir", o], 900)
+    add("reparar_galicia", ["fix-topology", f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp", "--snap", "0.5", "--results-dir", o], 900)
+    add("validar_galicia", ["is-valid", f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp"], 600)
+    add("topologia_rodales", ["topology", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", "--results-dir", o])
+    add("catalogo_pnoa", ["catalog", f"{D}/LiDAR/hojas_PNOA/Extremadura_2023_NPC02"], 900)
+    add("copc_autzen_info", ["info", f"{D}/LiDAR/clasificacion_referencia/autzen-classified.copc.laz"])
+    add("lineas_info", ["info", f"{D}/LiDAR/lineas_electricas/Powerlines/20200207_editada.laz"])
     add("tls_info", ["info", f"{parcela_tls(D)}.las"], 900)
     add("esquema", ["schema"])
     return c

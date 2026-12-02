@@ -66,7 +66,6 @@ impl App {
                 self.work_crs = Some(code);
                 return Vec::new();
             }
-            // una capa con sistema que cae sobre una nube sin él dice en cuál está la nube
             if let (Some(c), Some(e)) = (cloud, extent)
                 && overlaps(c, *e)
             {
@@ -221,7 +220,6 @@ impl App {
             Some(code) => {
                 self.accept_crs(&ask.paths, code);
                 if ask.view {
-                    // la vista toma el sistema; las nubes que no declaran ninguno, también
                     self.work_crs = Some(code);
                     self.give_clouds_crs(code);
                 }

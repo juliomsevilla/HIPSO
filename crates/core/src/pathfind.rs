@@ -79,7 +79,6 @@ impl PathJob {
     }
 }
 
-/// Una ruta y a cuánto asciende.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Route {
     pub pts: Vec<[f64; 3]>,

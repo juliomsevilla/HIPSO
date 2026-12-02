@@ -49,7 +49,6 @@ impl Default for FloodTool {
     }
 }
 
-/// Los puntos `x,y` de un texto, uno por línea.
 fn points(text: &str) -> Option<Vec<[f64; 2]>> {
     let v: Option<Vec<[f64; 2]>> = text
         .lines()

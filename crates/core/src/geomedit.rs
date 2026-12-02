@@ -19,10 +19,6 @@ use crate::topofix::dist;
 use crate::view::{Feature, GeomKind, VectorData};
 use crate::{Error, Result};
 
-// ---------------------------------------------------------------------------------------------
-// simplificar
-
-/// Lo que se hizo al simplificar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SimplifyReport {
     pub before: usize,
@@ -280,10 +276,6 @@ fn simplify_line(
     (out.len() >= 2).then_some(out)
 }
 
-// ---------------------------------------------------------------------------------------------
-// paralela
-
-/// Lo que se hizo al trazar paralelas.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OffsetReport {
     pub parts: usize,

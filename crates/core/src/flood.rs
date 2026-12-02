@@ -25,7 +25,6 @@ use crate::{Error, Result};
 /// Memoria que ocupa una celda al inundar (el modelo, el alcance, la marca de visitada y la cola).
 const BYTES_PER_CELL: f64 = 20.0;
 
-/// De dónde viene el agua.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Seeds {
     /// Puntos del mapa (un río, una brecha, el mar): cada uno debe caer en una celda con valor.
@@ -36,7 +35,6 @@ pub enum Seeds {
     All,
 }
 
-/// Desde qué se miden los niveles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Relative {
     /// El nivel es una elevación.
@@ -164,7 +162,6 @@ pub fn seed_cells(g: &Grid, seeds: &Seeds) -> Result<Vec<usize>> {
     }
 }
 
-/// El agua de un nivel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LevelStats {
     pub level: f64,
