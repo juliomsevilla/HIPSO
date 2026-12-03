@@ -10,7 +10,10 @@ bin="$2"
 ico="$(cd "$1" && pwd)/.icon.iconset"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$ico"
 cp "$bin" "$app/Contents/MacOS/hipso-gui"
-chmod +x "$app/Contents/MacOS/hipso-gui"
+# la interfaz busca la orden junto a su propio ejecutable: sin ella dentro de la app no hay
+# herramientas genéricas, flujos ni lotes
+cp "$(dirname "$bin")/hipso" "$app/Contents/MacOS/hipso"
+chmod +x "$app/Contents/MacOS/hipso-gui" "$app/Contents/MacOS/hipso"
 for s in 16 32 64 128 256 512; do sips -z $s $s assets/icon-512.png --out "$ico/icon_${s}x${s}.png" >/dev/null; done
 iconutil -c icns "$ico" -o "$app/Contents/Resources/HIPSO.icns"
 rm -rf "$ico"
