@@ -291,7 +291,7 @@ impl App {
         if self.sel_layers.len() > 1 {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    egui::RichText::new(format!("{} capas seleccionadas", self.sel_layers.len()))
+                    egui::RichText::new(format!("{} capas", self.sel_layers.len()))
                         .size(11.5)
                         .color(t.weak),
                 );

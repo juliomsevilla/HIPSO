@@ -4343,8 +4343,8 @@ ui.menu_button("⚙", |ui| {
     fn side_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.tokens();
         egui::Panel::left("side")
-            .default_size(350.0)
-            .size_range(300.0..=620.0)
+            .default_size(420.0)
+            .size_range(380.0..=620.0)
             .resizable(true)
             .frame(
                 egui::Frame::new()
