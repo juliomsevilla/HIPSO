@@ -79,6 +79,8 @@ Son el segundo y el tercer icono. Actúan donde se esté trabajando: en el const
 
 Es el cuarto icono de la cabecera (una carpeta). Abre nubes de puntos (LAS y LAZ, también COPC, PLY y E57), escenas de Gaussian Splatting (PLY de 3DGS y `.splat`), rásteres, imágenes y capas vectoriales, y los añade a lo que ya está abierto. También se pueden arrastrar a la ventana, y un proyecto `.hipso` arrastrado se abre como proyecto.
 
+Una nube que no se puede leer (un archivo vacío, cortado en su cabecera o que, pese a su extensión, no es una nube) no se añade a la lista, y el Registro dice cuál ha sido. El motivo es que todas las nubes abiertas se leen juntas, de modo que una sola dañada impediría cargar las que se abrieran después.
+
 #### Guardar vista PNG
 
 El quinto icono (una imagen) guarda en PNG lo que se ve en el área de vistas, con la disposición de ventanas que esté activa.
@@ -107,7 +109,7 @@ La pestaña *Archivo* tiene cinco grupos: *Proyecto*, que guarda y abre el traba
 
 ##### Guardar proyecto
 
-Escribe un archivo `.hipso` con lo que hay abierto. Un proyecto recuerda qué nubes y capas están cargadas, los grupos con su nombre, su orden de dibujo, su visibilidad, su opacidad y su simbología (rampas, bandas, cortes, campos, colores y etiquetas), el encuadre de la planta, la disposición de ventanas y la orientación de la vista 3D, de manera que una sesión se retoma donde se dejó. El archivo contiene rutas, no datos: los archivos se quedan donde están, y si alguno se ha movido, solo ese deja de cargarse y el Registro lo dice. Antes de darlo por perdido se busca un archivo con el mismo nombre junto al propio proyecto, que es lo que ocurre al llevarlo a otro equipo con otra letra de unidad, y el mensaje de estado dice cuántos archivos faltan. De una capa de GeoPackage recuerda también la tabla. Con Ctrl+S, o con el icono de la cabecera, el proyecto ya guardado se reescribe sin preguntar; Ctrl+Mayús+S pide un archivo nuevo.
+Escribe un archivo `.hipso` con lo que hay abierto. Un proyecto recuerda qué nubes y capas están cargadas, los grupos con su nombre, su orden de dibujo, su visibilidad, su opacidad y su simbología (rampas, bandas, cortes, campos, colores y etiquetas), el encuadre de la planta, la disposición de ventanas, la orientación de la vista 3D y el modo de color de las nubes, de manera que una sesión se retoma donde se dejó. El archivo contiene rutas, no datos: los archivos se quedan donde están, y si alguno se ha movido, solo ese deja de cargarse y el Registro lo dice. Antes de darlo por perdido se busca un archivo con el mismo nombre junto al propio proyecto, que es lo que ocurre al llevarlo a otro equipo con otra letra de unidad, y el mensaje de estado dice cuántos archivos faltan. De una capa de GeoPackage recuerda también la tabla. Con Ctrl+S, o con el icono de la cabecera, el proyecto ya guardado se reescribe sin preguntar; Ctrl+Mayús+S pide un archivo nuevo.
 
 ##### Abrir proyecto
 
@@ -205,7 +207,7 @@ Botón grande, a la derecha de *Ventanas*, con un menú que elige el atributo co
 - *ID de fuente* (un color por pasada), *Archivo* (un color por archivo) y *RGB* (el color que trae el punto).
 - *ID de árbol (treeID)*: cada copa de un color a partir del atributo `treeID` que escribe *Segmentar con CHM*. Solo está disponible si la nube lo trae; los puntos sin árbol quedan en gris.
 
-Al cargar una nube con color, el programa la muestra en RGB. Si dos nubes se solapan, prevalece la que está más arriba en la lista de nubes: sus puntos tapan a los de las de abajo donde ella cubre el terreno con una densidad apreciable (se comprueba en celdas de unos pocos metros, no en el rectángulo que la envuelve, y unos puntos sueltos en el borde de un vuelo no tapan nada), en la planta, el perfil y el 3D. Una nube que se abre queda arriba de la lista, y el orden se cambia en *Contenido* arrastrando la nube o con el botón derecho. La leyenda sale en la planta; si solo se ve el 3D, sale en el 3D. Con *Altura sobre el suelo* y *Ángulo de barrido* la leyenda es la rampa con sus valores. El perfil también se colorea por altura: calcula la altura con los puntos de suelo de su propia franja, a toda su densidad.
+Al cargar una nube con color, el programa la muestra en RGB, salvo cuando se abre un proyecto, que recupera el modo de color con el que se guardó. Si dos nubes se solapan, prevalece la que está más arriba en la lista de nubes: sus puntos tapan a los de las de abajo donde ella cubre el terreno con una densidad apreciable (se comprueba en celdas de unos pocos metros, no en el rectángulo que la envuelve, y unos puntos sueltos en el borde de un vuelo no tapan nada), en la planta, el perfil y el 3D. Una nube que se abre queda arriba de la lista, y el orden se cambia en *Contenido* arrastrando la nube o con el botón derecho. La leyenda sale en la planta; si solo se ve el 3D, sale en el 3D. Con *Altura sobre el suelo* y *Ángulo de barrido* la leyenda es la rampa con sus valores. El perfil también se colorea por altura: calcula la altura con los puntos de suelo de su propia franja, a toda su densidad.
 
 ##### Filtros
 
@@ -243,6 +245,8 @@ Atajo Z. La rueda acerca y aleja. Un clic acerca ×2, un clic derecho aleja y ar
 ##### Consultar
 
 Atajo Q. Un clic sobre un punto de la nube da sus atributos (coordenadas, clase, intensidad, retorno, pasada y, cuando la nube los tiene, ángulo de barrido, altura sobre el suelo, árbol y archivo de origen), y sobre una capa vectorial, la fila de su tabla (apartado 5). Funciona en la planta, en el perfil y en la vista 3D; en 3D elige el punto más cercano a la cámara entre los que caen bajo el cursor. El punto queda marcado con un aro en todas las vistas, y la tarjeta con los datos sale en la que se hizo el clic. En la planta, el clic también pregunta a cada capa WMS encendida qué hay en ese punto (petición `GetFeatureInfo` del WMS 1.1.1 y 1.3.0, OGC 06-042): prueba texto plano, JSON, HTML y GML por ese orden y añade a la ficha lo que el servidor contesta, o «sin datos en este punto». Las capas WMTS y de teselas XYZ no tienen esa petición, y un servidor que no la admite no contesta nada útil.
+
+En la planta, la consulta y la medida trabajan con los puntos que se ven en cada momento, es decir, con los de la lectura de más detalle cuando la hay (apartado *Detalle al acercar*), y no solo con la muestra inicial de la nube.
 
 ##### Limpiar marcas
 
@@ -496,6 +500,8 @@ Calcula la altura de cada punto sobre el suelo. Método: apartado 7.1, *Alturas 
 | Clase del suelo | Clase de los puntos que forman el suelo (2). |
 
 Un TIN de los puntos de suelo da el suelo bajo cada punto, de modo que no hace falta un MDT aparte. La orden es `hipso hag`.
+
+El informe dice cuántos puntos se han quedado sin altura por no tener suelo debajo y, si la superficie de suelo no cabía en memoria con la celda pedida, la celda que se ha usado en su lugar.
 
 ##### Propagar clase
 
@@ -764,6 +770,10 @@ La ventana se divide en dos partes, *1 · De dónde salen las unidades de muestr
 | Sistemático (malla regular) | *Separación en X* y *en Y* (m) entre centros. |
 | Limitar a los polígonos de | Las unidades generadas se quedan dentro de estos polígonos (un rodal, por ejemplo). |
 
+Con varias hojas, las unidades generadas solo se colocan donde hay hojas, porque el rectángulo que las envuelve tiene huecos y una unidad caída en ellos saldría sin puntos y sin métricas. Una unidad se admite cuando sus cuatro esquinas caen dentro de alguna hoja.
+
+*Archivo vectorial* admite también una lista de texto (`.csv` o `.txt`) con una unidad por línea, en una de estas formas: `x y`, `x y radio` o `minx miny maxx maxy`, con un nombre delante si se quiere. Los campos se separan con comas, puntos y comas, tabuladores o espacios. Una primera línea sin ningún número se toma como cabecera, y las líneas que empiezan por `#` son comentarios. La coma decimal solo se admite cuando los campos se separan con punto y coma o con tabulador, ya que en los demás casos no se puede saber si la coma es decimal o separa campos. Cualquier línea que no se entienda es un error que dice su número, y lo es precisamente porque saltarla recortaría menos zonas de las pedidas sin que nadie lo viera.
+
 ##### Qué se obtiene
 
 | Control | Qué hace |
@@ -774,6 +784,7 @@ La ventana se divide en dos partes, *1 · De dónde salen las unidades de muestr
 | Filtros y opciones | Sección plegable con *Clases* y *Retornos* (campos de texto), *Z mín* y *Z máx* (rango de cota de los puntos que se usan) y las opciones siguientes. |
 | Alturas sobre el suelo | Cada nube menos su MDT (recomendado). Marcada, las métricas salen con alturas normalizadas y hace falta el MDT de cada nube. |
 | Puntos en el solape de dos unidades | Se cuentan en todas las que los contienen, o se asignan solo a la primera. |
+| Zonas sin puntos | El informe avisa de las unidades en las que no ha caído ningún punto, que por ello no tienen estadísticos, y nombra las diez primeras. |
 | Métricas: todas | Sección plegable. Todas, o las que se marquen en el selector (con buscador, *Marcar las visibles* y *Quitar todas*). La tabla lleva solo las columnas marcadas en el orden en que se marcaron; el nombre, el área y la fecha de captura van siempre. |
 
 La orden es `hipso clip`.
@@ -2035,6 +2046,8 @@ Los botones de la cabecera del panel, junto al buscador. *Abrir* añade archivos
 
 El árbol tiene tres raíces: *Mapa* (su casilla muestra u oculta todo), las capas (vectoriales, rásteres e imágenes) y el grupo *Nubes de puntos*. El grupo de nubes se comporta como un elemento más y se sube o se baja entero por encima o por debajo de las capas, arrastrándolo o con el menú *…* de su fila. Dentro del grupo, cada nube se arrastra a otro puesto: donde dos nubes se solapan se ve la que está más arriba, y los proyectos guardan ese orden. Los rásteres e imágenes nuevos se colocan bajo las nubes, y las capas vectoriales sobre ellas. Las capas de servicios web y, la última, el mapa base, si se ha cargado, van al final del árbol (apartado 4.10). Cada fila tiene su flecha de despliegue (las capas con simbología por valores muestran sus clases debajo), su casilla de visibilidad, su símbolo y su nombre. Una casilla a medias en un grupo indica que solo algunos de sus elementos se ven. Además de los de nubes, hay grupos de capas con nombre propio (apartado *Grupos*), que cuelgan de una fila con su flecha y su casilla. Las casillas de las nubes valen para cualquier número de ellas: cada una se enciende y se apaga por separado hasta la 255, y de la 255 en adelante todas comparten casilla.
 
+En una capa con *Valores únicos*, cada clase de la leyenda desplegada lleva su propia casilla, que la oculta o la muestra en el mapa, y un doble clic sobre ella abre la ventana de categorías (apartado *Categorías*) con esa clase elegida.
+
 ##### Acciones de una fila
 
 Un clic selecciona la fila y un doble clic hace zoom a ella. Con el ratón encima aparecen sus acciones como iconos: en una capa, *Tabla de atributos* (si es vectorial), *Zoom a la capa* y *Quitar la capa*; en una nube, *Zoom a esta tesela* y *Cerrar esta nube*; en el grupo de nubes, *Zoom a todas las nubes* y *Cerrar todas las nubes*. El botón derecho sobre una fila abre su menú, que depende de ella.
@@ -2270,7 +2283,7 @@ La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en 
 | Colores | Rampa | Paleta de los modos graduado y de valores únicos: *Azul–rojo*, *Viridis*, *Rojo–amarillo–verde*, *Amarillo–marrón*, *Blancos–azules*, *Tierra*, *Espectral*, *Grises* y las propias. Con *Valores únicos* se ofrecen además las de colores sueltos, como *Categorías*. |
 | Colores | Paletas… | Abre la ventana *Paletas de color*. |
 | Colores | Invertir | Invierte el sentido de la rampa. |
-| Colores | Lista de valores | Con *Valores únicos*, el color de cada valor, que se cambia uno a uno. |
+| Colores | Editar… | Con *Valores únicos*, abre la ventana de categorías (apartado *Categorías*), donde se dan colores, se agrupan valores y se nombra la leyenda. Junto al botón se dice cuántas categorías hay y en cuántas entradas de la leyenda quedan. |
 | Colores | Radio, de … a … | Con *Tamaño proporcional*, el radio mínimo y el máximo de los puntos, en píxeles. |
 | Aspecto | Opacidad | Transparencia de toda la capa. |
 | Aspecto | Tamaño (puntos) | Diámetro de los puntos en píxeles. |
@@ -2279,6 +2292,32 @@ La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en 
 | Etiquetas | Campo | Campo cuyo valor se escribe sobre cada elemento; *Sin etiquetas* las quita. |
 | Etiquetas | Tamaño, color y Halo | Tamaño del texto, su color y un halo oscuro alrededor que lo hace legible sobre cualquier fondo. Con el tema oscuro el texto es blanco y no lleva halo. |
 | Etiquetas | Reglas | Una expresión que da el texto en lugar del campo; qué hacer cuando dos etiquetas se pisan (*Ocultar las que se pisan*, *Probar otras posiciones* o *Permitir que se pisen*); un campo que da la prioridad (se colocan antes y ganan los de mayor valor); los polígonos más grandes primero; solo si el texto cabe en el polígono; no repetir el mismo texto; y en líneas, seguir el trazo girando el texto. Las etiquetas de todas las capas comparten sitio: una capa no tapa las de otra que se dibujó antes. |
+
+###### Categorías
+
+La ventana *Categorías* se abre con *Editar…* en la simbología de una capa con *Valores únicos*, o con un doble clic sobre una clase de su leyenda en *Contenido*. Tiene una fila por entrada de la leyenda, con su casilla de visibilidad, su muestra de color, el valor del campo, el nombre que sale en la leyenda y el número de elementos. Los valores numéricos se ordenan por su valor (el 2 antes que el 10) y delante del texto, y un clic en la cabecera de una columna ordena por ella.
+
+Las filas se eligen con un clic, con Ctrl (⌘ en macOS) para añadir o quitar y con Mayús para un tramo, y casi todo lo que sigue actúa sobre las elegidas.
+
+| Control | Qué hace |
+|---|---|
+| Buscar… | Deja en la lista las entradas cuyo valor o nombre contienen el texto. Intro las elige todas. |
+| Seleccionar todo | Elige todo lo que muestra la lista (Ctrl+A). |
+| Color | Da un color a todas las categorías elegidas. |
+| Copiar y Pegar | Copian el color de la categoría activa y lo pegan en las elegidas (Ctrl+C y Ctrl+V). Vale igualmente un color copiado fuera del programa en forma hexadecimal. |
+| Agrupar y Separar | *Agrupar* reúne las elegidas en una sola entrada, con un solo color; el grupo se despliega para ver sus valores. *Separar* las saca de su grupo. |
+| Aplicar paleta | Reparte una paleta solo entre las entradas elegidas. |
+| Nombre en la leyenda | Se cambia con un doble clic sobre la fila. Dar a una entrada el nombre de otro grupo la une a él. |
+| Casilla de visibilidad | Oculta o muestra la entrada en el mapa; con varias elegidas, todas a la vez. |
+| Resto | Color y visibilidad de los elementos cuyo valor no está en la lista. |
+
+El botón derecho sobre una fila ofrece las mismas acciones de color, grupo, nombre y visibilidad.
+
+Una categoría oculta no se dibuja, no se consulta, no se selecciona, no se usa para ajustar el dibujo, no se edita y no sirve de polígono de recorte, y lo que estuviera seleccionado de ella deja de estarlo (de otro modo, Supr borraría elementos que no se ven). Es un filtro de la vista, no de los datos: la tabla de atributos, las consultas y el guardado siguen usando todos los elementos. Si un elemento recién dibujado cae en una categoría oculta, el Registro lo avisa.
+
+Los colores, los grupos, los nombres y la visibilidad se conservan al volver a clasificar y al cambiar de rampa, y se guardan en el proyecto. Cambiar de campo o de modo empieza de nuevo. Se listan hasta 10 000 valores distintos, y los que pasen de ese tope se dibujan como resto.
+
+Al editar una capa se dibujan los vértices de los 200 primeros elementos seleccionados, y un rótulo lo dice cuando la selección es mayor.
 
 ##### Simbología de una imagen
 
@@ -2368,7 +2407,7 @@ La ampliación a la selección (*Vista → Navegación*, *Zoom a la selección*)
 
 ##### Detalle al acercar
 
-La vista dibuja una muestra uniforme de la nube, y esa muestra se queda corta cuando la ventana es pequeña. Por ese motivo el programa lee en segundo plano los puntos de la ventana a más detalle y los dibuja mientras cubran la vista, tanto en la planta como en la vista 3D (en 3D, el suelo que abarca la cámara alrededor de su objetivo, con la nube base dibujada fuera de esa zona). Funciona con cualquier LAS/LAZ, no solo con COPC: la primera vez que se abre una nube que ha habido que muestrear, el programa crea en segundo plano una copia COPC en la carpeta de caché del sistema (`~/Library/Caches/HIPSO/copc` en macOS), sin tocar el original; el registro avisa con «Preparando el detalle al acercar» y «Detalle al acercar listo». La copia se reconoce por la ruta, el tamaño y la fecha del original. Se lee de ella el nivel del octree cuyo espaciado es de un punto por píxel, hasta unos 3 millones de puntos, y se vuelve a leer cuando el zoom entra al menos 1,8 veces más. Solo ocurre cuando la ventana ocupa menos de la mitad del área de la nube. La caché guarda hasta 20 GB: pasado ese tope se borran las copias que llevan más tiempo sin usarse, nunca las de las nubes abiertas. La carpeta y el tope se cambian en *Inicio → Ajustes* (véase *Ajustes*, en el capítulo 4).
+La vista dibuja una muestra uniforme de la nube, y esa muestra se queda corta cuando la ventana es pequeña. Por ese motivo el programa lee en segundo plano los puntos de la ventana a más detalle y los dibuja mientras cubran la vista, tanto en la planta como en la vista 3D (en 3D, el suelo que abarca la cámara alrededor de su objetivo, con la nube base dibujada fuera de esa zona). Funciona con cualquier LAS/LAZ, no solo con COPC: la primera vez que se abre una nube que ha habido que muestrear, el programa crea en segundo plano una copia COPC en la carpeta de caché del sistema (`~/Library/Caches/HIPSO/copc` en macOS), sin tocar el original; el registro avisa con «Preparando el detalle al acercar» y «Detalle al acercar listo». La copia se reconoce por la ruta, el tamaño y la fecha del original, y las copias hechas con versiones anteriores del programa se vuelven a crear la primera vez que se abre su nube. Se lee de ella el nivel del octree cuyo espaciado es de un punto por píxel, hasta unos 3 millones de puntos, y se vuelve a leer cuando el zoom entra al menos 1,8 veces más. Solo ocurre cuando la ventana ocupa menos de la mitad del área de la nube. Con un filtro de clase, de retorno o de cota la situación cambia, porque la muestra pierde puntos y los huecos que quedan parecen datos que faltan. En ese caso se lee un nivel más fino, hasta unos 12 millones de puntos y también en las vistas amplias, y el cursor muestra el indicador de espera mientras la lectura no ha llegado. La caché guarda hasta 20 GB: pasado ese tope se borran las copias que llevan más tiempo sin usarse, nunca las de las nubes abiertas. La carpeta y el tope se cambian en *Inicio → Ajustes* (véase *Ajustes*, en el capítulo 4).
 
 ##### Rásteres en 3D
 
@@ -2381,6 +2420,8 @@ Cuando una nube ya tiene su copia COPC, el programa saca la muestra de pantalla 
 ##### Rellenar huecos
 
 Las líneas de vuelo dejan puntos muy juntos a lo largo de la pasada y muy separados entre pasadas, y la imagen se vería a rayas. Por eso el programa da a cada píxel vacío el color del punto más cercano, hasta dos veces el espaciado de los puntos en pantalla (de 2 a 8 píxeles), en la planta y en el 3D. Solo rellena entre puntos que están a la misma profundidad (un hueco entre un tronco y el follaje de detrás se respeta), solo en nubes aéreas (las que traen ángulo de escaneo: en una nube de escáner terrestre, con puntos dispersos en todas direcciones, rellenar solo forma bloques) y solo cuando la vista está quieta, y su coste es lineal en los píxeles (unos milisegundos). No tiene control en la interfaz: actúa siempre. La planta dibuja siempre lo más alto encima.
+
+Hay dos casos en los que el relleno cambia. Muy cerca, cuando la nube está entera en memoria (sin muestrear) y sus puntos quedan separados 2,5 píxeles o más, cada punto se dibuja como tal, con un tamaño mínimo de 3 píxeles y sin rellenar, ya que rellenar a esa escala estira los puntos en barras que no están en el dato. Y con un filtro puesto, si lo que queda a la vista es al menos la mitad de los puntos, el relleno se mantiene para cerrar los huecos que abre el propio filtro; si queda la minoría, los huecos se dejan, porque dicen dónde no hay puntos de ese tipo.
 
 #### Mapa base
 
@@ -2478,6 +2519,8 @@ El acercamiento llega hasta 2 cm del centro de giro, lo suficiente para ver un t
 *Caché*: las copias COPC con el detalle de las nubes grandes (la primera apertura las crea en segundo plano y las siguientes las encuentran) y las teselas descargadas del mapa base. La página muestra la *carpeta de la caché* (que se escribe, se elige con *Elegir carpeta…* o se devuelve a la de siempre con *Por defecto*), el *tamaño máximo de las copias* en gigabytes (20 GB por defecto; al superarlo se borran las copias que más tiempo llevan sin usarse, y las de las nubes abiertas se respetan) y lo que ocupan ahora las copias y las teselas.
 
 *Borrar caché…* abre un aviso que explica lo que implica antes de borrar nada: los archivos originales, los proyectos y los resultados no se tocan, y lo único que cambia es que la copia de una nube grande tarda de nuevo en prepararse la próxima vez que se abra, y que el mapa base vuelve a descargarse. Las copias de las nubes abiertas en ese momento se conservan, y no se puede deshacer. Cambiar de carpeta no mueve las copias que ya existen (se rehacen en la nueva al abrir las nubes), y en una carpeta elegida por el usuario el programa solo borra sus propios archivos (`*.copc.laz` y las copias a medio escribir), nunca otros que haya en ella. Los ajustes se guardan en el archivo de preferencias; la variable `HIPSO_CACHE_DIR` sigue fijando la carpeta por defecto, y lo elegido en la página tiene preferencia sobre ella.
+
+Los ajustes, las paletas y la tabla de clases se guardan al cambiarlos. Si no se pueden escribir (una carpeta sin permiso o un disco lleno), el programa avisa de que se perderán al cerrar.
 
 #### Rejillas de transformación
 
@@ -2585,6 +2628,8 @@ Las herramientas de consulta no modifican la nube, solo la preguntan, y se agrup
 La herramienta funciona también en el perfil y en la vista 3D, con la misma tarjeta y el mismo círculo. En el perfil se elige el punto más cercano al cursor dentro de la imagen del perfil, y en la vista 3D el más cercano a la cámara entre los que quedan a unos 6 píxeles del cursor.
 
 Además, el mismo clic identifica todas las capas visibles en ese lugar y las lista en una segunda tarjeta: de cada ráster, el nombre de la capa y el valor de la celda (tres decimales); de cada imagen, el valor de cada banda; y de cada capa vectorial, el nombre, el número del elemento y los valores de sus campos (hasta catorce, con la indicación «… n campos más» si hay más). Las capas ocultas y las celdas sin dato no aparecen. Ambas tarjetas se cierran con su aspa, y *Limpiar marcas* (*Vista → Navegación*) las quita también.
+
+Como mucho se listan 100 elementos por capa bajo el cursor. Cuando hay más, la tarjeta dice cuántos quedan fuera, y basta con acercar la vista para consultarlos. Las categorías ocultas (apartado *Categorías*) no se consultan.
 
 ### Medir (W)
 
@@ -2770,7 +2815,7 @@ La normalización resulta útil para trabajar con otros programas que esperan al
 
 ##### Exportar a COPC
 
-Elegir el formato COPC en *Exportar puntos* reescribe la nube como COPC (Cloud Optimized Point Cloud), un LAZ 1.4 normal cuyos bloques son los nodos de un octree. Cada nodo guarda un punto por celda de una malla de 128 × 128 × 128 sobre su cubo y pasa el resto a sus ocho hijos, hasta nodos de 100 000 puntos como mucho. Cualquier programa que lea LAZ lo lee entero, y los que conocen COPC (QGIS, visores web, este mismo programa) leen solo la zona y el detalle que necesitan: recortar 4 ha de una hoja de 13 millones de puntos lee menos de un millón.
+Elegir el formato COPC en *Exportar puntos* reescribe la nube como COPC (Cloud Optimized Point Cloud), un LAZ 1.4 normal cuyos bloques son los nodos de un octree. Cada nodo guarda, de cada celda de una malla de 128 × 128 × 128 sobre su cubo, un punto de cada clase presente en ella, y pasa el resto a sus ocho hijos (con un solo punto por celda, al filtrar por clase quedaban huecos en los niveles gruesos, que son los que se ven de lejos), hasta nodos de 100 000 puntos como mucho. Cualquier programa que lea LAZ lo lee entero, y los que conocen COPC (QGIS, visores web, este mismo programa) leen solo la zona y el detalle que necesitan: recortar 4 ha de una hoja de 13 millones de puntos lee menos de un millón.
 
 Se conservan todos los atributos (comprobado punto a punto con lidR). Los formatos 0 a 3 pasan a 6 o 7, que son los que admite COPC, y el sistema de coordenadas se escribe como WKT, que COPC exige (si la nube no lo declara, el informe avisa). La nube se ordena en memoria: hasta 30 millones de puntos se sostiene entera (unos 70 bytes por punto) y, por encima, se lee dos veces, una para las posiciones y otra, por lotes de nodos, para los registros de cada bloque, con lo que la memoria baja a unos 35-50 bytes por punto (el fichero resultante es idéntico). Por encima de 100 millones de puntos se escribe por celdas , sin límite práctico de tamaño. Una hoja PNOA de 13 millones de puntos tarda 1,3 s. Escribe `<nombre>.copc.laz`. En la línea de comandos: `hipso copc nube.laz`.
 

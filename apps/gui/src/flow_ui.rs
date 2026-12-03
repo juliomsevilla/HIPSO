@@ -34,7 +34,7 @@ pub struct Flow {
     pan: Vec2,
     zoom: f32,
     canvas: Rect,
-    selected: BTreeSet<String>,
+    pub(crate) selected: BTreeSet<String>,
     sel_edge: Option<usize>,
     undo: Vec<Model>,
     redo: Vec<Model>,
@@ -54,7 +54,7 @@ pub struct Flow {
     /// Hasta qué nodo fue la última ejecución parcial, para reanudar la misma.
     until: Option<String>,
     saved: Option<(Model, Instant)>,
-    status: String,
+    pub(crate) status: String,
 }
 
 impl Flow {
@@ -105,10 +105,24 @@ impl Flow {
     }
 }
 
+#[cfg(test)]
+impl Flow {
+    pub(crate) fn forget_history(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+        self.last_push = None;
+    }
+}
+
 pub fn hipso_exe() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     let name = if cfg!(windows) { "hipso.exe" } else { "hipso" };
-    let p = me.parent()?.join(name);
+    let mut dir = me.parent()?;
+    // el ejecutable de pruebas está en `deps/`, un nivel por debajo de `hipso`
+    if cfg!(test) && dir.ends_with("deps") {
+        dir = dir.parent()?;
+    }
+    let p = dir.join(name);
     p.is_file().then_some(p)
 }
 
@@ -365,7 +379,8 @@ impl App {
             && self.flow.model.nodes.iter().all(|n| n.x == 0.0 && n.y == 0.0);
         if let (true, Some(Ok(schema))) = (unplaced, self.flow.schema.clone()) {
             self.flow_arrange(&schema);
-            self.flow.undo.clear();
+            // colocar no es un paso que deshacer; lo anterior a cargar el flujo sí
+            self.flow.undo.pop();
         }
     }
 
@@ -491,7 +506,7 @@ impl App {
                         .button("Carpeta de hojas…")
                         .on_hover_text("Todos los archivos de una carpeta, como una entrega de hojas")
                         .clicked()
-                        && let Some(d) = rfd::FileDialog::new().pick_folder()
+                        && let Some(d) = crate::prefs::FileDialog::new().pick_folder()
                     {
                         add = Some(NodeKind::Input { path: d.display().to_string() });
                     }
@@ -1086,7 +1101,7 @@ impl App {
                             *path = f.display().to_string();
                         }
                         if ui.button("Carpeta…").clicked()
-                            && let Some(d) = rfd::FileDialog::new().pick_folder()
+                            && let Some(d) = crate::prefs::FileDialog::new().pick_folder()
                         {
                             *path = d.display().to_string();
                         }
@@ -1245,7 +1260,7 @@ impl App {
                             *path = f.display().to_string();
                         }
                         if ui.button("Carpeta…").clicked()
-                            && let Some(d) = rfd::FileDialog::new().pick_folder()
+                            && let Some(d) = crate::prefs::FileDialog::new().pick_folder()
                         {
                             *path = d.display().to_string();
                         }
@@ -1293,7 +1308,7 @@ impl App {
                 .desired_width(f32::INFINITY),
         );
         if ui.button("Elegir carpeta…").clicked()
-            && let Some(d) = rfd::FileDialog::new().pick_folder()
+            && let Some(d) = crate::prefs::FileDialog::new().pick_folder()
         {
             self.flow.model.results = d.display().to_string();
         }

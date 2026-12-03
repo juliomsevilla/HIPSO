@@ -1166,6 +1166,18 @@ pub fn clip(job: &crate::clip::ClipJob) -> Result<String> {
             )
         })
         .collect();
+    if !r.empty.is_empty() {
+        const NAMED: usize = 10;
+        let mut names = r.empty.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+        if r.empty.len() > NAMED {
+            names.push_str(&format!(" y {} más", r.empty.len() - NAMED));
+        }
+        lines.push(format!(
+            "  aviso: {} de {} zonas sin ningún punto, y por tanto sin estadísticos: {names}",
+            r.empty.len(),
+            job.regions.len()
+        ));
+    }
     if r.no_ground > 0 {
         lines.push(format!(
             "  {} puntos sin MDT debajo, descartados",

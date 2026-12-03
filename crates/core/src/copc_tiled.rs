@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 
-use crate::copc_write::{CopcReport, CubeInfo, GRID, bad, build, copc_format, finish, prepare};
+use crate::copc_write::{CopcReport, CubeInfo, GRID, bad, build, class_bit, copc_format, finish, prepare};
 use crate::las::{self, Reader};
 use crate::{Error, Result};
 
@@ -222,9 +222,10 @@ fn free_bytes(path: &Path) -> Option<u64> {
     Some(kb * 1024)
 }
 
-/// Un nodo grueso: qué celdas de su rejilla ya tienen un punto y adónde van sus puntos.
+/// Un nodo grueso: qué celdas de su rejilla ya tienen un punto de cada clase y adónde van sus
+/// puntos.
 struct Coarse {
-    taken: Vec<u64>,
+    taken: HashMap<u32, Vec<u64>>,
     bucket: usize,
 }
 
@@ -404,11 +405,12 @@ pub fn write(input: &Path, output: &Path, cell_max: usize) -> Result<CopcReport>
             .iter()
             .map(|k| {
                 coarse.remove(k).unwrap_or_else(|| Coarse {
-                    taken: vec![0; bits_len],
+                    taken: HashMap::new(),
                     bucket: spool.add_bucket(),
                 })
             })
             .collect();
+        let classes: Vec<u8> = (0..n).map(|i| recs[i * new_len + 16]).collect();
         let mut remaining: Vec<u32> = Vec::with_capacity(n);
         'points: for (i, p) in pos.iter().enumerate() {
             for (k, anc) in keys.iter().zip(mine.iter_mut()) {
@@ -417,8 +419,12 @@ pub fn write(input: &Path, output: &Path, cell_max: usize) -> Result<CopcReport>
                 let at = |v: f32, o: i32| cell_of(f64::from(v), f64::from(o) * side, cell, grid);
                 let (gx, gy, gz) = (at(p[0], k[1]), at(p[1], k[2]), at(p[2], k[3]));
                 let g = (gz * grid + gy) * grid + gx;
-                if anc.taken[g / 64] & (1 << (g % 64)) == 0 {
-                    anc.taken[g / 64] |= 1 << (g % 64);
+                let bits = anc
+                    .taken
+                    .entry(class_bit(classes[i]))
+                    .or_insert_with(|| vec![0; bits_len]);
+                if bits[g / 64] & (1 << (g % 64)) == 0 {
+                    bits[g / 64] |= 1 << (g % 64);
                     spool.push(anc.bucket, &recs[i * new_len..(i + 1) * new_len])?;
                     continue 'points;
                 }
@@ -432,6 +438,7 @@ pub fn write(input: &Path, output: &Path, cell_max: usize) -> Result<CopcReport>
             [level as i32, cx as i32, cy as i32, cz as i32],
             remaining,
             &pos,
+            &classes,
             size,
         );
         drop(pos);

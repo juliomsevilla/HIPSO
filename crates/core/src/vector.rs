@@ -876,35 +876,44 @@ fn circle(x: f64, y: f64, radius: Option<f64>, path: &Path) -> Result<Shape2> {
 }
 
 /// Una lista de texto, una región por línea: `nombre x y radio`, `x y radio` o `nombre minx miny
-/// maxx maxy`; separados por comas, puntos y comas, tabuladores o espacios; una primera línea que
-/// no es de números es una cabecera.
+/// maxx maxy`; separados por comas, puntos y comas, tabuladores o espacios. La primera línea sin
+/// ningún número es una cabecera y las que empiezan por `#`, comentarios. Cualquier otra que no se
+/// entienda es un error: saltarla recortaría menos zonas de las pedidas sin que nadie lo viera.
 fn read_text_regions(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
     let text = std::fs::read_to_string(path)?;
     let mut out = Vec::new();
-    for line in text.lines() {
-        let tokens: Vec<&str> = line
-            .split([',', ';', '\t', ' '])
-            .filter(|t| !t.is_empty())
-            .collect();
-        let nums: Vec<f64> = tokens.iter().filter_map(|t| t.parse().ok()).collect();
-        if tokens.is_empty() || nums.len() < 2 {
+    let mut first = true;
+    for (number, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let named = tokens.first().is_some_and(|t| t.parse::<f64>().is_err());
-        let name = if named {
-            tokens[0].to_string()
-        } else {
-            format!("{:03}", out.len() + 1)
+        let header = std::mem::take(&mut first)
+            && !line
+                .split([',', ';', '\t', ' '])
+                .any(|t| t.parse::<f64>().is_ok());
+        if header {
+            continue;
+        }
+        let bad = |what: String| {
+            Error::Format(format!("{}: línea {} («{line}»): {what}", path.display(), number + 1))
         };
-        let shape = match nums.len() {
-            2 => plot_at(nums[0], nums[1], opts.radius, opts, &|_| None, path)?,
-            3 => Shape2::Circle {
-                cx: nums[0],
-                cy: nums[1],
-                r: nums[2],
-            },
-            4 => Shape2::Rect([nums[0], nums[1], nums[2], nums[3]]),
-            _ => continue,
+        let (name, nums) = text_region_fields(line).map_err(bad)?;
+        let name = name.unwrap_or_else(|| format!("{:03}", out.len() + 1));
+        let shape = match nums[..] {
+            [x, y] => plot_at(x, y, opts.radius, opts, &|_| None, path)?,
+            [cx, cy, r] if r > 0.0 => Shape2::Circle { cx, cy, r },
+            [_, _, r] => return Err(bad(format!("el radio debe ser positivo, no {r}"))),
+            [x0, y0, x1, y1] if x0 < x1 && y0 < y1 => Shape2::Rect([x0, y0, x1, y1]),
+            [..] if nums.len() == 4 => {
+                return Err(bad("un rectángulo es «minx miny maxx maxy», con cada mínimo menor que su máximo".into()));
+            }
+            _ => {
+                return Err(bad(format!(
+                    "se esperan 2, 3 o 4 números tras el nombre y hay {}",
+                    nums.len()
+                )));
+            }
         };
         out.push(Region {
             name,
@@ -919,6 +928,41 @@ fn read_text_regions(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
         )));
     }
     Ok(out)
+}
+
+/// El nombre (si el primer campo no es un número) y los números de una línea de la lista.
+fn text_region_fields(line: &str) -> std::result::Result<(Option<String>, Vec<f64>), String> {
+    // con `;` o tabulador los campos ya están separados y una coma entre cifras es decimal
+    let decimal_comma = line.contains([';', '\t']);
+    let seps: &[char] = if decimal_comma { &[';', '\t', ' '] } else { &[',', ' '] };
+    // sin ellos, «500080,5 4400080» puede ser un decimal o dos campos: no se adivina
+    let words: Vec<&str> = line.split(' ').filter(|t| !t.is_empty()).collect();
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    let lone_comma = |t: &&str| {
+        t.split_once(',').is_some_and(|(a, b)| {
+            !b.contains(',') && digit(a.chars().last()) && digit(b.chars().next())
+        })
+    };
+    if !decimal_comma && words.len() > 1 && words.iter().any(lone_comma) {
+        return Err("no se sabe si la coma es decimal o separa campos: usa punto decimal o separa los campos con «;»".into());
+    }
+    let mut tokens = line.split(seps).filter(|t| !t.is_empty()).peekable();
+    let number = |t: &str| {
+        let t = if decimal_comma { t.replacen(',', ".", 1) } else { t.to_string() };
+        t.parse::<f64>().ok().filter(|v| v.is_finite())
+    };
+    let name = tokens
+        .peek()
+        .copied()
+        .filter(|t| number(t).is_none())
+        .map(str::to_string);
+    if name.is_some() {
+        tokens.next();
+    }
+    let nums = tokens
+        .map(|t| number(t).ok_or_else(|| format!("«{t}» no es un número")))
+        .collect::<std::result::Result<Vec<f64>, String>>()?;
+    Ok((name, nums))
 }
 
 fn shp_err(e: shapefile::Error) -> Error {
@@ -1795,7 +1839,7 @@ mod tests {
         let path = dir.join("plots.csv");
         std::fs::write(
             &path,
-            "name,x,y,r\nP1,100,200,10\nP2,300,200,12\n400 400 5 5\n",
+            "name,x,y,r\nP1,100,200,10\nP2,300,200,12\n400 400 405 405\n",
         )?;
         let r = read_regions(&path, &ReadOptions::default())?;
         assert_eq!(r.len(), 3);
@@ -2623,14 +2667,14 @@ fn write_shapefile(
         }
     }
     drop(w);
-    write_types_sidecar(path, d, &types);
+    write_types_sidecar(path, d, &types)?;
     write_prj(path, prj)
 }
 
 /// El shapefile no distingue un hipervínculo de un texto: los campos que son enlaces van en
 /// `<nombre>_tipos.txt` (un nombre por línea, como están en la tabla), que se borra cuando no hay
 /// ninguno.
-fn write_types_sidecar(path: &Path, d: &crate::view::VectorData, types: &[crate::fieldtype::FieldType]) {
+fn write_types_sidecar(path: &Path, d: &crate::view::VectorData, types: &[crate::fieldtype::FieldType]) -> Result<()> {
     let side = crate::view::types_sidecar(path);
     let links: Vec<&str> = d
         .fields
@@ -2639,10 +2683,46 @@ fn write_types_sidecar(path: &Path, d: &crate::view::VectorData, types: &[crate:
         .filter(|(_, t)| **t == crate::fieldtype::FieldType::Link)
         .map(|(n, _)| n.as_str())
         .collect();
-    if links.is_empty() {
-        let _ = std::fs::remove_file(&side);
+    let done = if links.is_empty() {
+        std::fs::remove_file(&side).or_else(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }
+        })
     } else {
-        let _ = std::fs::write(&side, format!("hipervinculo\n{}\n", links.join("\n")));
+        std::fs::write(&side, format!("hipervinculo\n{}\n", links.join("\n")))
+    };
+    done.map_err(|e| Error::Format(format!("{}: no se han podido guardar los tipos de campo: {e}", side.display())))
+}
+
+#[cfg(test)]
+mod region_list_tests {
+    use super::*;
+
+    fn read(name: &str, text: &str) -> Result<Vec<Region>> {
+        let p = std::env::temp_dir().join(format!("hipso_zonas_{name}_{}.txt", std::process::id()));
+        std::fs::write(&p, text)?;
+        let r = read_text_regions(&p, &ReadOptions { radius: Some(5.0), ..Default::default() });
+        let _ = std::fs::remove_file(&p);
+        r
+    }
+
+    #[test]
+    fn good_lines_are_read_and_a_decimal_comma_only_with_clear_separators() -> Result<()> {
+        let r = read("bien", "nombre x y radio\n# nota\nA 10 20 5\nB,10,20\nC;10,5;20;5\n0 0 10 10\n")?;
+        assert_eq!(r.len(), 4);
+        assert!(matches!(r[2].shape, Shape2::Circle { cx, cy, r } if cx == 10.5 && cy == 20.0 && r == 5.0));
+        assert!(matches!(r[3].shape, Shape2::Rect(b) if b == [0.0, 0.0, 10.0, 10.0]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_line_that_is_not_understood_is_an_error_with_its_number() {
+        for (k, line) in ["P 500060 44OOO60", "P 500080,5 4400080", "P 1 2 3 4 5", "P 1 2 -3", "P 10 10 0 0", "P 1"]
+            .iter()
+            .enumerate()
+        {
+            let e = read(&format!("mal{k}"), &format!("A 10 20 5\n{line}\n")).map(|r| r.len());
+            assert!(e.as_ref().is_err_and(|e| e.to_string().contains("línea 2")), "{line}: {e:?}");
+        }
     }
 }
 

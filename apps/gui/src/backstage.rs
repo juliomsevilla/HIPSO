@@ -304,7 +304,7 @@ impl App {
         );
         ui.horizontal(|ui| {
             if ui.button("Añadir carpeta…").clicked()
-                && let Some(d) = rfd::FileDialog::new().pick_folder()
+                && let Some(d) = crate::prefs::FileDialog::new().pick_folder()
             {
                 if !self.settings.grid_dirs_text.trim().is_empty() {
                     self.settings.grid_dirs_text.push('\n');
@@ -350,7 +350,7 @@ impl App {
                 apply = true;
             }
             if ui.button("Elegir carpeta…").clicked()
-                && let Some(d) = rfd::FileDialog::new().pick_folder()
+                && let Some(d) = crate::prefs::FileDialog::new().pick_folder()
             {
                 self.settings.grid_cache_text = d.display().to_string();
                 apply = true;
@@ -470,7 +470,7 @@ impl App {
                 apply = true;
             }
             if ui.button("Elegir carpeta…").clicked()
-                && let Some(d) = rfd::FileDialog::new().pick_folder()
+                && let Some(d) = crate::prefs::FileDialog::new().pick_folder()
             {
                 self.settings.dir_text = d.display().to_string();
                 apply = true;

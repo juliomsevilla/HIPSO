@@ -181,7 +181,7 @@ fn vector_json(v: &layers::VecLayer) -> String {
     );
     format!(
         "\"kind\":\"vector\",\"symbol\":{},\"field\":{},\"ramp\":{},\"invert\":{},\"classes\":{},\
-         \"quantile\":{},\"breaks\":{},\"colors\":{},\"categories\":{},\"size\":{},\"range\":{},\
+         \"quantile\":{},\"breaks\":{},\"colors\":{},\"categories\":{},\"labels\":{},\"rest_color\":{},\"hidden\":{},\"rest_hidden\":{},\"size\":{},\"range\":{},\
          \"color\":{},\"fill\":{},\"fill_alpha\":{},\"width\":{},\"point_size\":{},\"labels\":{labels},{}",
         quote(s.kind.name()),
         field(s.field),
@@ -192,6 +192,10 @@ fn vector_json(v: &layers::VecLayer) -> String {
         list(&s.breaks, |v| num(*v)),
         list(&s.colors, rgb),
         list(&s.categories, |c| quote(c)),
+        list(&s.labels, |l| quote(l)),
+        rgb(&s.rest_color),
+        list(&s.hidden, bool::to_string),
+        s.rest_hidden,
         list(&[s.size.0, s.size.1], |v| num(f64::from(*v))),
         list(&[s.range.0, s.range.1], |v| num(*v)),
         rgb(&v.color),
@@ -413,7 +417,10 @@ fn apply_vector(v: &mut layers::VecLayer, j: &Json, values: Values, notes: &mut 
     {
         s.size = (a as f32, b as f32);
     }
+    s.reset_classes();
+    get_colour(j, "rest_color", &mut s.rest_color);
     s.classify(&v.data);
+    get_bool(j, "rest_hidden", &mut s.rest_hidden);
     let colors: Vec<[u8; 3]> = get_array(j, "colors").iter().filter_map(colour).collect();
     match s.kind {
         SymKind::Graduated => {
@@ -427,12 +434,15 @@ fn apply_vector(v: &mut layers::VecLayer, j: &Json, values: Values, notes: &mut 
         }
         // cada categoría conserva el color que tenía en la capa de origen
         SymKind::Unique => {
-            for (name, c) in get_array(j, "categories").iter().zip(colors) {
-                if let Some(k) = name
-                    .as_str()
-                    .and_then(|n| s.categories.binary_search_by(|x| x.as_str().cmp(n)).ok())
-                {
+            let labels = get_array(j, "labels");
+            let hidden = get_array(j, "hidden");
+            for (i, (name, c)) in get_array(j, "categories").iter().zip(colors).enumerate() {
+                if let Some(k) = name.as_str().and_then(|n| s.position(n)) {
                     s.colors[k] = c;
+                    if let Some(l) = labels.get(i).and_then(Json::as_str) {
+                        s.labels[k] = l.to_string();
+                    }
+                    s.hidden[k] = hidden.get(i) == Some(&Json::Bool(true));
                 }
             }
         }
@@ -446,6 +456,7 @@ fn apply_vector(v: &mut layers::VecLayer, j: &Json, values: Values, notes: &mut 
         }
         SymKind::Single => {}
     }
+    v.deselect_hidden();
 }
 
 /// Aplica a una capa vectorial recién abierta la simbología que lleva guardada su archivo.
@@ -572,6 +583,26 @@ mod tests {
         apply_vector(&mut c, &j, Values::Same, &mut notes);
         assert_eq!(c.sym.kind, SymKind::Single);
         assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
+    fn a_style_carries_groups_and_their_names() {
+        let mut a = layer(&["id"], &[&[1.0], &[2.0], &[3.0]]);
+        (a.sym.kind, a.sym.field) = (SymKind::Unique, Some(0));
+        a.reclassify();
+        a.sym.group(&[0, 2]);
+        a.sym.rename(0, "Extremos");
+        a.sym.rest_color = [7, 8, 9];
+        a.sym.set_hidden(&[1], true);
+        a.sym.rest_hidden = true;
+        let text = format!("{{{}}}", vector_json(&a));
+        let mut b = layer(&["id"], &[&[1.0], &[2.0], &[3.0]]);
+        apply_vector(&mut b, &Json::parse(&text).unwrap(), Values::Saved, &mut Vec::new());
+        assert_eq!(b.sym.labels, a.sym.labels);
+        assert_eq!(b.sym.colors, a.sym.colors);
+        assert_eq!(b.sym.rest_color, [7, 8, 9]);
+        assert_eq!(b.sym.hidden, [false, true, false]);
+        assert!(b.sym.rest_hidden);
     }
 
     #[test]

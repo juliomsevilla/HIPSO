@@ -70,7 +70,13 @@ pub(crate) fn copc_format(format: u8) -> Result<u8> {
 
 /// Divide `idx` (puntos dentro del cubo de `key`) en los puntos que guarda el nodo y los nodos de
 /// debajo. Las posiciones son relativas a la esquina del cubo raíz, de lado `size`.
-pub(crate) fn build(key: [i32; 4], idx: Vec<u32>, pos: &[[f32; 3]], size: f64) -> Vec<Node> {
+pub(crate) fn build(
+    key: [i32; 4],
+    idx: Vec<u32>,
+    pos: &[[f32; 3]],
+    classes: &[u8],
+    size: f64,
+) -> Vec<Node> {
     let [level, kx, ky, kz] = key;
     if idx.len() <= LEAF || level >= MAX_LEVEL {
         return vec![Node { key, points: idx }];
@@ -87,15 +93,18 @@ pub(crate) fn build(key: [i32; 4], idx: Vec<u32>, pos: &[[f32; 3]], size: f64) -
             .floor()
             .clamp(0.0, f64::from(GRID - 1)) as u32
     };
-    let mut taken = vec![false; (GRID * GRID * GRID) as usize];
+    // Un representante por clase y no uno por vóxel: los niveles gruesos son lo que el visor tiene
+    // de lejos, y con uno solo, al filtrar por clase quedaban huecos donde hay puntos de sobra
+    let mut taken = vec![0u32; (GRID * GRID * GRID) as usize];
     let mut keep = Vec::new();
     let mut child: [Vec<u32>; 8] = Default::default();
     for i in idx {
         let p = pos[i as usize];
         let (cx, cy, cz) = (at(p[0], lo[0]), at(p[1], lo[1]), at(p[2], lo[2]));
         let c = ((cz * GRID + cy) * GRID + cx) as usize;
-        if !taken[c] {
-            taken[c] = true;
+        let bit = class_bit(classes[i as usize]);
+        if taken[c] & bit == 0 {
+            taken[c] |= bit;
             keep.push(i);
         } else {
             let o = usize::from(cx >= GRID / 2)
@@ -117,11 +126,16 @@ pub(crate) fn build(key: [i32; 4], idx: Vec<u32>, pos: &[[f32; 3]], size: f64) -
                 2 * ky + ((o >> 1) & 1) as i32,
                 2 * kz + ((o >> 2) & 1) as i32,
             ];
-            build(k, v, pos, size)
+            build(k, v, pos, classes, size)
         })
         .collect();
     out.extend(below.into_iter().flatten());
     out
+}
+
+/// El bit de una clase en la máscara de un vóxel; de la 31 en adelante comparten el último.
+pub(crate) fn class_bit(class: u8) -> u32 {
+    1 << class.min(31)
 }
 
 fn vlr_header(user: &str, record: u16, len: usize, description: &str) -> Result<Vec<u8>> {
@@ -166,6 +180,7 @@ pub fn write_with(input: &Path, output: &Path, hold_max: u64) -> Result<CopcRepo
     let mut skipped = false;
     let mut recs: Vec<u8> = Vec::with_capacity(if hold { n * new_len } else { 0 });
     let mut pos: Vec<[f32; 3]> = Vec::with_capacity(n);
+    let mut classes: Vec<u8> = Vec::with_capacity(n);
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     let (mut t0, mut t1) = (f64::INFINITY, f64::NEG_INFINITY);
     let mut returns = [0u64; 15];
@@ -197,6 +212,7 @@ pub fn write_with(input: &Path, output: &Path, hold_max: u64) -> Result<CopcRepo
                 (p.y - origin[1]) as f32,
                 (p.z - origin[2]) as f32,
             ]);
+            classes.push(p.class);
             for (k, v) in [p.x, p.y, p.z].into_iter().enumerate() {
                 lo[k] = lo[k].min(v);
                 hi[k] = hi[k].max(v);
@@ -243,8 +259,9 @@ pub fn write_with(input: &Path, output: &Path, hold_max: u64) -> Result<CopcRepo
     });
     crate::check_cancel()?;
     let all: Vec<u32> = (0..count as u32).collect();
-    let mut nodes = build([0, 0, 0, 0], all, &pos, size);
+    let mut nodes = build([0, 0, 0, 0], all, &pos, &classes, size);
     drop(pos);
+    drop(classes);
     nodes.sort_by_key(|n| n.key);
     let counts: Vec<usize> = nodes.iter().map(|n| n.points.len()).collect();
     // una nube grande guarda, para cada punto, el nodo al que va; las listas de puntos se sueltan
@@ -581,6 +598,24 @@ pub fn describe(r: &CopcReport, input_format: u8, output: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_class_of_a_voxel_has_a_representative_in_the_coarse_node() {
+        // 60 000 vóxeles con dos puntos cada uno, el de solape siempre antes que el de suelo
+        let mut pos = Vec::new();
+        let mut classes = Vec::new();
+        for k in 0..60_000u32 {
+            let at = [(k % 120) as f32 + 0.25, (k / 120 % 120) as f32 + 0.25, (k / 14_400) as f32 + 0.25];
+            for class in [12u8, 2] {
+                pos.push(at);
+                classes.push(class);
+            }
+        }
+        let nodes = build([0, 0, 0, 0], (0..pos.len() as u32).collect(), &pos, &classes, 128.0);
+        let root: Vec<u8> = nodes[0].points.iter().map(|&i| classes[i as usize]).collect();
+        assert_eq!(root.iter().filter(|c| **c == 2).count(), 60_000);
+        assert_eq!(root.iter().filter(|c| **c == 12).count(), 60_000);
+    }
     use crate::las::Writer;
 
     #[test]

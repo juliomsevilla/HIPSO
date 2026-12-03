@@ -24,6 +24,10 @@ fn open_folder(dir: &std::path::Path) {
     } else {
         "xdg-open"
     };
+    // las pruebas pulsan todos los botones y no deben abrir ventanas del sistema
+    if cfg!(test) {
+        return;
+    }
     let _ = std::process::Command::new(program).arg(dir).spawn();
 }
 
@@ -530,7 +534,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.ai.cfg.folder).desired_width(360.0).hint_text("Carpeta"));
                 if ui.button("Elegir…").clicked()
-                    && let Some(d) = rfd::FileDialog::new().pick_folder() {
+                    && let Some(d) = crate::prefs::FileDialog::new().pick_folder() {
                         self.ai.cfg.folder = d.display().to_string();
                         changed = true;
                     }

@@ -25,6 +25,16 @@ fn clipboard_id() -> egui::Id {
     egui::Id::new("colour_clipboard")
 }
 
+/// Deja el color en el portapapeles del sistema y en el de los selectores.
+pub fn copy(ctx: &egui::Context, color: [u8; 3]) {
+    ctx.copy_text(to_hex(color));
+    ctx.data_mut(|d| d.insert_temp(clipboard_id(), color));
+}
+
+pub fn copied(ctx: &egui::Context) -> Option<[u8; 3]> {
+    ctx.data(|d| d.get_temp(clipboard_id()))
+}
+
 /// Una muestra del color que abre el selector. La respuesta queda marcada como cambiada cuando el
 /// color cambia.
 pub fn button(ui: &mut egui::Ui, color: &mut [u8; 3]) -> egui::Response {
@@ -68,8 +78,7 @@ fn picker(ui: &mut egui::Ui, id: egui::Id, color: &mut [u8; 3]) {
         }
         ui.data_mut(|d| d.insert_temp(field, text));
         if ui.button("Copiar").on_hover_text("Copia el color, para pegarlo en otro selector o fuera del programa").clicked() {
-            ui.ctx().copy_text(to_hex(*color));
-            ui.data_mut(|d| d.insert_temp(clipboard_id(), *color));
+            copy(ui.ctx(), *color);
         }
         let copied = ui.data(|d| d.get_temp::<[u8; 3]>(clipboard_id()));
         let paste = ui.add_enabled(copied.is_some(), egui::Button::new("Pegar"));

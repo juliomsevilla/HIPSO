@@ -406,8 +406,9 @@ pub fn run(job: &PondJob) -> Result<String> {
     paths::ensure_parent(&job.output)?;
     let (mut lines, area, volume) = (
         note.into_iter().collect::<Vec<_>>(),
-        ponds.list.iter().map(|p| p.area).sum::<f64>(),
-        ponds.list.iter().map(|p| p.volume).sum::<f64>(),
+        // la suma vacía de Rust es -0.0, que el resumen escribiría con el signo
+        ponds.list.iter().map(|p| p.area).sum::<f64>() + 0.0,
+        ponds.list.iter().map(|p| p.volume).sum::<f64>() + 0.0,
     );
     lines.push(format!(
         "{} charcos: {:.1} m² ({:.3} % del terreno), {:.2} m³ de agua",

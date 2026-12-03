@@ -248,7 +248,6 @@ pub fn inspect(path: &Path) -> Result<FileReport> {
     };
     let mut fl: Vec<(u16, u64)> = lines.into_iter().collect();
     fl.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    fl.truncate(256);
     r.flight_lines = fl;
 
     // Percentiles a partir del histograma, en el medio del intervalo donde caen.

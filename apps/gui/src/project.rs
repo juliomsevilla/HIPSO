@@ -157,7 +157,7 @@ impl App {
         let body = format!(
             "{{\"version\":1,\n\"clouds\":[{}],\n\"layers\":[{}],\n\"layout\":{layout},\n\
              \"plan\":[{:?},{:?},{:?}],\n\"orbit\":[{:?},{:?},{:?}],\n\"point_size\":{},\"dot_scale\":{:?},\n\
-             \"crs\":[{}]{view}{basemap}}}\n",
+             \"color\":\"{:?}\",\"crs\":[{}]{view}{basemap}}}\n",
             clouds.join(","),
             layers.join(",\n"),
             p.cx,
@@ -168,6 +168,7 @@ impl App {
             o.exaggeration,
             self.style.point_size,
             self.style.dot_scale,
+            self.style.color_by,
             given.join(",")
         );
         match hipso_core::paths::write_atomic(&file, body) {
@@ -301,6 +302,15 @@ impl App {
         if let Some(s) = j.get("dot_scale").and_then(Json::as_f64) {
             self.style.dot_scale = (s as f32).clamp(0.2, 8.0);
         }
+        self.project_color = None;
+        let color = j
+            .get("color")
+            .and_then(Json::as_str)
+            .and_then(|t| crate::colormodes::MODES.iter().find(|m| format!("{:?}", m.by) == t))
+            .map(|m| m.by);
+        if let Some(c) = color {
+            self.style.color_by = c;
+        }
         if let [yaw, pitch, exag] = nums("orbit")[..] {
             (self.orbit.yaw, self.orbit.pitch, self.orbit.exaggeration) = (yaw, pitch, exag);
         }
@@ -337,6 +347,7 @@ impl App {
             })
             .collect();
         if !clouds.is_empty() {
+            self.project_color = color;
             self.open_files(ctx, clouds);
         }
         for l in j.get("layers").and_then(Json::as_array).unwrap_or_default() {

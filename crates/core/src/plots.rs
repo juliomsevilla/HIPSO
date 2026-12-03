@@ -71,6 +71,7 @@ impl Rng {
 /// dentro de alguno de `limit` cuando se da, y que caben enteras dentro de `bounds`.
 pub fn generate(
     bounds: [f64; 4],
+    covered: &[[f64; 4]],
     limit: Option<&[Polygon]>,
     shape: PlotShape,
     sampling: Sampling,
@@ -93,7 +94,21 @@ pub fn generate(
             "las muestras son más grandes que la zona".into(),
         ));
     }
-    let inside = |x: f64, y: f64| limit.is_none_or(|l| l.iter().any(|p| p.contains(x, y)));
+    // la caja de varias hojas tiene huecos: una muestra solo vale si sus cuatro esquinas caen en
+    // alguna, o saldría sin puntos ni métricas
+    let on_data = |x: f64, y: f64| {
+        covered.is_empty()
+            || [(-hx, -hy), (-hx, hy), (hx, -hy), (hx, hy)].iter().all(|(dx, dy)| {
+                let (px, py) = (x + dx, y + dy);
+                // las hojas vecinas dejan centímetros entre sus cajas
+                covered.iter().any(|b| {
+                    px >= b[0] - 0.05 && py >= b[1] - 0.05 && px <= b[2] + 0.05 && py <= b[3] + 0.05
+                })
+            })
+    };
+    let inside = |x: f64, y: f64| {
+        on_data(x, y) && limit.is_none_or(|l| l.iter().any(|p| p.contains(x, y)))
+    };
     let mut centres: Vec<[f64; 2]> = Vec::new();
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     match sampling {
@@ -218,6 +233,7 @@ mod tests {
         let b = [0.0, 0.0, 200.0, 100.0];
         let p = generate(
             b,
+            &[],
             None,
             PlotShape::Circle { radius: 10.0 },
             Sampling::Random {
@@ -234,6 +250,7 @@ mod tests {
         );
         let again = generate(
             b,
+            &[],
             None,
             PlotShape::Circle { radius: 10.0 },
             Sampling::Random {
@@ -247,9 +264,30 @@ mod tests {
     }
 
     #[test]
+    fn plots_are_only_placed_where_there_are_sheets() -> Result<()> {
+        // dos hojas en diagonal: la mitad de la caja que las rodea no tiene datos
+        let sheets = [[0.0, 0.0, 100.0, 100.0], [100.0, 100.0, 200.0, 200.0]];
+        let p = generate(
+            [0.0, 0.0, 200.0, 200.0],
+            &sheets,
+            None,
+            PlotShape::Circle { radius: 5.0 },
+            Sampling::Random { count: 40, min_dist: 10.0 },
+            3,
+        )?;
+        assert_eq!(p.len(), 40);
+        assert!(p.iter().all(|r| {
+            let b = r.bbox();
+            sheets.iter().any(|s| b[0] >= s[0] - 0.05 && b[1] >= s[1] - 0.05 && b[2] <= s[2] + 0.05 && b[3] <= s[3] + 0.05)
+        }));
+        Ok(())
+    }
+
+    #[test]
     fn systematic_plots_form_a_grid() -> Result<()> {
         let p = generate(
             [0.0, 0.0, 100.0, 100.0],
+            &[],
             None,
             PlotShape::Rect { w: 10.0, h: 10.0 },
             Sampling::Systematic {

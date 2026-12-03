@@ -5685,8 +5685,10 @@ fn run(cmd: Cmd) -> Result<()> {
                     f64::NEG_INFINITY,
                     f64::NEG_INFINITY,
                 ];
+                let mut sheets: Vec<[f64; 4]> = Vec::new();
                 for p in &inputs {
                     let h = hipso_core::las::Reader::open(p)?.header.bounds;
+                    sheets.push([h[0], h[1], h[3], h[4]]);
                     b = [
                         b[0].min(h[0]),
                         b[1].min(h[1]),
@@ -5757,7 +5759,7 @@ fn run(cmd: Cmd) -> Result<()> {
                     ),
                     None => None,
                 };
-                let plots = generate(b, area.as_deref(), shape, sampling, seed)?;
+                let plots = generate(b, &sheets, area.as_deref(), shape, sampling, seed)?;
                 let path = layout
                     .clone()
                     .unwrap_or_else(|| paths::unique(&paths::product(&first, "muestras", hipso_core::paths::vector_ext())));

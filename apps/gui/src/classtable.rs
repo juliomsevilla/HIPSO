@@ -49,10 +49,7 @@ impl ClassTable {
             .iter()
             .map(|(c, (n, k))| format!("{c};{};{};{};{}\n", n.replace(';', ","), k[0], k[1], k[2]))
             .collect();
-        if let Some(d) = f.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = hipso_core::paths::write_atomic(&f, text);
+        crate::prefs::write_or_warn(&f, text, "la tabla de clases");
     }
 
     pub fn name(&self, c: u8) -> String {

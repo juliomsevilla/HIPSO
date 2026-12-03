@@ -2807,3 +2807,166 @@ fn dump_every_process_window() {
     }
     std::fs::write("/private/tmp/claude-501/-Users-julio-HIPSO/68c62e02-df3b-4854-b282-52d1334e410e/scratchpad/ventanas.txt", report).unwrap();
 }
+
+#[test]
+fn the_categories_window_selects_groups_and_pastes_a_colour() {
+    let mut app = editing_app(view::GeomKind::Point, vec![vec![vec![[0.0, 0.0]]]; 3]);
+    if let RefKind::Vector(v) = &mut app.refs[0].kind {
+        v.data.fields = vec!["clase".into()];
+        for (row, name) in v.data.text.iter_mut().zip(["track_a", "road", "track_b"]) {
+            *row = vec![name.into()];
+        }
+        for row in &mut v.data.num {
+            *row = vec![f64::NAN];
+        }
+        v.sym.kind = symbology::SymKind::Unique;
+        v.sym.field = Some(0);
+        v.reclassify();
+    }
+    let ctx = egui::Context::default();
+    let frame = |app: &mut App, mut events: Vec<egui::Event>, modifiers: egui::Modifiers| {
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
+            events,
+            ..egui::RawInput::default()
+        };
+        ctx.run_ui(input, |ui| {
+            let ctx = ui.ctx().clone();
+            app.categories_window(&ctx);
+        })
+        .drop_without_applying_deltas();
+    };
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("open_categories"), (0usize, Some(1usize))));
+    frame(&mut app, Vec::new(), egui::Modifiers::NONE);
+    frame(&mut app, vec![egui::Event::Paste("#010203".into())], egui::Modifiers::NONE);
+    let colours = |app: &App| app.active_vec().map(|v| v.sym.colors.clone()).unwrap_or_default();
+    // al abrirla en una entrada, esa queda elegida: «track_a», la segunda
+    assert_eq!(colours(&app)[1], [1, 2, 3]);
+    assert_ne!(colours(&app)[0], [1, 2, 3]);
+    let all = egui::Event::Key {
+        key: egui::Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    };
+    frame(&mut app, vec![all], egui::Modifiers::COMMAND);
+    frame(&mut app, vec![egui::Event::Paste("#040506".into())], egui::Modifiers::NONE);
+    assert_eq!(colours(&app), [[4, 5, 6]; 3]);
+    app.remove_ref(0);
+    assert!(app.categories.is_none());
+}
+
+#[test]
+fn a_hidden_category_is_not_drawn_picked_or_deleted() {
+    let mut app = editing_app(view::GeomKind::Point, vec![vec![vec![[0.0, 0.0]]], vec![vec![[1.0, 0.0]]]]);
+    let Some(v) = app.active_vec_mut() else { return };
+    v.data.fields = vec!["clase".into()];
+    v.data.text = vec![vec!["a".into()], vec!["b".into()]];
+    v.data.num = vec![vec![f64::NAN]; 2];
+    v.sym.kind = symbology::SymKind::Unique;
+    v.sym.field = Some(0);
+    v.reclassify();
+    v.selected = [0, 1].into();
+    v.sym.set_hidden(&[0], true);
+    v.deselect_hidden();
+    assert_eq!(v.selected, [1].into());
+    assert_eq!(v.in_window([-5.0, -5.0, 5.0, 5.0]), [1]);
+    assert_eq!(v.feature_at(0.0, 0.0, 0.1), None);
+    // borrar lo seleccionado deja lo oculto, y sigue oculto
+    app.delete_selected();
+    let Some(v) = app.active_vec_mut() else { return };
+    assert_eq!(v.data.features.len(), 1);
+    assert!(v.in_window([-5.0, -5.0, 5.0, 5.0]).is_empty());
+    assert!(v.undo());
+    assert_eq!(v.in_window([-5.0, -5.0, 5.0, 5.0]), [1]);
+    // sin el campo no queda nada oculto
+    v.fix_field_refs(Some(0));
+    assert_eq!(v.in_window([-5.0, -5.0, 5.0, 5.0]).len(), 2);
+}
+
+#[test]
+fn the_edit_button_opens_the_window_for_a_layer_that_is_not_the_first() {
+    let mut app = editing_app(view::GeomKind::Point, vec![vec![vec![[0.0, 0.0]]]; 2]);
+    if let Some(v) = app.active_vec_mut() {
+        v.data.fields = vec!["clase".into()];
+        v.data.text = vec![vec!["a".into()], vec!["b".into()]];
+        v.data.num = vec![vec![f64::NAN]; 2];
+        v.sym.kind = symbology::SymKind::Unique;
+        v.sym.field = Some(0);
+        v.reclassify();
+    }
+    app.refs.insert(0, named_layer("otra"));
+    app.sel_layer = Some(1);
+    let ctx = egui::Context::default();
+    let mut time = 0.0;
+    let mut frame = |app: &mut App, events: Vec<egui::Event>| {
+        time += 0.1;
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 800.0))),
+            time: Some(time),
+            events,
+            ..egui::RawInput::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            let ctx = ui.ctx().clone();
+            app.symbology_panel(ui, &ctx);
+            app.categories_window(&ctx);
+        });
+        let texts: Vec<(String, Pos2)> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.pos + t.galley.rect.center().to_vec2())),
+                _ => None,
+            })
+            .collect();
+        out.drop_without_applying_deltas();
+        texts
+    };
+    frame(&mut app, Vec::new());
+    let at = frame(&mut app, Vec::new()).into_iter().find(|x| x.0 == "Editar…").map(|x| x.1);
+    assert!(at.is_some(), "no se ve el botón");
+    let at = at.unwrap_or_default();
+    let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    frame(&mut app, vec![egui::Event::PointerMoved(at)]);
+    frame(&mut app, vec![press(true)]);
+    frame(&mut app, vec![press(false)]);
+    frame(&mut app, Vec::new());
+    // que se dibuje, no solo que el programa la dé por abierta
+    let texts = frame(&mut app, Vec::new());
+    assert!(texts.iter().any(|x| x.0.starts_with("Categorías —")), "{texts:?}");
+}
+
+#[test]
+fn the_cursor_shows_progress_while_the_detail_is_read_and_an_empty_window_is_kept() {
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let window = [0.0, 0.0, 10.0, 10.0];
+    app.detail_job = Some((rx, window, 1.0));
+    let frame = |app: &mut App| {
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx().clone();
+            app.update_detail(&ctx, window, false);
+        });
+        let icon = out.platform_output.cursor_icon;
+        out.drop_without_applying_deltas();
+        icon
+    };
+    assert_eq!(frame(&mut app), egui::CursorIcon::Progress);
+    assert!(tx.send(Ok(Some((hipso_core::view::PointStore::default(), 1.0)))).is_ok());
+    assert_eq!(frame(&mut app), egui::CursorIcon::Default);
+}
+
+#[test]
+fn a_setting_that_cannot_be_written_leaves_a_warning() {
+    let blocker = std::env::temp_dir().join(format!("hipso_noescribe_{}", std::process::id()));
+    assert!(std::fs::write(&blocker, "x").is_ok());
+    // la carpeta que haría falta es un archivo: no se puede crear
+    prefs::write_or_warn(&blocker.join("ajustes.txt"), "a=1".into(), "los ajustes");
+    let warned = prefs::take_unsaved();
+    let _ = std::fs::remove_file(&blocker);
+    assert!(warned.iter().any(|m| m.contains("los ajustes")), "{warned:?}");
+}

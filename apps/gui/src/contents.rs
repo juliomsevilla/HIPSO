@@ -575,6 +575,10 @@ impl App {
                             }
                         }
                         Disp::Layer(k, depth) => {
+                            let hidden_classes = match &self.refs[k].kind {
+                                RefKind::Vector(v) => v.sym.legend_hidden(),
+                                _ => Vec::new(),
+                            };
                             let (name, icon, tint, legend, visible, is_vec) = {
                                 let r = &self.refs[k];
                                 let (icon, tint, legend) = match &r.kind {
@@ -835,6 +839,7 @@ impl App {
                             }
                             if open {
                                 for (n, (text, c)) in legend.iter().take(14).enumerate() {
+                                    let hidden = hidden_classes.get(n).copied();
                                     let r = row(
                                         ui,
                                         &t,
@@ -842,17 +847,26 @@ impl App {
                                         &RowSpec {
                                             depth: depth + 1,
                                             arrow: None,
-                                            check: None,
+                                            check: hidden.map(|h| if h { Check::Off } else { Check::On }),
                                             icon: None,
                                             badge: None,
                                             swatch: Some(color32(*c)),
                                             label: text.clone(),
                                             bold: false,
                                             selected: false,
-                                            dim: !visible,
+                                            dim: !visible || hidden == Some(true),
                                             actions: &[],
                                         },
                                     );
+                                    if r.check
+                                        && let RefKind::Vector(v) = &mut self.refs[k].kind
+                                    {
+                                        v.sym.toggle_legend(n);
+                                        v.deselect_hidden();
+                                    }
+                                    if hidden.is_some() && r.row.as_ref().is_some_and(|r| r.double_clicked()) {
+                                        ui.data_mut(|d| d.insert_temp(egui::Id::new("open_categories"), (k, Some(n))));
+                                    }
                                     bottom = r.row.map_or(bottom, |r| r.rect.bottom());
                                 }
                                 if legend.len() > 14 {

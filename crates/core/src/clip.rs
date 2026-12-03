@@ -103,6 +103,8 @@ pub struct ClipReport {
     pub no_ground: u64,
     /// Pasadas sobre la nube (las regiones se toman en grupos de `max_open`).
     pub passes: usize,
+    /// Zonas en las que no ha caído ningún punto.
+    pub empty: Vec<String>,
 }
 
 /// Una versión del nombre de una región segura como nombre de archivo.
@@ -418,6 +420,10 @@ pub fn run(job: &ClipJob) -> Result<ClipReport> {
                 report.points_read += scanned;
             }
         }
+        if job.mode != ClipMode::Outside {
+            let none = regions.iter().zip(&counts).filter(|(_, n)| **n == 0);
+            report.empty.extend(none.map(|(r, _)| r.name.clone()));
+        }
         match job.mode {
             ClipMode::PerRegion => {
                 for (k, w) in writers.into_iter().enumerate() {
@@ -459,7 +465,7 @@ pub fn run(job: &ClipJob) -> Result<ClipReport> {
         }
     }
     if let Some(m) = &job.metrics {
-        write_metrics(m, job, &sample_rows)?;
+        write_metrics(m, job, &readers, &sample_rows)?;
     }
     Ok(report)
 }
@@ -476,17 +482,13 @@ fn collect(samples: &mut [Sample], k: usize, job: &ClipJob, z: f64, ret: u8, int
     }
 }
 
-fn write_metrics(m: &SampleMetrics, job: &ClipJob, rows: &[(usize, Vec<String>)]) -> Result<()> {
+fn write_metrics(m: &SampleMetrics, job: &ClipJob, readers: &[Reader], rows: &[(usize, Vec<String>)]) -> Result<()> {
     use std::io::Write;
     if let Some(parent) = m.csv.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
     // el día o los días en que se capturaron las nubes, una métrica más de cada región
-    let mut dates: Vec<String> = job
-        .inputs
-        .iter()
-        .filter_map(|p| Reader::open(p).ok().and_then(|r| r.capture_date()))
-        .collect();
+    let mut dates: Vec<String> = readers.iter().filter_map(Reader::capture_date).collect();
     dates.sort();
     dates.dedup();
     let date = if dates.is_empty() {

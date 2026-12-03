@@ -1162,9 +1162,11 @@ impl Tools {
                     f64::NEG_INFINITY,
                     f64::NEG_INFINITY,
                 ];
+                let mut sheets: Vec<[f64; 4]> = Vec::new();
                 for p in inputs {
                     if let Ok(r) = Reader::open(p) {
                         let h = r.header.bounds;
+                        sheets.push([h[0], h[1], h[3], h[4]]);
                         b = [
                             b[0].min(h[0]),
                             b[1].min(h[1]),
@@ -1222,7 +1224,7 @@ impl Tools {
                         }
                     }
                 };
-                match hipso_core::plots::generate(b, limit.as_deref(), shape, sampling, s.seed) {
+                match hipso_core::plots::generate(b, &sheets, limit.as_deref(), shape, sampling, s.seed) {
                     Ok(plots) => {
                         let layout = paths::unique(&paths::product(&first, "muestras", hipso_core::paths::vector_ext()));
                         let prj = Reader::open(&first)

@@ -771,6 +771,8 @@ pub struct Reader {
     /// Lo que dice el archivo de sí mismo, para informes.
     pub meta: Meta,
     _spool: Option<Spool>,
+    /// El menor tiempo GPS, anotado por la primera lectura completa.
+    first_time: std::sync::OnceLock<f64>,
 }
 
 impl Reader {
@@ -824,6 +826,7 @@ impl Reader {
             n_vlrs: kept,
             meta,
             _spool: None,
+            first_time: std::sync::OnceLock::new(),
         })
     }
 
@@ -943,25 +946,18 @@ impl Reader {
         self
     }
 
-    /// El día en que se capturaron los puntos, `AAAA-MM-DD`, a partir del tiempo GPS de los
-    /// primeros puntos (la fecha de creación del archivo cuando no tiene un tiempo GPS utilizable).
-    /// Lee un lote, no el archivo.
+    /// El día en que se capturaron los puntos, `AAAA-MM-DD`, a partir del menor tiempo GPS de
+    /// todos ellos (la fecha de creación del archivo cuando no tiene un tiempo GPS utilizable).
+    /// Lee el archivo entero salvo que este lector ya lo haya recorrido: conviene pedirla después.
     pub fn capture_date(&self) -> Option<String> {
-        let h = &self.header;
         let creation = self.meta.creation;
-        if !matches!(h.format, 1 | 3 | 4 | 5..=10) {
-            return gps_date(f64::NAN, self.meta.global_encoding, creation);
+        let timed = matches!(self.header.format, 1 | 3 | 4 | 5..=10);
+        if timed && self.first_time.get().is_none() {
+            // si la lectura falla no hay tiempo y queda la fecha del archivo
+            let _ = self.scan_raw(|_| Ok(()));
         }
-        let rec_len = usize::from(h.record_len);
-        let mut lo = f64::INFINITY;
-        // la lectura se detiene tras el primer lote: el error centinela termina el recorrido
-        let _ = self.scan_raw(|bytes| {
-            for rec in bytes.chunks_exact(rec_len).take(100_000) {
-                lo = lo.min(self.decode_extra(rec).gps_time);
-            }
-            Err(Error::Param("stop".into()))
-        });
-        gps_date(lo, self.meta.global_encoding, creation)
+        let first = self.first_time.get().copied().unwrap_or(f64::NAN);
+        gps_date(first, self.meta.global_encoding, creation)
     }
 
     pub fn decode(&self, rec: &[u8]) -> Option<Point> {
@@ -1005,6 +1001,7 @@ impl Reader {
             n_vlrs: self.n_vlrs,
             meta: self.meta.clone(),
             _spool: Some(spool),
+            first_time: std::sync::OnceLock::new(),
         })
     }
 
@@ -1071,6 +1068,12 @@ impl Reader {
             ]
         });
         let mut outside = 0u64;
+        let time_at = match h.format {
+            1 | 3 | 4 | 5 => Some(20),
+            6..=10 => Some(22),
+            _ => None,
+        };
+        let mut first = f64::INFINITY;
         while left > 0 {
             crate::check_cancel()?;
             let n = (left.min(batch as u64)) as usize;
@@ -1083,16 +1086,27 @@ impl Reader {
                     bad("el archivo se acaba antes de sus últimos puntos: está incompleto o dañado")
                 })?,
             }
-            if let Some(b) = ibox {
+            // una sola pasada por el lote: la caja y el primer tiempo GPS
+            if ibox.is_some() || time_at.is_some() {
                 for rec in bytes.chunks_exact(rec_len) {
-                    if let (Some(x), Some(y)) = (i32_at(rec, 0), i32_at(rec, 4)) {
+                    if let Some(b) = ibox
+                        && let (Some(x), Some(y)) = (i32_at(rec, 0), i32_at(rec, 4))
+                    {
                         let (x, y) = (f64::from(x), f64::from(y));
                         outside += u64::from(x < b[0] || x > b[2] || y < b[1] || y > b[3]);
+                    }
+                    if let Some(at) = time_at
+                        && let Some(t) = rec.get(at..at + 8).and_then(|b| b.try_into().ok())
+                    {
+                        first = first.min(f64::from_le_bytes(t));
                     }
                 }
             }
             f(bytes)?;
             left -= n as u64;
+        }
+        if time_at.is_some() {
+            let _ = self.first_time.set(first);
         }
         if outside > 0 {
             warn_outside_header(&self.path, outside, h.count);

@@ -65,6 +65,11 @@ pub fn run(input: &Path, output: &Path, p: &HagParams) -> Result<String> {
             p.cell
         }
     };
+    let coarser = if cell > p.cell {
+        format!(", con celda de {cell:.2} en lugar de {} porque la superficie no cabía en memoria", p.cell)
+    } else {
+        String::new()
+    };
     let mut surface = Grid::covering([b[0], b[1], b[3], b[4]], cell)?;
     tin::rasterize(&ground, &mut surface);
     drop(ground);
@@ -84,7 +89,7 @@ pub fn run(input: &Path, output: &Path, p: &HagParams) -> Result<String> {
     };
     let mut w = Writer::create_with(output, &r, &opts)?;
     let h = r.header.clone();
-    let (mut written, mut dropped, mut above) = (0u64, 0u64, 0u64);
+    let (mut written, mut dropped, mut above, mut blank) = (0u64, 0u64, 0u64, 0u64);
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
     crate::progress::begin(h.count);
     r.scan_raw(|bytes| {
@@ -124,6 +129,7 @@ pub fn run(input: &Path, output: &Path, p: &HagParams) -> Result<String> {
             } else {
                 // sin suelo bajo el punto: no es un número, de modo que nada lo confunde con una
                 // altura
+                blank += u64::from(height.is_none());
                 w.write_with_extra(rec, &height.unwrap_or(f32::NAN).to_le_bytes())?;
             }
             written += 1;
@@ -134,11 +140,14 @@ pub fn run(input: &Path, output: &Path, p: &HagParams) -> Result<String> {
     w.finish()?;
     let lost = if dropped > 0 {
         format!(", {dropped} puntos sin suelo debajo descartados")
+    } else if blank > 0 {
+        format!(", {blank} puntos sin suelo debajo quedan sin altura")
     } else {
         String::new()
     };
     Ok(format!(
-        "{written} puntos con su altura sobre el suelo ({} sobre el suelo, de {:.2} a {:.2} m){lost} → {}",
+        "{} puntos con su altura sobre el suelo ({} sobre el suelo, de {:.2} a {:.2} m){lost}{coarser} → {}",
+        written - blank,
         above,
         if lo.is_finite() { lo } else { 0.0 },
         if hi.is_finite() { hi } else { 0.0 },

@@ -285,11 +285,29 @@ impl VecLayer {
         (b, anchor)
     }
 
+    /// Los elementos a la vista en una ventana: sin los de las categorías ocultas, que no se
+    /// dibujan ni se pueden pulsar.
     pub fn in_window(&self, w: [f64; 4]) -> Vec<usize> {
-        self.geom
+        let mut found = self
+            .geom
             .index
             .get_or_init(|| hipso_core::rtree::RTree::new(&self.geom.bbox))
-            .query(w)
+            .query(w);
+        if self.sym.hides() {
+            found.retain(|&i| !self.sym.is_hidden(&self.data, i));
+        }
+        found
+    }
+
+    pub fn shows(&self, i: usize) -> bool {
+        !self.sym.hides() || !self.sym.is_hidden(&self.data, i)
+    }
+
+    /// Al ocultar, lo que deja de verse sale de la selección: Supr no debe borrar lo que no se ve.
+    pub fn deselect_hidden(&mut self) {
+        if self.sym.hides() {
+            self.selected.retain(|&i| !self.sym.is_hidden(&self.data, i));
+        }
     }
 
     /// Los triángulos de relleno del elemento `i`, calculados la primera vez que se piden.
@@ -439,8 +457,7 @@ impl VecLayer {
         shift(&mut self.labels.priority);
         if self.sym.field.is_none() {
             self.sym.breaks.clear();
-            self.sym.colors.clear();
-            self.sym.categories.clear();
+            self.sym.reset_classes();
         }
     }
 
@@ -1627,11 +1644,17 @@ impl App {
                 }
                 RefKind::Vector(v) => {
                     // una capa densa vista desde lejos pondría miles de elementos bajo el cursor
-                    for k in v.features_at(x, y, tol).take(MAX_IDENTIFIED) {
+                    let mut under = v.features_at(x, y, tol);
+                    for k in under.by_ref().take(MAX_IDENTIFIED) {
                         let lines = v.data.text.get(k).map_or_else(Vec::new, |row| {
                             v.data.fields.iter().zip(row).map(|(name, val)| format!("{name} = {val}")).collect()
                         });
                         out.push(Found { title: format!("{} · elemento {}", r.name, k + 1), lines });
+                    }
+                    let more = under.count();
+                    if more > 0 {
+                        let note = format!("Hay {more} elementos más bajo el cursor: acerca la vista para consultarlos.");
+                        out.push(Found { title: format!("{} · … y {more} más", r.name), lines: vec![note] });
                     }
                 }
                 // una escena no tiene lugar en el mapa
@@ -1714,7 +1737,7 @@ impl App {
             if v.kind != view::GeomKind::Polygon {
                 continue;
             }
-            for (i, f) in v.data.features.iter().enumerate() {
+            for (i, f) in v.data.features.iter().enumerate().filter(|(i, _)| v.shows(*i)) {
                 if let Some(ring) = f.parts.first() {
                     let mut points = ring.clone();
                     if points.len() > 1 && points.first() == points.last() {
@@ -1784,6 +1807,11 @@ impl App {
         fix(&mut self.sel_layer);
         fix(&mut self.active);
         fix(&mut self.table_layer);
+        if let Some(c) = &mut self.categories
+            && let Some(i) = to_new.get(c.layer)
+        {
+            c.layer = *i;
+        }
         self.sel_layers = self
             .sel_layers
             .iter()
@@ -1810,6 +1838,9 @@ impl App {
             *i += 1;
         }
         self.rs.layer += 1;
+        if let Some(c) = &mut self.categories {
+            c.layer += 1;
+        }
         self.sel_layers = self.sel_layers.iter().map(|i| i + 1).collect();
         0
     }
@@ -1831,6 +1862,13 @@ impl App {
         fix(&mut self.sel_layer);
         fix(&mut self.active);
         fix(&mut self.table_layer);
+        if self.categories.as_ref().is_some_and(|c| c.layer == k) {
+            self.categories = None;
+        } else if let Some(c) = &mut self.categories
+            && c.layer > k
+        {
+            c.layer -= 1;
+        }
         self.sel_layers = self
             .sel_layers
             .iter()

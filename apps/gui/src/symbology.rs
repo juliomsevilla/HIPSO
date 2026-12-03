@@ -3,6 +3,33 @@
 //! proporcionales) y las etiquetas.
 
 use hipso_core::view::VectorData;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+
+/// Tope de categorías: los valores que no caben se dibujan como «resto».
+pub const MAX_CATEGORIES: usize = 10_000;
+
+/// Orden de las categorías: los números por su valor (2 antes que 10) y delante del texto.
+pub fn cmp_values(a: &str, b: &str) -> Ordering {
+    cmp_keyed((sort_key(a), a), (sort_key(b), b))
+}
+
+fn sort_key(s: &str) -> (u8, f64) {
+    // el vacío va delante, como en el orden alfabético
+    match s.parse::<f64>() {
+        Ok(x) => (1, x),
+        Err(_) => (if s.is_empty() { 0 } else { 2 }, 0.0),
+    }
+}
+
+fn cmp_keyed((ka, a): ((u8, f64), &str), (kb, b): ((u8, f64), &str)) -> Ordering {
+    ka.0.cmp(&kb.0).then(ka.1.total_cmp(&kb.1)).then_with(|| a.cmp(b))
+}
+
+/// Una entrada de la leyenda de valores únicos: una categoría o un grupo de ellas.
+pub struct Entry {
+    pub members: Vec<usize>,
+}
 
 /// Rampas de color con nombre de cinco paradas, de bajo a alto.
 pub const RAMPS: [(&str, [[u8; 3]; 5]); 8] = [
@@ -158,6 +185,24 @@ pub struct Symbology {
     pub colors: Vec<[u8; 3]>,
     /// Único: los valores distintos, ordenados.
     pub categories: Vec<String>,
+    /// La clave de orden de cada categoría: calcularla en cada comparación triplicaba lo que
+    /// cuesta dar color a un elemento.
+    keys: Vec<(u8, f64)>,
+    /// Único: el nombre en la leyenda de cada categoría (vacío, su valor). Las que comparten uno
+    /// forman un grupo, con un solo color.
+    pub labels: Vec<String>,
+    /// Único: cuántos elementos tiene cada categoría, y cuántos no están en ninguna.
+    pub counts: Vec<usize>,
+    pub rest: usize,
+    pub rest_color: [u8; 3],
+    /// Único: las categorías que no se dibujan ni se pueden pulsar en el mapa.
+    pub hidden: Vec<bool>,
+    pub rest_hidden: bool,
+    /// Único: valores distintos que pasan del tope.
+    pub omitted: usize,
+    /// El color y el nombre de las categorías que se quedaron sin elementos: deshacer un borrado
+    /// no debe perderlos.
+    forgotten: HashMap<String, ([u8; 3], String, bool)>,
     /// Proporcional: radio en píxeles en el menor y el mayor valor, y esos valores.
     pub size: (f32, f32),
     pub range: (f64, f64),
@@ -175,6 +220,15 @@ impl Default for Symbology {
             breaks: Vec::new(),
             colors: Vec::new(),
             categories: Vec::new(),
+            keys: Vec::new(),
+            labels: Vec::new(),
+            counts: Vec::new(),
+            rest: 0,
+            rest_color: GREY,
+            hidden: Vec::new(),
+            rest_hidden: false,
+            omitted: 0,
+            forgotten: HashMap::new(),
             size: (3.0, 14.0),
             range: (0.0, 1.0),
         }
@@ -215,10 +269,19 @@ impl Symbology {
     }
 
     /// Calcula las clases (límites, categorías y sus colores) a partir de los datos.
+    /// En valores únicos, las categorías que ya había conservan su color y su nombre: para partir
+    /// de cero (otro campo, otro visualizador) hay que llamar antes a [`Self::reset_classes`].
     pub fn classify(&mut self, data: &VectorData) {
+        let mut kept = std::mem::take(&mut self.forgotten);
+        let old = self.categories.drain(..).zip(self.colors.drain(..)).zip(self.labels.drain(..)).zip(self.hidden.drain(..));
+        for (((name, color), label), hidden) in old {
+            kept.insert(name, (color, label, hidden));
+        }
         self.breaks.clear();
         self.colors.clear();
-        self.categories.clear();
+        self.counts.clear();
+        self.rest = 0;
+        self.omitted = 0;
         let Some(c) = self.field else {
             return;
         };
@@ -246,18 +309,35 @@ impl Symbology {
                 self.recolor();
             }
             SymKind::Unique => {
-                let mut cats: Vec<String> = data
-                    .text
+                let distinct: HashSet<&str> = data.text.iter().filter_map(|row| row.get(c)).map(String::as_str).collect();
+                let mut cats: Vec<&str> = distinct.into_iter().collect();
+                cats.sort_by(|a, b| cmp_values(a, b));
+                self.omitted = cats.len().saturating_sub(MAX_CATEGORIES);
+                cats.truncate(MAX_CATEGORIES);
+                self.categories = cats.into_iter().map(str::to_string).collect();
+                self.keys = self.categories.iter().map(|c| sort_key(c)).collect();
+                self.counts = vec![0; self.categories.len()];
+                for row in &data.text {
+                    match row.get(c).and_then(|t| self.position(t)) {
+                        Some(k) => self.counts[k] += 1,
+                        None => self.rest += 1,
+                    }
+                }
+                self.colors = vec![GREY; self.categories.len()];
+                self.labels = self
+                    .categories
                     .iter()
-                    .filter_map(|row| row.get(c))
-                    .cloned()
+                    .map(|n| kept.get(n).map_or(String::new(), |k| k.1.clone()))
                     .collect();
-                cats.sort();
-                cats.dedup();
-                cats.truncate(300);
-                self.colors = vec![GREY; cats.len()];
-                self.categories = cats;
+                self.hidden = self.categories.iter().map(|n| kept.get(n).is_some_and(|k| k.2)).collect();
                 self.recolor();
+                for (name, color) in self.categories.iter().zip(&mut self.colors) {
+                    if let Some(k) = kept.remove(name) {
+                        *color = k.0;
+                    }
+                }
+                self.unify_groups();
+                self.forgotten = kept;
             }
             SymKind::Proportional => {
                 let v = self.values(data);
@@ -271,28 +351,242 @@ impl Symbology {
         }
     }
 
+    pub fn reset_classes(&mut self) {
+        self.categories.clear();
+        self.keys.clear();
+        self.labels.clear();
+        self.colors.clear();
+        self.counts.clear();
+        self.hidden.clear();
+        self.rest_hidden = false;
+        self.forgotten.clear();
+    }
+
     /// Vuelve a dar color a las clases que ya hay, sin recalcular sus límites.
     pub fn recolor(&mut self) {
-        let n = self.colors.len();
-        let palette = crate::palettes::get(self.ramp);
-        let unique = self.kind == SymKind::Unique;
-        if !matches!(self.kind, SymKind::Graduated | SymKind::Unique) {
-            return;
+        match self.kind {
+            SymKind::Unique => {
+                let entries = self.entries();
+                let all: Vec<&Entry> = entries.iter().collect();
+                self.paint(&all, self.ramp);
+            }
+            SymKind::Graduated => {
+                let n = self.colors.len();
+                let palette = crate::palettes::get(self.ramp);
+                for (k, c) in self.colors.iter_mut().enumerate() {
+                    // cada clase toma el centro de su tramo
+                    *c = crate::palettes::interpolate(&palette.colors, (k as f64 + 0.5) / n as f64, self.invert);
+                }
+            }
+            _ => {}
         }
-        for (k, c) in self.colors.iter_mut().enumerate() {
-            *c = if unique && palette.discrete {
+    }
+
+    /// Reparte la paleta `ramp` entre `entries`, un color por entrada.
+    fn paint(&mut self, entries: &[&Entry], ramp: usize) {
+        let n = entries.len();
+        let palette = crate::palettes::get(ramp);
+        for (k, e) in entries.iter().enumerate() {
+            let color = if palette.discrete {
                 let k = if self.invert { n - 1 - k } else { k };
                 palette.colors[k % palette.colors.len()]
             } else {
-                // en valores únicos la última categoría cae en el extremo de la rampa; en las
-                // clases graduadas cada una toma el centro de su tramo
-                let t = if unique {
-                    k as f64 / (n - 1).max(1) as f64
-                } else {
-                    (k as f64 + 0.5) / n as f64
-                };
-                crate::palettes::interpolate(&palette.colors, t, self.invert)
+                // la última entrada cae en el extremo de la rampa
+                crate::palettes::interpolate(&palette.colors, k as f64 / (n - 1).max(1) as f64, self.invert)
             };
+            for &m in &e.members {
+                self.colors[m] = color;
+            }
+        }
+    }
+
+    /// Reparte una paleta solo entre las entradas con alguna de las categorías `chosen`.
+    pub fn paint_chosen(&mut self, chosen: &[usize], ramp: usize) {
+        let entries = self.entries();
+        let chosen: HashSet<usize> = chosen.iter().copied().collect();
+        let which: Vec<&Entry> = entries.iter().filter(|e| e.members.iter().any(|m| chosen.contains(m))).collect();
+        self.paint(&which, ramp);
+    }
+
+    /// Si hay algo que no se dibuja: quien recorre muchos elementos lo pregunta una sola vez.
+    pub fn hides(&self) -> bool {
+        self.kind == SymKind::Unique && self.field.is_some() && (self.rest_hidden || self.hidden.contains(&true))
+    }
+
+    pub fn is_hidden(&self, data: &VectorData, i: usize) -> bool {
+        if self.kind != SymKind::Unique {
+            return false;
+        }
+        let Some(c) = self.field else {
+            return false;
+        };
+        match data.text.get(i).and_then(|r| r.get(c)).and_then(|t| self.position(t)) {
+            Some(k) => self.hidden.get(k).copied().unwrap_or(false),
+            None => self.rest_hidden,
+        }
+    }
+
+    /// Oculta o muestra las categorías `chosen` y las demás de sus grupos.
+    pub fn set_hidden(&mut self, chosen: &[usize], hidden: bool) {
+        let chosen: HashSet<usize> = chosen.iter().copied().collect();
+        for e in self.entries() {
+            if e.members.iter().any(|m| chosen.contains(m)) {
+                for m in e.members {
+                    self.hidden[m] = hidden;
+                }
+            }
+        }
+    }
+
+    /// Qué filas de [`Self::legend`] están ocultas, en su mismo orden.
+    pub fn legend_hidden(&self) -> Vec<bool> {
+        if self.kind != SymKind::Unique {
+            return Vec::new();
+        }
+        let mut out: Vec<bool> = self.entries().iter().map(|e| self.hidden[e.members[0]]).collect();
+        if self.rest > 0 {
+            out.push(self.rest_hidden);
+        }
+        out
+    }
+
+    /// Oculta o muestra la fila `n` de la leyenda.
+    pub fn toggle_legend(&mut self, n: usize) {
+        match self.entries().get(n) {
+            Some(e) => {
+                let hide = !self.hidden[e.members[0]];
+                self.set_hidden(&e.members, hide);
+            }
+            None => self.rest_hidden = !self.rest_hidden,
+        }
+    }
+
+    pub fn position(&self, value: &str) -> Option<usize> {
+        let key = sort_key(value);
+        let (mut lo, mut hi) = (0, self.categories.len().min(self.keys.len()));
+        while lo < hi {
+            let mid = lo.midpoint(hi);
+            match cmp_keyed((self.keys[mid], &self.categories[mid]), (key, value)) {
+                Ordering::Less => lo = mid + 1,
+                Ordering::Greater => hi = mid,
+                Ordering::Equal => return Some(mid),
+            }
+        }
+        None
+    }
+
+    /// Las entradas de la leyenda, en el orden de su primera categoría.
+    pub fn entries(&self) -> Vec<Entry> {
+        let mut out: Vec<Entry> = Vec::new();
+        let mut groups: HashMap<&str, usize> = HashMap::new();
+        for k in 0..self.categories.len() {
+            let label = self.labels.get(k).map_or("", String::as_str);
+            match groups.get(label) {
+                Some(&e) => out[e].members.push(k),
+                None => {
+                    if !label.is_empty() {
+                        groups.insert(label, out.len());
+                    }
+                    out.push(Entry { members: vec![k] });
+                }
+            }
+        }
+        out
+    }
+
+    /// El nombre en la leyenda de la entrada de la categoría `k`.
+    pub fn title(&self, k: usize) -> &str {
+        match (self.labels.get(k), self.categories.get(k)) {
+            (Some(l), _) if !l.is_empty() => l,
+            (_, Some(v)) if !v.is_empty() => v,
+            _ => "(vacío)",
+        }
+    }
+
+    fn unify_groups(&mut self) {
+        for e in self.entries() {
+            let (first, hidden) = (self.colors[e.members[0]], self.hidden[e.members[0]]);
+            for &m in &e.members[1..] {
+                self.colors[m] = first;
+                self.hidden[m] = hidden;
+            }
+        }
+    }
+
+    /// Da color a las categorías `chosen` y a las demás de sus grupos.
+    pub fn set_color(&mut self, chosen: &[usize], color: [u8; 3]) {
+        let names: HashSet<&str> = chosen
+            .iter()
+            .filter_map(|&k| self.labels.get(k))
+            .filter(|l| !l.is_empty())
+            .map(String::as_str)
+            .collect();
+        for (c, l) in self.colors.iter_mut().zip(&self.labels) {
+            if names.contains(l.as_str()) {
+                *c = color;
+            }
+        }
+        for &k in chosen {
+            if let Some(c) = self.colors.get_mut(k) {
+                *c = color;
+            }
+        }
+    }
+
+    /// Reúne las categorías `chosen`, y los grupos a los que pertenezcan, en una entrada. Toma el
+    /// nombre y el color del primer grupo que haya entre ellas o, si no hay, de la primera.
+    pub fn group(&mut self, chosen: &[usize]) -> Option<String> {
+        let chosen: std::collections::BTreeSet<usize> = chosen.iter().copied().filter(|&k| k < self.categories.len()).collect();
+        if chosen.len() < 2 {
+            return None;
+        }
+        let grouped = chosen.iter().copied().find(|&k| !self.labels[k].is_empty());
+        let lead = grouped.unwrap_or(*chosen.first()?);
+        let (color, hidden) = (self.colors[lead], self.hidden[lead]);
+        let name = self.title(lead).to_string();
+        let old: HashSet<String> = chosen.iter().map(|&k| self.labels[k].clone()).filter(|l| !l.is_empty()).collect();
+        for k in 0..self.categories.len() {
+            let l = &self.labels[k];
+            if chosen.contains(&k) || old.contains(l) || *l == name {
+                self.labels[k] = name.clone();
+                self.colors[k] = color;
+                self.hidden[k] = hidden;
+            }
+        }
+        Some(name)
+    }
+
+    /// Saca las categorías `chosen` de sus grupos.
+    pub fn ungroup(&mut self, chosen: &[usize]) {
+        for &k in chosen {
+            if let Some(l) = self.labels.get_mut(k) {
+                l.clear();
+            }
+        }
+    }
+
+    /// Cambia el nombre en la leyenda de la entrada de `k`; con el de otro grupo, se une a él.
+    pub fn rename(&mut self, k: usize, name: &str) {
+        let Some(members) = self.entries().into_iter().find(|e| e.members.contains(&k)).map(|e| e.members) else {
+            return;
+        };
+        let name = name.trim();
+        // el propio valor no es un nombre puesto a mano
+        let name = if members.len() == 1 && name == self.categories[k] { "" } else { name };
+        // un grupo sin nombre dejaría de serlo
+        if name.is_empty() && members.len() > 1 {
+            return;
+        }
+        let joined = (!name.is_empty())
+            .then(|| (0..self.labels.len()).find(|j| self.labels[*j] == name && !members.contains(j)))
+            .flatten()
+            .map(|j| (self.colors[j], self.hidden[j]));
+        for m in members {
+            self.labels[m] = name.to_string();
+            if let Some((c, hidden)) = joined {
+                self.colors[m] = c;
+                self.hidden[m] = hidden;
+            }
         }
     }
 
@@ -320,9 +614,9 @@ impl Symbology {
                 .text
                 .get(i)
                 .and_then(|r| r.get(c))
-                .and_then(|t| self.categories.binary_search(t).ok())
+                .and_then(|t| self.position(t))
                 .and_then(|k| self.colors.get(k).copied())
-                .unwrap_or(GREY),
+                .unwrap_or(self.rest_color),
             _ => base,
         }
     }
@@ -359,21 +653,17 @@ impl Symbology {
                     )
                 })
                 .collect(),
-            SymKind::Unique => self
-                .categories
-                .iter()
-                .zip(&self.colors)
-                .map(|(t, c)| {
-                    (
-                        if t.is_empty() {
-                            "(vacío)".to_string()
-                        } else {
-                            t.clone()
-                        },
-                        *c,
-                    )
-                })
-                .collect(),
+            SymKind::Unique => {
+                let mut out: Vec<(String, [u8; 3])> = self
+                    .entries()
+                    .iter()
+                    .map(|e| (self.title(e.members[0]).to_string(), self.colors[e.members[0]]))
+                    .collect();
+                if self.rest > 0 {
+                    out.push(("(resto)".to_string(), self.rest_color));
+                }
+                out
+            }
             _ => vec![(String::new(), base)],
         }
     }
@@ -501,5 +791,94 @@ mod tests {
         s.classify(&d);
         assert_eq!(s.categories.len(), 5);
         assert_ne!(s.color_of(&d, 0, [0; 3]), s.color_of(&d, 1, [0; 3]));
+    }
+
+    fn texts(values: &[&str]) -> VectorData {
+        VectorData {
+            fields: vec!["v".into()],
+            text: values.iter().map(|v| vec![v.to_string()]).collect(),
+            num: values.iter().map(|_| vec![f64::NAN]).collect(),
+            ..VectorData::default()
+        }
+    }
+
+    fn unique(d: &VectorData) -> Symbology {
+        let mut s = Symbology {
+            kind: SymKind::Unique,
+            field: Some(0),
+            ramp: CATEGORICAL,
+            ..Symbology::default()
+        };
+        s.classify(d);
+        s
+    }
+
+    #[test]
+    fn numbers_sort_by_value_and_are_found() {
+        let s = unique(&texts(&["10", "b", "2", "", "a", "2"]));
+        assert_eq!(s.categories, ["", "2", "10", "a", "b"]);
+        assert_eq!(s.counts, [1, 2, 1, 1, 1]);
+        for (k, name) in s.categories.iter().enumerate() {
+            assert_eq!(s.position(name), Some(k));
+        }
+    }
+
+    #[test]
+    fn manual_colours_and_groups_survive_data_changes() {
+        let full = texts(&["a", "b", "c"]);
+        let mut s = unique(&full);
+        s.set_color(&[0], [1, 2, 3]);
+        assert_eq!(s.group(&[1, 2]).as_deref(), Some("b"));
+        s.set_color(&[2], [4, 5, 6]);
+        assert_eq!(s.colors, [[1, 2, 3], [4, 5, 6], [4, 5, 6]]);
+        // se borran todos los «a» y se deshace
+        s.classify(&texts(&["b", "c", "d"]));
+        s.classify(&full);
+        assert_eq!(s.colors, [[1, 2, 3], [4, 5, 6], [4, 5, 6]]);
+        assert_eq!(s.labels, ["", "b", "b"]);
+        s.reset_classes();
+        s.classify(&full);
+        assert_ne!(s.colors[0], [1, 2, 3]);
+        assert_eq!(s.labels, ["", "", ""]);
+    }
+
+    #[test]
+    fn hidden_categories_follow_their_group_and_survive_data_changes() {
+        let full = texts(&["a", "b", "c"]);
+        let mut s = unique(&full);
+        assert!(!s.hides());
+        s.group(&[0, 2]);
+        s.set_hidden(&[2], true);
+        assert_eq!(s.hidden, [true, false, true]);
+        assert_eq!(s.legend_hidden(), [true, false]);
+        assert!(s.is_hidden(&full, 0) && !s.is_hidden(&full, 1));
+        s.classify(&texts(&["b"]));
+        s.classify(&full);
+        assert_eq!(s.hidden, [true, false, true]);
+        s.toggle_legend(0);
+        assert!(!s.hides());
+        s.toggle_legend(1);
+        // lo que se muestra de otra manera no oculta nada
+        s.kind = SymKind::Single;
+        assert!(!s.hides() && !s.is_hidden(&full, 1));
+    }
+
+    #[test]
+    fn a_group_is_one_legend_entry() {
+        let mut s = unique(&texts(&["a", "b", "c", "d"]));
+        s.group(&[0, 2]);
+        s.rename(0, "Pistas");
+        let names: Vec<String> = s.legend([0; 3]).into_iter().map(|e| e.0).collect();
+        assert_eq!(names, ["Pistas", "b", "d"]);
+        // la paleta reparte un color por entrada
+        s.recolor();
+        assert_eq!(s.colors[0], s.colors[2]);
+        assert_eq!(s.colors[1], PALETTE[1]);
+        // llamar a otra entrada como un grupo la une a él
+        s.rename(3, "Pistas");
+        assert_eq!(s.entries().len(), 2);
+        assert_eq!(s.colors[3], s.colors[0]);
+        s.ungroup(&[0, 2, 3]);
+        assert_eq!(s.entries().len(), 4);
     }
 }

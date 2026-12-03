@@ -7,6 +7,9 @@ use crate::layers::{VecLayer, dist_to_segment};
 use hipso_core::fieldtype::FieldType;
 use std::collections::HashMap;
 
+/// De cuántos elementos seleccionados se dibujan los vértices.
+const SHOWN_VERTICES: usize = 200;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Op {
     Eq,
@@ -458,6 +461,9 @@ impl App {
         let i = v.push_feature(parts);
         v.selected.clear();
         v.selected.insert(i);
+        if !v.shows(i) {
+            self.log("El elemento nuevo cae en una clase oculta: solo se ve mientras siga seleccionado.");
+        }
     }
 
     /// Activa o desactiva una herramienta de edición. Una que cambia la capa la pone en edición;
@@ -600,7 +606,7 @@ impl App {
                 let hits: Vec<usize> = (0..v.geom.bbox.len())
                     .filter(|&i| {
                         let g = &v.geom.bbox[i];
-                        g[2] >= lo[0] && g[0] <= hi[0] && g[3] >= lo[1] && g[1] <= hi[1]
+                        g[2] >= lo[0] && g[0] <= hi[0] && g[3] >= lo[1] && g[1] <= hi[1] && v.shows(i)
                     })
                     .collect();
                 v.selected.extend(hits);
@@ -612,7 +618,7 @@ impl App {
     fn vertex_near(&self, m: (f64, f64), tol: f64) -> Option<Vertex> {
         let v = self.active_vec()?;
         let mut best: Option<(f64, Vertex)> = None;
-        for (i, b) in v.geom.bbox.iter().enumerate() {
+        for (i, b) in v.geom.bbox.iter().enumerate().filter(|(i, _)| v.shows(*i)) {
             if m.0 < b[0] - tol || m.0 > b[2] + tol || m.1 < b[1] - tol || m.1 > b[3] + tol {
                 continue;
             }
@@ -637,7 +643,7 @@ impl App {
             return;
         }
         let mut best: Option<(f64, usize, usize, usize)> = None;
-        for (i, b) in v.geom.bbox.iter().enumerate() {
+        for (i, b) in v.geom.bbox.iter().enumerate().filter(|(i, _)| v.shows(*i)) {
             if m.0 < b[0] - tol || m.0 > b[2] + tol || m.1 < b[1] - tol || m.1 > b[3] + tol {
                 continue;
             }
@@ -937,7 +943,17 @@ impl App {
         if matches!(self.nav, Nav::VecVertex | Nav::VecMove)
             && let Some(v) = self.active_vec()
         {
-            let show: Vec<usize> = v.selected.iter().copied().take(200).collect();
+            let show: Vec<usize> = v.selected.iter().copied().take(SHOWN_VERTICES).collect();
+            if v.selected.len() > SHOWN_VERTICES {
+                let note = format!(
+                    "Vértices dibujados de {SHOWN_VERTICES} de los {} elementos seleccionados",
+                    v.selected.len()
+                );
+                let galley = clip.layout_no_wrap(note, egui::FontId::proportional(13.0), Color32::WHITE);
+                let at = clip.clip_rect().center_top() + Vec2::new(-galley.size().x / 2.0, 8.0);
+                clip.rect_filled(Rect::from_min_size(at - Vec2::new(6.0, 3.0), galley.size() + Vec2::new(12.0, 6.0)), 3.0, Color32::from_black_alpha(190));
+                clip.galley(at, galley, Color32::WHITE);
+            }
             for i in show.into_iter().filter(|i| *i < v.data.features.len()) {
                 for part in &v.data.features[i].parts {
                     for q in part {
@@ -1199,10 +1215,10 @@ impl App {
                         });
                     ui.separator();
                     if crate::ribbon::icon_button(ui, &t, "@selall", "Seleccionar todo").clicked() {
-                        v.selected = (0..v.data.features.len()).collect();
+                        v.selected = (0..v.data.features.len()).filter(|&i| v.shows(i)).collect();
                     }
                     if crate::ribbon::icon_button(ui, &t, "@invert", "Invertir la selección").clicked() {
-                        v.selected = (0..v.data.features.len()).filter(|i| !v.selected.contains(i)).collect();
+                        v.selected = (0..v.data.features.len()).filter(|&i| v.shows(i) && !v.selected.contains(&i)).collect();
                     }
                     if crate::ribbon::icon_button(ui, &t, "@deselect", "Limpiar la selección").clicked() {
                         v.selected.clear();

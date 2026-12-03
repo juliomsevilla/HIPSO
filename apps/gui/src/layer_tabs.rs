@@ -84,6 +84,7 @@ impl App {
                     if v.sym.kind != SymKind::Single && v.fill_alpha < 0.5 {
                         v.fill_alpha = 0.8;
                     }
+                    v.sym.reset_classes();
                     classify = true;
                 }
                 ui.add_enabled_ui(v.sym.kind != SymKind::Single, |ui| {
@@ -106,6 +107,7 @@ impl App {
                                     .selectable_value(&mut v.sym.field, Some(c), &v.data.fields[c])
                                     .changed()
                                 {
+                                    v.sym.reset_classes();
                                     classify = true;
                                 }
                             }
@@ -139,24 +141,29 @@ impl App {
                 let coloured = matches!(v.sym.kind, SymKind::Graduated | SymKind::Unique);
                 ui.add_enabled_ui(coloured, |ui| {
                     ui.horizontal(|ui| {
-                        classify |= ramp_combo(ui, "sym_ramp", &mut v.sym.ramp, 120.0, v.sym.kind == SymKind::Unique);
-                        classify |= ui.checkbox(&mut v.sym.invert, "Invertir").changed();
+                        let mut repaint = ramp_combo(ui, "sym_ramp", &mut v.sym.ramp, 120.0, v.sym.kind == SymKind::Unique);
+                        repaint |= ui.checkbox(&mut v.sym.invert, "Invertir").changed();
+                        // en valores únicos, volver a clasificar conservaría los colores de antes
+                        if repaint && v.sym.kind == SymKind::Unique {
+                            v.sym.recolor();
+                        } else {
+                            classify |= repaint;
+                        }
                     });
                 });
                 if v.sym.kind == SymKind::Unique && !v.sym.categories.is_empty() {
-                    egui::ScrollArea::vertical()
-                        .id_salt("sym_cats")
-                        .max_height(60.0)
-                        .show(ui, |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                for (k, name) in v.sym.categories.iter().enumerate() {
-                                    if let Some(c) = v.sym.colors.get_mut(k) {
-                                        crate::colour::button(ui, c).on_hover_text(name.as_str());
-                                        ui.label(name.as_str());
-                                    }
-                                }
-                            });
+                    ui.horizontal(|ui| {
+                        let n = v.sym.categories.len();
+                        let entries = v.sym.entries().len();
+                        ui.label(if entries == n {
+                            format!("{n} categorías")
+                        } else {
+                            format!("{n} categorías en {entries} entradas")
                         });
+                        if ui.button("Editar…").on_hover_text("Colores, grupos y nombres de la leyenda").clicked() {
+                            ui.data_mut(|d| d.insert_temp(egui::Id::new("open_categories"), (k, None::<usize>)));
+                        }
+                    });
                 }
                 ui.add_enabled_ui(v.sym.kind == SymKind::Proportional, |ui| {
                     ui.horizontal(|ui| {
@@ -402,13 +409,13 @@ impl App {
                 if ribbon::small_button(ui, t, "@selall", "Seleccionar todo", false).clicked()
                     && let Some(v) = self.active_vec_mut()
                 {
-                    v.selected = (0..v.data.features.len()).collect();
+                    v.selected = (0..v.data.features.len()).filter(|&i| v.shows(i)).collect();
                 }
                 if ribbon::small_button(ui, t, "@invert", "Invertir selección", false).clicked()
                     && let Some(v) = self.active_vec_mut()
                 {
                     v.selected = (0..v.data.features.len())
-                        .filter(|i| !v.selected.contains(i))
+                        .filter(|&i| v.shows(i) && !v.selected.contains(&i))
                         .collect();
                 }
                 if ribbon::small_button(ui, t, "@deselect", "Limpiar selección", false).clicked() {

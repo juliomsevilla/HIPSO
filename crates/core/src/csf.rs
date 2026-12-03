@@ -48,6 +48,12 @@ const SETTLED: f64 = 0.005;
 /// Qué puntos son suelo. El ruido y los puntos retenidos nunca son suelo y no participan. Una tela
 /// demasiado fina para la extensión de la nube es un error, no un resultado vacío.
 pub fn ground(pts: &[Point], p: &CsfParams) -> Result<Vec<bool>> {
+    if !(1..=3).contains(&p.rigidness) {
+        return Err(Error::Param(format!(
+            "la rigidez de la tela es 1, 2 o 3, no {}",
+            p.rigidness
+        )));
+    }
     let mut out = vec![false; pts.len()];
     let valid: Vec<usize> = (0..pts.len()).filter(|&i| !pts[i].is_noise()).collect();
     if valid.is_empty() {
@@ -100,7 +106,7 @@ pub fn ground(pts: &[Point], p: &CsfParams) -> Result<Vec<bool>> {
     let mut z = vec![start; n];
     let mut old = vec![start; n];
     let mut free = vec![true; n];
-    let rig = usize::from(p.rigidness.clamp(1, 3));
+    let rig = usize::from(p.rigidness);
     // La biblioteca de los autores escala la fuerza por el cuadrado del paso de tiempo cuando la
     // añade y otra vez cuando la integra: la tela cae g·dt⁴ por paso.
     let dt2 = p.time_step * p.time_step;

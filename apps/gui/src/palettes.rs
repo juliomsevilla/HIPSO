@@ -9,7 +9,7 @@ use super::*;
 use crate::colour::{parse_hex, to_hex};
 use crate::symbology::{CATEGORICAL, PALETTE, RAMPS};
 
-/// Colores como mucho en una paleta.
+/// Colores hasta los que el editor deja añadir.
 const MAX_COLORS: usize = 64;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,7 +70,7 @@ fn line(p: &Palette) -> String {
 fn parse_line(text: &str) -> Option<Palette> {
     let mut it = text.rsplitn(3, ';');
     let (colors, discrete, name) = (it.next()?, it.next()?, it.next()?.trim());
-    let colors: Vec<[u8; 3]> = colors.split(',').filter_map(parse_hex).take(MAX_COLORS).collect();
+    let colors: Vec<[u8; 3]> = colors.split(',').filter_map(parse_hex).collect();
     (!name.is_empty() && !colors.is_empty()).then(|| Palette::new(name, colors, discrete.trim() == "1"))
 }
 
@@ -198,10 +198,7 @@ pub fn changes_since(seen: &mut usize) -> Vec<usize> {
 pub fn save() {
     let Some(f) = file() else { return };
     let text = with(|l| serialise(&l.all));
-    if let Some(d) = f.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    let _ = hipso_core::paths::write_atomic(&f, text);
+    crate::prefs::write_or_warn(&f, text, "las paletas");
 }
 
 /// El color en `t` (de 0 a 1) de una paleta recorrida de forma continua.

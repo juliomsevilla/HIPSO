@@ -332,11 +332,11 @@ pub struct CliTool {
     /// Las herramientas cuya ventana está abierta (índices de [`TOOLS`]), por orden de apertura:
     /// abrir una nueva no cierra las demás.
     pub open: Vec<usize>,
-    args: Vec<BTreeMap<String, Vec<String>>>,
+    pub(crate) args: Vec<BTreeMap<String, Vec<String>>>,
     /// Las herramientas que se están ejecutando; una misma herramienta no corre dos veces a la vez.
     running: Vec<Running>,
     /// Lo último que dijo cada herramienta (índice de [`TOOLS`]).
-    messages: Vec<String>,
+    pub(crate) messages: Vec<String>,
 }
 
 impl CliTool {

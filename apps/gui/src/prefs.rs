@@ -48,6 +48,11 @@ pub const DEFAULT_CACHE_GB: u64 = 20;
 static PREFS: RwLock<Option<Prefs>> = RwLock::new(None);
 
 fn file() -> Option<PathBuf> {
+    // las pruebas abren archivos y guardan ajustes: no deben tocar los del usuario
+    if cfg!(test) {
+        let dir = std::env::temp_dir().join(format!("hipso_pruebas_ajustes_{}", std::process::id()));
+        return Some(dir.join("HIPSO").join("preferencias.txt"));
+    }
     let base = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
         .map(PathBuf::from)
@@ -156,10 +161,26 @@ fn save(p: &Prefs) {
     text.push_str(&format!("solo_mejor={}\n", tri_text(a.only_best)));
     text.push_str(&format!("franjas={}\n", tri_text(a.stream)));
     text.push_str(&format!("renderizador={}\n", a.renderer));
-    if let Some(parent) = f.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    write_or_warn(&f, text, "los ajustes");
+}
+
+static UNSAVED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Escribe un archivo de ajustes; si no se puede, deja el aviso para que la ventana lo muestre
+/// (véase [`take_unsaved`]): quien guarda no tiene dónde decirlo.
+pub fn write_or_warn(f: &std::path::Path, text: String, what: &str) {
+    let dir = f.parent().map_or(Ok(()), std::fs::create_dir_all);
+    let done = dir
+        .map_err(|e| e.to_string())
+        .and_then(|()| hipso_core::paths::write_atomic(f, text).map_err(|e| e.to_string()));
+    if let Err(e) = done {
+        let mut list = UNSAVED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        list.push(format!("No se han podido guardar {what} en «{}» y se perderán al cerrar: {e}", f.display()));
     }
-    let _ = hipso_core::paths::write_atomic(&f, text);
+}
+
+pub fn take_unsaved() -> Vec<String> {
+    std::mem::take(&mut *UNSAVED.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
 }
 
 /// Entrega los ajustes de la caché a la biblioteca que los usa.
@@ -249,9 +270,15 @@ pub fn clear_recent() {
     });
 }
 
+#[cfg(not(test))]
+pub use rfd::FileDialog;
+// un diálogo nativo bloquearía las pruebas: en ellas responde con las rutas que la prueba encola
+#[cfg(test)]
+pub use crate::ui_buttons::FakeDialog as FileDialog;
+
 /// Un diálogo de archivos que empieza en la carpeta de la que se abrieron los últimos archivos.
-pub fn dialog() -> rfd::FileDialog {
-    let d = rfd::FileDialog::new();
+pub fn dialog() -> FileDialog {
+    let d = FileDialog::new();
     match with(|p| p.dir.clone()).flatten() {
         Some(dir) => d.set_directory(dir),
         None => d,

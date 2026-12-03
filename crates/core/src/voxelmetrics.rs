@@ -333,7 +333,8 @@ pub fn run(job: &VoxelJob) -> Result<String> {
             .filter(|v| v.is_finite())
             .map(|v| f64::from(*v))
             .collect();
-        let mean = vals.iter().sum::<f64>() / vals.len().max(1) as f64;
+        // la suma vacía de Rust es -0.0, que el resumen escribiría con el signo
+        let mean = vals.iter().sum::<f64>() / vals.len().max(1) as f64 + 0.0;
         lines.push(format!(
             "  {name}: media {mean:.3} en {} columnas -> {}",
             vals.len(),

@@ -27,10 +27,13 @@ mod sqlwin;
 mod brand;
 mod change_ui;
 mod classtable;
+mod categories_ui;
 mod colour;
 mod colormodes;
 #[cfg(test)]
 mod ui_tests;
+#[cfg(test)]
+mod ui_buttons;
 mod contents;
 mod copcdetail;
 mod corridor_ui;
@@ -739,6 +742,8 @@ struct App {
     /// `--files bits`: qué nubes se ven al cargar.
     forced_files: Option<FileSet>,
     forced_color: Option<ColorBy>,
+    /// El modo de color del proyecto que se está abriendo: manda sobre el RGB de la nube, una vez.
+    project_color: Option<ColorBy>,
     rs: rs::RsState,
     table_new_field: String,
     line_weight: f32,
@@ -778,6 +783,7 @@ struct App {
     show_classes: bool,
     ctable: classtable::ClassTable,
     palette_editor: Option<palettes::Editor>,
+    categories: Option<categories_ui::CategoriesWindow>,
     palettes_seen: usize,
     rt: rstools::RasterTools,
     tt: Vec<terrain::TerrainTool>,
@@ -963,6 +969,7 @@ impl Default for App {
             forced_view: None,
             forced_files: None,
             forced_color: None,
+            project_color: None,
             rs: rs::RsState::default(),
             table_new_field: String::new(),
             line_weight: 2.0,
@@ -992,6 +999,7 @@ impl Default for App {
             show_classes: false,
             ctable: classtable::ClassTable::load(),
             palette_editor: None,
+            categories: None,
             palettes_seen: 0,
             rt: rstools::RasterTools::default(),
             tt: hipso_core::terrain::Product::ALL
@@ -2260,6 +2268,39 @@ impl App {
         self.run_info(ctx);
     }
 
+    /// Saca de la lista las nubes que no se pueden abrir. Todas se cargan juntas, así que una sola
+    /// que se quede haría fallar también las que se abran después.
+    fn drop_unreadable_clouds(&mut self, ctx: &egui::Context) {
+        let mut bad = Vec::new();
+        self.clouds.retain(|p| {
+            let las = p
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("las") || e.eq_ignore_ascii_case("laz"));
+            let ok = if las {
+                hipso_core::las::Reader::open(p).is_ok()
+            } else {
+                // una carga cancelada deja la marca puesta y daría por mala una nube buena
+                hipso_core::progress::reset();
+                hipso_core::view::load(std::slice::from_ref(p), 1).is_ok()
+            };
+            if !ok {
+                bad.push(p.clone());
+            }
+            ok
+        });
+        if bad.is_empty() {
+            return;
+        }
+        self.cloud_order.retain(|p| !bad.contains(p));
+        for p in &bad {
+            self.log(format!("No se añade «{}»: no se puede leer.", p.display()));
+        }
+        let loaded = self.store.as_ref().map_or(0, |s| s.files.len());
+        if self.clouds.len() > loaded {
+            self.reload(ctx);
+        }
+    }
+
     /// El informe de la pestaña Información: las nubes y luego las demás capas.
     fn info_full(&mut self) -> String {
         let layers = self.layers_report();
@@ -2430,7 +2471,7 @@ impl App {
                         self.class_counts[usize::from(*c)] += 1;
                     }
                     let mut st = Style::fit(&s);
-                    st.color_by = if let Some(c) = self.forced_color {
+                    st.color_by = if let Some(c) = self.project_color.take().or(self.forced_color) {
                         c
                     } else if !s.rgb.iter().any(|c| *c != [0, 0, 0]) {
                         self.style.color_by
@@ -2486,7 +2527,10 @@ impl App {
                     self.store = Some(Arc::new(s));
                     self.rev += 1;
                 }
-                Err(e) => self.log(format!("Error al cargar: {e}")),
+                Err(e) => {
+                    self.log(format!("Error al cargar: {e}"));
+                    self.drop_unreadable_clouds(ctx);
+                }
             }
         }
         if let Some(rx) = &self.info_run
@@ -2784,9 +2828,7 @@ impl App {
 
     /// Si algún filtro de vista deja puntos fuera: retornos, clases o rango de cotas.
     fn filters_active(&self) -> bool {
-        self.style.returns != 15
-            || self.style.classes != ClassSet::all()
-            || self.style.zlim.is_some()
+        self.style.filtered()
     }
 
     /// El botón grande «Filtros» y su menú: qué puntos se dibujan (retornos, cotas y clases). Brilla
@@ -4916,12 +4958,13 @@ ui.menu_button("⚙", |ui| {
                 if let Some(p) = click {
                     let m = to_map(self, p);
                     let tol = 6.0 / self.plan.scale;
-                    self.query = store
+                    let shown = self.shown_plan_store(store.as_ref(), w, h);
+                    self.query = shown
                         .as_ref()
                         .and_then(|s| view::nearest_point(s, &self.style, m.0, m.1, tol));
                     let mut items = Vec::new();
                     self.query_mark = None;
-                    if let Some((i, store)) = self.query.zip(store.as_ref()).filter(|(i, s)| *i < s.len()) {
+                    if let Some((i, store)) = self.query.zip(shown.as_ref()).filter(|(i, s)| *i < s.len()) {
                         let name = self.ctable.name(store.class[i]).to_string();
                         self.query_mark = Some(store.xyz(i));
                         items.push(identify::Found { title: "Punto de la nube".into(), lines: store.describe(i, &name) });
@@ -4935,7 +4978,8 @@ ui.menu_button("⚙", |ui| {
                 if let Some(p) = click {
                     let m = to_map(self, p);
                     let tol = 6.0 / self.plan.scale;
-                    let z = store
+                    let z = self
+                        .shown_plan_store(store.as_ref(), w, h)
                         .as_ref()
                         .and_then(|s| {
                             view::nearest_point(s, &self.style, m.0, m.1, tol).map(|i| s.xyz(i)[2])
@@ -5018,11 +5062,8 @@ ui.menu_button("⚙", |ui| {
         if let Some(store) = &store {
             // con zoom sobre nubes COPC la ventana se dibuja con sus propios puntos, más densos
             // con un foco, la ventana del foco se dibuja aunque la vista sea mayor que ella
-            let focused = self.ed.focus.is_some();
             let detail = self
-                .detail
-                .as_ref()
-                .filter(|d| focused || contains(d.window, [lo.0, lo.1, hi.0, hi.1]))
+                .plan_detail([lo.0, lo.1, hi.0, hi.1])
                 .map(|d| (d.store.clone(), d.spacing, d.id));
             let shown: &Arc<PointStore> = detail.as_ref().map_or(store, |d| &d.0);
             let thin = if interactive && shown.len() > 1_500_000 {
@@ -6467,7 +6508,8 @@ ui.menu_button("⚙", |ui| {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() {
+        // con la ventana de categorías delante, ⌘A, ⌘C o Esc son suyos
+        if ctx.egui_wants_keyboard_input() || self.categories.as_ref().is_some_and(|c| c.focused) {
             return;
         }
         // el constructor de flujos tiene sus propias teclas; las del mapa no deben actuar debajo de
@@ -6771,6 +6813,10 @@ impl eframe::App for App {
             self.log(m);
             self.show_log = true;
         }
+        for msg in prefs::take_unsaved() {
+            self.log(msg.clone());
+            self.notice = Some(msg);
+        }
         if let Some(msg) = self.notice.clone() {
             // un error o una advertencia: no tapa el mapa ni bloquea nada y se queda hasta que se
             // cierra
@@ -6810,6 +6856,7 @@ impl eframe::App for App {
         }
         self.palettes_window(&ctx);
         self.apply_palette_changes(&ctx);
+        self.categories_window(&ctx);
         self.splat_window(&ctx);
         self.web_dialog(&ctx);
         self.sql_window(&ctx);

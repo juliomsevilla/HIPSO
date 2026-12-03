@@ -1201,6 +1201,30 @@ impl Style {
         self.returns & return_bit(s.ret[i]) != 0
     }
 
+    /// Si algún filtro de clase, retorno o cota deja puntos fuera.
+    pub fn filtered(&self) -> bool {
+        self.returns != 15 || self.classes != ClassSet::all() || self.zlim.is_some()
+    }
+
+    /// Si los filtros quitan puntos pero dejan al menos la mitad, medido sobre una muestra.
+    fn filters_thin_out(&self, s: &PointStore) -> bool {
+        if !self.filtered() {
+            return false;
+        }
+        let step = (s.len() / 65_536).max(1);
+        let (mut seen, mut kept) = (0usize, 0usize);
+        for i in (0..s.len()).step_by(step) {
+            let z = s.origin[2] + f64::from(s.z[i]);
+            seen += 1;
+            kept += usize::from(
+                self.classes.contains(s.class[i])
+                    && self.returns & return_bit(s.ret[i]) != 0
+                    && self.zlim.is_none_or(|[lo, hi]| z >= lo && z <= hi),
+            );
+        }
+        kept * 2 >= seen
+    }
+
     pub fn color(&self, s: &PointStore, i: usize) -> [u8; 3] {
         if s.selected.get(i).copied().unwrap_or(false) {
             return HIGHLIGHT;
@@ -1749,15 +1773,31 @@ fn scaled(st: &Style, size: i64) -> i64 {
 /// muestreo.
 const SPARSE_PX: f64 = 0.5;
 
+/// El alcance mínimo del relleno, en píxeles, cuando un filtro deja huecos que sin él no habría.
+const FILTERED_FILL: usize = 8;
+
+/// Separación en pantalla, en píxeles, desde la que una nube con todos sus puntos se dibuja punto a
+/// punto.
+const POINTS_PX: f64 = 2.5;
+/// Lado mínimo, en píxeles, de un punto dibujado así: uno solo no se ve.
+const POINT_MIN: i64 = 3;
+
 /// La vista en planta, con el punto más alto encima.
 pub fn render_plan(s: &PointStore, v: &Plan, w: usize, h: usize, st: &Style) -> Image {
     let mut img = canvas(w, h, st);
-    let size = dot(st, v.scale);
+    // Tan cerca, rellenar entre puntos los estira en barras que no están en el dato. Una muestra no
+    // cuenta: sus huecos son de muestreo y se siguen cerrando
+    let near = s.stride == 1 && st.spacing * v.scale >= POINTS_PX && s.airborne();
+    let size = if near {
+        dot(st, v.scale).max(POINT_MIN * st.pixel_ratio.max(1) as i64)
+    } else {
+        dot(st, v.scale)
+    };
     // los huecos se cierran hasta el doble del espaciado de los puntos en pantalla (al menos 2
     // píxeles: el espaciado medio oculta las líneas de barrido y los solapes, donde los puntos
     // están lejos en una dirección), salvo que los puntos sean mucho más densos que los píxeles
     let gap_px = st.spacing * v.scale;
-    let fill = if st.fill && st.thin <= 1 && gap_px >= 0.3 && s.airborne() {
+    let fill = if !near && st.fill && st.thin <= 1 && gap_px >= 0.3 && s.airborne() {
         // el espaciado medio oculta las partes finas (solapes de franjas, sombras): cuando los
         // puntos son más escasos que los píxeles el alcance es mayor, pues los huecos no son todos
         // del tamaño medio
@@ -1765,6 +1805,13 @@ pub fn render_plan(s: &PointStore, v: &Plan, w: usize, h: usize, st: &Style) -> 
         (gap_px * k).ceil().clamp(2.0, 8.0) as usize
     } else {
         0
+    };
+    // el espaciado cuenta todos los puntos: al ocultar parte, el relleno se queda corto o se apaga.
+    // Si lo que queda es la minoría, sus huecos dicen dónde no hay y se dejan
+    let fill = if !near && st.fill && st.thin <= 1 && s.airborne() && st.filters_thin_out(s) {
+        fill.max(FILTERED_FILL)
+    } else {
+        fill
     };
     par_points(
         &mut img,
@@ -3941,4 +3988,66 @@ mod table_tests {
         std::fs::remove_dir_all(&dir)?;
         Ok(())
     }
+
+    #[test]
+    fn close_up_the_points_are_drawn_as_points_and_a_sample_is_still_filled() {
+        // una malla de un punto por metro vista a 8 píxeles por metro
+        let n = 20 * 20;
+        let mut s = PointStore {
+            x: (0..n).map(|k| (k % 20) as f32).collect(),
+            y: (0..n).map(|k| (k / 20) as f32).collect(),
+            z: (0..n).map(|k| (k % 7) as f32 * 0.01).collect(),
+            scan: vec![1; n],
+            class: vec![2; n],
+            ret: vec![0x11; n],
+            intensity: vec![0; n],
+            src: vec![0; n],
+            file: vec![0; n],
+            stride: 1,
+            ..PointStore::default()
+        };
+        let mut st = Style::fit(&s);
+        st.spacing = 1.0;
+        st.dot_scale = 0.2;
+        st.transparent = true;
+        let plan = Plan { cx: 9.5, cy: 9.5, scale: 8.0 };
+        let drawn = |s: &PointStore| render_plan(s, &plan, 160, 160, &st).rgba.chunks(4).filter(|p| p[3] != 0).count();
+        let points = drawn(&s);
+        assert!(points > n && points <= n * 9, "{points}");
+        s.stride = 10;
+        assert!(drawn(&s) > points);
+    }
+
+    #[test]
+    fn a_filter_that_removes_a_few_points_leaves_no_holes() {
+        // una fila de puntos cada metro, en la que uno de cada tres es de solape
+        let mut s = PointStore {
+            stride: 1,
+            total: 30,
+            ..PointStore::default()
+        };
+        // y uno alto aparte: sin rango de cotas no se rellena nada
+        for k in 0..=30u8 {
+            s.x.push(f32::from(k.min(29)));
+            s.y.push(if k == 30 { 2.0 } else { 0.0 });
+            s.z.push(if k == 30 { 10.0 } else { 0.0 });
+            s.class.push(if k % 3 == 1 { 12 } else { 2 });
+            s.intensity.push(1);
+            s.ret.push(0x11);
+            s.src.push(0);
+            s.file.push(0);
+            s.scan.push(10);
+        }
+        let v = Plan { cx: 15.0, cy: 0.0, scale: 1.0 };
+        // un espaciado pequeño, como el que sale de contar muchos puntos: sin relleno propio
+        let mut st = Style { spacing: 0.1, point_size: 1, transparent: true, fill: true, ..Style::default() };
+        let drawn = |st: &Style| render_plan(&s, &v, 40, 5, st).rgba.chunks(4).filter(|p| p[3] > 0).count();
+        let all = drawn(&st);
+        st.classes = ClassSet::from_bits(!(1 << 12));
+        assert_eq!(drawn(&st), all);
+        // si queda la minoría no se rellena
+        st.classes = ClassSet::from_bits(1 << 12);
+        assert_eq!(drawn(&st), 10);
+    }
+
 }

@@ -100,10 +100,14 @@ pub fn clear(keep: &[PathBuf]) -> (usize, u64) {
     done
 }
 
+/// Cambia cuando cambia qué puntos guarda cada nivel, para rehacer las copias hechas antes.
+const LAYOUT: u32 = 2;
+
 /// Dónde va la copia COPC de `src` (exista ya o no).
 pub fn path_for(src: &Path) -> PathBuf {
     let meta = std::fs::metadata(src).ok();
     let mut h = DefaultHasher::new();
+    LAYOUT.hash(&mut h);
     std::fs::canonicalize(src)
         .unwrap_or_else(|_| src.to_path_buf())
         .hash(&mut h);

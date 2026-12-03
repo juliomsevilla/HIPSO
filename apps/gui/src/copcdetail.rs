@@ -11,6 +11,10 @@ pub fn contains(a: [f64; 4], b: [f64; 4]) -> bool {
 
 /// Aproximadamente cuántos puntos puede contener el detalle de una ventana.
 const BUDGET: usize = 3_000_000;
+/// Con un filtro de clase, retorno o cota la muestra pierde puntos: se leen niveles más finos, con
+/// más tope, y también en las vistas amplias.
+const FILTERED_BUDGET: usize = 12_000_000;
+const FILTERED_FINER: f64 = 2.0;
 /// La parte del área de la nube que puede tener una ventana para que merezca la pena volver a
 /// leerla.
 const MAX_SHARE: f64 = 0.5;
@@ -54,8 +58,34 @@ impl App {
     /// guarda.
     pub fn update_detail(&mut self, ctx: &egui::Context, vw: [f64; 4], interactive: bool) {
         let px = 1.0 / self.plan.scale.max(1e-9);
-        self.step_detail(ctx, vw, px, interactive);
+        let filtered = self.style.filtered();
+        self.step_detail(ctx, vw, px, interactive, filtered);
+        // hasta que llega la ventana, un filtro deja huecos que parecen datos que faltan: el
+        // cursor avisa de que aún se está leyendo (con filtro, también mientras se hace la copia)
+        if self.detail_job.is_some() || (filtered && self.cache_job.is_some()) {
+            ctx.set_cursor_icon(egui::CursorIcon::Progress);
+        }
         self.mark_detail_selection();
+    }
+
+    /// La ventana de detalle que dibuja la planta para la vista `vw`, si la hay.
+    pub fn plan_detail(&self, vw: [f64; 4]) -> Option<&Detail> {
+        // con un foco, la ventana del foco se dibuja aunque la vista sea mayor que ella
+        let focused = self.ed.focus.is_some();
+        self.detail
+            .as_ref()
+            .filter(|d| focused || contains(d.window, vw))
+    }
+
+    /// Los puntos que se ven en la planta: consultar y medir van sobre ellos, no sobre la muestra.
+    pub fn shown_plan_store(&self, base: Option<&Arc<PointStore>>, w: usize, h: usize) -> Option<Arc<PointStore>> {
+        let (lo, hi) = (
+            self.plan.to_map(0.0, h as f64, w, h),
+            self.plan.to_map(w as f64, 0.0, w, h),
+        );
+        self.plan_detail([lo.0, lo.1, hi.0, hi.1])
+            .map(|d| d.store.clone())
+            .or_else(|| base.cloned())
     }
 
     /// Marca en los puntos de la ventana de detalle los que la selección actual alcanza: la
@@ -101,7 +131,10 @@ impl App {
     ) {
         std::mem::swap(&mut self.detail, &mut self.detail3);
         std::mem::swap(&mut self.detail_job, &mut self.detail3_job);
-        self.step_detail(ctx, vw, px, interactive);
+        self.step_detail(ctx, vw, px, interactive, false);
+        if self.detail_job.is_some() {
+            ctx.set_cursor_icon(egui::CursorIcon::Progress);
+        }
         std::mem::swap(&mut self.detail, &mut self.detail3);
         std::mem::swap(&mut self.detail_job, &mut self.detail3_job);
         self.mark_detail_selection();
@@ -123,7 +156,7 @@ impl App {
         }
     }
 
-    fn step_detail(&mut self, ctx: &egui::Context, vw: [f64; 4], px: f64, interactive: bool) {
+    fn step_detail(&mut self, ctx: &egui::Context, vw: [f64; 4], px: f64, interactive: bool, filtered: bool) {
         if let Some((rx, win, px)) = &self.detail_job
             && let Ok(r) = rx.try_recv()
         {
@@ -136,7 +169,8 @@ impl App {
                 None => px == 0.0,
             };
             match r {
-                Ok(Some((mut s, level_spacing))) if !s.is_empty() && !stale => {
+                // una ventana sin puntos también se guarda: si no, se volvería a pedir sin fin
+                Ok(Some((mut s, level_spacing))) if !stale => {
                     if let Some(f) = &self.ed.focus {
                         s.outside = hipso_core::edit::outside_focus(&s, &f.inner);
                     }
@@ -178,12 +212,13 @@ impl App {
             }
             (window, 0.0)
         } else {
+            let px = if filtered { px / FILTERED_FINER } else { px };
             let share =
                 (vw[2] - vw[0]) * (vw[3] - vw[1]) / ((b[3] - b[0]) * (b[4] - b[1])).max(1e-9);
             if self.detail_src.is_empty()
                 || base.stride <= 1
                 || self.loading.is_some()
-                || share > MAX_SHARE
+                || (share > MAX_SHARE && !filtered)
             {
                 // nada que ganar: la nube está entera, o la vista abarca la mayor parte de ella
                 self.detail = None;
@@ -200,12 +235,13 @@ impl App {
             let (mx, my) = ((vw[2] - vw[0]) * 0.25, (vw[3] - vw[1]) * 0.25);
             ([vw[0] - mx, vw[1] - my, vw[2] + mx, vw[3] + my], px)
         };
+        let budget = if filtered { FILTERED_BUDGET } else { BUDGET };
         let (paths, origin, files) = (self.detail_src.clone(), base.origin, base.files.clone());
         let (tx, rx) = channel();
         let c = ctx.clone();
         std::thread::spawn(move || {
             let r = std::panic::catch_unwind(|| {
-                hipso_core::copc_detail::load_detail(&paths, window, BUDGET, px, origin, &files)
+                hipso_core::copc_detail::load_detail(&paths, window, budget, px, origin, &files)
             })
             .map_err(|_| "error interno".to_string())
             .and_then(|r| r.map_err(|e| e.to_string()));

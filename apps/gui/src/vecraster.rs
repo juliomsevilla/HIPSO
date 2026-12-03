@@ -66,6 +66,7 @@ impl VecLayer {
             std::mem::discriminant(&self.sym.kind),
             self.sym.field,
             &self.sym.colors,
+            (self.sym.rest_color, &self.sym.hidden, self.sym.rest_hidden),
             self.sym.breaks.len(),
         ))
     }
