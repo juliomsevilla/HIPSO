@@ -2458,12 +2458,13 @@ impl StemProfile {
 /// no se midió el tronco toman el círculo entre las secciones de alrededor y, por encima de la
 /// última, el tronco sigue hasta la cima del árbol a lo largo de su inclinación, adelgazando de 0,5
 /// a 2 cm por metro de radio.
+// La nube lleva siempre `treeID`: sin él, quien pedía solo troncos y ramas se quedaba sin saber de
+// qué árbol es cada punto.
 pub fn classify_stems(
     input: &Path,
     r: &TlsResult,
     p: &TlsParams,
     output: &Path,
-    with_ids: bool,
 ) -> Result<StemReport> {
     use rayon::prelude::*;
     if crate::paths::same_file(input, output) {
@@ -2490,19 +2491,15 @@ pub fn classify_stems(
         None => Reader::open(input)?,
     };
     let format = template.header.format;
-    let mut w = if with_ids {
-        let opts = WriterOptions {
-            extra: vec![ExtraAttr {
-                name: "treeID".into(),
-                description: "tree id".into(),
-                kind: ExtraKind::U32,
-            }],
-            ..WriterOptions::default()
-        };
-        Writer::create_with(output, &template, &opts)?
-    } else {
-        Writer::create(output, &template)?
+    let opts = WriterOptions {
+        extra: vec![ExtraAttr {
+            name: "treeID".into(),
+            description: "tree id".into(),
+            kind: ExtraKind::U32,
+        }],
+        ..WriterOptions::default()
     };
+    let mut w = Writer::create_with(output, &template, &opts)?;
     let asg = Assigner::new(input, r, p)?;
     let o = r.origin;
     let cell = p.assign_dist.max(1.0);
@@ -2527,11 +2524,7 @@ pub fn classify_stems(
             return (0, 0);
         }
         let (x, y, z) = (pt.x - o[0], pt.y - o[1], pt.z);
-        let id = if with_ids {
-            asg.of(x, y, z, pt.class).map_or(0, |k| r.trees[k].id)
-        } else {
-            0
-        };
+        let id = asg.of(x, y, z, pt.class).map_or(0, |k| r.trees[k].id);
         let (cx, cy) = ((x / cell).floor() as i64, (y / cell).floor() as i64);
         let mut near = false;
         for dx in -1..=1 {
@@ -2585,26 +2578,20 @@ pub fn classify_stems(
                     None
                 }
             };
-            let put = |w: &mut Writer, bytes: &[u8]| -> Result<()> {
-                if with_ids {
-                    w.write_with_extra(bytes, &id.to_le_bytes())
-                } else {
-                    w.write(bytes)
-                }
-            };
+            let id = id.to_le_bytes();
             if let Some(new) = upgrade {
                 crate::las::upgrade_record(old_format, new, rec, &mut conv);
                 if let Some(c) = class {
                     crate::las::set_class(format, &mut conv, c);
                 }
-                put(&mut w, &conv)?;
+                w.write_with_extra(&conv, &id)?;
             } else if let Some(c) = class {
                 conv.clear();
                 conv.extend_from_slice(rec);
                 crate::las::set_class(format, &mut conv, c);
-                put(&mut w, &conv)?;
+                w.write_with_extra(&conv, &id)?;
             } else {
-                put(&mut w, rec)?;
+                w.write_with_extra(rec, &id)?;
             }
         }
         Ok(())
@@ -2700,15 +2687,14 @@ Nube con treeID: {con} de {total} puntos con árbol (el resto, 0): {}",
         } else {
             job.stems_path()
         };
-        let rep = classify_stems(&job.input, &r, &job.params, &path, merged)?;
+        let rep = classify_stems(&job.input, &r, &job.params, &path)?;
         text.push_str(&format!(
             "
-Troncos (clase {}): {} puntos; ramas (clase {}): {} puntos{}: {}",
+Troncos (clase {}): {} puntos; ramas (clase {}): {} puntos; con el treeID de cada punto: {}",
             crate::classes::STEM,
             rep.stem,
             crate::classes::BRANCH,
             rep.branch,
-            if merged { "; con el treeID de cada punto" } else { "" },
             path.display()
         ));
     }

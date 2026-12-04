@@ -476,7 +476,7 @@ impl Tools {
         ui.separator();
         ui.checkbox(
             &mut self.lx.tls_stems,
-            "Guardar la nube con troncos (clase 64) y ramas (clase 65)",
+            "Guardar la nube con troncos (clase 64), ramas (clase 65) y treeID",
         )
         .on_hover_text("Para editar: los puntos dentro del círculo medido del tronco pasan a la clase 64 y el resto de los que están junto a un tronco a la 65. Se usa la distancia máxima al eje de abajo.");
         ui.checkbox(

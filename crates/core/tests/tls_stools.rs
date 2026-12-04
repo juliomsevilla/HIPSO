@@ -260,7 +260,7 @@ fn classes_and_treeid_go_in_one_cloud_and_the_ground_stays_ground() -> Result<()
     let p = params();
     let r = analyse(&input, &p)?;
     let out = std::env::temp_dir().join(format!("hipso_cls_{}.laz", std::process::id()));
-    let rep = classify_stems(&input, &r, &p, &out, true)?;
+    let rep = classify_stems(&input, &r, &p, &out)?;
     let rd = Reader::open(&out)?;
     let field = rd.extra_field("treeID").ok_or(hipso_core::Error::Param("sin treeID".into()))?;
     let rec_len = usize::from(rd.header.record_len);

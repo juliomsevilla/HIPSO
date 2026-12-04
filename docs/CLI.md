@@ -892,7 +892,7 @@ Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima e
 | `--crown-voxel` | número | `0.1` | Vóxel (m) de la retícula del camino de --crowns. |
 | `--crown-reach` | número | `30` | Mayor longitud (m) del camino desde el tronco hasta un punto de su copa. |
 | `--tree-ids` | casilla | desactivada | Escribe además una sola nube con el atributo treeID de cada punto (0 si no es de ningún árbol) |
-| `--stem-classes` | casilla | desactivada | Escribe además la nube con los troncos en la clase 64 y las ramas en la clase 65. |
+| `--stem-classes` | casilla | desactivada | Escribe además la nube con los troncos en la clase 64, las ramas en la clase 65 y el treeID de cada punto. |
 | `--assign-dist` | número | `8` | Distancia (m) hasta la que un punto va al árbol más cercano en las nubes por árbol. |
 | `--stool-dist` | número | `0.6` | Distancia (m) entre las bases de los troncos de una cepa (brotes de monte bajo) |
 | `--fork-height` | número | `1.3` | Altura (m) del diámetro: los troncos separados a esa altura son brotes, cada uno un árbol; los troncos que son uno a esa altura y se bifurcan por encima son un solo árbol bifurcado. |

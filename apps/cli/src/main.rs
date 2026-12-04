@@ -1949,7 +1949,7 @@ enum Cmd {
         /// Escribe además una sola nube con el atributo treeID de cada punto (0 si no es de ningún árbol)
         #[arg(long)]
         tree_ids: bool,
-        /// Escribe además la nube con los troncos en la clase 64 y las ramas en la clase 65
+        /// Escribe además la nube con los troncos en la clase 64, las ramas en la clase 65 y el treeID de cada punto
         #[arg(long)]
         stem_classes: bool,
         /// Distancia (m) hasta la que un punto va al árbol más cercano en las nubes por árbol
