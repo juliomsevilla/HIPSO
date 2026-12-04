@@ -204,6 +204,8 @@ fn in_spanish(m: &str) -> String {
             "no existe la carpeta",
         ),
         ("Permission denied", "permiso denegado"),
+        ("Input/output error", "error de entrada o salida"),
+        ("Invalid argument", "argumento no válido"),
         ("Access is denied.", "acceso denegado"),
         ("No space left on device", "no queda espacio en el disco"),
         (

@@ -981,7 +981,7 @@ impl App {
                             started.elapsed().as_secs_f64()
                         )),
                         Err(e) => {
-                            self.log(format!(
+                            self.fail(format!(
                                 "No se pudo pasar {} al sistema de la nube: {e}",
                                 p.display()
                             ));
@@ -1077,7 +1077,7 @@ impl App {
                     self.plan_fit = true;
                 }
             }
-            Err(e) => self.log(format!("No se pudo abrir {}: {e}", p.display())),
+            Err(e) => self.fail(format!("No se pudo abrir {}: {e}", p.display())),
         }
     }
 
@@ -1106,7 +1106,7 @@ impl App {
                 self.announce(name, format!("{n} filas, {fields} columnas"), vec![("Abrir tabla", Action::LayerTable)], false);
                 self.log(format!("Tabla cargada: {} ({n} filas, {fields} columnas). Tiene la tabla de atributos y los gráficos, pero no se dibuja en el mapa.", p.display()));
             }
-            Err(e) => self.log(format!("No se pudo abrir {}: {e}", p.display())),
+            Err(e) => self.fail(format!("No se pudo abrir {}: {e}", p.display())),
         }
     }
 
@@ -2676,7 +2676,7 @@ impl App {
                         job.started.elapsed().as_secs_f64()
                     ));
                 }
-                Err(e) => self.log(format!("No se pudo abrir {}: {e}", job.path.display())),
+                Err(e) => self.fail(format!("No se pudo abrir {}: {e}", job.path.display())),
             }
         }
         if !self.splat_loading.is_empty() {

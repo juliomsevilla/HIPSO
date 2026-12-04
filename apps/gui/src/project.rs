@@ -220,8 +220,8 @@ impl App {
             .and_then(|t| Json::parse(&t).map_err(|e| e.to_string()));
         let j = match parsed {
             Ok(j) if j.get("version").is_some() => j,
-            Ok(_) => return self.log("Ese archivo no es un proyecto de este programa."),
-            Err(e) => return self.log(format!("No se pudo leer el proyecto: {e}")),
+            Ok(_) => return self.fail("Ese archivo no es un proyecto de este programa."),
+            Err(e) => return self.fail(format!("No se pudo leer el proyecto: {e}")),
         };
         // un proyecto con la extensión anterior se lee, pero nunca se reescribe: Ctrl+S pedirá archivo
         self.project_file = file

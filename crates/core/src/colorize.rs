@@ -69,10 +69,29 @@ fn convert(old: u8, new: u8, rec: &[u8], out: &mut Vec<u8>) {
     }
 }
 
-/// Cómo se lleva una muestra de la imagen a los 16 bits del color de LAS.
-fn to_u16(v: f32, bits: u8) -> u16 {
-    let k = if bits <= 8 { 257.0 } else { 1.0 };
-    (v * k).round().clamp(0.0, 65535.0) as u16
+/// Por cuánto se multiplica una muestra de la imagen para llevarla a los 16 bits del color de LAS.
+/// El tipo de dato no basta: hay imágenes de decimales, o de 16 bits, con valores de 0 a 255, y
+/// copiados tal cual dejan la nube negra.
+fn colour_scale(bits: u8, samples: impl Iterator<Item = f32>) -> f32 {
+    if bits <= 8 {
+        return 257.0;
+    }
+    let (mut top, mut fraction) = (0.0f32, false);
+    for v in samples.filter(|v| v.is_finite()) {
+        top = top.max(v);
+        fraction |= v.fract() != 0.0;
+    }
+    if top <= 1.0 && fraction {
+        65535.0
+    } else if top <= 255.0 {
+        257.0
+    } else {
+        1.0
+    }
+}
+
+fn to_u16(v: f32, scale: f32) -> u16 {
+    (v * scale).round().clamp(0.0, 65535.0) as u16
 }
 
 /// Colorea una nube; devuelve los puntos coloreados, los que quedaron sin colorear y una nota sobre
@@ -82,7 +101,7 @@ fn colour_one(
     job: &ColorizeJob,
     input: &Path,
     output: &Path,
-) -> Result<(u64, u64, Option<f64>)> {
+) -> Result<(u64, u64, Option<f64>, f32)> {
     let r = Reader::open(input)?;
     if let (Some(a), Some(b)) = (r.header.epsg, pyr.epsg)
         && a != b
@@ -128,6 +147,13 @@ fn colour_one(
     let mut w = Writer::create_with(output, &template, &WriterOptions::default())?;
     let at = rgb_at(new).unwrap_or(30);
     let nir = job.nir.filter(|_| matches!(new, 8 | 10));
+    let scale = colour_scale(
+        pyr.bits,
+        job.rgb
+            .iter()
+            .chain(nir.iter())
+            .flat_map(|&b| img.bands[b - 1].iter().copied()),
+    );
     let top = img.y0 + img.rows as f64 * img.cell;
     let (mut done, mut missed) = (0u64, 0u64);
     let rec_len = usize::from(r.header.record_len);
@@ -151,12 +177,12 @@ fn colour_one(
                 Some((i, v)) => {
                     for (k, x) in v.iter().enumerate() {
                         out[at + 2 * k..at + 2 * k + 2]
-                            .copy_from_slice(&to_u16(*x, pyr.bits).to_le_bytes());
+                            .copy_from_slice(&to_u16(*x, scale).to_le_bytes());
                     }
                     if let Some(n) = nir {
                         let x = img.bands[n - 1][i];
                         if x.is_finite() {
-                            out[at + 6..at + 8].copy_from_slice(&to_u16(x, pyr.bits).to_le_bytes());
+                            out[at + 6..at + 8].copy_from_slice(&to_u16(x, scale).to_le_bytes());
                         }
                     }
                     done += 1;
@@ -173,7 +199,7 @@ fn colour_one(
         Ok(())
     })?;
     w.finish()?;
-    Ok((done, missed, coarse))
+    Ok((done, missed, coarse, scale))
 }
 
 pub fn run(job: &ColorizeJob) -> Result<String> {
@@ -190,7 +216,7 @@ pub fn run(job: &ColorizeJob) -> Result<String> {
     let mut lines = Vec::new();
     for (input, output) in &job.inputs {
         crate::check_cancel()?;
-        let (done, missed, coarse) = colour_one(&pyr, job, input, output)?;
+        let (done, missed, coarse, scale) = colour_one(&pyr, job, input, output)?;
         let mut line = format!("{done} puntos coloreados");
         if missed > 0 {
             line.push_str(&format!(", {missed} fuera de la imagen (sin color)"));
@@ -199,6 +225,12 @@ pub fn run(job: &ColorizeJob) -> Result<String> {
             line.push_str(&format!(
                 " (la nube es muy extensa: se usó la imagen reducida a {} m de píxel)",
                 crate::paths::num(c)
+            ));
+        }
+        if pyr.bits > 8 && scale > 1.0 {
+            let top = if scale > 257.0 { "1" } else { "255" };
+            line.push_str(&format!(
+                " (los valores de la imagen van de 0 a {top}: se han llevado a la escala de color de LAS)"
             ));
         }
         lines.push(format!("{line}: {}", output.display()));
@@ -216,6 +248,17 @@ pub fn run(job: &ColorizeJob) -> Result<String> {
 mod tests {
     use super::*;
     use crate::tiled::{Compression, Spec};
+
+    #[test]
+    fn the_scale_follows_the_values_and_not_only_the_type() {
+        let k = |bits, v: &[f32]| colour_scale(bits, v.iter().copied());
+        assert_eq!(k(8, &[0.0, 200.0]), 257.0);
+        assert_eq!(k(32, &[0.0, 128.5, 255.0]), 257.0);
+        assert_eq!(k(32, &[0.0, 0.5, 1.0, f32::NAN]), 65535.0);
+        assert_eq!(k(16, &[0.0, 200.0]), 257.0);
+        assert_eq!(k(16, &[0.0, 4000.0]), 1.0);
+        assert_eq!(k(32, &[12.0, 60000.0]), 1.0);
+    }
 
     #[test]
     fn points_take_the_colour_of_their_pixel() -> Result<()> {

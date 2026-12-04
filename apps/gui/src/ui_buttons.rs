@@ -651,6 +651,14 @@ impl Ui {
         Ok(())
     }
 
+    /// Como [`Self::load`], dejando el aviso en pantalla.
+    pub fn open(&mut self, files: &[PathBuf]) {
+        let ctx = self.ctx.clone();
+        self.app.open_files(&ctx, files.to_vec());
+        self.wait().unwrap();
+        self.settle();
+    }
+
     /// Abre en la aplicación los archivos de la escena, por la misma puerta que «Abrir».
     pub fn load(&mut self, files: &[PathBuf]) {
         let ctx = self.ctx.clone();
@@ -708,6 +716,7 @@ impl Report {
             return;
         }
         self.done += 1;
+        let before = self.failed.len();
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
         match r {
             Ok(Ok(())) => {}
@@ -721,6 +730,14 @@ impl Report {
                 self.failed.push(format!("{name}: PÁNICO {m}"));
             }
         }
+        // al momento: si se para a medias, lo encontrado no se pierde
+        if let Some(f) = self.failed.get(before) {
+            println!("- FALLO {f}");
+        }
+    }
+
+    pub fn tally(&self) -> String {
+        format!("{} casos, {} fallos", self.done, self.failed.len())
     }
 
     pub fn skip(&mut self, name: &str, why: &str) {

@@ -256,6 +256,7 @@ fn run(renderer: eframe::Renderer) -> eframe::Result {
                 splat_view::install(rs);
             }
             let mut app = App::default();
+            std::thread::spawn(hipso_core::copc_cache::drop_abandoned);
             app.startup(&cc.egui_ctx, std::env::args().skip(1).collect());
             theme::apply(&cc.egui_ctx, &app.tokens());
             Ok(Box::new(app))
@@ -394,6 +395,36 @@ struct CloudLoad {
     store: PointStore,
     files: Vec<PathBuf>,
     notes: Vec<String>,
+}
+
+/// Una carga que falló y, si se debe a algún archivo, cuáles y por qué.
+struct CloudError {
+    message: String,
+    cancelled: bool,
+    bad: Vec<(PathBuf, String)>,
+}
+
+/// Las nubes que no se pueden leer enteras. Se mira todo el archivo y no solo la cabecera: un disco
+/// dañado la deja leer y falla después.
+fn unreadable_clouds(files: &[PathBuf]) -> Vec<(PathBuf, String)> {
+    let mut bad = Vec::new();
+    for p in files {
+        let las = p
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("las") || e.eq_ignore_ascii_case("laz"));
+        let read = if las {
+            hipso_core::las::Reader::open(p).and_then(|r| r.scan_raw(|_| Ok(())).map(|_| ()))
+        } else {
+            view::load(std::slice::from_ref(p), 1).map(|_| ())
+        };
+        match read {
+            Ok(()) => {}
+            // quien cancela no ha dicho nada de los archivos
+            Err(hipso_core::Error::Cancelled) => return Vec::new(),
+            Err(e) => bad.push((p.clone(), e.to_string())),
+        }
+    }
+    bad
 }
 
 struct Surf3 {
@@ -621,7 +652,7 @@ struct App {
     clouds: Vec<PathBuf>,
     store: Option<Arc<PointStore>>,
     rev: u64,
-    loading: Option<(Receiver<Result<CloudLoad, String>>, Instant)>,
+    loading: Option<(Receiver<Result<CloudLoad, CloudError>>, Instant)>,
     max_points_m: f64,
     class_counts: [u64; 256],
     style: Style,
@@ -1216,6 +1247,26 @@ impl App {
         self.log.push(m.into());
     }
 
+    /// Un fallo que quien usa el programa tiene que ver: al registro, que suele estar cerrado, y al
+    /// recuadro de aviso.
+    fn fail(&mut self, m: impl Into<String>) {
+        const MOST: usize = 4;
+        const MORE: &str = "Hay más avisos: míralos en el registro.";
+        let m = m.into();
+        let notice = self.notice.get_or_insert_default();
+        let shown = notice.split("\n\n").filter(|s| !s.is_empty()).count();
+        if shown < MOST {
+            if shown > 0 {
+                notice.push_str("\n\n");
+            }
+            notice.push_str(&m);
+        } else if !notice.ends_with(MORE) {
+            notice.push_str("\n\n");
+            notice.push_str(MORE);
+        }
+        self.log(m);
+    }
+
     /// Argumentos de la línea de comandos: archivos que abrir y unos pocos conmutadores para
     /// capturas de pantalla.
     fn startup(&mut self, ctx: &egui::Context, args: Vec<String>) {
@@ -1650,7 +1701,7 @@ impl App {
                 }
                 self.reload(ctx);
             }
-            _ => self.log(format!("Formato no admitido: {}", p.display())),
+            _ => self.fail(format!("Formato no admitido: {}", p.display())),
         }
     }
 
@@ -2252,8 +2303,19 @@ impl App {
                     notes: moved.notes,
                 })
             })
-            .map_err(|_| "error interno al leer".to_string())
-            .and_then(|r| r.map_err(|e| e.to_string()));
+            .unwrap_or_else(|_| Err(hipso_core::Error::Format("error interno al leer".into())))
+            .map_err(|e| {
+                let cancelled = matches!(e, hipso_core::Error::Cancelled);
+                CloudError {
+                    message: e.to_string(),
+                    cancelled,
+                    bad: if cancelled {
+                        Vec::new()
+                    } else {
+                        unreadable_clouds(&files)
+                    },
+                }
+            });
             let _ = tx.send(r);
             c.request_repaint();
         });
@@ -2268,32 +2330,30 @@ impl App {
         self.run_info(ctx);
     }
 
-    /// Saca de la lista las nubes que no se pueden abrir. Todas se cargan juntas, así que una sola
+    /// Saca de la lista las nubes que no se pueden leer. Todas se cargan juntas, así que una sola
     /// que se quede haría fallar también las que se abran después.
-    fn drop_unreadable_clouds(&mut self, ctx: &egui::Context) {
-        let mut bad = Vec::new();
-        self.clouds.retain(|p| {
-            let las = p
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("las") || e.eq_ignore_ascii_case("laz"));
-            let ok = if las {
-                hipso_core::las::Reader::open(p).is_ok()
-            } else {
-                // una carga cancelada deja la marca puesta y daría por mala una nube buena
-                hipso_core::progress::reset();
-                hipso_core::view::load(std::slice::from_ref(p), 1).is_ok()
-            };
-            if !ok {
-                bad.push(p.clone());
-            }
-            ok
-        });
-        if bad.is_empty() {
+    fn load_failed(&mut self, ctx: &egui::Context, error: CloudError) {
+        if error.cancelled {
+            self.log(format!("Error al cargar: {}", error.message));
             return;
         }
-        self.cloud_order.retain(|p| !bad.contains(p));
-        for p in &bad {
-            self.log(format!("No se añade «{}»: no se puede leer.", p.display()));
+        let mut removed = false;
+        for (p, why) in &error.bad {
+            if let Some(k) = self.clouds.iter().position(|c| c == p) {
+                self.clouds.remove(k);
+                self.style.files.remove(k);
+                self.cloud_order.retain(|c| c != p);
+                removed = true;
+                let name = p.file_name().map_or_else(
+                    || p.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                self.fail(format!("No se añade «{name}»: {why}"));
+            }
+        }
+        if !removed {
+            self.fail(format!("Error al cargar: {}", error.message));
+            return;
         }
         let loaded = self.store.as_ref().map_or(0, |s| s.files.len());
         if self.clouds.len() > loaded {
@@ -2527,10 +2587,7 @@ impl App {
                     self.store = Some(Arc::new(s));
                     self.rev += 1;
                 }
-                Err(e) => {
-                    self.log(format!("Error al cargar: {e}"));
-                    self.drop_unreadable_clouds(ctx);
-                }
+                Err(e) => self.load_failed(ctx, e),
             }
         }
         if let Some(rx) = &self.info_run
@@ -6632,6 +6689,11 @@ impl eframe::App for App {
             }
         }
         hipso_core::model::shutdown(wait);
+        if self.cache_job.is_some() {
+            for p in &self.clouds {
+                hipso_core::copc_cache::discard_partial(p);
+            }
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

@@ -223,6 +223,23 @@ fn bad(what: &str) -> Error {
     Error::Format(format!("no es un archivo LAS legible ({what})"))
 }
 
+/// Quedarse sin archivo y que el sistema no pueda leerlo piden remedios distintos.
+fn read_failed(path: &std::path::Path, e: &std::io::Error) -> Error {
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    Error::Format(if e.kind() == std::io::ErrorKind::UnexpectedEof {
+        format!(
+            "«{name}»: el archivo se acaba antes de sus últimos puntos: está incompleto o dañado"
+        )
+    } else {
+        format!(
+            "«{name}»: el sistema no puede leer el archivo entero ({e}). El disco o el archivo pueden estar dañados"
+        )
+    })
+}
+
 /// Lee el bloque de cabecera (sus primeros 375 bytes como mucho).
 fn parse_header(b: &[u8]) -> Result<Header> {
     if !b.starts_with(b"LASF") {
@@ -1082,9 +1099,9 @@ impl Reader {
                 Source::Laz(d) => d
                     .decompress_many(bytes)
                     .map_err(|e| Error::Format(format!("LAZ: {e}")))?,
-                Source::Las(p) => p.read_exact(bytes).map_err(|_| {
-                    bad("el archivo se acaba antes de sus últimos puntos: está incompleto o dañado")
-                })?,
+                Source::Las(p) => p
+                    .read_exact(bytes)
+                    .map_err(|e| read_failed(&self.path, &e))?,
             }
             // una sola pasada por el lote: la caja y el primer tiempo GPS
             if ibox.is_some() || time_at.is_some() {

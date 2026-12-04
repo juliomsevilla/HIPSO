@@ -112,6 +112,22 @@ fn crawl(report: &mut Report, context: &str, open: Open) {
     }
 }
 
+/// Con `HIPSO_PARTE=i/n` solo se recorre una de cada `n` ventanas: el recorrido entero tarda horas
+/// en un solo proceso y las partes pueden ir a la vez.
+fn crawl_all(report: &mut Report, contexts: Vec<(String, Open)>) {
+    let part = std::env::var("HIPSO_PARTE").ok().and_then(|t| {
+        let (i, n) = t.split_once('/')?;
+        Some((i.parse::<usize>().ok()?, n.parse::<usize>().ok()?.max(1)))
+    });
+    let (i, n) = part.unwrap_or((0, 1));
+    let mine: Vec<_> = contexts.into_iter().skip(i).step_by(n).collect();
+    let total = mine.len();
+    for (k, (name, open)) in mine.into_iter().enumerate() {
+        println!("[{}/{total}] {name}: {}", k + 1, report.tally());
+        crawl(report, &name, open);
+    }
+}
+
 fn select(file: &'static str) -> Open {
     Box::new(move |ui, _| activate(ui, file))
 }
@@ -155,9 +171,11 @@ fn crawl_panels() {
         ("panel simbología ráster", side(Side::Symbology, "mdt.tif")),
         ("panel información", act(Action::Info)),
     ];
-    for (name, open) in contexts {
-        crawl(&mut report, name, open);
-    }
+    let contexts = contexts
+        .into_iter()
+        .map(|(n, o)| (n.to_string(), o))
+        .collect();
+    crawl_all(&mut report, contexts);
     report.finish();
 }
 
@@ -203,9 +221,7 @@ fn crawl_windows() {
         "edición de capa",
         both(select("rodales.shp"), act(Action::DrawShape(1))),
     );
-    for (n, o) in contexts {
-        crawl(&mut report, &n, o);
-    }
+    crawl_all(&mut report, contexts);
     report.finish();
 }
 
@@ -266,12 +282,18 @@ fn crawl_process_windows() {
     actions.extend((0..crate::rasterops_ui::Op::ALL.len()).map(|k| Action::RasterOp(k as u8)));
     actions.extend((0..VectorOp::ALL.len()).map(|k| Action::VectorOp(k as u8)));
     actions.extend((0..crate::cli_tool_ui::TOOLS.len()).map(|k| Action::CliTool(k as u8)));
-    for a in actions {
-        let name = match a {
-            Action::CliTool(k) => format!("orden {}", crate::cli_tool_ui::TOOLS[usize::from(k)].0),
-            other => format!("{other:?}"),
-        };
-        crawl(&mut report, &name, act(a));
-    }
+    let contexts = actions
+        .into_iter()
+        .map(|a| {
+            let name = match a {
+                Action::CliTool(k) => {
+                    format!("orden {}", crate::cli_tool_ui::TOOLS[usize::from(k)].0)
+                }
+                other => format!("{other:?}"),
+            };
+            (name, act(a))
+        })
+        .collect();
+    crawl_all(&mut report, contexts);
     report.finish();
 }

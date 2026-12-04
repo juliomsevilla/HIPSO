@@ -744,7 +744,10 @@ impl App {
 
     fn cli_tool_run(&mut self, ctx: &egui::Context, k: usize) {
         let Some(schema) = self.tool_schema() else { return };
-        let Some(exe) = crate::flow_ui::hipso_exe() else { return };
+        let Some(exe) = crate::flow_ui::hipso_exe() else {
+            self.notice = Some("No se encuentra el ejecutable «hipso» junto al programa.".into());
+            return;
+        };
         let Some(spec) = schema.tool(TOOLS[k].0) else { return };
         let dir = self.tools.out_dir.trim().to_string();
         if dir.is_empty() {

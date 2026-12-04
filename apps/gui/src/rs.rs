@@ -722,7 +722,7 @@ impl App {
                                 ));
                             }
                             Err(e) => {
-                                self.log(format!(
+                                self.fail(format!(
                                     "No se pudo pasar {} al sistema de la nube: {e}",
                                     p.display()
                                 ));
@@ -737,7 +737,7 @@ impl App {
                     true
                 }
                 Err(e) => {
-                    self.log(format!("No se pudo leer {}: {e}", p.display()));
+                    self.fail(format!("No se pudo leer {}: {e}", p.display()));
                     false
                 }
             };
@@ -841,7 +841,7 @@ impl App {
                 }
                 Err(e) => {
                     self.layer_restore.remove(&job.path);
-                    self.log(format!(
+                    self.fail(format!(
                         "No se pudo leer la imagen {}: {e}",
                         job.path.display()
                     ));

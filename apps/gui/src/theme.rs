@@ -67,6 +67,13 @@ pub const LIGHT: Tokens = Tokens {
 };
 
 pub fn apply(ctx: &egui::Context, t: &Tokens) {
+    // egui guarda un estilo por tema y elige según el del sistema: sin fijarlo, estos colores caen
+    // en un hueco y se ve el otro, con los textos de un tema sobre el fondo del otro
+    ctx.set_theme(if t.dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    });
     let mut v = if t.dark {
         egui::Visuals::dark()
     } else {
@@ -181,6 +188,23 @@ mod tests {
     fn contrast(a: Color32, b: Color32) -> f32 {
         let (x, y) = (luminance(a), luminance(b));
         (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn the_colours_stay_whatever_theme_the_system_has() {
+        for t in [DARK, LIGHT] {
+            let ctx = egui::Context::default();
+            apply(&ctx, &t);
+            for system in [egui::Theme::Dark, egui::Theme::Light] {
+                let input = egui::RawInput {
+                    system_theme: Some(system),
+                    ..Default::default()
+                };
+                let _ = ctx.run_ui(input, |_| {});
+                assert_eq!(ctx.global_style().visuals.panel_fill, t.pane);
+                assert_eq!(ctx.global_style().visuals.dark_mode, t.dark);
+            }
+        }
     }
 
     #[test]

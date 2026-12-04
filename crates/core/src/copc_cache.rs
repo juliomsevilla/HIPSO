@@ -73,10 +73,83 @@ pub fn size() -> (usize, u64) {
 /// Si un archivo de la carpeta de la caché es nuestro: la carpeta puede ser una que eligió el
 /// usuario y contener otras cosas, que nunca se tocan.
 fn is_ours(p: &Path) -> bool {
+    p.to_string_lossy().ends_with(".copc.laz") || is_partial(p) || is_lock(p)
+}
+
+/// Lo que deja en disco una copia a medio hacer.
+fn is_partial(p: &Path) -> bool {
     let name = p.to_string_lossy();
-    name.ends_with(".copc.laz")
-        || p.extension()
-            .is_some_and(|x| x == "part" || x == "spool")
+    name.ends_with(".copc.part") || name.ends_with(".copc.spool")
+}
+
+/// El archivo que tiene cerrado con llave quien está haciendo una copia: si se puede cerrar, ese
+/// proceso ya no existe.
+fn is_lock(p: &Path) -> bool {
+    p.to_string_lossy().ends_with(".copc.lock")
+}
+
+/// Si lo que acompaña a este cierre lo abandonó quien lo escribía; `None` cuando no se puede saber.
+fn abandoned(lock: &Path) -> Option<bool> {
+    match std::fs::File::open(lock).ok()?.try_lock() {
+        Ok(()) => Some(true),
+        Err(std::fs::TryLockError::WouldBlock) => Some(false),
+        Err(std::fs::TryLockError::Error(_)) => None,
+    }
+}
+
+/// Borra las copias a medio escribir que ya no está escribiendo nadie (el programa se cerró o se
+/// mató en plena conversión). Devuelve los bytes liberados.
+pub fn drop_abandoned() -> u64 {
+    drop_abandoned_in(&cache_dir())
+}
+
+fn drop_abandoned_in(folder: &Path) -> u64 {
+    let Ok(dir) = std::fs::read_dir(folder) else {
+        return 0;
+    };
+    let now = std::time::SystemTime::now();
+    let (mut locks, mut freed) = (Vec::new(), 0u64);
+    for e in dir.flatten() {
+        let path = e.path();
+        if is_lock(&path) {
+            locks.push(path);
+            continue;
+        }
+        let Ok(m) = e.metadata() else { continue };
+        if !is_partial(&path) {
+            continue;
+        }
+        // sin cierre que mirar: una escritura en curso es reciente; una antigua quedó interrumpida
+        let dead = abandoned(&path.with_extension("lock")).unwrap_or_else(|| {
+            now.duration_since(m.modified().unwrap_or(now))
+                .is_ok_and(|d| d.as_secs() > 86_400)
+        });
+        if dead && std::fs::remove_file(&path).is_ok() {
+            freed += m.len();
+        }
+    }
+    // los cierres, al final: borrarlos antes dejaría sus restos sin forma de saberlo
+    for lock in locks {
+        if abandoned(&lock) == Some(true)
+            && !lock.with_extension("part").exists()
+            && !lock.with_extension("spool").exists()
+        {
+            let _ = std::fs::remove_file(&lock);
+        }
+    }
+    freed
+}
+
+/// Borra lo que lleve escrito la copia de `src`, para cuando el programa se cierra sin esperar a
+/// que termine.
+pub fn discard_partial(src: &Path) {
+    let out = path_for(src);
+    if out.is_file() {
+        return;
+    }
+    for ext in ["part", "spool", "lock"] {
+        let _ = std::fs::remove_file(out.with_extension(ext));
+    }
 }
 
 /// Borra todas las copias de la caché salvo las de `keep` (las de las nubes abiertas). Devuelve los
@@ -150,28 +223,17 @@ pub fn prune(max_bytes: u64, keep: &[PathBuf]) -> u64 {
 }
 
 fn prune_in(folder: &Path, max_bytes: u64, keep: &[PathBuf]) -> u64 {
+    let mut freed = drop_abandoned_in(folder);
     let Ok(dir) = std::fs::read_dir(folder) else {
-        return 0;
+        return freed;
     };
     let now = std::time::SystemTime::now();
     let mut files = Vec::new();
-    let mut freed = 0u64;
     for e in dir.flatten() {
         let Ok(m) = e.metadata() else { continue };
         let path = e.path();
-        let used = m.modified().unwrap_or(now);
-        if path
-            .extension()
-            .is_some_and(|x| x == "part" || x == "spool")
-        {
-            // una escritura en curso es reciente; una antigua quedó interrumpida
-            if now.duration_since(used).is_ok_and(|d| d.as_secs() > 86_400)
-                && std::fs::remove_file(&path).is_ok()
-            {
-                freed += m.len();
-            }
-        } else if path.to_string_lossy().ends_with(".copc.laz") {
-            files.push((used, m.len(), path));
+        if path.to_string_lossy().ends_with(".copc.laz") {
+            files.push((m.modified().unwrap_or(now), m.len(), path));
         }
     }
     let mut total: u64 = files.iter().map(|f| f.1).sum();
@@ -277,7 +339,16 @@ pub fn ensure(src: &Path) -> Result<PathBuf> {
         )));
     }
     let part = out.with_extension("part");
+    crate::paths::ensure_parent(&part)?;
+    let lock_path = out.with_extension("lock");
+    let lock = std::fs::File::create(&lock_path)
+        .ok()
+        .filter(|f| f.try_lock().is_ok());
     let r = crate::copc_write::write(src, &part);
+    // solo quien tiene el cierre lo quita
+    if lock.is_some() {
+        let _ = std::fs::remove_file(&lock_path);
+    }
     match r {
         Ok(_) => {
             std::fs::rename(&part, &out)?;
@@ -313,8 +384,8 @@ mod tests {
         let kept = make("b.copc.laz", 100, 2000)?;
         let mid = make("c.copc.laz", 100, 1000)?;
         let new = make("d.copc.laz", 100, 10)?;
-        let stale = make("e.part", 50, 90_000)?;
-        let young = make("f.part", 50, 10)?;
+        let stale = make("e.copc.part", 50, 90_000)?;
+        let young = make("f.copc.part", 50, 10)?;
         let freed = prune_in(&dir, 250, std::slice::from_ref(&kept));
         // se borra la más antigua; la conservada se respeta aunque sea la siguiente más antigua;
         // después se borra la intermedia
@@ -326,10 +397,38 @@ mod tests {
     }
 
     #[test]
+    fn partial_files_go_as_soon_as_their_writer_is_gone() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("el_cache_lock_{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        for n in [
+            "vivo.copc.part",
+            "vivo.copc.spool",
+            "muerto.copc.part",
+            "muerto.copc.spool",
+            "ajeno.part",
+        ] {
+            std::fs::write(dir.join(n), [0u8; 10])?;
+        }
+        std::fs::write(dir.join("muerto.copc.lock"), [])?;
+        let held = std::fs::File::create(dir.join("vivo.copc.lock"))?;
+        held.lock()?;
+        assert_eq!(drop_abandoned_in(&dir), 20);
+        assert!(dir.join("vivo.copc.part").exists() && dir.join("vivo.copc.spool").exists());
+        assert!(dir.join("vivo.copc.lock").exists());
+        assert!(!dir.join("muerto.copc.part").exists() && !dir.join("muerto.copc.spool").exists());
+        assert!(!dir.join("muerto.copc.lock").exists());
+        assert!(dir.join("ajeno.part").exists());
+        drop(held);
+        assert_eq!(drop_abandoned_in(&dir), 20);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
     fn clearing_removes_only_the_copies_and_spares_the_kept_and_foreign_files() -> std::io::Result<()> {
         let dir = std::env::temp_dir().join(format!("el_cache_clear_{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
-        for (n, len) in [("a.copc.laz", 100), ("b.copc.laz", 100), ("c.part", 40), ("notas.txt", 7)] {
+        for (n, len) in [("a.copc.laz", 100), ("b.copc.laz", 100), ("c.copc.part", 40), ("notas.txt", 7)] {
             std::fs::write(dir.join(n), vec![0u8; len])?;
         }
         set_dir(Some(dir.clone()));
@@ -338,7 +437,7 @@ mod tests {
         set_dir(None);
         assert_eq!(freed, (2, 140));
         assert!(dir.join("b.copc.laz").exists() && dir.join("notas.txt").exists());
-        assert!(!dir.join("a.copc.laz").exists() && !dir.join("c.part").exists());
+        assert!(!dir.join("a.copc.laz").exists() && !dir.join("c.copc.part").exists());
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

@@ -28,10 +28,23 @@ def datos():
     return "/Volumes/Lexar/HIPSO_data"
 
 
+def se_lee_hasta_el_final(ruta):
+    # un archivo con la cadena de bloques rota en el disco abre bien y falla a media lectura
+    try:
+        with open(ruta, "rb") as f:
+            f.seek(max(0, os.path.getsize(ruta) - 4096))
+            return bool(f.read())
+    except OSError:
+        return False
+
+
 def parcela_tls(D):
     """La ruta, sin extensión, de la parcela de escáner terrestre que ya tiene su cubicación."""
     hechas = sorted(glob.glob(f"{D}/LiDAR/TLS/TLS_troncos/*_cubicado.shp"))
-    return hechas[0][: -len("_cubicado.shp")] if hechas else f"{D}/LiDAR/TLS/TLS_troncos/parcela_tls"
+    if hechas:
+        return hechas[0][: -len("_cubicado.shp")]
+    sueltas = [f for f in sorted(glob.glob(f"{D}/LiDAR/TLS/TLS_troncos/[!.]*.las")) if se_lee_hasta_el_final(f)]
+    return sueltas[0][: -len(".las")] if sueltas else f"{D}/LiDAR/TLS/TLS_troncos/parcela_tls"
 
 
 def escenarios(D):
@@ -87,15 +100,15 @@ def escenarios(D):
     add("p27_muestra_copc_las", [f"{D}/LiDAR/formatos_COPC/2485_1109.copc-sample.las"], 8)
     # capas vectoriales y tablas
     add("v01_finca", [f"{D}/Vectorial/FINCA.geojson"])
-    add("v02_galicia2_shp_136M", [f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp"], 40, 400)
-    add("v03_extremadura_gpkg", [f"{D}/Vectorial/GIS_Galicia_Extremadura/extremadura.gpkg"], 25, 400)
-    add("v04_galicia_gpkg_431M", [f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia.gpkg"], 60, 600)
+    add("v02_galicia2_shp_136M", [f"{D}/Vectorial/galicia2.shp"], 40, 400)
+    add("v03_extremadura_gpkg", [f"{D}/Vectorial/extremadura.gpkg"], 25, 400)
+    add("v04_galicia_gpkg_431M", [f"{D}/Vectorial/galicia.gpkg"], 60, 600)
     add("v05_aba_parcelas_rodales", [f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/Parcelas.shp", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/parcelas_metricas.shp", "--table"])
     add("v06_aba_metricas_eda", [f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/parcelas_metricas.shp", "--charts", "--table"], 8)
     add("v07_inventario_xlsx_eda", [f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/Datos_Inventario.xlsx", "--charts"], 8)
     add("v08_tls_cubicado", [f"{parcela_tls(D)}_cubicado.shp", "--charts", "--table"], 8)
     add("v09_tls_trozas_csv", [f"{parcela_tls(D)}_cubicado_trozas.csv", "--charts"], 8)
-    add("v10_galicia2_eda", [f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp", "--charts"], 45, 400)
+    add("v10_galicia2_eda", [f"{D}/Vectorial/galicia2.shp", "--charts"], 45, 400)
     add("v11_vsel_all", [f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Campo/parcelas_metricas.shp", "--charts", "--vsel-all"], 8)
     # rásteres
     if orto:
@@ -190,9 +203,9 @@ def comandos(D):
     add("reparar_rodales", ["fix-topology", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", "--snap", "1", "--max-gap", "100", "--results-dir", o])
     add("reproyectar_rodales_4326", ["reproject", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", "--force", "--to", "4326", "-o", os.path.join(o, "rodales_4326.shp")])
     add("reproyectar_finca", ["reproject", f"{D}/Vectorial/FINCA.geojson", "--force", "--to", "25829", "-o", os.path.join(o, "finca_25829.geojson")])
-    add("simplificar_galicia", ["simplify", f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp", "--tolerance", "10", "--results-dir", o], 900)
-    add("reparar_galicia", ["fix-topology", f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp", "--snap", "0.5", "--results-dir", o], 900)
-    add("validar_galicia", ["is-valid", f"{D}/Vectorial/GIS_Galicia_Extremadura/galicia2.shp"], 600)
+    add("simplificar_galicia", ["simplify", f"{D}/Vectorial/galicia2.shp", "--tolerance", "10", "--results-dir", o], 900)
+    add("reparar_galicia", ["fix-topology", f"{D}/Vectorial/galicia2.shp", "--snap", "0.5", "--results-dir", o], 900)
+    add("validar_rodales", ["is-valid", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp"])
     add("topologia_rodales", ["topology", f"{D}/LiDAR/inventario_forestal/ABA_Madrid_2010/Vectorial/rodales.shp", "--results-dir", o])
     add("catalogo_pnoa", ["catalog", f"{D}/LiDAR/hojas_PNOA/Extremadura_2023_NPC02"], 900)
     add("copc_autzen_info", ["info", f"{D}/LiDAR/clasificacion_referencia/autzen-classified.copc.laz"])
@@ -211,6 +224,12 @@ def corre_cli(c):
     except subprocess.TimeoutExpired:
         estado, cola = "TIEMPO AGOTADO", []
     return dict(nombre=c["nombre"], estado=estado, seg=time.time() - t0, cola=cola)
+
+
+def sin_datos(args, D):
+    """Los archivos de datos que pide una prueba y no están: la interfaz abre igual sin ellos y la
+    captura saldría «OK»."""
+    return [os.path.basename(a) for a in args if a.startswith(D + "/") and not os.path.exists(a)]
 
 
 def main():
@@ -232,7 +251,8 @@ def main():
         for e in escenarios(D):
             if filtro and not any(f in e["nombre"] for f in filtro.split(",")):
                 continue
-            r = lanza(e)
+            falta = sin_datos(e["args"], D)
+            r = dict(nombre=e["nombre"], estado="FALTA EL DATO", seg=0.0, rss=0, panico=[], cola=falta) if falta else lanza(e)
             informe.append(("gui", r))
             print(f"{r['estado']:<16} {r['nombre']:<38} {r['seg']:6.1f} s  {r['rss']:6d} MB", flush=True)
             if r["estado"] != "OK":
@@ -241,7 +261,8 @@ def main():
         for c in comandos(D):
             if filtro and not any(f in c["nombre"] for f in filtro.split(",")):
                 continue
-            r = corre_cli(c)
+            falta = sin_datos(c["args"], D)
+            r = dict(nombre=c["nombre"], estado="FALTA EL DATO", seg=0.0, cola=falta) if falta else corre_cli(c)
             informe.append(("cli", r))
             print(f"{r['estado']:<16} {r['nombre']:<38} {r['seg']:6.1f} s", flush=True)
             if r["estado"] != "OK":

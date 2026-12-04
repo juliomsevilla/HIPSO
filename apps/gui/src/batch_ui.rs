@@ -555,6 +555,7 @@ impl App {
 
     fn batch_start(&mut self, ctx: &egui::Context, b: &mut Batch, schema: &model::Schema) {
         let Some(exe) = crate::flow_ui::hipso_exe() else {
+            self.notice = Some("No se encuentra el ejecutable «hipso» junto al programa.".into());
             return;
         };
         let Some(spec) = b.tool.as_deref().and_then(|n| schema.tool(n)) else {

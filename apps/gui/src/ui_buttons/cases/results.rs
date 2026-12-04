@@ -727,6 +727,82 @@ fn editing_round_trips() {
             "la siguiente carga no arrastra el del proyecto",
         )
     });
+    check(
+        &mut report,
+        "ir a coordenadas, en el sistema del mapa y en grados",
+        |s| {
+            let mut ui = Ui::new();
+            // la nube no declara sistema: lo pone la capa
+            ui.load(&[s.cloud(), s.polys()]);
+            let ctx = ui.ctx.clone();
+            let (x, y) = (X0 + 12.0, Y0 + 27.0);
+            let back =
+                hipso_core::reproject::transformer(25830, 4326).map_err(|e| e.to_string())?;
+            let (lon, lat) = back.transform(x, y).map_err(|e| e.to_string())?;
+            for (gx, gy, epsg) in [
+                (format!("{x}"), format!("{y}"), ""),
+                (format!("{x};{y}").replace('.', ","), String::new(), ""),
+                (format!("{lon}"), format!("{lat}"), "4326"),
+            ] {
+                ui.app.crd.goto = None;
+                ui.app.crd.mark = None;
+                ui.app.act(&ctx, Action::GotoCoords);
+                let g = ui.app.crd.goto.as_mut().ok_or("no se abre la ventana")?;
+                (g.x, g.y, g.epsg) = (gx.clone(), gy, epsg.into());
+                ui.settle();
+                ui.press("Ir")?;
+                ui.settle();
+                let m = ui.app.crd.mark.ok_or(format!(
+                    "sin marca con «{gx}» {epsg}: {:?}",
+                    ui.app
+                        .crd
+                        .goto
+                        .as_ref()
+                        .map(|g| (&g.x, &g.y, &g.epsg, &g.msg))
+                ))?;
+                close(m[0], x, 0.01, "X de la marca")?;
+                close(m[1], y, 0.01, "Y de la marca")?;
+                close(ui.app.plan.cx, x, 0.5, "centro del mapa en X")?;
+                close(ui.app.plan.cy, y, 0.5, "centro del mapa en Y")?;
+            }
+            let g = ui
+                .app
+                .crd
+                .goto
+                .as_mut()
+                .ok_or("la ventana se cierra sola")?;
+            g.epsg = "abc".into();
+            ui.settle();
+            ui.press("Ir")?;
+            ui.settle();
+            need(
+                ui.has("el código EPSG no es un número"),
+                "avisa del código mal escrito",
+            )
+        },
+    );
+    check(
+        &mut report,
+        "capturar coordenadas con un clic en el mapa",
+        |s| {
+            let mut ui = Ui::new();
+            ui.load(&[s.cloud()]);
+            ui.app.nav = Nav::Coords;
+            ui.settle();
+            let at = Pos2::new(ui.size.x * 0.55, ui.size.y * 0.55);
+            ui.click_at(at);
+            ui.settle();
+            let p = *ui.app.crd.list.first().ok_or("el clic no anota nada")?;
+            need(
+                (X0 - 20.0..X0 + 60.0).contains(&p[0]) && (Y0 - 20.0..Y0 + 60.0).contains(&p[1]),
+                &format!("cae junto a la nube: {p:?}"),
+            )?;
+            need(ui.has("Coordenadas capturadas"), "sale la lista")?;
+            ui.press("Vaciar")?;
+            ui.settle();
+            need(ui.app.crd.list.is_empty(), "«Vaciar» borra la lista")
+        },
+    );
     report.finish();
 }
 
@@ -760,9 +836,13 @@ fn bad_inputs() {
             let mut ui = Ui::new();
             ui.load_scene(s);
             let (nr, nc, log) = (ui.app.refs.len(), ui.app.clouds.len(), ui.app.log.len());
-            ui.load(&[path]);
-            let said = ui.app.log.len() > log || ui.app.notice.is_some();
-            need(said, "dice que no ha podido")?;
+            ui.open(&[path]);
+            need(
+                ui.app.notice.as_ref().is_some_and(|n| ui.has(n)),
+                &format!("lo avisa en pantalla: {:?}", &ui.app.log[log..]),
+            )?;
+            ui.press("Entendido")?;
+            ui.settle();
             need(ui.app.refs.len() == nr, "no añade una capa rota")?;
             need(
                 ui.app.store.is_some() && ui.app.clouds.len() == nc,
@@ -837,6 +917,51 @@ fn bad_inputs() {
             ),
         )
     });
+    check(
+        &mut report,
+        "cabecera buena y puntos que no se pueden leer",
+        |s| {
+            let whole = s.dir.join("entera.laz");
+            let exe = crate::flow_ui::hipso_exe().ok_or("sin hipso")?;
+            let made = std::process::Command::new(exe)
+                .arg("merge-clouds")
+                .args([s.cloud(), s.cloud2()])
+                .arg("-o")
+                .arg(&whole)
+                .output()
+                .map_err(|e| e.to_string())?;
+            need(made.status.success(), &format!("{made:?}"))?;
+            let all = std::fs::read(&whole).map_err(|e| e.to_string())?;
+            let path = s.dir.join("rota.laz");
+            std::fs::write(&path, &all[..all.len() / 2]).map_err(|e| e.to_string())?;
+            need(
+                hipso_core::las::Reader::open(&path).is_ok(),
+                "la cabecera se lee",
+            )?;
+            let mut ui = Ui::new();
+            ui.load(&[s.cloud()]);
+            ui.open(std::slice::from_ref(&path));
+            need(
+                ui.app.clouds == [s.cloud()],
+                &format!("sale de la lista: {:?}", ui.app.clouds),
+            )?;
+            need(
+                ui.app
+                    .notice
+                    .as_ref()
+                    .is_some_and(|n| n.contains("rota.laz")),
+                &format!("avisa con su nombre: {:?}", ui.app.notice),
+            )?;
+            ui.load(&[s.cloud2()]);
+            need(
+                ui.app
+                    .store
+                    .as_ref()
+                    .is_some_and(|st| st.len() == 2 * points(0.0).len()),
+                &format!("después entra otra nube: {:?}", ui.app.log.last()),
+            )
+        },
+    );
     check(&mut report, "archivo que ya no existe", |s| {
         let mut ui = Ui::new();
         let log = ui.app.log.len();
@@ -921,5 +1046,44 @@ fn bad_inputs() {
             )
         },
     );
+    report.finish();
+}
+
+/// En una pantalla de portátil el botón de ejecutar se ve sin desplazar nada.
+#[test]
+#[ignore]
+fn the_run_button_is_in_sight() {
+    let mut report = Report::new("F_boton_a_la_vista");
+    let windows = [
+        ("OBIA", Action::Obia),
+        ("Igualar rásteres", Action::Align),
+        ("Reproyectar", Action::Reproject),
+        ("Cambio de cubierta", Action::Change),
+        ("Modelos lineales", Action::Model),
+        ("Corredores", Action::Corridor),
+        ("Clasificar", Action::Tool(crate::tools::ToolId::Classify)),
+        ("Muestras", Action::Tool(crate::tools::ToolId::Clip)),
+    ];
+    for height in [860.0, 560.0] {
+        for (name, action) in &windows {
+            check(&mut report, &format!("{name} a {height}"), |s| {
+                let mut ui = Ui::new();
+                ui.size = Vec2::new(1360.0, height);
+                ui.load_scene(s);
+                let ctx = ui.ctx.clone();
+                ui.app.act(&ctx, *action);
+                for _ in 0..4 {
+                    ui.settle();
+                }
+                let screen = Rect::from_min_size(Pos2::ZERO, ui.size);
+                need(
+                    ui.texts.iter().any(|t| {
+                        t.0.starts_with("▶  ") && t.1.height() > 10.0 && screen.contains_rect(t.1)
+                    }),
+                    "se ve el botón",
+                )
+            });
+        }
+    }
     report.finish();
 }

@@ -95,9 +95,12 @@ pub fn top_y(ctx: &egui::Context) -> f32 {
 /// bajo la cinta, fuera del camino del mapa.
 pub fn window<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
     let title: egui::WidgetText = title.into();
+    let top = top_y(ctx);
     egui::Window::new(title)
-        .default_pos([(ctx.content_rect().right() - 600.0).max(320.0), top_y(ctx)])
+        .default_pos([(ctx.content_rect().right() - 600.0).max(320.0), top])
         .vscroll(true)
+        // sin esto egui abre con unos 400 puntos y las opciones de abajo quedan sin ver
+        .default_height((ctx.content_rect().bottom() - top - 80.0).max(240.0))
         .max_height((ctx.content_rect().height() - 90.0).max(240.0))
         .default_width(WIDTH)
 }
@@ -190,9 +193,40 @@ pub fn primary(label: &str, accent: egui::Color32) -> egui::Button<'static> {
     .min_size(egui::vec2(120.0, 30.0))
 }
 
+/// Dibuja `add` donde toca y, si ahí no se vería, pegado al borde inferior de lo visible, por
+/// encima de las opciones que queden debajo.
+fn pinned<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let id = ui.id().with("pie");
+    // la altura solo se sabe después de dibujar: vale la del fotograma anterior
+    let height = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+    let natural = ui.cursor().min;
+    let top = natural.y.min(ui.clip_rect().bottom() - height);
+    let rect = egui::Rect::from_min_size(
+        egui::pos2(natural.x, top),
+        egui::vec2(ui.available_width(), height),
+    );
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    if height > 0.0 && top < natural.y {
+        let back = rect.expand2(egui::vec2(4.0, 2.0));
+        // sin esto un clic en un hueco del pie llegaría al control que tapa
+        child.interact(back, id.with("fondo"), egui::Sense::click());
+        let fill = child.visuals().window_fill;
+        child.painter().rect_filled(back, 0.0, fill);
+    }
+    let out = add(&mut child);
+    let used = child.min_rect().size();
+    if (used.y - height).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, used.y));
+        ui.ctx().request_repaint();
+    }
+    ui.allocate_space(used);
+    out
+}
+
 /// El pie de toda ventana de proceso: dónde se guarda el resultado y, debajo, la barra de ejecutar.
 /// Es lo último que se dibuja, y cierra el fotograma de avisos. Se entiende la herramienta, se decide
-/// con las opciones, se elige dónde guardar y se ejecuta.
+/// con las opciones, se elige dónde guardar y se ejecuta. Queda a la vista aunque la ventana no
+/// quepa entera.
 #[allow(clippy::too_many_arguments)]
 pub fn footer(
     ui: &mut egui::Ui,
@@ -204,21 +238,20 @@ pub fn footer(
     why: &str,
     stop: &mut bool,
 ) -> bool {
-    ui.separator();
-    crate::tools::output_row(ui, out_dir);
-    ui.add_space(2.0);
     let group = BATCH.with(|b| b.borrow_mut().scope.take());
     if !ready && group.is_none() && !busy && no_notes() {
         note(why);
     }
     end(ui.ctx());
-    let go = match &group {
-        Some(g) => {
-            let _ = busy;
-            group_bar(ui, accent, g)
+    let go = pinned(ui, |ui| {
+        ui.separator();
+        crate::tools::output_row(ui, out_dir);
+        ui.add_space(2.0);
+        match &group {
+            Some(g) => group_bar(ui, accent, g),
+            None => run_bar(ui, accent, label, ready, busy, why, stop),
         }
-        None => run_bar(ui, accent, label, ready, busy, why, stop),
-    };
+    });
     match group {
         Some((id, ..)) if go => {
             BATCH.with(|b| {
