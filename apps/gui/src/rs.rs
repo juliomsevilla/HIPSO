@@ -527,16 +527,19 @@ impl ImageLayer {
 pub enum GridMode {
     Stretch,
     Classified,
+    /// Un color por cada valor distinto: para clases, grupos e identificadores.
+    Unique,
     Hillshade,
 }
 
 impl GridMode {
-    pub const ALL: [GridMode; 3] = [GridMode::Stretch, GridMode::Classified, GridMode::Hillshade];
+    pub const ALL: [GridMode; 4] = [GridMode::Stretch, GridMode::Classified, GridMode::Unique, GridMode::Hillshade];
 
     pub fn name(self) -> &'static str {
         match self {
             GridMode::Stretch => "Estirar",
             GridMode::Classified => "Clasificar",
+            GridMode::Unique => "Valores únicos",
             GridMode::Hillshade => "Relieve sombreado",
         }
     }
@@ -557,7 +560,24 @@ pub struct GridStyle {
     pub altitude: f32,
     pub zfactor: f32,
     pub blend: f32,
+    /// Los valores distintos del ráster con su color y nombre, en el modo de valores únicos.
+    pub uniques: Vec<UniqueClass>,
+    /// Cuántos valores distintos hay, aunque pasen del límite de `uniques`.
+    pub unique_total: usize,
 }
+
+/// Un valor del ráster en el modo de valores únicos.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UniqueClass {
+    pub value: f32,
+    pub color: [u8; 3],
+    pub label: String,
+    pub visible: bool,
+}
+
+/// Los valores distintos que se listan como mucho: pasados estos, el ráster es continuo y los
+/// valores únicos no sirven.
+pub const MAX_UNIQUES: usize = 500;
 
 impl GridStyle {
     pub fn new(g: &Grid) -> Self {
@@ -573,8 +593,96 @@ impl GridStyle {
             altitude: 45.0,
             zfactor: 1.0,
             blend: 0.6,
+            uniques: Vec::new(),
+            unique_total: 0,
         }
     }
+
+    /// Reúne los valores distintos de `g` para el modo de valores únicos. Los que ya estaban
+    /// conservan su color, nombre y visibilidad; los nuevos toman el siguiente color de la paleta.
+    /// `names` da el nombre de cada valor entero (la tabla `valor,clase` que escriben las
+    /// herramientas de aprendizaje automático junto al ráster).
+    pub fn collect_uniques(&mut self, g: &Grid, names: &std::collections::BTreeMap<i64, String>) {
+        let mut seen: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
+        let mut total = 0usize;
+        // el orden de los bits de un f32 no es el numérico con negativos: se ordena después
+        let mut found: Vec<f32> = Vec::new();
+        for &v in &g.data {
+            if v.is_finite() && seen.insert(v.to_bits()) {
+                total += 1;
+                if found.len() < MAX_UNIQUES {
+                    found.push(v);
+                } else if total > MAX_UNIQUES * 4 {
+                    break;
+                }
+            }
+        }
+        found.sort_by(f32::total_cmp);
+        let old: std::collections::HashMap<u32, UniqueClass> = self
+            .uniques
+            .drain(..)
+            .map(|u| (u.value.to_bits(), u))
+            .collect();
+        let n = found.len();
+        self.unique_total = total;
+        self.uniques = found
+            .into_iter()
+            .enumerate()
+            .map(|(i, value)| match old.get(&value.to_bits()) {
+                Some(u) => u.clone(),
+                None => UniqueClass {
+                    value,
+                    color: self.unique_colour(i, n),
+                    label: if value == value.trunc() {
+                        names.get(&(value as i64)).cloned().unwrap_or_default()
+                    } else {
+                        String::new()
+                    },
+                    visible: true,
+                },
+            })
+            .collect();
+    }
+
+    /// El color del valor número `i` de `n`: los de la paleta de categorías, o repartidos por la
+    /// rampa elegida.
+    pub fn unique_colour(&self, i: usize, n: usize) -> [u8; 3] {
+        if self.ramp == crate::symbology::CATEGORICAL {
+            crate::symbology::PALETTE[i % crate::symbology::PALETTE.len()]
+        } else {
+            crate::symbology::ramp_rgb(self.ramp, (i as f64 + 0.5) / n.max(1) as f64, self.invert)
+        }
+    }
+
+    /// Vuelve a repartir los colores por la paleta actual, en el orden de los valores.
+    pub fn recolour_uniques(&mut self) {
+        let n = self.uniques.len();
+        let colours: Vec<[u8; 3]> = (0..n).map(|i| self.unique_colour(i, n)).collect();
+        for (u, c) in self.uniques.iter_mut().zip(colours) {
+            u.color = c;
+        }
+    }
+}
+
+/// Los nombres de los valores de un ráster de clases: la tabla `valor,clase` que las herramientas
+/// de aprendizaje automático escriben junto a él con su mismo nombre y extensión `.csv`.
+pub fn value_names(raster: &std::path::Path) -> std::collections::BTreeMap<i64, String> {
+    let mut names = std::collections::BTreeMap::new();
+    let Ok(text) = std::fs::read_to_string(raster.with_extension("csv")) else {
+        return names;
+    };
+    let mut lines = text.lines();
+    if lines.next().map(str::trim) != Some("valor,clase") {
+        return names;
+    }
+    for l in lines {
+        if let Some((v, name)) = l.split_once(',')
+            && let Ok(v) = v.trim().parse::<i64>()
+        {
+            names.insert(v, name.trim().to_string());
+        }
+    }
+    names
 }
 
 impl GridStyle {
@@ -596,6 +704,16 @@ impl GridStyle {
                     })
                     .collect()
             }
+            GridMode::Unique => self
+                .uniques
+                .iter()
+                .filter(|u| u.visible)
+                .take(40)
+                .map(|u| {
+                    let v = legend_value(f64::from(u.value));
+                    (if u.label.is_empty() { v } else { format!("{v} · {}", u.label) }, u.color)
+                })
+                .collect(),
             GridMode::Hillshade if self.blend <= 0.0 => Vec::new(),
             _ => ramp_legend(self.lo, self.hi, |t| ramp_rgb(self.ramp, t, self.invert)),
         }
@@ -639,6 +757,13 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
             .to_radians(),
     );
     let (cols, rows) = (g.cols, g.rows);
+    // los valores únicos ordenados por sus bits para buscar cada celda sin hacer un mapa por hilo
+    let mut by_bits: Vec<(u32, Option<[u8; 3]>)> = st
+        .uniques
+        .iter()
+        .map(|u| (u.value.to_bits(), u.visible.then_some(u.color)))
+        .collect();
+    by_bits.sort_unstable_by_key(|e| e.0);
     let at = |x: usize, y: usize, fallback: f32| {
         let v = g.data[y * cols + x];
         if v.is_nan() { fallback } else { v }
@@ -654,6 +779,13 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
                 }
                 let c = match st.mode {
                     GridMode::Stretch => colour(t_of(v)),
+                    GridMode::Unique => match by_bits.binary_search_by_key(&v.to_bits(), |e| e.0) {
+                        Ok(at) => match by_bits[at].1 {
+                            Some(c) => c,
+                            None => continue,
+                        },
+                        Err(_) => continue,
+                    },
                     GridMode::Classified => {
                         let n = st.classes.clamp(2, 20);
                         let k = ((t_of(v) * n as f64).floor() as usize).min(n - 1);
@@ -1252,5 +1384,74 @@ mod group_tests {
         assert_eq!(calc_expression("(NIR-RED)/(NIR+RED)", &[2, 1, 0, 6, 8, 9]), "(B7-B3)/(B7+B3)");
         assert_eq!(calc_expression("2.5*(NIR-RED)/(NIR+6*RED-7.5*BLUE+1)", &[2, 1, 0, 6, 8, 9]), "2.5*(B7-B3)/(B7+6*B3-7.5*B1+1)");
         assert_eq!(calc_expression("SWIR1×B2", &[0, 1, 2, 3, 4, 5]), "B5*B2");
+    }
+}
+
+#[cfg(test)]
+mod unique_tests {
+    use super::*;
+
+    fn classes() -> Grid {
+        let mut g = Grid::new(0.0, 0.0, 1.0, 4, 2).unwrap();
+        g.data = vec![1.0, 2.0, 2.0, 4.0, 4.0, 4.0, f32::NAN, -1.0];
+        g
+    }
+
+    #[test]
+    fn every_distinct_value_gets_its_own_colour_and_the_rest_stay_clear() {
+        let g = classes();
+        let mut st = GridStyle::new(&g);
+        st.mode = GridMode::Unique;
+        st.ramp = crate::symbology::CATEGORICAL;
+        let names = std::collections::BTreeMap::from([(2, "bosque".to_string())]);
+        st.collect_uniques(&g, &names);
+        let values: Vec<f32> = st.uniques.iter().map(|u| u.value).collect();
+        assert_eq!(values, [-1.0, 1.0, 2.0, 4.0]);
+        assert_eq!(st.uniques[2].label, "bosque");
+        let img = render_grid(&g, &st);
+        let px = |i: usize| &img.rgba[i * 4..i * 4 + 4];
+        let colour = |v: f32| st.uniques.iter().find(|u| u.value == v).unwrap().color;
+        assert_eq!(&px(0)[..3], &colour(1.0));
+        assert_eq!(&px(1)[..3], &colour(2.0));
+        assert_eq!(px(1), px(2));
+        assert_ne!(px(0), px(1));
+        assert_eq!(px(6)[3], 0, "sin dato queda transparente");
+        // lo que se oculta no se pinta
+        st.uniques[3].visible = false;
+        assert_eq!(render_grid(&g, &st).rgba[3 * 4 + 3], 0);
+    }
+
+    #[test]
+    fn a_second_collection_keeps_what_the_user_changed() {
+        let g = classes();
+        let mut st = GridStyle::new(&g);
+        st.ramp = crate::symbology::CATEGORICAL;
+        st.collect_uniques(&g, &Default::default());
+        st.uniques[1].color = [1, 2, 3];
+        st.uniques[1].label = "mío".into();
+        st.collect_uniques(&g, &Default::default());
+        assert_eq!(st.uniques[1].color, [1, 2, 3]);
+        assert_eq!(st.uniques[1].label, "mío");
+    }
+
+    #[test]
+    fn the_names_come_from_the_table_next_to_the_raster() {
+        let dir = std::env::temp_dir().join(format!("hipso_unicos_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("clases.csv"), "valor,clase\n1,roble\n2,pino\n").unwrap();
+        let names = value_names(&dir.join("clases.tif"));
+        assert_eq!(names.get(&2).map(String::as_str), Some("pino"));
+        assert!(value_names(&dir.join("otro.tif")).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_continuous_raster_lists_only_the_first_values_and_says_how_many_there_are() {
+        let mut g = Grid::new(0.0, 0.0, 1.0, 100, 100).unwrap();
+        g.data = (0..10_000).map(|i| i as f32 * 0.37).collect();
+        let mut st = GridStyle::new(&g);
+        st.collect_uniques(&g, &Default::default());
+        assert_eq!(st.uniques.len(), MAX_UNIQUES);
+        assert!(st.unique_total > MAX_UNIQUES);
     }
 }

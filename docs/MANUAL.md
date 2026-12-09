@@ -2425,7 +2425,7 @@ Los nombres de las bandas se leen de las descripciones de banda del GeoTIFF (las
 
 | Grupo | Control | Qué hace |
 |---|---|---|
-| Representación | Modo | *Estirar* (rampa continua entre el mínimo y el máximo), *Clasificar* (un número de clases con colores discretos) o *Relieve sombreado* (iluminación del relieve). |
+| Representación | Modo | *Estirar* (rampa continua entre el mínimo y el máximo), *Clasificar* (un número de clases con colores discretos), *Valores únicos* (un color por cada valor distinto, para clases y grupos) o *Relieve sombreado* (iluminación del relieve). En *Valores únicos* aparece el grupo *Categorías*: cada valor tiene su casilla de visibilidad, su color y un nombre, y *Repartir colores* vuelve a dar a cada uno el color de la paleta. Los rásteres que escriben *Agrupación*, *Clasificación/regresión* y *Aplicar modelos* se abren así y toman los nombres de la tabla `valor,clase` que dejan a su lado. Con más de 500 valores distintos solo se listan 500: para un ráster continuo, usa *Estirar* o *Clasificar*. |
 | Representación | Rampa | La misma lista de rampas que en las capas vectoriales. |
 | Representación | Invertir | Invierte la rampa. |
 | Valores | Mín y Máx | Valores entre los que se reparte la rampa. |

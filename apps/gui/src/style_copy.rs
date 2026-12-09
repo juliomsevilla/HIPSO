@@ -355,6 +355,9 @@ fn apply_grid(grid: &Grid, s: &mut rs::GridStyle, j: &Json, values: Values, note
     if values == Values::Own {
         (s.lo, s.hi) = hipso_core::raster::stretch(&grid.data);
     }
+    if s.mode == GridMode::Unique {
+        s.collect_uniques(grid, &std::collections::BTreeMap::new());
+    }
 }
 
 fn apply_vector(v: &mut layers::VecLayer, j: &Json, values: Values, notes: &mut Vec<String>) {

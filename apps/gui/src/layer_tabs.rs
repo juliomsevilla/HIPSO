@@ -755,6 +755,7 @@ impl App {
             opacity,
             kind: RefKind::Raster { grid, tex, style },
             name,
+            path,
             ..
         } = r
         else {
@@ -763,6 +764,7 @@ impl App {
         let mut changed = false;
         ribbon::group(ui, t, "Representación", |ui| {
             ui.vertical(|ui| {
+                let before = style.mode;
                 egui::ComboBox::from_id_salt("grid_mode")
                     .width(150.0)
                     .selected_text(style.mode.name())
@@ -771,13 +773,78 @@ impl App {
                             changed |= ui.selectable_value(&mut style.mode, m, m.name()).changed();
                         }
                     });
+                if style.mode == GridMode::Unique && before != GridMode::Unique {
+                    // los colores distintos de la paleta de categorías, y los nombres de la tabla
+                    // que las herramientas de aprendizaje automático escriben junto al ráster
+                    if style.uniques.is_empty() {
+                        style.ramp = crate::symbology::CATEGORICAL;
+                        style.collect_uniques(grid, &crate::rs::value_names(path));
+                    }
+                }
                 ui.horizontal(|ui| {
-                    changed |= ramp_combo(ui, "grid_ramp", &mut style.ramp, 120.0, false);
-                    changed |= ui.checkbox(&mut style.invert, "Invertir").changed();
+                    let ramp_changed = ramp_combo(ui, "grid_ramp", &mut style.ramp, 120.0, style.mode == GridMode::Unique);
+                    let invert_changed = ui.checkbox(&mut style.invert, "Invertir").changed();
+                    if (ramp_changed || invert_changed) && style.mode == GridMode::Unique {
+                        style.recolour_uniques();
+                    }
+                    changed |= ramp_changed || invert_changed;
                 });
             });
         });
+        if style.mode == GridMode::Unique {
+            ribbon::group(ui, t, "Categorías", |ui| {
+                ui.vertical(|ui| {
+                    if style.unique_total > crate::rs::MAX_UNIQUES {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "Hay más de {} valores distintos y solo se listan {}: el resto no se pinta. Para un ráster continuo, usa «Estirar» o «Clasificar».",
+                                crate::rs::MAX_UNIQUES,
+                                crate::rs::MAX_UNIQUES
+                            ))
+                            .size(11.0)
+                            .color(t.weak),
+                        );
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.small_button("Todas").clicked() {
+                            style.uniques.iter_mut().for_each(|u| u.visible = true);
+                            changed = true;
+                        }
+                        if ui.small_button("Ninguna").clicked() {
+                            style.uniques.iter_mut().for_each(|u| u.visible = false);
+                            changed = true;
+                        }
+                        if ui.small_button("Repartir colores").on_hover_text("Vuelve a dar a cada valor el color de la paleta, en orden").clicked() {
+                            style.recolour_uniques();
+                            changed = true;
+                        }
+                        ui.label(egui::RichText::new(format!("{} valores", style.uniques.len())).size(11.0).color(t.weak));
+                    });
+                    egui::ScrollArea::vertical()
+                        .id_salt("grid_uniques")
+                        .max_height(150.0)
+                        .auto_shrink([true, true])
+                        .show(ui, |ui| {
+                            for u in style.uniques.iter_mut() {
+                                ui.horizontal(|ui| {
+                                    changed |= ui.checkbox(&mut u.visible, "").changed();
+                                    changed |= crate::colour::button(ui, &mut u.color).changed();
+                                    ui.label(if u.value == u.value.trunc() {
+                                        format!("{:.0}", u.value)
+                                    } else {
+                                        format!("{}", u.value)
+                                    });
+                                    changed |= ui
+                                        .add(egui::TextEdit::singleline(&mut u.label).desired_width(120.0).hint_text("nombre"))
+                                        .changed();
+                                });
+                            }
+                        });
+                });
+            });
+        }
         ribbon::group(ui, t, "Valores", |ui| {
+            ui.add_enabled_ui(style.mode != GridMode::Unique, |ui| {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     ui.label("Mín");
@@ -813,6 +880,7 @@ impl App {
                             .changed();
                     });
                 });
+            });
             });
         });
         ribbon::group(ui, t, "Relieve", |ui| {

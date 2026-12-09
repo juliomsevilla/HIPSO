@@ -1,0 +1,13 @@
+library(terra)
+M <- "/Volumes/Lexar/HIPSO_data/Raster/ML/"
+s2 <- rast(paste0(M, "S2_STACK12_2026_SUMMER-0000000000-0000000000_mosaico_media.tif"))
+e <- ext(-8.30, -8.12, 42.70, 42.88)
+s2 <- crop(s2, e)
+cat("S2 recorte:", dim(s2), "\n")
+bio <- rast(paste0(M, "bioclim.tif")); soil <- rast(paste0(M, "soilgrids.tif"))
+bio <- resample(project(bio, s2, method = "bilinear"), s2, method = "bilinear")
+soil <- resample(project(soil, s2, method = "bilinear"), s2, method = "bilinear")
+pila <- c(soil, bio, s2)
+cat("variables:", nlyr(pila), "\n")
+writeRaster(pila, "pila59.tif", datatype = "FLT4S", overwrite = TRUE, NAflag = NA)
+v <- values(pila); cat("píxeles:", nrow(v), " con alguna NA:", sum(!complete.cases(v)), " todo NA:", sum(rowSums(!is.na(v))==0), "\n")

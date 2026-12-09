@@ -42,51 +42,60 @@ fn names_of(all: &[String], idx: &[usize]) -> String {
         .join(", ")
 }
 
-/// Píxeles al azar de la pila (hasta `n`) leyendo franjas repartidas por toda la superficie;
-/// devuelve sus variables y su posición. Los píxeles con algún dato vacío se descartan.
+/// Píxeles al azar de la pila (hasta `n`) leyendo muchas franjas delgadas repartidas por toda la
+/// superficie; devuelve sus variables y su posición. Los píxeles con algún dato vacío se descartan.
 ///
-/// Se leen franjas hasta reunir unos cuatro `n` de píxeles con datos o agotar la pila: si la
-/// zona con datos es pequeña o irregular (el borde de un mosaico, el mar), unas pocas franjas
-/// pueden caer fuera de ella y no bastan. La muestra es un reservorio, así que cada píxel con
-/// datos de las franjas leídas tiene la misma probabilidad de quedar.
+/// Pocas franjas gruesas darían una muestra de unas pocas zonas, y los grupos aprendidos de ella no
+/// representan el resto: con franjas de unas filas, repartidas a intervalos iguales, la muestra
+/// cubre toda la superficie y cuesta lo mismo en píxeles leídos. Si la zona con datos es pequeña o
+/// irregular, se vuelve a pasar con el doble de franjas, intercaladas, hasta reunir unos cuatro `n`
+/// de píxeles con datos o agotar las filas. La muestra es un reservorio: cada píxel con datos de
+/// las franjas leídas tiene la misma probabilidad de quedar.
 fn random_pixels(stack: &Stack, n: usize, seed: u64) -> Result<(Vec<f32>, Vec<(usize, usize)>)> {
     let nv = stack.n_vars();
-    let step = stack.block_rows();
-    let blocks = stack.rows().div_ceil(step);
+    let (rows, cols) = (stack.rows(), stack.cols().max(1));
     let mut rng = Rng(seed ^ 0xD6E8_FEB8_6659_FD93);
-    // un paso coprimo con el número de franjas, cercano a la razón áurea, reparte las lecturas
-    // por toda la superficie sea cual sea el momento en que se pare
-    let mut stride = ((blocks as f64 * 0.618_033_988_7) as usize).max(1);
-    while gcd(stride, blocks) != 1 {
-        stride += 1;
-    }
+    let want_rows = (n * 4).div_ceil(cols).max(1);
+    let mut strips = 64usize.min(want_rows);
+    let strip_rows = want_rows.div_ceil(strips).min(stack.block_rows()).max(1);
     let (mut out, mut pix): (Vec<f32>, Vec<(usize, usize)>) = (Vec::new(), Vec::new());
     let mut seen = 0u64;
-    for k in 0..blocks {
-        check_cancel()?;
-        if seen as usize >= n * 4 && pix.len() >= n {
-            break;
-        }
-        let b = (k * stride) % blocks;
-        let (r0, r1) = (b * step, ((b + 1) * step).min(stack.rows()));
-        let block = stack.block(r0, r1)?;
-        for (i, row) in block.chunks(nv).enumerate() {
-            if row.iter().any(|v| v.is_nan()) {
+    let mut done: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    loop {
+        let last = rows.saturating_sub(strip_rows);
+        for k in 0..strips {
+            check_cancel()?;
+            if seen as usize >= n * 4 && pix.len() >= n {
+                break;
+            }
+            let r0 = if strips > 1 { k * last / (strips - 1) } else { 0 };
+            if !done.insert(r0) {
                 continue;
             }
-            seen += 1;
-            if pix.len() < n {
-                out.extend_from_slice(row);
-                pix.push((r0 + i / stack.cols(), i % stack.cols()));
-            } else {
-                let at = (rng.unit() * seen as f64) as u64;
-                if (at as usize) < n {
-                    let at = at as usize;
-                    out[at * nv..(at + 1) * nv].copy_from_slice(row);
-                    pix[at] = (r0 + i / stack.cols(), i % stack.cols());
+            let r1 = (r0 + strip_rows).min(rows);
+            let block = stack.block(r0, r1)?;
+            for (i, row) in block.chunks(nv).enumerate() {
+                if row.iter().any(|v| v.is_nan()) {
+                    continue;
+                }
+                seen += 1;
+                let at = (r0 + i / cols, i % cols);
+                if pix.len() < n {
+                    out.extend_from_slice(row);
+                    pix.push(at);
+                } else {
+                    let slot = (rng.unit() * seen as f64) as usize;
+                    if slot < n {
+                        out[slot * nv..(slot + 1) * nv].copy_from_slice(row);
+                        pix[slot] = at;
+                    }
                 }
             }
         }
+        if (seen as usize >= n * 4 && pix.len() >= n) || strips * strip_rows >= rows {
+            break;
+        }
+        strips *= 2;
     }
     if pix.len() < 10 {
         return Err(Error::Param(
@@ -94,10 +103,6 @@ fn random_pixels(stack: &Stack, n: usize, seed: u64) -> Result<(Vec<f32>, Vec<(u
         ));
     }
     Ok((out, pix))
-}
-
-fn gcd(a: usize, b: usize) -> usize {
-    if b == 0 { a } else { gcd(b, a % b) }
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1589,6 +1589,7 @@ impl App {
                     let mode = match p.next() {
                         Some("relieve") => rs::GridMode::Hillshade,
                         Some("clasificar") => rs::GridMode::Classified,
+                        Some("unicos") => rs::GridMode::Unique,
                         _ => rs::GridMode::Stretch,
                     };
                     let ramp = p.next().and_then(|r| r.parse().ok()).unwrap_or(5);
@@ -2438,6 +2439,14 @@ impl App {
         {
             style.mode = mode;
             style.ramp = ramp;
+        }
+        // un ráster de clases (con su tabla de nombres al lado) se ve por valores únicos
+        let names = rs::value_names(&path);
+        let chosen = RASTER_STYLE.lock().is_ok_and(|g| g.is_some());
+        if style.mode == rs::GridMode::Unique || (!chosen && !names.is_empty()) {
+            style.mode = rs::GridMode::Unique;
+            style.ramp = symbology::CATEGORICAL;
+            style.collect_uniques(&shown, &names);
         }
         let tex = to_texture(
             ctx,
