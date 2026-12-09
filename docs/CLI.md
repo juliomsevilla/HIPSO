@@ -678,7 +678,7 @@ Métricas por celda de la rejilla: elevación y, opcionalmente, intensidad y est
 
 Modelo de transición (por área): regresión de una variable de campo (volumen, área basimétrica…) sobre las métricas LiDAR de las parcelas, con validación cruzada dejando una fuera que repite la elección de métricas, diagnósticos y, dadas las métricas de las celdas, el mapa de la variable
 
-**En la interfaz:** LiDAR → ALS → Modelos lineales. El método se explica en el apartado 7.5.
+**En la interfaz:** LiDAR → ALS → Modelos de transición. El método se explica en el apartado 7.5.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
@@ -694,6 +694,11 @@ Modelo de transición (por área): regresión de una variable de campo (volumen,
 | `--max-vif` | número | `5` | Mayor factor de inflación de la varianza que acepta la elección automática. |
 | `--candidates` | texto o número | ninguno | Métricas que puede usar la elección automática, separadas por comas; por defecto: todas las de la tabla. Se puede repetir. |
 | `--max-corr` | número | `0.8` | Los candidatos correlacionados más que esto dicen lo mismo: solo se conserva el más relacionado con la variable (1: se conservan todos) |
+| `--engine` | una de las opciones | `linear` | Tipo de modelo: lineal (el de siempre), bosque aleatorio o boosting. Los dos de árboles usan todas las métricas candidatas, se validan igual (una parcela fuera cada vez) y escriben el mismo informe, tabla de parcelas y mapa; no dan coeficientes ni intervalo de predicción. Valores: `linear`: Regresión lineal múltiple con elección de métricas; `forest`: Bosque aleatorio de regresión: usa todas las métricas, sin transformarlas; `boost`: Gradient boosting de árboles (como XGBoost): usa todas las métricas, sin transformarlas. |
+| `--compare` | casilla | desactivada | Compara el modelo lineal, el bosque y el boosting con las mismas parcelas y la misma validación cruzada, y escribe solo la tabla de comparación (sin mapa) |
+| `--trees` | número | `300` | Bosque: número de árboles. |
+| `--rounds` | número | `200` | Boosting: rondas. |
+| `--depth` | número | `3` | Boosting: profundidad de los árboles. |
 | `--analyze` | casilla | desactivada | Solo el análisis previo al ajuste: normalidad de la variable y cribado de los candidatos. |
 | `--with-intensity` | casilla | desactivada | Ofrece también las métricas de intensidad a la elección automática (por defecto se dejan fuera: la intensidad de la mayoría de los vuelos no está calibrada entre pasadas) |
 | `--cells` | archivo o carpeta | ninguno | Métricas de las celdas (la tabla de texto de elevación de `metrics`; una por hoja): escribe el mapa. Las tablas de intensidad, estratos y estructura que haya junto a ella (`<nombre>_intensity.csv`, `_strata.csv`, `_estructura.csv`) se leen también. Se puede repetir. |
@@ -1176,6 +1181,110 @@ Reescribe un ráster como Cloud Optimized GeoTIFF (teselas y vistas reducidas, c
 | `--nearest` | casilla | desactivada | Reduce las vistas reducidas tomando una celda en lugar de promediar (clases, identificadores) |
 | `--compress` | una de las opciones | `auto` | Compresión de las teselas: auto (JPEG para imágenes de 8 bits y tres bandas, las ortofotos habituales; deflate en los demás casos), deflate (sin pérdidas) o jpeg (imágenes de 8 bits de 1 o 3 bandas) Valores: `auto`: JPEG en imágenes de 8 bits y tres bandas, deflate en los demás casos; `deflate`: Sin pérdidas; `jpeg`: Con pérdidas, para imágenes de 8 bits de una o tres bandas. |
 | `--quality` | número | `90` | Calidad JPEG, de 1 a 100. |
+
+## Ráster · Aprendizaje automático
+
+### hipso ml-check
+
+Comprueba las muestras y los rásteres antes de entrenar: normalidad, colinealidad (VIF), datos vacíos, equilibrio de clases y autocorrelación espacial, y qué suponen los modelos de cada cosa
+
+**En la interfaz:** Raster → Aprendizaje automático → Comprobar datos. El método se explica en el apartado 8.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUTS` | archivo o carpeta | ninguno | Rásteres con las variables (cada banda es una variable); pueden tener distinta celda, extensión y sistema. **Obligatoria.** Se puede repetir. |
+| `--cell` | texto | `fine` | Celda de la rejilla: fine (la del ráster de celda más pequeña), coarse (la del de celda más grande) o un número en las unidades del sistema. |
+| `--extent` | una de las opciones | `intersection` | Zona que cubre la rejilla. Valores: `intersection`: Solo donde hay datos de todos los rásteres; `union`: Donde hay datos de alguno. |
+| `--epsg` | texto o número | ninguno | Código EPSG de la rejilla; por defecto: el que comparten más rásteres. |
+| `--src-nodata` | texto o número | ninguno | Valor de los rásteres que significa sin datos. |
+| `--samples` | archivo o carpeta | ninguno | Capa de puntos o polígonos con la respuesta. **Obligatoria.** |
+| `--field` | texto o número | ninguno | Campo de la capa con la clase o el valor. **Obligatoria.** |
+| `--target` | una de las opciones | `class` | El campo es una clase o un número. Valores: `class`: El campo nombra una clase (texto o número); `value`: El campo es un número que se estima. |
+| `--seed` | número | `1` |  |
+
+### hipso ml-cluster
+
+Agrupa los píxeles de varios rásteres sin muestras (k-medias o ISODATA): aprende los grupos de una muestra de píxeles y asigna todo el ráster por franjas
+
+**En la interfaz:** Raster → Aprendizaje automático → Agrupación. El método se explica en el apartado 8.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUTS` | archivo o carpeta | ninguno | Rásteres con las variables (cada banda es una variable) **Obligatoria.** Se puede repetir. |
+| `--cell` | texto | `fine` | Celda de la rejilla: fine (la del ráster de celda más pequeña), coarse (la del de celda más grande) o un número en las unidades del sistema. |
+| `--extent` | una de las opciones | `intersection` | Zona que cubre la rejilla. Valores: `intersection`: Solo donde hay datos de todos los rásteres; `union`: Donde hay datos de alguno. |
+| `--epsg` | texto o número | ninguno | Código EPSG de la rejilla; por defecto: el que comparten más rásteres. |
+| `--src-nodata` | texto o número | ninguno | Valor de los rásteres que significa sin datos. |
+| `--method` | una de las opciones | `kmeans` |  Valores: `kmeans`: k-medias con un número fijo de grupos; `isodata`: ISODATA: parte de k-medias y divide o une grupos hasta ajustar su número. |
+| `-k`, `--groups` | número | `6` | Número de grupos de k-medias, o de partida en ISODATA. |
+| `--min-groups` | número | `3` | ISODATA: menos grupos que este no se admiten. |
+| `--max-groups` | número | `12` | ISODATA: más grupos que este no se admiten. |
+| `--min-size` | número | `50` | ISODATA: un grupo con menos píxeles de muestra se deshace. |
+| `--split-std` | número | `0.6` | ISODATA: un grupo se divide si su dispersión por variable pasa de esto (en desviaciones de la muestra) |
+| `--merge-dist` | número | `0.4` | ISODATA: dos grupos se unen si la distancia entre sus centros (por raíz del número de variables) es menor que esto. |
+| `--starts` | número | `3` | k-medias: sembrados distintos de los que se queda el mejor. |
+| `--sample` | número | `500000` | Píxeles con los que se aprenden los grupos. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Ráster de grupos de salida; por defecto: <resultados>/<primera entrada>_grupos.tif. |
+| `--model` | archivo o carpeta | ninguno | Modelo de grupos (JSON) para asignarlos a otros rásteres con ml-apply; por defecto: junto al ráster de grupos, con su nombre y extensión .json. |
+| `--seed` | número | `1` |  |
+
+### hipso ml-train
+
+Entrena un bosque aleatorio o un boosting con muestras de puntos o polígonos sobre varios rásteres, mide su ajuste con muestras de prueba y guarda el modelo (JSON) para aplicarlo después con ml-apply
+
+**En la interfaz:** Raster → Aprendizaje automático → Clasificación/regresión. El método se explica en el apartado 8.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUTS` | archivo o carpeta | ninguno | Rásteres con las variables (cada banda es una variable); pueden tener distinta celda, extensión y sistema. **Obligatoria.** Se puede repetir. |
+| `--cell` | texto | `fine` | Celda de la rejilla: fine (la del ráster de celda más pequeña), coarse (la del de celda más grande) o un número en las unidades del sistema. |
+| `--extent` | una de las opciones | `intersection` | Zona que cubre la rejilla. Valores: `intersection`: Solo donde hay datos de todos los rásteres; `union`: Donde hay datos de alguno. |
+| `--epsg` | texto o número | ninguno | Código EPSG de la rejilla; por defecto: el que comparten más rásteres. |
+| `--src-nodata` | texto o número | ninguno | Valor de los rásteres que significa sin datos. |
+| `--samples` | archivo o carpeta | ninguno | Capa de puntos o polígonos de entrenamiento. **Obligatoria.** |
+| `--field` | texto o número | ninguno | Campo de la capa con la clase o el valor. **Obligatoria.** |
+| `--target` | una de las opciones | `class` | El campo es una clase o un número. Valores: `class`: El campo nombra una clase (texto o número); `value`: El campo es un número que se estima. |
+| `--method` | una de las opciones | `forest` |  Valores: `forest`: Bosque aleatorio (Breiman 2001); `boost`: Gradient boosting de árboles, como XGBoost (Chen y Guestrin 2016). |
+| `--test` | número | `0.3` | Parte de las muestras que se reserva para probar el modelo (0 a 0,9) |
+| `--split` | una de las opciones | `element` | Cómo se reparten las muestras entre entrenamiento y prueba. Valores: `element`: Todos los píxeles de un polígono van al mismo lado (el reparto honesto); `block`: Bloques cuadrados de la rejilla enteros a un lado; `cell`: Píxel a píxel al azar: infla la exactitud si las muestras son polígonos. |
+| `--block` | número | `20` | Lado de los bloques del reparto por bloques, en píxeles. |
+| `--importance` | número | `100` | Se conservan las variables que suman este porcentaje de la importancia por permutación (100: todas) |
+| `--repeats` | número | `3` | Veces que se desordena cada variable al medir su importancia. |
+| `--max-per-class` | número | `100000` | Tope de muestras por clase (o en total con un valor); 0: sin tope. |
+| `--max-per-polygon` | número | `0` | Tope de píxeles de cada polígono; 0: sin tope. |
+| `--trees` | número | `200` | Bosque: número de árboles. |
+| `--max-depth` | número | `0` | Bosque: profundidad máxima de los árboles (0: sin límite) |
+| `--min-leaf` | número | `1` | Bosque: menor número de muestras en una hoja. |
+| `--mtry` | número | `0` | Bosque: variables que se prueban en cada división (0: raíz del número de variables, o un tercio con un valor) |
+| `--tree-sample` | número | `0` | Bosque: muestras de cada árbol (0: tantas como hay) |
+| `--rounds` | número | `300` | Boosting: rondas como máximo. |
+| `--eta` | número | `0.1` | Boosting: tasa de aprendizaje. |
+| `--depth` | número | `6` | Boosting: profundidad de los árboles. |
+| `--lambda` | número | `1` | Boosting: regularización L2 de las hojas. |
+| `--gamma` | número | `0` | Boosting: ganancia mínima para dividir un nodo. |
+| `--min-child-weight` | número | `1` | Boosting: suma mínima de hessianos en cada hijo. |
+| `--subsample` | número | `0.8` | Boosting: proporción de muestras con la que crece cada árbol. |
+| `--colsample` | número | `0.8` | Boosting: proporción de variables con la que crece cada árbol. |
+| `--early-stop` | número | `20` | Boosting: rondas sin mejorar la validación tras las que se para (0: no parar) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Modelo de salida (JSON); por defecto: <resultados>/<capa de muestras>_modelo.json. |
+| `--seed` | número | `1` |  |
+
+### hipso ml-apply
+
+Aplica un modelo guardado por ml-train o ml-cluster a otros rásteres: da un ráster de clases, de valores o de grupos
+
+**En la interfaz:** Raster → Aprendizaje automático → Aplicar modelos. El método se explica en el apartado 8.4.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUTS` | archivo o carpeta | ninguno | Rásteres con las mismas variables que el entrenamiento, en el mismo orden. **Obligatoria.** Se puede repetir. |
+| `--cell` | texto | `fine` | Celda de la rejilla: fine (la del ráster de celda más pequeña), coarse (la del de celda más grande) o un número en las unidades del sistema. |
+| `--extent` | una de las opciones | `intersection` | Zona que cubre la rejilla. Valores: `intersection`: Solo donde hay datos de todos los rásteres; `union`: Donde hay datos de alguno. |
+| `--epsg` | texto o número | ninguno | Código EPSG de la rejilla; por defecto: el que comparten más rásteres. |
+| `--src-nodata` | texto o número | ninguno | Valor de los rásteres que significa sin datos. |
+| `--model` | archivo o carpeta | ninguno | Modelo (JSON) **Obligatoria.** |
+| `-o`, `--output` | archivo o carpeta | ninguno | Ráster de salida; por defecto: <resultados>/<primera entrada>_modelo.tif. |
+| `--confidence` | casilla | desactivada | Escribe también la confianza de cada píxel (la probabilidad de la clase elegida) |
 
 ## Ráster · Análisis del terreno
 

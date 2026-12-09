@@ -2466,7 +2466,8 @@ type Run = Box<dyn Fn(&mut App, &egui::Context)>;
 fn process_cases() -> Vec<(String, Open, Run)> {
     let mut cases: Vec<(String, Open, Run)> = Vec::new();
     let mut add = |name: &str, open: Open, run: Run| cases.push((name.to_string(), open, run));
-    add("modelos lineales", Box::new(|a| a.mo.open = true), Box::new(|a, c| a.model_window(c)));
+    add("modelos de transición", Box::new(|a| a.mo.open = true), Box::new(|a, c| a.model_window(c)));
+    add("comparar modelos", Box::new(|a| { a.mo.compare = true; a.mo.open = true }), Box::new(|a, c| a.model_window(c)));
     add("corredores", Box::new(|a| a.co.open = true), Box::new(|a, c| a.corridor_window(c)));
     add("desmonte", Box::new(|a| a.cf.open = true), Box::new(|a, c| a.cutfill_window(c)));
     add("obia", Box::new(|a| a.ot.open = true), Box::new(|a, c| a.obia_window(c)));
@@ -2665,7 +2666,7 @@ fn choosing_a_group_leaves_only_the_batch_button_in_every_window_that_admits_it(
     }
     assert!(bad.is_empty(), "{bad:#?}");
     eprintln!("sin modo grupo con ninguno de los tres grupos: {never:?}");
-    assert!(never.iter().all(|n| ["igualar", "obia", "multibanda", "mosaico", "modelos lineales"].contains(&n.as_str()) || n.starts_with("orden ")), "{never:?}");
+    assert!(never.iter().all(|n| ["igualar", "obia", "multibanda", "mosaico", "modelos de transición", "comparar modelos"].contains(&n.as_str()) || n.starts_with("orden ")), "{never:?}");
 }
 
 /// La selección de varias capas del explorador se ofrece en «Aplicar a» de las ventanas de capas.

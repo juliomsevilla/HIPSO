@@ -312,6 +312,20 @@ pub fn swap_ext(path: &Path, ext: &str) -> PathBuf {
 }
 
 /// Un número en un nombre de archivo: `1` para 1,0, `0.5` para 0,5.
+/// Como [`num`], pero con cuatro cifras significativas: una celda de 0,00009 grados no sale «0».
+pub fn num_sig(v: f64) -> String {
+    if v == 0.0 || !v.is_finite() {
+        return num(v);
+    }
+    let decimals = (3 - v.abs().log10().floor() as i32).clamp(0, 12) as usize;
+    let s = format!("{v:.decimals$}");
+    if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        s
+    }
+}
+
 pub fn num(v: f64) -> String {
     let s = format!("{v:.3}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -536,6 +550,15 @@ pub fn pair_by_name<'a>(candidates: &'a [PathBuf], input: &Path) -> Option<&'a P
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn small_numbers_keep_their_significant_digits() {
+        assert_eq!(num_sig(0.0000900), "0.00009");
+        assert_eq!(num_sig(0.003), "0.003");
+        assert_eq!(num_sig(10.0), "10");
+        assert_eq!(num_sig(12.3456), "12.35");
+        assert_eq!(num_sig(0.0), "0");
+    }
+
     #[test]
     fn each_sheet_takes_the_model_made_from_it() {
         let dtms: Vec<PathBuf> = ["r/h_1_mdt_1m_tin.tif", "r/h_10_mdt_1m_tin.tif", "r/h_2_mdt_1m_tin.tif"]

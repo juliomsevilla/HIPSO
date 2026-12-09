@@ -1,4 +1,4 @@
-//! Modelos lineales (Inventario de la vegetación): regresión de una variable de campo sobre las
+//! Modelos de transición (Inventario de la vegetación): regresión de una variable de campo sobre las
 //! métricas de las parcelas, su validación y el mapa de la variable.
 
 use super::*;
@@ -21,6 +21,8 @@ pub struct ModelTool {
     plot_key: String,
     field_key: String,
     response: String,
+    /// 0: lineal; 1: bosque aleatorio; 2: boosting.
+    engine: usize,
     transform: usize,
     manual: bool,
     criterion: usize,
@@ -33,6 +35,8 @@ pub struct ModelTool {
     cand_on: Vec<bool>,
     screen_msg: String,
     map: bool,
+    /// Compara el lineal, el bosque y el boosting en vez de ajustar uno; no hace mapa.
+    pub compare: bool,
     cells: Vec<PathBuf>,
     interval: bool,
     extrapolate: bool,
@@ -68,6 +72,7 @@ impl Default for ModelTool {
             plot_key: String::new(),
             field_key: String::new(),
             response: String::new(),
+            engine: 0,
             transform: 0,
             manual: false,
             criterion: 0,
@@ -79,6 +84,7 @@ impl Default for ModelTool {
             cand_on: Vec::new(),
             screen_msg: String::new(),
             map: false,
+            compare: false,
             cells: Vec::new(),
             interval: true,
             extrapolate: false,
@@ -87,6 +93,12 @@ impl Default for ModelTool {
         }
     }
 }
+
+const ENGINES: [&str; 3] = [
+    "Lineal (regresión múltiple con elección de métricas)",
+    "Bosque aleatorio (todas las métricas)",
+    "Boosting de árboles, como XGBoost (todas las métricas)",
+];
 
 const TRANSFORMS: [&str; 3] = [
     "Ninguna",
@@ -144,8 +156,12 @@ fn column_combo(ui: &mut egui::Ui, id: &str, value: &mut String, cols: &[String]
 }
 
 impl ModelTool {
+    fn mapping(&self) -> bool {
+        self.map && !self.compare
+    }
+
     fn job(&self) -> AbaJob {
-        let output = if self.map {
+        let output = if self.mapping() {
             PathBuf::from(self.out.trim())
         } else {
             let p = PathBuf::from(self.plots.trim());
@@ -155,7 +171,7 @@ impl ModelTool {
             )
         };
         let predictors: Vec<String> = match &self.screening {
-            Some((_, sc)) if self.manual => sc
+            Some((_, sc)) if self.manual && self.engine == 0 && !self.compare => sc
                 .vars
                 .iter()
                 .zip(&self.cand_on)
@@ -164,6 +180,7 @@ impl ModelTool {
                 .collect(),
             _ => Vec::new(),
         };
+        use hipso_core::ml::plots::{Engine, TreeSpec};
         AbaJob {
             plots: PathBuf::from(self.plots.trim()),
             field: PathBuf::from(self.field.trim()),
@@ -181,15 +198,21 @@ impl ModelTool {
                 max_corr: self.max_corr,
                 intensity: self.intensity,
             },
-            cells: if self.map {
+            cells: if self.mapping() {
                 self.cells.clone()
             } else {
                 Vec::new()
             },
             output,
-            interval_map: self.map && self.interval,
+            interval_map: self.mapping() && self.interval && self.engine == 0,
+            compare: self.compare,
             mask_extrapolation: !self.extrapolate,
             epsg: None,
+            trees: match self.engine {
+                1 => Some(TreeSpec { engine: Engine::Forest, ..Default::default() }),
+                2 => Some(TreeSpec { engine: Engine::Boost, ..Default::default() }),
+                _ => None,
+            },
         }
     }
 
@@ -233,7 +256,8 @@ impl App {
         let mut open = true;
         let mut go = false;
         let accent = self.tokens().accent;
-        crate::procwin::window(ctx, "Modelos lineales")
+        let title = if self.mo.compare { "Comparar modelos" } else { "Modelos de transición" };
+        crate::procwin::window(ctx, title)
             .open(&mut open)
             .show(ctx, |ui| {
                 let t = &mut self.mo;
@@ -243,9 +267,9 @@ impl App {
                     "Faltan los datos de campo"
                 } else if t.response.is_empty() {
                     "Elige la variable a estimar"
-                } else if t.manual && !t.cand_on.iter().any(|b| *b) {
+                } else if !t.compare && t.engine == 0 && t.manual && !t.cand_on.iter().any(|b| *b) {
                     "Marca las variables del modelo (Elegir variables…)"
-                } else if t.map && t.cells.is_empty() {
+                } else if t.mapping() && t.cells.is_empty() {
                     "Elige las tablas de métricas de las celdas, o quita el mapa"
                 } else {
                     ""
@@ -256,7 +280,11 @@ impl App {
                     go = true;
                 }
                 crate::procwin::batch_whole("ajusta un solo modelo con todas las unidades de muestreo a la vez");
+                if t.compare {
+                    crate::procwin::begin(ui, weak, "Ajusta con las mismas unidades de muestreo un modelo lineal, un bosque aleatorio y un boosting, los valida igual (una unidad de muestreo fuera cada vez; el lineal repite la elección de métricas en cada prueba) y los ordena por error en una tabla. No hace mapa: sirve para decidir con qué modelo hacerlo en «Modelos de transición». Con pocas unidades de muestreo las diferencias pequeñas no son reales.");
+                } else {
                 crate::procwin::begin(ui, weak, "Un modelo lineal relaciona una variable medida en campo (volumen, área basimétrica, biomasa…) con las métricas LiDAR de las mismas unidades de muestreo y, si se quiere, dibuja su mapa. Se ajusta una regresión lineal y se valida dejando fuera una unidad de muestreo cada vez, repitiendo la elección de métricas: esa es la cifra de error que cabe esperar en unidades de muestreo nuevas. Hacen falta al menos unas 20 unidades de muestreo; con menos, el resultado es muy inestable.");
+                }
                 if !missing.is_empty() {
                     crate::procwin::note(missing);
                 }
@@ -296,7 +324,23 @@ impl App {
                     let key = t.field_key.clone();
                     column_combo(ui, "mo_resp", &mut t.response, &cols, &key);
                 });
+                if !t.compare {
                 ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label("Tipo de modelo");
+                    egui::ComboBox::from_id_salt("mo_engine")
+                        .width(380.0)
+                        .selected_text(ENGINES[t.engine.min(2)])
+                        .show_ui(ui, |ui| {
+                            for (k, n) in ENGINES.iter().enumerate() {
+                                ui.selectable_value(&mut t.engine, k, *n);
+                            }
+                        });
+                });
+                if t.engine != 0 {
+                    ui.label(egui::RichText::new("Los árboles usan todas las métricas de la tabla, sin elegirlas ni transformarlas, y se validan igual que el modelo lineal (una unidad de muestreo fuera cada vez), así que sus errores son comparables. No dan coeficientes ni intervalo de predicción, y no extrapolan. Con menos de unas 50 unidades de muestreo suelen ir peor que un modelo lineal con pocas métricas.").color(weak).size(11.0));
+                }
+                if t.engine == 0 {
                 ui.horizontal(|ui| {
                     ui.label("Transformación");
                     egui::ComboBox::from_id_salt("mo_tr")
@@ -421,9 +465,13 @@ impl App {
                         ui.label(egui::RichText::new("r y ρ: correlación de Pearson y de Spearman con la variable. Normal p: Shapiro–Wilk de la métrica. No marques métricas que se repiten entre sí. La regresión pide residuos normales, no variables normales; se comprueban tras el ajuste.").color(weak).size(11.0));
                     }
                 }
-                ui.separator();
-                ui.checkbox(&mut t.map, "Hacer el mapa de la variable");
-                if t.map {
+                }
+                }
+                if !t.compare {
+                    ui.separator();
+                    ui.checkbox(&mut t.map, "Hacer el mapa de la variable");
+                }
+                if t.mapping() {
                     ui.horizontal(|ui| {
                         ui.label(format!("Métricas de las celdas: {} archivo(s)", t.cells.len()));
                         if ui.button("Elegir…").clicked()
@@ -438,7 +486,9 @@ impl App {
                         }
                     });
                     ui.label(egui::RichText::new("Son las tablas de texto (.csv) de «Métricas por celda»: la de elevación de cada hoja. Las de intensidad, estratos y estructura que haya junto a ella (mismo nombre con _intensity, _strata o _estructura) se leen solas, de modo que se puede usar una métrica de cualquier grupo. Deben calcularse igual que las de las unidades de muestreo: mismo corte de altura, mismas clases y retornos, y celdas de tamaño similar al de las unidades de muestreo. Solo se ofrecen las métricas que están en las dos tablas.").color(weak).size(11.0));
-                    ui.checkbox(&mut t.interval, "Guardar también el intervalo de predicción del 95 % (semiancho)");
+                    if t.engine == 0 {
+                        ui.checkbox(&mut t.interval, "Guardar también el intervalo de predicción del 95 % (semiancho)");
+                    }
                     ui.checkbox(&mut t.extrapolate, "Estimar también las celdas fuera del rango de las unidades de muestreo");
                     ui.label(egui::RichText::new("Por defecto esas celdas quedan vacías: el modelo no ha visto nada similar y extrapolar da cifras sin respaldo.").color(weak).size(11.0));
                     t.out_manual = false;
@@ -457,25 +507,32 @@ impl App {
                 }
                     });
                 if t.diag.is_some()
+                    && !t.compare
                     && ui.button("Gráficas").on_hover_text("Gráficas de diagnóstico del último modelo").clicked()
                 {
                     t.diag_open = true;
                 }
-                if crate::procwin::footer(ui, &mut self.tools.out_dir, accent, "Ajustar y validar", missing.is_empty(), busy, missing, &mut self.tools.s2.stop) {
+                if crate::procwin::footer(ui, &mut self.tools.out_dir, accent, if t.compare { "Comparar" } else { "Ajustar y validar" }, missing.is_empty(), busy, missing, &mut self.tools.s2.stop) {
                     go = true;
                 }
             });
         if go {
             let job = self.mo.job();
-            self.mo.diag_pending = Some((
-                job.plots_path(),
-                job.response.clone(),
-                std::time::SystemTime::now(),
-            ));
+            if !job.compare {
+                self.mo.diag_pending = Some((
+                    job.plots_path(),
+                    job.response.clone(),
+                    std::time::SystemTime::now(),
+                ));
+            }
             let t = &self.mo;
-            let mut outputs = vec![job.report_path(), job.plots_path()];
+            let mut outputs = if job.compare {
+                vec![job.compare_path()]
+            } else {
+                vec![job.report_path(), job.plots_path()]
+            };
             let mut show = Vec::new();
-            if t.map {
+            if t.mapping() {
                 outputs.push(job.output.clone());
                 show.push(job.output.clone());
                 if job.interval_map {
@@ -483,11 +540,12 @@ impl App {
                     show.push(job.interval_path());
                 }
             }
+            let compare = job.compare;
             let task: tools::Task = Box::new(move || aba::run(&job));
             self.start(
                 ctx,
                 Launch {
-                    label: "Modelos lineales".to_string(),
+                    label: if compare { "Comparar modelos" } else { "Modelos de transición" }.to_string(),
                     task,
                     show,
                     outputs,

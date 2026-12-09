@@ -152,18 +152,18 @@ impl RasterJob {
 pub const MAX_BANDS: usize = 64;
 
 /// Rejilla de salida.
-struct Frame {
-    x0: f64,
-    top: f64,
-    cell: f64,
-    cols: usize,
-    rows: usize,
+pub(crate) struct Frame {
+    pub(crate) x0: f64,
+    pub(crate) top: f64,
+    pub(crate) cell: f64,
+    pub(crate) cols: usize,
+    pub(crate) rows: usize,
 }
 
-struct Opened {
-    pyr: Pyramid,
+pub(crate) struct Opened {
+    pub(crate) pyr: Pyramid,
     /// 0-based bands taken.
-    bands: Vec<usize>,
+    pub(crate) bands: Vec<usize>,
     /// La copia llevada al sistema de la primera entrada, borrada cuando termina el trabajo.
     temp: Option<PathBuf>,
 }
@@ -180,6 +180,11 @@ impl Drop for Opened {
 }
 
 fn open_all(job: &RasterJob) -> Result<Vec<Opened>> {
+    open_all_to(job, None)
+}
+
+/// Abre las entradas llevando a `to` (o al sistema de la primera, sin él) las que están en otro.
+pub(crate) fn open_all_to(job: &RasterJob, to: Option<u16>) -> Result<Vec<Opened>> {
     if job.inputs.is_empty() {
         return Err(Error::Param("no hay ráster de entrada".into()));
     }
@@ -188,7 +193,7 @@ fn open_all(job: &RasterJob) -> Result<Vec<Opened>> {
         let mut pyr = Pyramid::open(&s.path)?;
         let mut temp = None;
         // una entrada en otro sistema se lleva al de la primera
-        if let (Some(first), Some(own)) = (out.first().and_then(|o| o.pyr.epsg), pyr.epsg)
+        if let (Some(first), Some(own)) = (to.or(out.first().and_then(|o| o.pyr.epsg)), pyr.epsg)
             && first != own
         {
             static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -203,7 +208,10 @@ fn open_all(job: &RasterJob) -> Result<Vec<Opened>> {
             w.resample = Some(job.resample);
             w.dtype = Some(Dtype::F32);
             w.nodata = f32::NAN;
-            warp(&w)?;
+            if let Err(e) = warp(&w) {
+                let _ = std::fs::remove_dir_all(&dir);
+                return Err(e);
+            }
             pyr = Pyramid::open(&tmp)?;
             temp = Some(tmp);
         }
@@ -225,7 +233,7 @@ fn open_all(job: &RasterJob) -> Result<Vec<Opened>> {
     Ok(out)
 }
 
-fn frame_of(job: &RasterJob, ins: &[Opened]) -> Result<Frame> {
+pub(crate) fn frame_of(job: &RasterJob, ins: &[Opened]) -> Result<Frame> {
     let cell = job
         .cell
         .unwrap_or_else(|| ins.iter().map(|o| o.pyr.cell).fold(f64::INFINITY, f64::min));
@@ -253,7 +261,13 @@ fn frame_of(job: &RasterJob, ins: &[Opened]) -> Result<Frame> {
         }),
     };
     if b[2] <= b[0] || b[3] <= b[1] {
-        return Err(Error::Param("los rásteres no se solapan".into()));
+        return Err(Error::Param(
+            match job.extent {
+                Extent::Intersection => "los rásteres no se solapan: la intersección de todos está vacía (si son teselas contiguas de una zona, no pueden usarse a la vez con la intersección; usa la unión o une antes las teselas en un solo ráster)",
+                _ => "los rásteres no se solapan",
+            }
+            .into(),
+        ));
     }
     // la rejilla de salida se apoya en la del primer ráster cuando tienen la misma celda: sin eso, un
     // ráster solapado con un desfase de fracción de celda movería los valores del primero
@@ -312,7 +326,7 @@ fn warn_unaligned(ins: &[Opened], f: &Frame) {
 }
 
 /// El valor de la banda `b` de `img` para el píxel de salida centrado en `(x, y)` con lado `cell`.
-fn sample(img: &Image, b: usize, x: f64, y: f64, cell: f64, how: Resample) -> f32 {
+pub(crate) fn sample(img: &Image, b: usize, x: f64, y: f64, cell: f64, how: Resample) -> f32 {
     let top = img.y0 + img.rows as f64 * img.cell;
     let (fx, fy) = ((x - img.x0) / img.cell, (top - y) / img.cell);
     // misma celda y el centro del píxel sobre el centro de uno de origen (el caso habitual cuando
@@ -447,7 +461,7 @@ fn sample(img: &Image, b: usize, x: f64, y: f64, cell: f64, how: Resample) -> f3
 
 /// Lee la parte de la entrada `o` que cubre las filas `r0..r1` del marco; `None` cuando queda
 /// fuera.
-fn read_block(
+pub(crate) fn read_block(
     o: &Opened,
     f: &Frame,
     r0: usize,
@@ -483,7 +497,7 @@ fn read_block(
 }
 
 /// Filas por bloque para que un bloque contenga unos 4 millones de muestras.
-fn block_rows(f: &Frame, nb: usize, layers: usize) -> usize {
+pub(crate) fn block_rows(f: &Frame, nb: usize, layers: usize) -> usize {
     (4_000_000 / (f.cols * nb * layers.max(1))).clamp(8, 2048)
 }
 
@@ -690,7 +704,7 @@ fn looks_categorical(pyr: &Pyramid) -> bool {
 /// El remuestreo que se usa cuando no se pide ninguno: las clases conservan sus valores (la celda
 /// más cercana o la más frecuente al reducir), el resto se promedia al reducir y es bilineal en
 /// caso contrario.
-fn auto_resample(pyr: &Pyramid, reducing: bool) -> Resample {
+pub(crate) fn auto_resample(pyr: &Pyramid, reducing: bool) -> Resample {
     if looks_categorical(pyr) {
         if reducing { Resample::Mode } else { Resample::Nearest }
     } else if reducing {
@@ -946,6 +960,7 @@ pub fn warp(job: &WarpJob) -> Result<String> {
     let mut filled = 0u64;
     crate::progress::begin(f.rows as u64);
     write_frame(&sub, &f, out_epsg, dtype, nb, step, |r0, r1| {
+        crate::check_cancel()?;
         crate::progress::advance((r1 - r0) as u64);
         let n = r1 - r0;
         let mut out = vec![f32::NAN; n * f.cols * nb];

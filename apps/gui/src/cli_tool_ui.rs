@@ -12,7 +12,7 @@ use hipso_core::model::{self, Kind};
 use super::*;
 
 /// Las herramientas de esta ventana: orden, icono, rótulo de botón grande y de botón pequeño.
-pub const TOOLS: [(&str, &str, &str, &str); 40] = [
+pub const TOOLS: [(&str, &str, &str, &str); 44] = [
     ("extract", "@extract", "Extraer\nvalores", "Extraer valores"),
     ("join-table", "@jointable", "Unir\ntabla", "Unir tabla"),
     ("merge", "@merge", "Combinar\ncapas", "Combinar capas"),
@@ -53,6 +53,10 @@ pub const TOOLS: [(&str, &str, &str, &str); 40] = [
     ("solar", "@solar", "Radiación\nsolar", "Radiación solar"),
     ("solar-roofs", "@solarroofs", "Tejados\nsolares", "Tejados solares"),
     ("wind-exposure", "@wind", "Exposición\nal viento", "Exposición al viento"),
+    ("ml-check", "@mlcheck", "Comprobar\ndatos", "Comprobar datos"),
+    ("ml-cluster", "@mlcluster", "Agrupación", "Agrupación"),
+    ("ml-train", "@mltrain", "Clasificación/\nregresión", "Clasificación/regresión"),
+    ("ml-apply", "@mlapply", "Aplicar\nmodelos", "Aplicar modelos"),
 ];
 
 /// El párrafo de ayuda de la ventana de cada herramienta: qué hace, qué espera y qué escribe.
@@ -98,6 +102,10 @@ pub(crate) fn help_for(name: &str) -> &'static str {
         "vertices" => "Convierte los vértices de una capa de líneas o de polígonos en puntos, con los atributos del elemento y los campos PARTE y ORDEN (el número de la parte y el del vértice dentro de ella). En un polígono no se repite el vértice que cierra el anillo. Con la casilla, solo el primero y el último de cada línea. Escribe una capa de puntos.",
         "remove-holes" => "Quita los huecos de los polígonos: todos, o solo los de un área máxima o menor, que es lo habitual para limpiar huecos pequeños de una clasificación o de un recorte sin tocar los lagos o claros grandes. Los atributos no cambian. Escribe una capa de polígonos.",
         "smooth" => "Suaviza líneas y contornos de polígonos cortando esquinas (Chaikin): en cada pasada cada segmento se sustituye por los puntos a un cuarto y a tres cuartos de su longitud, de modo que los vértices casi se duplican y el trazo converge a una curva suave. Las líneas conservan sus dos extremos; un polígono encoge un poco, porque la curva queda dentro de su contorno original. Pasadas de 1 a 8. Escribe una capa del mismo tipo.",
+        "ml-check" => "Revisa las muestras y los rásteres antes de entrenar un modelo con muestras. Da la normalidad de cada variable (Shapiro–Wilk, asimetría y curtosis), la colinealidad (VIF y los pares con correlación de 0,9 o más), los datos vacíos, el equilibrio de las clases y la autocorrelación espacial de la respuesta (I de Moran). El informe dice qué suponen los modelos: el bosque aleatorio y el boosting no exigen normalidad, linealidad ni varianza constante. Los rásteres pueden tener distinta celda, extensión y sistema: se igualan antes. No escribe archivos. Para agrupar sin muestras no hace falta: «Agrupación» ya revisa los datos.",
+        "ml-cluster" => "Agrupa los píxeles de varios rásteres sin muestras de entrenamiento. K-medias necesita el número de grupos; ISODATA parte de un número y divide o une grupos hasta ajustarlo entre un mínimo y un máximo. Los grupos se aprenden de una muestra de píxeles (estandarizados) y después se asigna cada píxel del ráster, por franjas, de modo que sirve para superficies muy grandes. El registro da el tamaño de cada grupo, la silueta y el índice de Calinski–Harabasz. Antes de agrupar revisa los datos (normalidad, colinealidad) en el registro. Los rásteres pueden tener distinta celda, extensión y sistema: se igualan a una rejilla común. Escribe un GeoTIFF de grupos (el 0 es sin datos) y, junto a él y con su nombre, el modelo (JSON) para asignar los mismos grupos a otros rásteres con «Aplicar modelos».",
+        "ml-train" => "Entrena un bosque aleatorio o un boosting de árboles (como XGBoost) con muestras de puntos o de polígonos sobre varios rásteres, para clasificar o para estimar un valor. Los rásteres pueden tener distinta celda, extensión y sistema: se igualan a una rejilla común (la celda más fina o la más gruesa, el sistema que más comparten y la zona que cubren todos). Una parte de las muestras se reserva para probar el modelo; por defecto, por polígono entero, que es lo honrado cuando los píxeles vecinos se parecen. Se puede conservar solo el conjunto de variables que suman un porcentaje de la importancia por permutación. En el registro salen la comprobación de los datos, el reparto, la importancia de cada variable y las métricas del entrenamiento y de la prueba (exactitud, kappa, F1 y matriz de confusión, o R², RMSE y sesgo). Escribe el modelo (JSON) y un informe de texto; el modelo se aplica con «Aplicar modelos».",
+        "ml-apply" => "Aplica un modelo guardado (por «Clasificación/regresión» o, para asignar los mismos grupos a otros rásteres, por «Agrupación») a otros rásteres: da un ráster de clases, de valores o de grupos. Los rásteres deben ser las mismas variables que en el entrenamiento y en el mismo orden; si los nombres no coinciden se usan por posición y se avisa. Por defecto se usan el sistema y la celda del entrenamiento. Se procesa por franjas, de modo que la superficie no está limitada por la memoria. Con la casilla de confianza escribe también la probabilidad de la clase elegida en cada píxel. Escribe un GeoTIFF y una tabla con el nombre de cada clase.",
         _ => "",
     }
 }
@@ -106,6 +114,48 @@ pub(crate) fn help_for(name: &str) -> &'static str {
 /// demás ventanas, así que no caben frases; lo que explica una opción está en su ayuda de debajo.
 pub(crate) fn short_label(tool: &str, id: &str) -> Option<String> {
     let own = match (tool, id) {
+        ("ml-train" | "ml-check", "samples") => Some("Capa de muestras"),
+        ("ml-train" | "ml-check", "field") => Some("Campo de la respuesta"),
+        ("ml-train" | "ml-check", "target") => Some("La respuesta es"),
+        ("ml-train" | "ml-check" | "ml-cluster" | "ml-apply", "cell") => Some("Celda de la rejilla"),
+        ("ml-train" | "ml-check" | "ml-cluster" | "ml-apply", "extent") => Some("Extensión"),
+        ("ml-train" | "ml-check" | "ml-cluster" | "ml-apply", "epsg") => Some("EPSG de la rejilla"),
+        ("ml-train" | "ml-check" | "ml-cluster" | "ml-apply", "src_nodata") => Some("Valor sin datos"),
+        ("ml-train", "method") => Some("Método"),
+        ("ml-train", "test") => Some("Parte para la prueba"),
+        ("ml-train", "split") => Some("Reparto"),
+        ("ml-train", "block") => Some("Lado del bloque (píxeles)"),
+        ("ml-train", "importance") => Some("Importancia que se conserva (%)"),
+        ("ml-train", "repeats") => Some("Repeticiones de la permutación"),
+        ("ml-train", "max_per_class") => Some("Tope de muestras por clase"),
+        ("ml-train", "max_per_polygon") => Some("Tope de píxeles por polígono"),
+        ("ml-train", "trees") => Some("Bosque: árboles"),
+        ("ml-train", "max_depth") => Some("Bosque: profundidad máxima"),
+        ("ml-train", "min_leaf") => Some("Bosque: hoja mínima"),
+        ("ml-train", "mtry") => Some("Bosque: variables por división"),
+        ("ml-train", "tree_sample") => Some("Bosque: muestras por árbol"),
+        ("ml-train", "rounds") => Some("Boosting: rondas"),
+        ("ml-train", "eta") => Some("Boosting: tasa de aprendizaje"),
+        ("ml-train", "depth") => Some("Boosting: profundidad"),
+        ("ml-train", "lambda") => Some("Boosting: regularización L2"),
+        ("ml-train", "gamma") => Some("Boosting: ganancia mínima"),
+        ("ml-train", "min_child_weight") => Some("Boosting: peso mínimo de hoja"),
+        ("ml-train", "subsample") => Some("Boosting: filas por árbol"),
+        ("ml-train", "colsample") => Some("Boosting: variables por árbol"),
+        ("ml-train", "early_stop") => Some("Boosting: parar tras (rondas)"),
+        ("ml-train" | "ml-cluster" | "ml-check", "seed") => Some("Semilla"),
+        ("ml-check", "sample") | ("ml-cluster", "sample") => Some("Píxeles de muestra"),
+        ("ml-check", "unsupervised") => Some("Para k-medias o ISODATA"),
+        ("ml-cluster", "method") => Some("Método"),
+        ("ml-cluster", "groups") => Some("Grupos (de partida en ISODATA)"),
+        ("ml-cluster", "min_groups") => Some("ISODATA: mínimo de grupos"),
+        ("ml-cluster", "max_groups") => Some("ISODATA: máximo de grupos"),
+        ("ml-cluster", "min_size") => Some("ISODATA: tamaño mínimo del grupo"),
+        ("ml-cluster", "split_std") => Some("ISODATA: dispersión que divide"),
+        ("ml-cluster", "merge_dist") => Some("ISODATA: distancia que une"),
+        ("ml-cluster", "starts") => Some("K-medias: sembrados"),
+        ("ml-cluster", "model") | ("ml-apply", "model") => Some("Modelo (JSON)"),
+        ("ml-apply", "confidence") => Some("Escribir la confianza"),
         ("dtm-validate", "dtm") => Some("MDT"),
         ("dtm-validate", "reference") => Some("Puntos de control"),
         ("dtm-validate", "sampling") => Some("Lectura del MDT"),
@@ -337,6 +387,8 @@ pub struct CliTool {
     running: Vec<Running>,
     /// Lo último que dijo cada herramienta (índice de [`TOOLS`]).
     pub(crate) messages: Vec<String>,
+    /// La última comprobación de variables y rejilla de cada herramienta de aprendizaje automático.
+    previews: BTreeMap<usize, crate::ml_ui::Checked>,
 }
 
 impl CliTool {
@@ -670,11 +722,12 @@ impl App {
         let visible: Vec<&model::ArgSpec> = spec
             .args
             .iter()
-            .filter(|a| !hidden(a) && spec.shown(a, &args))
+            .filter(|a| !hidden(a) && !(name == "ml-cluster" && a.id == "model") && spec.shown(a, &args))
             .collect();
         let accent = t.accent;
         let mut busy_stop = false;
         let mut out_dir = std::mem::take(&mut self.tools.out_dir);
+        let mut preview = self.cli.previews.remove(&k);
         crate::procwin::window(ctx, title)
             .id(egui::Id::new(("cli_tool", name)))
             .open(&mut open)
@@ -692,14 +745,14 @@ impl App {
                 if !missing.is_empty() {
                     crate::procwin::note(format!("Falta: {}", missing.join(", ")));
                 }
-                for a in visible.iter().copied() {
+                let row = |ui: &mut egui::Ui, a: &model::ArgSpec, args: &mut BTreeMap<String, Vec<String>>| {
                     if let Some(fs) = model::field_source(name, &a.id) {
                         let title = short_label(name, &a.id).unwrap_or_else(|| a.long.clone().map_or(a.id.clone(), |l| format!("--{l}")));
                         let source_label = short_label(name, fs.source).unwrap_or_else(|| fs.source.to_string()).to_lowercase();
                         let source = args.get(fs.source).and_then(|v| v.first()).cloned();
                         ui.add_space(4.0);
-                        if crate::fieldpick::row(ui, &t, name, a, &title, fs, &source_label, source.as_deref(), &mut args) {
-                            continue;
+                        if crate::fieldpick::row(ui, &t, name, a, &title, fs, &source_label, source.as_deref(), args) {
+                            return;
                         }
                     }
                     if model::wirable(name, a) || (a.path && a.id != "output") {
@@ -708,10 +761,26 @@ impl App {
                         if name == "join-table" && a.id == "table" {
                             files.extend(self.map_files(Kind::Vector));
                         }
-                        self.cli_file_row(ui, &t, name, a, kind, &files, &mut args);
+                        self.cli_file_row(ui, &t, name, a, kind, &files, args);
                     } else {
-                        cli_option_row(ui, &t, name, a, &mut args);
+                        cli_option_row(ui, &t, name, a, args);
                     }
+                };
+                let (later, now): (Vec<&model::ArgSpec>, Vec<&model::ArgSpec>) =
+                    visible.iter().copied().partition(|a| crate::ml_ui::advanced(name, &a.id));
+                for a in now {
+                    row(ui, a, &mut args);
+                }
+                if crate::ml_ui::has_variables(name) {
+                    crate::ml_ui::section(ui, &t, name, &args, &mut preview);
+                }
+                if !later.is_empty() {
+                    ui.add_space(6.0);
+                    egui::CollapsingHeader::new("Ajustes avanzados").id_salt(("cli_adv", name)).default_open(false).show(ui, |ui| {
+                        for a in later {
+                            row(ui, a, &mut args);
+                        }
+                    });
                 }
                 ui.add_space(6.0);
                 if let Some(p) = &progress {
@@ -728,6 +797,9 @@ impl App {
                 }
             });
         self.tools.out_dir = out_dir;
+        if let Some(p) = preview {
+            self.cli.previews.insert(k, p);
+        }
         stop |= busy_stop;
         if let Some(p) = crate::procwin::take_batch(name) {
             self.open_requested_batch(p, args.clone());

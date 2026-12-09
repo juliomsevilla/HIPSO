@@ -6,6 +6,10 @@
 pub fn tip(label: &str) -> Option<&'static str> {
     let key = label.replace('\n', " ");
     let t = match key.as_str() {
+        "Comprobar datos" => "Revisa normalidad, colinealidad, datos vacíos, equilibrio de clases y autocorrelación de las muestras y las variables antes de entrenar un modelo.",
+        "Agrupación" => "Agrupa los píxeles de varios rásteres sin muestras (k-medias o ISODATA) y escribe un ráster de grupos y, si se pide, el modelo.",
+        "Clasificación/regresión" | "Clasificación/\nregresión" => "Entrena un bosque aleatorio o un boosting con polígonos o puntos sobre varios rásteres, mide el ajuste con muestras de prueba y guarda el modelo.",
+        "Aplicar modelos" => "Aplica un modelo guardado a otros rásteres y escribe el ráster de clases, de valores o de grupos.",
         "Extraer valores" => "Añade a una capa un campo por banda de uno o varios rásteres, con el valor bajo cada elemento (por ejemplo el CHM en cada parcela o árbol).",
         "Unir tabla" => "Une a una capa las columnas de una tabla (csv, texto o Excel) por un campo clave, como el inventario de campo a las parcelas.",
         "Combinar capas" => "Junta varias capas del mismo tipo de geometría en una; los campos son la unión de los de todas.",
@@ -253,8 +257,11 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Métricas por celda" => "Métricas de altura y densidad de la vegetación por celda.",
         "Segmentar con CHM" => "Detecta los individuos y sus copas en un modelo de alturas.",
         "OBIA" => "Agrupa el modelo de alturas en objetos y los clasifica.",
-        "Modelos lineales" => {
+        "Modelos de transición" => {
             "Relaciona una variable de campo con las métricas LiDAR de las unidades de muestreo y la valida."
+        }
+        "Comparar modelos" => {
+            "Ajusta un modelo lineal, un bosque y un boosting con las mismas unidades de muestreo y los ordena por error de validación."
         }
         "Cambio de la cubierta vegetal" | "Cambio de la\ncubierta vegetal" => {
             "Compara dos fechas y mide la pérdida y la ganancia de altura y de cubierta vegetal."

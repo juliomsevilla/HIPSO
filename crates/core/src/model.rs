@@ -204,6 +204,28 @@ pub fn gate(tool: &str, id: &str) -> Option<Gate> {
                 return Some(Gate::Nonzero("smooth"));
             }
         }
+        "ml-train" => {
+            if matches!(id, "trees" | "max_depth" | "min_leaf" | "mtry" | "tree_sample") {
+                return Some(Gate::Is("method", &["forest"], Some("forest")));
+            }
+            if matches!(
+                id,
+                "rounds" | "eta" | "depth" | "lambda" | "gamma" | "min_child_weight" | "subsample" | "colsample" | "early_stop"
+            ) {
+                return Some(Gate::Is("method", &["boost"], None));
+            }
+            if id == "block" {
+                return Some(Gate::Is("split", &["block"], None));
+            }
+        }
+        "ml-cluster" => {
+            if matches!(id, "min_groups" | "max_groups" | "min_size" | "split_std" | "merge_dist") {
+                return Some(Gate::Is("method", &["isodata"], None));
+            }
+            if id == "starts" {
+                return Some(Gate::Is("method", &["kmeans"], Some("kmeans")));
+            }
+        }
         "dtm" => {
             if id == "smoothing" {
                 return Some(Gate::Nonzero("smooth"));
@@ -529,6 +551,10 @@ pub const CATALOG: &[Entry] = &[
     e("align", "Ráster", "Igualar rásteres", R, &[R], "tif"),
     e("mosaic", "Ráster", "Mosaico", R, &[R], "tif"),
     e("stack", "Ráster", "Crear multibanda", R, &[R], "tif"),
+    e("ml-check", "Ráster", "Comprobar datos", R, &[], "txt"),
+    e("ml-cluster", "Ráster", "Agrupación", R, &[R, A], "tif"),
+    e("ml-train", "Ráster", "Clasificación/regresión", R, &[A], "json"),
+    e("ml-apply", "Ráster", "Aplicar modelos", R, &[R], "tif"),
     e("calc", "Ráster", "Calculadora ráster", R, &[R], "tif"),
     e("reclass", "Ráster", "Reclasificar", R, &[R], "tif"),
     e("clip-raster", "Ráster", "Cortar por máscara", A, &[R], "tif"),
@@ -638,6 +664,9 @@ const ARG_KINDS: &[(&str, &str, Kind)] = &[
     ("compare", "reference", C),
     ("fit", "reference", C),
     ("align", "reference", R),
+    ("ml-check", "samples", V),
+    ("ml-train", "samples", V),
+    ("ml-apply", "model", A),
     ("extract", "raster", R),
     ("join-table", "table", T),
     ("clip-vector", "mask", V),
@@ -660,7 +689,7 @@ pub fn named_args() -> impl Iterator<Item = (&'static str, &'static str)> {
 }
 
 /// Las opciones que llevan una ruta pero la escriben.
-const OUTPUT_ARGS: &[(&str, &str)] = &[("clip", "layout"), ("clip", "metrics"), ("split", "dir")];
+const OUTPUT_ARGS: &[(&str, &str)] = &[("clip", "layout"), ("clip", "metrics"), ("split", "dir"), ("ml-cluster", "model")];
 
 /// Las opciones que nombran un campo de una capa (o una columna de una tabla): la herramienta, la
 /// opción, la opción de archivo cuya tabla ofrece los campos y si solo valen los numéricos. Las
@@ -686,6 +715,8 @@ const FIELD_ARGS: &[(&str, &str, &str, bool)] = &[
     ("table-to-points", "x", "input", false),
     ("table-to-points", "y", "input", false),
     ("obia", "class_field", "samples", false),
+    ("ml-check", "field", "samples", false),
+    ("ml-train", "field", "samples", false),
     ("change", "stand_field", "stands", false),
     ("model", "response", "field", true),
     ("model", "plot_key", "plots", false),
@@ -1570,7 +1601,14 @@ pub fn tool_argv(spec: &ToolSpec, args: &BTreeMap<String, Vec<String>>) -> Vec<S
         x: 0.0,
         y: 0.0,
     };
-    let mut v = vec![spec.name.clone()];
+    // `command_line` omite la carpeta de resultados (los flujos la ponen ellos); sin esto, la
+    // carpeta elegida en una ventana o en un lote no llegaría a la orden
+    let mut v = Vec::new();
+    if let Some(dir) = args.get("results_dir").and_then(|d| d.first()).filter(|d| !d.trim().is_empty()) {
+        v.push("--results-dir".to_string());
+        v.push(dir.clone());
+    }
+    v.push(spec.name.clone());
     v.extend(command_line(spec, &node, args, &HashMap::new(), None));
     v
 }
@@ -1826,6 +1864,19 @@ mod tests {
                 },
             ],
         }
+    }
+
+    #[test]
+    fn the_folder_chosen_in_a_window_reaches_the_command() {
+        let s = schema();
+        let chm = s.tool("chm").unwrap();
+        let mut args = BTreeMap::new();
+        args.insert("inputs".to_string(), vec!["a.laz".to_string()]);
+        assert_eq!(tool_argv(chm, &args), ["chm", "a.laz"]);
+        args.insert("results_dir".to_string(), vec!["/salida".to_string()]);
+        assert_eq!(tool_argv(chm, &args), ["--results-dir", "/salida", "chm", "a.laz"]);
+        args.insert("results_dir".to_string(), vec!["  ".to_string()]);
+        assert_eq!(tool_argv(chm, &args), ["chm", "a.laz"]);
     }
 
     fn tool(id: &str, name: &str, keep: bool) -> Node {

@@ -520,6 +520,7 @@ fn check_action(ui: &mut Ui, s: &Scene, a: Action, press: Press) -> Result<(), S
         | Action::VectorOp(_)
         | Action::Change
         | Action::Model
+        | Action::ModelCompare
         | Action::Corridor => {
             press(ui)?;
             need(process_open(ui, a), "se abre la ventana")?;
@@ -589,7 +590,8 @@ fn process_open(ui: &Ui, a: Action) -> bool {
         Action::RasterOp(k) => p.ro[usize::from(k)].open,
         Action::VectorOp(k) => p.vt[usize::from(k)].open,
         Action::Change => p.ct.open,
-        Action::Model => p.mo.open,
+        Action::Model => p.mo.open && !p.mo.compare,
+        Action::ModelCompare => p.mo.open && p.mo.compare,
         Action::Corridor => p.co.open,
         _ => false,
     }

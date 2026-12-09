@@ -501,6 +501,98 @@ enum ObiaMethod {
     Mask,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum MlMethod {
+    /// Bosque aleatorio (Breiman 2001)
+    Forest,
+    /// Gradient boosting de árboles, como XGBoost (Chen y Guestrin 2016)
+    Boost,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum MlTarget {
+    /// El campo nombra una clase (texto o número)
+    Class,
+    /// El campo es un número que se estima
+    Value,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum MlSplit {
+    /// Todos los píxeles de un polígono van al mismo lado (el reparto honesto)
+    Element,
+    /// Bloques cuadrados de la rejilla enteros a un lado
+    Block,
+    /// Píxel a píxel al azar: infla la exactitud si las muestras son polígonos
+    Cell,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum MlGrouping {
+    /// k-medias con un número fijo de grupos
+    Kmeans,
+    /// ISODATA: parte de k-medias y divide o une grupos hasta ajustar su número
+    Isodata,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum MlExtent {
+    /// Solo donde hay datos de todos los rásteres
+    Intersection,
+    /// Donde hay datos de alguno
+    Union,
+}
+
+/// La rejilla común sobre la que se igualan los rásteres de un trabajo de aprendizaje automático.
+#[derive(Args)]
+struct MlGrid {
+    /// Celda de la rejilla: fine (la del ráster de celda más pequeña), coarse (la del de celda más
+    /// grande) o un número en las unidades del sistema
+    #[arg(long, default_value = "fine")]
+    cell: String,
+    /// Zona que cubre la rejilla
+    #[arg(long, value_enum, default_value_t = MlExtent::Intersection)]
+    extent: MlExtent,
+    /// Código EPSG de la rejilla; por defecto: el que comparten más rásteres
+    #[arg(long)]
+    epsg: Option<u16>,
+    /// Valor de los rásteres que significa sin datos
+    #[arg(long)]
+    src_nodata: Option<f32>,
+}
+
+impl MlGrid {
+    fn spec(&self, inputs: Vec<PathBuf>) -> hipso_core::Result<hipso_core::ml::frame::StackSpec> {
+        use hipso_core::ml::frame::{CellChoice, StackSpec};
+        let mut spec = StackSpec::new(
+            inputs
+                .into_iter()
+                .map(|path| hipso_core::rastertools::Source { path, bands: Vec::new() })
+                .collect(),
+        );
+        spec.cell = match self.cell.trim().to_lowercase().as_str() {
+            "fine" | "fina" => CellChoice::Finest,
+            "coarse" | "gruesa" => CellChoice::Coarsest,
+            n => match n.replace(',', ".").parse::<f64>() {
+                Ok(v) if v > 0.0 => CellChoice::Fixed(v),
+                _ => {
+                    return Err(hipso_core::Error::Param(format!(
+                        "la celda debe ser fine, coarse o un número positivo, no «{}»",
+                        self.cell
+                    )));
+                }
+            },
+        };
+        spec.extent = match self.extent {
+            MlExtent::Intersection => hipso_core::rastertools::Extent::Intersection,
+            MlExtent::Union => hipso_core::rastertools::Extent::Union,
+        };
+        spec.epsg = self.epsg;
+        spec.src_nodata = self.src_nodata;
+        Ok(spec)
+    }
+}
+
 /// Los formatos pedidos, o los que implica el nombre de la salida (`.csv`: texto; si no,
 /// vectorial).
 fn formats_of(arg: Option<FormatArg>, path: &Path) -> paths::Formats {
@@ -529,6 +621,16 @@ enum TransformArg {
     LogResponse,
     /// Logaritmo de la respuesta y de las métricas (una ley de potencias)
     LogBoth,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum ModelEngine {
+    /// Regresión lineal múltiple con elección de métricas
+    Linear,
+    /// Bosque aleatorio de regresión: usa todas las métricas, sin transformarlas
+    Forest,
+    /// Gradient boosting de árboles (como XGBoost): usa todas las métricas, sin transformarlas
+    Boost,
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -2016,6 +2118,24 @@ enum Cmd {
         /// relacionado con la variable (1: se conservan todos)
         #[arg(long, default_value_t = 0.8)]
         max_corr: f64,
+        /// Tipo de modelo: lineal (el de siempre), bosque aleatorio o boosting. Los dos de árboles usan
+        /// todas las métricas candidatas, se validan igual (una parcela fuera cada vez) y escriben el
+        /// mismo informe, tabla de parcelas y mapa; no dan coeficientes ni intervalo de predicción
+        #[arg(long, value_enum, default_value_t = ModelEngine::Linear)]
+        engine: ModelEngine,
+        /// Compara el modelo lineal, el bosque y el boosting con las mismas parcelas y la misma
+        /// validación cruzada, y escribe solo la tabla de comparación (sin mapa)
+        #[arg(long)]
+        compare: bool,
+        /// Bosque: número de árboles
+        #[arg(long, default_value_t = 300)]
+        trees: usize,
+        /// Boosting: rondas
+        #[arg(long, default_value_t = 200)]
+        rounds: usize,
+        /// Boosting: profundidad de los árboles
+        #[arg(long, default_value_t = 3)]
+        depth: usize,
         /// Solo el análisis previo al ajuste: normalidad de la variable y cribado de los candidatos
         #[arg(long)]
         analyze: bool,
@@ -2061,6 +2181,179 @@ enum Cmd {
         nodata: f32,
         #[command(flatten)]
         tiles: TileArgs,
+    },
+    /// Comprueba las muestras y los rásteres antes de entrenar: normalidad, colinealidad (VIF), datos
+    /// vacíos, equilibrio de clases y autocorrelación espacial, y qué suponen los modelos de cada cosa
+    MlCheck {
+        /// Rásteres con las variables (cada banda es una variable); pueden tener distinta celda,
+        /// extensión y sistema
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        #[command(flatten)]
+        grid: MlGrid,
+        /// Capa de puntos o polígonos con la respuesta
+        #[arg(long)]
+        samples: PathBuf,
+        /// Campo de la capa con la clase o el valor
+        #[arg(long)]
+        field: String,
+        /// El campo es una clase o un número
+        #[arg(long, value_enum, default_value_t = MlTarget::Class)]
+        target: MlTarget,
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+    },
+    /// Agrupa los píxeles de varios rásteres sin muestras (k-medias o ISODATA): aprende los grupos
+    /// de una muestra de píxeles y asigna todo el ráster por franjas
+    MlCluster {
+        /// Rásteres con las variables (cada banda es una variable)
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        #[command(flatten)]
+        grid: MlGrid,
+        #[arg(long, value_enum, default_value_t = MlGrouping::Kmeans)]
+        method: MlGrouping,
+        /// Número de grupos de k-medias, o de partida en ISODATA
+        #[arg(short = 'k', long, default_value_t = 6)]
+        groups: usize,
+        /// ISODATA: menos grupos que este no se admiten
+        #[arg(long, default_value_t = 3)]
+        min_groups: usize,
+        /// ISODATA: más grupos que este no se admiten
+        #[arg(long, default_value_t = 12)]
+        max_groups: usize,
+        /// ISODATA: un grupo con menos píxeles de muestra se deshace
+        #[arg(long, default_value_t = 50)]
+        min_size: usize,
+        /// ISODATA: un grupo se divide si su dispersión por variable pasa de esto (en desviaciones de la muestra)
+        #[arg(long, default_value_t = 0.6)]
+        split_std: f32,
+        /// ISODATA: dos grupos se unen si la distancia entre sus centros (por raíz del número de variables) es menor que esto
+        #[arg(long, default_value_t = 0.4)]
+        merge_dist: f32,
+        /// k-medias: sembrados distintos de los que se queda el mejor
+        #[arg(long, default_value_t = 3)]
+        starts: usize,
+        /// Píxeles con los que se aprenden los grupos
+        #[arg(long, default_value_t = 500_000)]
+        sample: usize,
+        /// Ráster de grupos de salida; por defecto: <resultados>/<primera entrada>_grupos.tif
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Modelo de grupos (JSON) para asignarlos a otros rásteres con ml-apply; por defecto: junto
+        /// al ráster de grupos, con su nombre y extensión .json
+        #[arg(long)]
+        model: Option<PathBuf>,
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+    },
+    /// Entrena un bosque aleatorio o un boosting con muestras de puntos o polígonos sobre varios
+    /// rásteres, mide su ajuste con muestras de prueba y guarda el modelo (JSON) para aplicarlo
+    /// después con ml-apply
+    MlTrain {
+        /// Rásteres con las variables (cada banda es una variable); pueden tener distinta celda,
+        /// extensión y sistema
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        #[command(flatten)]
+        grid: MlGrid,
+        /// Capa de puntos o polígonos de entrenamiento
+        #[arg(long)]
+        samples: PathBuf,
+        /// Campo de la capa con la clase o el valor
+        #[arg(long)]
+        field: String,
+        /// El campo es una clase o un número
+        #[arg(long, value_enum, default_value_t = MlTarget::Class)]
+        target: MlTarget,
+        #[arg(long, value_enum, default_value_t = MlMethod::Forest)]
+        method: MlMethod,
+        /// Parte de las muestras que se reserva para probar el modelo (0 a 0,9)
+        #[arg(long, default_value_t = 0.3)]
+        test: f64,
+        /// Cómo se reparten las muestras entre entrenamiento y prueba
+        #[arg(long, value_enum, default_value_t = MlSplit::Element)]
+        split: MlSplit,
+        /// Lado de los bloques del reparto por bloques, en píxeles
+        #[arg(long, default_value_t = 20)]
+        block: usize,
+        /// Se conservan las variables que suman este porcentaje de la importancia por permutación (100: todas)
+        #[arg(long, default_value_t = 100.0)]
+        importance: f64,
+        /// Veces que se desordena cada variable al medir su importancia
+        #[arg(long, default_value_t = 3)]
+        repeats: usize,
+        /// Tope de muestras por clase (o en total con un valor); 0: sin tope
+        #[arg(long, default_value_t = 100_000)]
+        max_per_class: usize,
+        /// Tope de píxeles de cada polígono; 0: sin tope
+        #[arg(long, default_value_t = 0)]
+        max_per_polygon: usize,
+        /// Bosque: número de árboles
+        #[arg(long, default_value_t = 200)]
+        trees: usize,
+        /// Bosque: profundidad máxima de los árboles (0: sin límite)
+        #[arg(long, default_value_t = 0)]
+        max_depth: usize,
+        /// Bosque: menor número de muestras en una hoja
+        #[arg(long, default_value_t = 1)]
+        min_leaf: usize,
+        /// Bosque: variables que se prueban en cada división (0: raíz del número de variables, o un tercio con un valor)
+        #[arg(long, default_value_t = 0)]
+        mtry: usize,
+        /// Bosque: muestras de cada árbol (0: tantas como hay)
+        #[arg(long, default_value_t = 0)]
+        tree_sample: usize,
+        /// Boosting: rondas como máximo
+        #[arg(long, default_value_t = 300)]
+        rounds: usize,
+        /// Boosting: tasa de aprendizaje
+        #[arg(long, default_value_t = 0.1)]
+        eta: f32,
+        /// Boosting: profundidad de los árboles
+        #[arg(long, default_value_t = 6)]
+        depth: usize,
+        /// Boosting: regularización L2 de las hojas
+        #[arg(long, default_value_t = 1.0)]
+        lambda: f32,
+        /// Boosting: ganancia mínima para dividir un nodo
+        #[arg(long, default_value_t = 0.0)]
+        gamma: f32,
+        /// Boosting: suma mínima de hessianos en cada hijo
+        #[arg(long, default_value_t = 1.0)]
+        min_child_weight: f32,
+        /// Boosting: proporción de muestras con la que crece cada árbol
+        #[arg(long, default_value_t = 0.8)]
+        subsample: f32,
+        /// Boosting: proporción de variables con la que crece cada árbol
+        #[arg(long, default_value_t = 0.8)]
+        colsample: f32,
+        /// Boosting: rondas sin mejorar la validación tras las que se para (0: no parar)
+        #[arg(long, default_value_t = 20)]
+        early_stop: usize,
+        /// Modelo de salida (JSON); por defecto: <resultados>/<capa de muestras>_modelo.json
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+    },
+    /// Aplica un modelo guardado por ml-train o ml-cluster a otros rásteres: da un ráster de
+    /// clases, de valores o de grupos
+    MlApply {
+        /// Rásteres con las mismas variables que el entrenamiento, en el mismo orden
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        #[command(flatten)]
+        grid: MlGrid,
+        /// Modelo (JSON)
+        #[arg(long)]
+        model: PathBuf,
+        /// Ráster de salida; por defecto: <resultados>/<primera entrada>_modelo.tif
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Escribe también la confianza de cada píxel (la probabilidad de la clase elegida)
+        #[arg(long)]
+        confidence: bool,
     },
     /// Altura de cada punto sobre el suelo, a partir de los puntos de suelo que ya tiene la nube
     /// (un TIN con ellos): se escribe como el atributo adicional HeightAboveGround o, con
@@ -6116,6 +6409,11 @@ fn run(cmd: Cmd) -> Result<()> {
             max_vif,
             candidates,
             max_corr,
+            engine,
+            compare,
+            trees,
+            rounds,
+            depth,
             analyze,
             with_intensity,
             cells,
@@ -6159,6 +6457,24 @@ fn run(cmd: Cmd) -> Result<()> {
                 interval_map: interval,
                 mask_extrapolation: !extrapolate,
                 epsg,
+                compare,
+                trees: match engine {
+                    ModelEngine::Linear => None,
+                    ModelEngine::Forest => Some(hipso_core::ml::plots::TreeSpec {
+                        engine: hipso_core::ml::plots::Engine::Forest,
+                        trees,
+                        rounds,
+                        depth,
+                        seed: 1,
+                    }),
+                    ModelEngine::Boost => Some(hipso_core::ml::plots::TreeSpec {
+                        engine: hipso_core::ml::plots::Engine::Boost,
+                        trees,
+                        rounds,
+                        depth,
+                        seed: 1,
+                    }),
+                },
             };
             if analyze {
                 let (sc, notes) = aba::analyze(&job)?;
@@ -6175,6 +6491,163 @@ fn run(cmd: Cmd) -> Result<()> {
             } else {
                 aba::run(&job)?
             }
+        }
+        Cmd::MlCheck {
+            inputs,
+            grid,
+            samples,
+            field,
+            target,
+            seed,
+        } => {
+            use hipso_core::ml::{job, samples::{SampleSpec, TargetKind}};
+            let samples = SampleSpec {
+                layer: samples,
+                field,
+                kind: if target == MlTarget::Class { TargetKind::Class } else { TargetKind::Value },
+                max_per_class: 100_000,
+                max_per_element: 0,
+                seed,
+            };
+            job::check(&job::CheckJob { stack: grid.spec(inputs)?, samples: Some(samples), sample: 0, unsupervised: false, seed })?
+        }
+        Cmd::MlCluster {
+            inputs,
+            grid,
+            method,
+            groups,
+            min_groups,
+            max_groups,
+            min_size,
+            split_std,
+            merge_dist,
+            starts,
+            sample,
+            output,
+            model,
+            seed,
+        } => {
+            use hipso_core::ml::{cluster::IsodataParams, job};
+            let first = inputs[0].clone();
+            let out = out_path(output, &first, "grupos", "tif");
+            let method = match method {
+                MlGrouping::Kmeans => job::ClusterMethod::Kmeans { k: groups, starts },
+                MlGrouping::Isodata => job::ClusterMethod::Isodata(IsodataParams {
+                    k_start: groups,
+                    k_min: min_groups,
+                    k_max: max_groups,
+                    min_size,
+                    split_std,
+                    merge_dist,
+                    seed,
+                    ..Default::default()
+                }),
+            };
+            let model = Some(model.unwrap_or_else(|| out.with_extension("json")));
+            job::cluster(&job::ClusterJob { stack: grid.spec(inputs)?, method, sample, output: out, model, seed })?
+        }
+        Cmd::MlTrain {
+            inputs,
+            grid,
+            samples,
+            field,
+            target,
+            method,
+            test,
+            split,
+            block,
+            importance,
+            repeats,
+            max_per_class,
+            max_per_polygon,
+            trees,
+            max_depth,
+            min_leaf,
+            mtry,
+            tree_sample,
+            rounds,
+            eta,
+            depth,
+            lambda,
+            gamma,
+            min_child_weight,
+            subsample,
+            colsample,
+            early_stop,
+            output,
+            seed,
+        } => {
+            use hipso_core::ml::{boost::BoostParams, forest::ForestParams, job, samples::{SampleSpec, TargetKind}, split::SplitBy};
+            if !(0.0..=0.9).contains(&test) {
+                return Err(hipso_core::Error::Param("la parte de prueba va de 0 a 0,9".into()));
+            }
+            if !(importance > 0.0 && importance <= 100.0) {
+                return Err(hipso_core::Error::Param("la importancia va de 0 (sin incluir) a 100 %".into()));
+            }
+            let out = out_path(output, &samples, "modelo", "json");
+            let method = match method {
+                MlMethod::Forest => job::Method::Forest(ForestParams {
+                    trees,
+                    max_depth,
+                    min_leaf,
+                    mtry,
+                    sample: tree_sample,
+                    bins: 255,
+                    seed,
+                }),
+                MlMethod::Boost => job::Method::Boost(BoostParams {
+                    rounds,
+                    eta,
+                    max_depth: depth,
+                    lambda,
+                    gamma,
+                    min_child_weight,
+                    subsample,
+                    colsample,
+                    bins: 255,
+                    early_stop,
+                    seed,
+                }),
+            };
+            job::train(&job::TrainJob {
+                stack: grid.spec(inputs)?,
+                samples: SampleSpec {
+                    layer: samples,
+                    field,
+                    kind: if target == MlTarget::Class { TargetKind::Class } else { TargetKind::Value },
+                    max_per_class,
+                    max_per_element: max_per_polygon,
+                    seed,
+                },
+                method,
+                split: match split {
+                    MlSplit::Element => SplitBy::Element,
+                    MlSplit::Block => SplitBy::Block,
+                    MlSplit::Cell => SplitBy::Cell,
+                },
+                test_fraction: test,
+                block,
+                importance_share: importance / 100.0,
+                repeats,
+                output: out,
+                seed,
+            })?
+        }
+        Cmd::MlApply {
+            inputs,
+            grid,
+            model,
+            output,
+            confidence,
+        } => {
+            let first = inputs[0].clone();
+            let out = out_path(output, &first, "modelo", "tif");
+            hipso_core::ml::job::apply(&hipso_core::ml::job::ApplyJob {
+                stack: grid.spec(inputs)?,
+                model,
+                output: out,
+                confidence,
+            })?
         }
         Cmd::Stack {
             inputs,

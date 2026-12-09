@@ -322,7 +322,7 @@ fn moments(x: &[f64]) -> (f64, f64, f64, f64) {
 }
 
 /// Coeficiente de correlación de Pearson (NaN cuando alguno no tiene variación).
-fn pearson(x: &[f64], y: &[f64]) -> f64 {
+pub(crate) fn pearson(x: &[f64], y: &[f64]) -> f64 {
     let n = x.len() as f64;
     let (mx, my) = (x.iter().sum::<f64>() / n, y.iter().sum::<f64>() / n);
     let (mut sxy, mut sxx, mut syy) = (0.0, 0.0, 0.0);
@@ -1089,7 +1089,7 @@ impl Model {
     }
 }
 
-fn fmt_g(v: f64) -> String {
+pub(crate) fn fmt_g(v: f64) -> String {
     if v.abs() < 1e-9 {
         return "0".into();
     }
@@ -1114,7 +1114,7 @@ pub struct Errors {
     pub r2: f64,
 }
 
-fn errors(obs: &[f64], pred: &[f64]) -> Errors {
+pub(crate) fn errors(obs: &[f64], pred: &[f64]) -> Errors {
     let n = obs.len() as f64;
     if obs.is_empty() {
         return Errors::default();
@@ -1262,7 +1262,7 @@ pub struct Normality {
     pub p: f64,
 }
 
-fn normality(x: &[f64]) -> Normality {
+pub fn normality(x: &[f64]) -> Normality {
     let (mean, sd, skew, kurt) = moments(x);
     let (w, p) = shapiro_wilk(x).unwrap_or((f64::NAN, f64::NAN));
     Normality {
@@ -2475,12 +2475,57 @@ impl SideTable {
     }
 }
 
+/// Lo que necesita el mapa de un modelo, sea lineal o de árboles: las métricas que usa y su rango
+/// en las muestras, y la estimación de una celda con la semianchura de su intervalo (cero si el
+/// modelo no lo da).
+pub trait MapModel {
+    fn vars(&self) -> &[String];
+    fn ranges(&self) -> &[(f64, f64)];
+    fn estimate(&self, x: &[f64]) -> Option<(f64, f64)>;
+    /// Si una estimación negativa se deja en 0 (la respuesta de las muestras nunca lo es).
+    fn clamps_negative(&self) -> bool;
+
+    /// Si las celdas con una métrica fuera del rango de las muestras se dejan vacías. Un modelo de
+    /// árboles no extrapola (repite el valor del extremo), y con decenas de métricas casi ninguna
+    /// celda las tendría todas dentro.
+    fn masks_extrapolation(&self) -> bool {
+        true
+    }
+
+    /// Si una celda con alguna métrica vacía se estima igualmente (los árboles saben qué hacer).
+    fn accepts_missing(&self) -> bool {
+        false
+    }
+
+    fn inside(&self, x: &[f64]) -> bool {
+        x.iter().zip(self.ranges()).all(|(a, (lo, hi))| *a >= *lo && *a <= *hi)
+    }
+}
+
+impl MapModel for Model {
+    fn vars(&self) -> &[String] {
+        &self.vars
+    }
+
+    fn ranges(&self) -> &[(f64, f64)] {
+        &self.ranges
+    }
+
+    fn estimate(&self, x: &[f64]) -> Option<(f64, f64)> {
+        self.predict(x)
+    }
+
+    fn clamps_negative(&self) -> bool {
+        self.nonneg && !self.transform.log_y()
+    }
+}
+
 /// Aplica el modelo a la tabla de métricas de las celdas (la salida de texto de la herramienta de
 /// métricas de rodal) y escribe la estimación como GeoTIFF y, opcionalmente, la semianchura del
 /// intervalo de predicción del 95 %. Las celdas con una métrica fuera del rango de las parcelas se
 /// dejan vacías cuando `mask_extrapolation` está activado.
-pub fn predict_map(
-    model: &Model,
+pub fn predict_map<M: MapModel>(
+    model: &M,
     cells_csv: &[PathBuf],
     output: &Path,
     interval: Option<&Path>,
@@ -2520,7 +2565,7 @@ pub fn predict_map(
         }
         let mut cols: Vec<(Option<usize>, usize)> = Vec::new(); // (tabla de grupo, columna)
         let mut missing = Vec::new();
-        for v in &model.vars {
+        for v in model.vars() {
             match find(v) {
                 Some(c) => cols.push((None, c)),
                 None => match sides.iter().enumerate().find_map(|(k, t)| lookup(&t.names, v).map(|c| (k, c))) {
@@ -2610,31 +2655,31 @@ pub fn predict_map(
         ..MapStats::default()
     };
     let mut sum = 0.0;
-    let mut by_metric = vec![0usize; model.vars.len()];
+    let mut by_metric = vec![0usize; model.vars().len()];
     for (x, y, v) in &pts {
         let c = ((x - minx) / cell).round() as usize;
         let r = rows_n - 1 - ((y - miny) / cell).round() as usize;
         let i = r * cols_n + c;
-        if v.iter().any(|a| !a.is_finite()) {
+        if v.iter().any(|a| !a.is_finite()) && !model.accepts_missing() {
             st.incomplete += 1;
             continue;
         }
         if !model.inside(v) {
             for (j, a) in v.iter().enumerate() {
-                if *a < model.ranges[j].0 || *a > model.ranges[j].1 {
+                if *a < model.ranges()[j].0 || *a > model.ranges()[j].1 {
                     by_metric[j] += 1;
                 }
             }
-            if mask_extrapolation {
+            if mask_extrapolation && model.masks_extrapolation() {
                 st.outside_range += 1;
                 continue;
             }
         }
-        let Some((p, hw)) = model.predict(v) else {
+        let Some((p, hw)) = model.estimate(v) else {
             st.incomplete += 1;
             continue;
         };
-        if model.nonneg && !model.transform.log_y() && p <= 0.0 {
+        if model.clamps_negative() && p <= 0.0 {
             st.clamped += 1;
         }
         est.data[i] = p as f32;
@@ -2644,7 +2689,7 @@ pub fn predict_map(
         st.estimated += 1;
         sum += p;
     }
-    st.outside_by_metric = model.vars.iter().cloned().zip(by_metric).collect();
+    st.outside_by_metric = model.vars().iter().cloned().zip(by_metric).collect();
     if st.estimated == 0 {
         let detail: Vec<String> = st
             .outside_by_metric
@@ -2686,6 +2731,11 @@ pub struct AbaJob {
     pub interval_map: bool,
     pub mask_extrapolation: bool,
     pub epsg: Option<u16>,
+    /// `None`: el modelo lineal. Con un bosque o un boosting, las mismas parcelas, informe y mapa.
+    pub trees: Option<crate::ml::plots::TreeSpec>,
+    /// Ajusta el lineal, el bosque y el boosting con las mismas parcelas y escribe solo la tabla de
+    /// comparación; no hace mapa.
+    pub compare: bool,
 }
 
 /// Los archivos que escribe un modelo junto a su mapa, como `(sufijo, extensión)`.
@@ -2702,6 +2752,10 @@ impl AbaJob {
 
     pub fn plots_path(&self) -> PathBuf {
         self.sibling("muestras", "csv")
+    }
+
+    pub fn compare_path(&self) -> PathBuf {
+        self.sibling("comparacion", "txt")
     }
 
     pub fn interval_path(&self) -> PathBuf {
@@ -2748,7 +2802,9 @@ pub fn run(job: &AbaJob) -> Result<String> {
     let mut inputs = vec![&job.plots, &job.field];
     inputs.extend(&job.cells);
     let mut written = vec![job.report_path(), job.plots_path()];
-    if !job.cells.is_empty() {
+    if job.compare {
+        written = vec![job.compare_path()];
+    } else if !job.cells.is_empty() {
         written.extend([job.output.clone(), job.interval_path()]);
     }
     for out in &written {
@@ -2771,13 +2827,104 @@ pub fn run(job: &AbaJob) -> Result<String> {
             intensity: job.spec.intensity,
         },
     )?;
-    let mut fitted = fit(&data, &job.spec)?;
-    let mut all = notes;
-    all.append(&mut fitted.notes);
-    fitted.notes = all;
+    if job.compare {
+        let text = compare(&data, job, notes)?;
+        crate::paths::ensure_parent(&job.output)?;
+        std::fs::write(job.compare_path(), &text)?;
+        return Ok(format!("{text}\nArchivos: {}\n", job.compare_path().display()));
+    }
+    match &job.trees {
+        None => {
+            let mut fitted = fit(&data, &job.spec)?;
+            let mut all = notes;
+            all.append(&mut fitted.notes);
+            fitted.notes = all;
+            let (text, csv) = (fitted.report(), fitted.plots_csv());
+            finish(job, text, &csv, &fitted.model, job.interval_map)
+        }
+        Some(t) => {
+            let mut tf = crate::ml::plots::fit(&data, t)?;
+            let mut all = notes;
+            all.append(&mut tf.notes);
+            tf.notes = all;
+            if job.interval_map {
+                tf.notes.push("Un modelo de árboles no da intervalo de predicción: no se escribe el mapa de incertidumbre.".into());
+            }
+            let (text, csv) = (tf.report(), tf.plots_csv());
+            finish(job, text, &csv, &tf.model, false)
+        }
+    }
+}
+
+/// Ajusta el lineal, el bosque y el boosting con las mismas parcelas y los pone en una tabla con la
+/// misma validación cruzada, de menor a mayor error.
+fn compare(data: &Data, job: &AbaJob, notes: Vec<String>) -> Result<String> {
+    use crate::ml::plots::{self, Engine, TreeSpec};
+    let mut rows: Vec<(String, Errors, Errors, String)> = Vec::new();
+    let mut extra = notes;
+    match fit(data, &job.spec) {
+        Ok(f) => {
+            let vars = f.model.vars.join(", ");
+            let fixed = format!(" (con las métricas ya fijadas, que es más optimista: RMSE {})", fmt_g(f.loo_fixed.rmse));
+            rows.push(("Lineal".into(), f.cv_errors, f.fit_errors, format!("{} métricas, elegidas dentro de cada prueba: {vars}{fixed}", f.model.vars.len())));
+        }
+        Err(Error::Cancelled) => return Err(Error::Cancelled),
+        Err(e) => extra.push(format!("El modelo lineal no se pudo ajustar: {e}")),
+    }
+    let base = job.trees.clone().unwrap_or_default();
+    for engine in [Engine::Forest, Engine::Boost] {
+        crate::check_cancel()?;
+        let spec = TreeSpec { engine, ..base.clone() };
+        let short = if engine == Engine::Forest { "Bosque aleatorio" } else { "Boosting" };
+        match plots::fit(data, &spec) {
+            Ok(f) => {
+                let top = f.importance.first().map(|(n, _)| n.clone()).unwrap_or_default();
+                rows.push((short.into(), f.cv_errors, f.fit_errors, format!("{} métricas; la más importante: {top}", data.names.len())));
+            }
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(e) => extra.push(format!("{short} no se pudo ajustar: {e}")),
+        }
+    }
+    if rows.is_empty() {
+        return Err(Error::Param("ningún modelo se pudo ajustar con estas parcelas".into()));
+    }
+    rows.sort_by(|a, b| a.1.rmse.total_cmp(&b.1.rmse));
+    let mut t = format!(
+        "COMPARACIÓN DE MODELOS: {} ({} parcelas)\n\nValidación cruzada con cada parcela estimada por un modelo que no la vio; ordenados de menor a mayor RMSE.\n\n",
+        data.response,
+        data.y.len()
+    );
+    t.push_str(&format!("{:<18}{:>10}{:>9}{:>9}{:>10}{:>10}{:>13}\n", "Modelo", "RMSE", "RMSE %", "R²", "Sesgo", "MAE", "RMSE ajuste"));
+    for (name, cv, ft, _) in &rows {
+        t.push_str(&format!(
+            "{:<18}{:>10}{:>9.1}{:>9.3}{:>10}{:>10}{:>13}\n",
+            name,
+            fmt_g(cv.rmse),
+            cv.rrmse,
+            cv.r2,
+            fmt_g(cv.bias),
+            fmt_g(cv.mae),
+            fmt_g(ft.rmse)
+        ));
+    }
+    t.push_str("\nQué usa cada uno:\n");
+    for (name, _, _, what) in &rows {
+        t.push_str(&format!("  - {name}: {what}\n"));
+    }
+    t.push_str("\nNotas:\n");
+    t.push_str("  - Una diferencia pequeña de RMSE con pocas parcelas no es una diferencia real: la validación cruzada es muy variable.\n");
+    t.push_str("  - El RMSE de ajuste es optimista, sobre todo en los árboles; compara con el de la validación cruzada.\n");
+    for n in extra {
+        t.push_str(&format!("  - {n}\n"));
+    }
+    Ok(t)
+}
+
+/// Escribe la tabla de parcelas y el informe y, con las métricas de las celdas, el mapa del modelo
+/// (lineal o de árboles). Devuelve el informe.
+fn finish<M: MapModel>(job: &AbaJob, mut text: String, plots_csv: &str, model: &M, interval_ok: bool) -> Result<String> {
     crate::paths::ensure_parent(&job.output)?;
-    let mut text = fitted.report();
-    std::fs::write(job.plots_path(), fitted.plots_csv())?;
+    std::fs::write(job.plots_path(), plots_csv)?;
     let mut files = vec![job.report_path(), job.plots_path()];
     if !job.cells.is_empty() {
         let cells = &job.cells;
@@ -2785,9 +2932,9 @@ pub fn run(job: &AbaJob) -> Result<String> {
         let epsg = job
             .epsg
             .or_else(|| cells.first().and_then(|c| crate::crs::epsg_of(c)));
-        let interval = job.interval_map.then(|| job.interval_path());
+        let interval = interval_ok.then(|| job.interval_path());
         let st = predict_map(
-            &fitted.model,
+            model,
             cells,
             &job.output,
             interval.as_deref(),
@@ -2851,7 +2998,7 @@ pub fn run(job: &AbaJob) -> Result<String> {
             "  Nota: la suma de la variable en el mapa es una estimación con el error de arriba, no un inventario."
         );
         files.push(job.output.clone());
-        if job.interval_map {
+        if interval_ok {
             files.push(job.interval_path());
         }
     }

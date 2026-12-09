@@ -44,7 +44,7 @@ Y, por supuesto,  un programa que reúna las tres cosas debe estar al alcance de
   </tr>
   <tr>
     <td width="50%"><img src="assets/social/10-edicion-vectorial.jpg" alt="Edición vectorial de rodales sobre la nube"></td>
-    <td width="50%"><img src="assets/social/11-modelos-lineales.jpg" alt="Modelos lineales con diagnóstico de residuos"></td>
+    <td width="50%"><img src="assets/social/11-modelos-lineales.jpg" alt="Modelos de transición con diagnóstico de residuos"></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/social/02-estadio-3d.jpg" alt="Un estadio y su entorno en 3D"></td>
@@ -76,7 +76,7 @@ HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su 
 
 **Clasificar.** La clasificación es una cadena de pasos que se activan por separado: solape entre pasadas, ruido, suelo (seis métodos), edificios, vegetación por estratos, cables, postes y torres, carreteras, agua y reglas propias. Se ejecuta por teselas en paralelo y se guarda como una **receta** de texto, que se aplica igual a una hoja que a un bloque entero (hay dos de ejemplo en [`docs/recetas`](docs/recetas)). El suelo se ha medido con las pruebas de ISPRS y OpenGF, y los edificios, los cables y los postes con las nubes de DALES; los límites están descritos en la [referencia técnica](https://juliomsevilla.github.io/HIPSO/referencia.html).
 
-**Modelos y vegetación.** Modelos digitales del terreno y de superficie (MDT y MDS), modelo de altura de copas (CHM), métricas por celda, segmentación de árboles con el CHM o directamente sobre los puntos, métricas por árbol, modelos lineales de variables de campo con validación cruzada, medición de troncos en escáner terrestre y corredores eléctricos con informe por vano.
+**Modelos y vegetación.** Modelos digitales del terreno y de superficie (MDT y MDS), modelo de altura de copas (CHM), métricas por celda, segmentación de árboles con el CHM o directamente sobre los puntos, métricas por árbol, modelos de transición de variables de campo con validación cruzada, medición de troncos en escáner terrestre y corredores eléctricos con informe por vano.
 
 **Terreno y ráster.** Pendiente, orientación, sombreado, curvaturas, posición topográfica, hidrología (acumulación de flujo, cuencas, zonas encharcadas, inundación), cuenca visual, rutas de menor coste, volúmenes de desmonte, terraplén y pilas, radiación solar con las sombras del relieve (también el potencial de cada tejado de una nube) y exposición al viento. Mosaicos, reproyección, calculadora ráster (también sobre pilas de rásteres) e índices espectrales, con salida en Cloud Optimized GeoTIFF. Los rásteres grandes se trabajan por franjas, así que la memoria no depende de su tamaño.
 

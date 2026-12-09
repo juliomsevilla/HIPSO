@@ -812,9 +812,9 @@ Sin MDT para las hojas, el programa avisa de que hay que calcularlo antes. La or
 
 Con *Ráster multibanda (GeoTIFF)*, o con `--raster` (también basta una salida `.tif`), el resultado es un único GeoTIFF de celdas del tamaño elegido en el que cada píxel es una celda y cada banda una métrica. El nombre de la métrica es la descripción de la banda, de modo que GDAL, QGIS o `rasterio` lo muestran sin tablas aparte, y las celdas sin métricas valen −9999 (el valor de «sin datos» del archivo). Como con la capa vectorial, cada grupo va en su propio archivo: `<nombre>.tif` para la elevación y, si se piden, `<nombre>_intensity.tif`, `<nombre>_strata.tif` y `<nombre>_estructura.tif`. Así ninguno lleva demasiadas bandas (con los valores por defecto, la elevación tiene 67, la intensidad 34, los estratos 110 y la estructura 6), y cada uno entra en un modelo por separado o se apila con los demás. Es el formato que espera un modelo de aprendizaje automático: se apila con otros rásteres alineados (el CHM, el terreno, una imagen) y se lee como una matriz de celdas por variables. Con muchas métricas y celdas pequeñas el archivo crece deprisa: una celda de 15 m sobre una hoja de 2 × 2 km da unos 18 000 píxeles y, con las 67 métricas de elevación, unos 5 MB antes de comprimir.
 
-##### Modelos lineales
+##### Modelos de transición
 
-Relaciona una variable medida en campo (volumen, biomasa, área basimétrica…) con las métricas LiDAR de las mismas unidades de muestreo, para estimarla en toda la superficie, y valida el modelo por validación cruzada. Método: apartado 7.5, *Modelos lineales*.
+Relaciona una variable medida en campo (volumen, biomasa, área basimétrica…) con las métricas LiDAR de las mismas unidades de muestreo, para estimarla en toda la superficie, y valida el modelo por validación cruzada. Método: apartado 7.5, *Modelos de transición*.
 
 | Control | Qué hace |
 |---|---|
@@ -822,7 +822,8 @@ Relaciona una variable medida en campo (volumen, biomasa, área basimétrica…)
 | Datos de campo | Excel o CSV con una fila por unidad de muestreo; su nombre debe coincidir con el de la unidad. |
 | Muestra en métricas, en campo | Columnas que nombran la unidad en cada tabla. |
 | Variable a estimar | Columna de la tabla de campo que se estima. |
-| Transformación | Ninguna, logaritmo de la respuesta, o logaritmo de la respuesta y de las métricas. |
+| Tipo de modelo | *Lineal* (por defecto), *Bosque aleatorio* o *Boosting*. Los dos últimos son una alternativa de ajuste: usan las mismas métricas y dan el mismo informe, la misma tabla de unidades y el mismo mapa, pero sin intervalos ni coeficientes. Con ellos desaparecen la transformación y la elección de variables. |
+| Transformación | Ninguna, logaritmo de la respuesta, o logaritmo de la respuesta y de las métricas (solo en el modelo lineal). |
 | Variables del modelo | *Automático* (el programa elige las métricas) o *Elegir variables* (se marcan en una tabla). |
 | Criterio | BIC (por defecto) o AICc para la elección automática. |
 | Variables como mucho | Máximo de métricas del modelo (0: una por cada diez unidades, entre dos y cinco). |
@@ -836,6 +837,25 @@ Relaciona una variable medida en campo (volumen, biomasa, área basimétrica…)
 | Ajustar y validar, Gráficas | Ajusta el modelo y lo valida dejando fuera una unidad cada vez; las gráficas de diagnóstico muestran lo ajustado y los residuos. |
 
 La orden es `hipso model`.
+
+El botón es un menú con dos opciones: *Modelos de transición* y *Comparar modelos*.
+
+###### Aplicación de modelos
+
+Aplica el modelo a cada celda. Las celdas con alguna métrica fuera del rango de las unidades de muestreo quedan vacías (el modelo no ha visto nada similar; se puede desactivar), y el informe dice qué porcentaje y por qué métrica. Una variable que no puede ser negativa se deja en 0 si el modelo da un valor negativo. Opcionalmente se guarda el intervalo de predicción del 95 % (semiancho, en las unidades de la variable) en otro ráster. La suma que da el informe es una estimación con el error indicado, no un inventario. Si ninguna celda tiene todas sus métricas dentro del rango, el informe lo dice con el número de celdas que se salen por cada métrica y no escribe un mapa vacío; la causa más frecuente es que las métricas de las celdas y las de las parcelas se hayan calculado de distinta manera (véase *Puntos por encima de una altura*), y se puede forzar el cálculo con *Estimar también las celdas fuera del rango*. Si un modelo se queda sin ninguna métrica porque ninguna de las elegidas aparece en las celdas, el error lo explica y propone usar las celdas correctas o fijar las métricas.
+
+Se usa después de *Extraer muestras* y *Métricas por celda*, con unas 30 o más unidades de muestreo medidas en campo. Con 20 unidades de muestreo o menos, la validación cruzada es muy variable y la elección automática casi siempre sobreajusta, y da mejor resultado elegir pocas métricas con sentido físico. El modelo solo vale para bosques como los de las unidades de muestreo, con el mismo tamaño de unidad de muestreo y celda, la misma densidad de puntos y fechas próximas entre el campo y el vuelo. Una posición de unidad de muestreo con errores de GPS de varios metros limita lo que cualquier modelo puede explicar.
+
+#### Comparar modelos
+
+Ajusta con las mismas unidades de muestreo un modelo lineal, un bosque aleatorio y un boosting, los valida igual y los ordena por error en una tabla, para decidir con cuál hacer el mapa. No hace mapa. Método: apartado 7.5, *Comparar modelos*.
+
+| Control | Qué hace |
+|---|---|
+| Capa o tabla de unidades de muestreo, Datos de campo, Muestra en métricas, en campo, Variable a estimar | Como en *Modelos de transición*. |
+| Comparar | Escribe la tabla (`…_comparacion.txt`) y la enseña en el registro. |
+
+La orden es `hipso model --compare`.
 
 ##### Segmentar con CHM
 
@@ -1544,7 +1564,7 @@ Opciones de la ventana (orden `hipso near`):
 
 ### 4.7 Pestaña Ráster
 
-La pestaña *Ráster* tiene tres grupos. *Imagen* trabaja con bandas, *Geoprocesos* con los valores y la geometría de los rásteres, y *Análisis del terreno* con los modelos de elevación. Los botones grandes de cada grupo son los más comunes, y el resto va en botones pequeños o en menús. Todas las operaciones aceptan rásteres en otros sistemas de coordenadas y los pasan al de destino (apartado 4.10).
+La pestaña *Ráster* tiene cuatro grupos. *Imagen* trabaja con bandas, *Geoprocesos* con los valores y la geometría de los rásteres, *Análisis del terreno* con los modelos de elevación y *Aprendizaje automático* con la agrupación de píxeles y los modelos que clasifican o estiman a partir de muestras. Los botones grandes de cada grupo son los más comunes, y el resto va en botones pequeños o en menús. Todas las operaciones aceptan rásteres en otros sistemas de coordenadas y los pasan al de destino (apartado 4.10).
 
 #### Ráster → Imagen
 
@@ -1970,6 +1990,67 @@ Mide por pila el volumen, el área en planta y sobre la pendiente, y la altura m
 
 La diferencia es diseño menos terreno: positiva es terraplén y negativa es desmonte. La orden es `hipso cutfill`.
 
+#### Ráster → Aprendizaje automático
+
+Cuatro botones grandes, en este orden: *Comprobar datos*, *Agrupación*, *Clasificación/regresión* y *Aplicar modelos*. *Agrupación* no necesita muestras; *Clasificación/regresión* sí. *Aplicar modelos* sirve para los modelos de los dos.
+
+##### Comprobar datos
+
+Revisa las muestras y los rásteres antes de entrenar: celdas vacías, equilibrio de clases, normalidad, correlación entre variables, colinealidad y autocorrelación espacial, y dice qué le importa a cada método. Método: apartado 8.4, *Comprobar datos*.
+
+| Control | Qué hace |
+|---|---|
+| Rásteres | Los rásteres con las variables; cada banda es una variable. |
+| Capa de muestras | Capa de puntos o polígonos con la respuesta. |
+| Campo de la respuesta | Campo de la capa con la clase o el valor, y si es una *clase* o un *valor* numérico. |
+
+El informe sale en el registro. No escribe ningún archivo.
+
+##### Agrupación
+
+Agrupa los píxeles de unos rásteres sin necesidad de muestras. Se pueden dar rásteres con otra celda, otra extensión y otro sistema de coordenadas: antes de leerlos se igualan a una rejilla común (apartado 8.4).
+
+Botón grande. Agrupa los píxeles con *k-medias* o con *ISODATA* y escribe un ráster de grupos. Los grupos se aprenden con una muestra de píxeles y se asignan a todo el ráster por franjas. Antes de agrupar, el registro da la comprobación de los datos (normalidad y colinealidad), que importa aquí porque estos métodos son sensibles a la escala y a las variables repetidas. Método: apartado 8.4, *Agrupación*.
+
+| Control | Qué hace |
+|---|---|
+| Rásteres | Los rásteres con las variables; cada banda es una variable. |
+| Celda | *Fina* (la del ráster de celda más pequeña), *gruesa* (la del de celda más grande) o un número en las unidades del sistema. |
+| Método | *k-medias*, con un número fijo de grupos, o *ISODATA*, que parte de ese número y divide o une grupos. |
+| Grupos | Número de grupos (de partida en ISODATA). |
+| Guardar el modelo | Guarda los grupos como modelo (JSON) para asignarlos a otros rásteres con *Aplicar modelos*. |
+| Comprobar variables y rejilla | Abre las cabeceras de los rásteres, sin leer píxeles, y enseña la rejilla común (tamaño y celda), las notas sobre lo que se ha remuestreado y una tabla con cada variable, el ráster y la banda de donde sale. Si cambias los rásteres o los ajustes, la tabla avisa de que ya no corresponde. |
+| Ajustes avanzados | Plegados por defecto: zona que cubre, sistema de coordenadas, valor sin datos, semilla, mínimo y máximo de grupos, tamaño mínimo, dispersión para dividir y distancia para unir (ISODATA), sembrados (k-medias) y píxeles de muestra. |
+| Salida | GeoTIFF de grupos (`…_grupos.tif`). |
+
+Los tres últimos botones comparten los controles de la rejilla común de *Agrupación* y la tabla de variables. *Clasificación/regresión* usa muestras de puntos o de polígonos y aplicar lo lleva a rásteres enteros.
+
+##### Clasificación/regresión
+
+Entrena un *bosque aleatorio* o un *boosting* de árboles (como XGBoost) con muestras de puntos o de polígonos, para clases o para valores continuos. Reserva una parte de las muestras para probar el modelo y escribe las métricas en el registro. Guarda el modelo como JSON. Método: apartado 8.4, *Clasificación/regresión*.
+
+| Control | Qué hace |
+|---|---|
+| Rásteres, celda y tabla de variables | Como en *Agrupación*. |
+| Capa de muestras y campo | La capa de entrenamiento y el campo con la clase o el valor; *clase* o *valor* según lo que se estime. |
+| Método | *Bosque aleatorio* o *Boosting*. |
+| Parte para la prueba | Fracción de las muestras que no se usa para entrenar (30 % por defecto). |
+| Importancia que se conserva | Se conservan las variables que suman este porcentaje de la importancia por permutación; 100 las conserva todas. |
+| Ajustes avanzados | Plegados por defecto. El reparto entre entrenamiento y prueba (*por elemento*, el valor por defecto, en el que todos los píxeles de un polígono van al mismo lado; *por bloques* o *por celda*), los topes de muestras por clase y por polígono, y los parámetros del método elegido: del bosque (árboles, profundidad, muestras mínimas por hoja, variables por división y muestras por árbol) o del boosting (rondas, tasa de aprendizaje, profundidad, regularización, ganancia mínima, submuestreo de filas y de variables, y parada temprana). Solo se ven los del método elegido. |
+| Salida | Modelo (JSON). |
+
+##### Aplicar modelos
+
+Aplica un modelo guardado, de *Clasificación/regresión* o de *Agrupación*, a otros rásteres. Escribe un ráster de clases, de valores o de grupos. Método: apartado 8.4, *Aplicar modelos*.
+
+| Control | Qué hace |
+|---|---|
+| Modelo | El archivo JSON. |
+| Rásteres | Las mismas variables que en el entrenamiento, en el mismo orden; si los nombres de banda coinciden se unen por nombre. |
+| Confianza | Escribe también la probabilidad de la clase elegida. |
+| Comprobar variables y rejilla | Como en *Agrupación*, y además dice si las variables se unen por nombre o por posición, avisa si la celda no es la del entrenamiento y marca cuáles usa el modelo. |
+| Salida | GeoTIFF (`…_modelo.tif`). |
+
 ### 4.8 Pestaña Flujos
 
 La pestaña *Flujos* abre el constructor de flujos, un lienzo donde cada herramienta es un nodo y cada archivo que una produce y otra consume es un hilo. Sustituye el área de vistas mientras está activa, y los trabajos en marcha siguen al cambiar de pestaña. El funcionamiento del lienzo (paleta, puertos, estrellas, problemas y ejecución) está en el apartado 13, *El constructor de flujos*; aquí se explican sus botones.
@@ -2107,7 +2188,7 @@ En las herramientas que parten de una capa (rásteres, vectoriales, terreno, hid
 
 Con un grupo o una selección elegidos en una herramienta de capas, la ventana deja de pedir las entradas de un elemento y solo queda el botón principal, que pasa a ser *Procesar el grupo «nombre»* (o *Procesar la selección*) y abre el lote con la herramienta y sus ajustes fijos ya puestos (el producto de una ventana de terreno, por ejemplo); la carpeta de resultados y el resto de opciones se piden en la ventana del lote, donde cada capa hace de la primera entrada de la herramienta. Con un grupo o una selección de nubes en una herramienta de nubes no se abre ningún lote: cada nube se procesa por separado, una tras otra, en la propia ventana (en *Unir nubes*, *Separación entre pasadas* y *Densidad de Voronoi*, que trabajan con todas a la vez, las nubes elegidas se tratan juntas). *Índices espectrales* ofrece, además de *Un elemento*, los grupos de imágenes y la selección de imágenes, con el botón *Calcular índice en el lote…*, que lanza el cálculo del índice sobre todas ellas con las bandas elegidas en la primera.
 
-Las herramientas que no se pueden aplicar capa por capa (unir, apilar, igualar, mosaicos, OBIA, los modelos lineales…) muestran la fila desactivada, con *Todas las capas a la vez* y el motivo debajo: no es un fallo de la herramienta, sino que por naturaleza trabaja con todo el conjunto.
+Las herramientas que no se pueden aplicar capa por capa (unir, apilar, igualar, mosaicos, OBIA, los modelos de transición…) muestran la fila desactivada, con *Todas las capas a la vez* y el motivo debajo: no es un fallo de la herramienta, sino que por naturaleza trabaja con todo el conjunto.
 
 #### Panel → Información
 
@@ -2795,7 +2876,7 @@ La edición, en resumen, nunca toca el original y siempre es reversible hasta el
 
 ## 7. LiDAR
 
-La pestaña *LiDAR* reúne las herramientas que parten de una nube de puntos, en seis grupos ordenados como suelen usarse en un trabajo real: *Preparar* (*Clasificar*, *Asignar proyección*, *Exportar puntos*, *Recortar con polígonos*, *Adelgazar nube*, *Alturas sobre suelo*, *Quitar duplicados*, *Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*), *Calidad* (*Comparar nubes*, *Ajustar nubes*, *Entre pasadas*, *Líneas de vuelo*, *Densidad de Voronoi*, *Unir nubes* y *Validar MDT*), *Superficies* (*MDT*, *MDS / CHM* y *Cambio de la cubierta vegetal*), *ALS* (nubes aéreas: *Extraer muestras*, *Métricas por celda*, *Modelos lineales*, *Segmentar con CHM*, *Segmentar con puntos*, *Métricas por árbol*, *Análisis por objetos*, *Huecos del dosel* y *Métricas de vóxeles*), *TLS* (escáner terrestre: *Medición de troncos*) e *Infraestructuras* (*Corredores eléctricos*). La información de las nubes y de las demás capas está en la pestaña *Información* del panel lateral. El relieve, la hidrología, las rutas y los volúmenes están en la pestaña *Ráster*, grupo *Análisis del terreno*, porque trabajan sobre cualquier MDT y no solo sobre una nube, y se describen en el apartado 8.3. El apartado 4.5 explica cada botón de la pestaña, y este capítulo, el método que hay detrás, con un apartado por grupo de la cinta y un título por herramienta. La única excepción es *Clasificar*, que por su extensión tiene apartado propio (7.2).
+La pestaña *LiDAR* reúne las herramientas que parten de una nube de puntos, en seis grupos ordenados como suelen usarse en un trabajo real: *Preparar* (*Clasificar*, *Asignar proyección*, *Exportar puntos*, *Recortar con polígonos*, *Adelgazar nube*, *Alturas sobre suelo*, *Quitar duplicados*, *Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*), *Calidad* (*Comparar nubes*, *Ajustar nubes*, *Entre pasadas*, *Líneas de vuelo*, *Densidad de Voronoi*, *Unir nubes* y *Validar MDT*), *Superficies* (*MDT*, *MDS / CHM* y *Cambio de la cubierta vegetal*), *ALS* (nubes aéreas: *Extraer muestras*, *Métricas por celda*, *Modelos de transición*, *Segmentar con CHM*, *Segmentar con puntos*, *Métricas por árbol*, *Análisis por objetos*, *Huecos del dosel* y *Métricas de vóxeles*), *TLS* (escáner terrestre: *Medición de troncos*) e *Infraestructuras* (*Corredores eléctricos*). La información de las nubes y de las demás capas está en la pestaña *Información* del panel lateral. El relieve, la hidrología, las rutas y los volúmenes están en la pestaña *Ráster*, grupo *Análisis del terreno*, porque trabajan sobre cualquier MDT y no solo sobre una nube, y se describen en el apartado 8.3. El apartado 4.5 explica cada botón de la pestaña, y este capítulo, el método que hay detrás, con un apartado por grupo de la cinta y un título por herramienta. La única excepción es *Clasificar*, que por su extensión tiene apartado propio (7.2).
 
 La cinta se adapta al ancho de la ventana. Si no caben todos los grupos, los de la derecha se pliegan en un botón grande con su nombre y una flecha (▾) que despliega sus herramientas, así que todas quedan siempre a un clic.
 
@@ -3460,7 +3541,7 @@ Con la casilla *Métricas de estructura* (o `--structure`) se escribe, junto a l
 
 Se calculan con las mismas alturas que ya se guardan para las demás métricas, de manera que no hay pasada extra y, sin la casilla, no cuestan nada. Los límites son claros. El LAI sale de la proporción de retornos y no de una medida directa de hojas, así que es un índice relativo, útil para comparar pero no un valor absoluto. Con pocos retornos por celda las métricas de perfil son ruidosas, y conviene usar celdas de 15 a 20 m o más. La CBH depende del suelo de 2 m elegido y del 10 % (ambos cambian en la ventana) y no sustituye una medida de campo. La densidad aparente de copa (CBD) y la rugosidad de superficie (*rumple*) no están, porque necesitan coeficientes del usuario o un modelo de superficie aparte. Las filas de las métricas se calculan en paralelo por filas de celdas, con resultado idéntico al anterior (comprobado byte a byte) y menos tiempo con varios núcleos.
 
-#### Modelos lineales
+#### Modelos de transición
 
 Relaciona una variable medida en campo (volumen, área basimétrica, biomasa, número de individuos…) con las métricas LiDAR de las mismas unidades de muestreo, y con ese modelo dibuja el mapa de la variable. Es el paso 4 y el 6 del enfoque por área (capítulo 13), hechos dentro del programa.
 
@@ -3488,11 +3569,13 @@ Los coeficientes se dan con su error típico, t, p y VIF (cuánto se infla la va
 
 Los tres supuestos de la regresión lineal se contrastan sobre los residuos y se resumen en una línea ('se cumplen los tres' o cuáles no): la normalidad de los residuos (Shapiro–Wilk), la linealidad (RESET de Ramsey: si añadir al modelo los cuadrados y cubos de sus valores ajustados lo mejora, la relación no es lineal) y la varianza constante (Breusch–Pagan). Si alguno falla, los errores típicos, los valores p y los intervalos de predicción no son fiables, y el informe sugiere el logaritmo cuando puede ayudar. Por último, los avisos en lenguaje llano señalan cuándo algo no cuadra: pocas unidades de muestreo, menos de diez por variable, validación muy por debajo del ajuste, sesgo, colinealidad o unidades de muestreo influyentes.
 
-##### Aplicación de modelos
+##### Bosque aleatorio y boosting
 
-Aplica el modelo a cada celda. Las celdas con alguna métrica fuera del rango de las unidades de muestreo quedan vacías (el modelo no ha visto nada similar; se puede desactivar), y el informe dice qué porcentaje y por qué métrica. Una variable que no puede ser negativa se deja en 0 si el modelo da un valor negativo. Opcionalmente se guarda el intervalo de predicción del 95 % (semiancho, en las unidades de la variable) en otro ráster. La suma que da el informe es una estimación con el error indicado, no un inventario. Si ninguna celda tiene todas sus métricas dentro del rango, el informe lo dice con el número de celdas que se salen por cada métrica y no escribe un mapa vacío; la causa más frecuente es que las métricas de las celdas y las de las parcelas se hayan calculado de distinta manera (véase *Puntos por encima de una altura*), y se puede forzar el cálculo con *Estimar también las celdas fuera del rango*. Si un modelo se queda sin ninguna métrica porque ninguna de las elegidas aparece en las celdas, el error lo explica y propone usar las celdas correctas o fijar las métricas.
+Como alternativa al ajuste lineal, *Tipo de modelo* ofrece un bosque aleatorio o un boosting de árboles (los mismos del apartado 8.4) sobre las mismas métricas. No pretenden ganar al lineal: con pocas unidades de muestreo suele ser mejor el lineal, y la validación cruzada del informe permite compararlos con el mismo criterio (dejando una unidad fuera hasta 60 unidades, y diez grupos de unidades a partir de ahí). Reciben todas las métricas candidatas, toleran que falten valores y no exigen normalidad; el informe da la importancia de cada métrica en porcentaje. No dan coeficientes, ni intervalos de predicción, ni palanca ni distancia de Cook (esas columnas de la tabla de unidades van a cero), y no extrapolan: fuera del rango de las unidades de muestreo repiten el valor del extremo, por eso el mapa no deja vacías las celdas con una métrica fuera de rango. Con menos de 50 unidades el informe avisa de que son pocas para estos modelos. La orden es `hipso model --engine forest|boost`.
 
-Se usa después de *Extraer muestras* y *Métricas por celda*, con unas 30 o más unidades de muestreo medidas en campo. Con 20 unidades de muestreo o menos, la validación cruzada es muy variable y la elección automática casi siempre sobreajusta, y da mejor resultado elegir pocas métricas con sentido físico. El modelo solo vale para bosques como los de las unidades de muestreo, con el mismo tamaño de unidad de muestreo y celda, la misma densidad de puntos y fechas próximas entre el campo y el vuelo. Una posición de unidad de muestreo con errores de GPS de varios metros limita lo que cualquier modelo puede explicar.
+#### Comparar modelos
+
+Pone el modelo lineal, el bosque aleatorio y el boosting uno al lado del otro con las mismas unidades de muestreo y la misma validación cruzada, ordenados de menor a mayor RMSE, con R², sesgo, error absoluto medio y el error del ajuste, que es optimista y no sirve para elegir. La comparación es justa para el lineal: su validación repite la elección de métricas dentro de cada prueba, igual que los árboles ven todas sin elegir; además se da el error del lineal con las métricas ya fijadas, que es más optimista. Con pocas unidades de muestreo la validación cruzada es muy variable y una diferencia pequeña no se debe tomar como real. Una vez elegido el modelo, se vuelve a *Modelos de transición* para ajustarlo y hacer el mapa. La orden es `hipso model --compare`.
 
 #### Segmentar con CHM
 
@@ -3634,7 +3717,7 @@ El resultado vale lo que valga la clasificación de cables y postes. Los clasifi
 
 ## 8. Ráster
 
-Las herramientas de ráster tratan imágenes y modelos que ya están en celdas: se pueden componer, medir con índices, igualar entre sí, unir en mosaicos, transformar y, si son modelos de elevaciones, analizar. El capítulo sigue los tres grupos de la pestaña *Ráster* (apartado 4.7), con un título por herramienta. Su punto común es que leen por ventana y escriben por franjas comprimidas, de manera que el tamaño de la imagen apenas condiciona la memoria necesaria.
+Las herramientas de ráster tratan imágenes y modelos que ya están en celdas: se pueden componer, medir con índices, igualar entre sí, unir en mosaicos, transformar y, si son modelos de elevaciones, analizar. El capítulo sigue los grupos de la pestaña *Ráster* (apartado 4.7), con un título por herramienta; el de aprendizaje automático es el último apartado (8.4). Su punto común es que leen por ventana y escriben por franjas comprimidas, de manera que el tamaño de la imagen apenas condiciona la memoria necesaria.
 
 ### 8.1 Imagen
 
@@ -3950,6 +4033,42 @@ El terreno existente es un ráster (un MDT). El diseño puede ser otro ráster (
 Con una capa de polígonos opcional se mide además cada polígono por separado, y el total del ráster entero se da siempre. El resultado es el ráster de la diferencia (`…_cutfill.tif`), una tabla (`…_cutfill.csv`) con una fila `Total` y una por polígono (`Desmonte_m3`, `Terraplen_m3`, `Neto_m3`, `Area_desmonte_m2`, `Area_terraplen_m2` y `Area_sin_cambio_m2`) y, si se pide, un ráster de clases (`…_cutfill_clases.tif`, con 1 para desmonte, 2 para terraplén y 0 para sin cambio). En la línea de comandos: `hipso cutfill existente.tif --design level:152.5 --regions parcelas.gpkg`.
 
 El volumen neto indica si la obra necesita aportar tierra (positivo) o retirarla (negativo), y las áreas dicen dónde.
+
+### 8.4 Aprendizaje automático
+
+El grupo *Aprendizaje automático* de la pestaña *Ráster* (apartado 4.7) agrupa los píxeles sin muestras, o entrenan modelos con muestras y los aplican a rásteres enteros. Todo el código es propio y no depende de ninguna biblioteca de aprendizaje: los modelos se guardan en un JSON con versión, y un modelo de una versión posterior a la del programa se rechaza en lugar de interpretarlo mal.
+
+#### Una rejilla común
+
+Los rásteres de entrada pueden tener distinta celda, extensión y sistema de coordenadas. Se igualan a una rejilla común que se define con tres decisiones: la celda (la más fina, la más gruesa o un número), la zona (intersección o unión) y el sistema (el que comparten más rásteres, y en caso de empate el del primero). Un ráster se remuestrea solo al leerlo: con la media si hay que reducir su resolución, con interpolación bilineal si hay que aumentarla, y con la moda o el vecino más cercano si sus valores son clases. No se escribe ninguna pila intermedia, y se lee por franjas, así que la memoria depende del ancho de la rejilla y no de su altura. Con imágenes Sentinel-2 en JPEG 2000, que se decodifican por teselas de 1024 filas, las franjas se alinean con las teselas para no decodificarlas dos veces.
+
+#### Comprobar datos
+
+Se usa con muestras, antes de entrenar. Informa de las celdas vacías, del equilibrio entre clases, de la normalidad (Shapiro–Wilk, asimetría y curtosis), de la correlación entre variables, de la colinealidad (VIF), de si el rango de la prueba cabe en el del entrenamiento y de la autocorrelación espacial (I de Moran). Las conclusiones dependen del método. Al agrupar, el registro da la misma comprobación sobre la muestra de píxeles, sin la parte de la respuesta. El bosque y el boosting no suponen normalidad ni se estropean por la correlación entre variables, aunque esta reparte la importancia entre las variables correlacionadas. K-medias e ISODATA sí son sensibles a la escala y a la correlación, y por eso estandarizan las variables y el informe avisa de las que no son normales o están muy correlacionadas. La autocorrelación explica por qué el reparto por elemento da métricas más honestas que el reparto por celda.
+
+Por la línea de comandos: `hipso ml-check bandas/*.tif --samples parcelas.gpkg --field clase` (la capa y el campo son obligatorios).
+
+#### Agrupación
+
+*K-medias* siembra con k-means++, itera con el algoritmo de Lloyd y se queda con la mejor de varias siembras. *ISODATA* (Ball y Hall, 1965) parte de k-medias y, en cada vuelta, deshace los grupos con pocos píxeles, divide los que tienen demasiada dispersión y une los que tienen los centros muy próximos, hasta que el número de grupos se estabiliza entre el mínimo y el máximo. Los grupos se aprenden con una muestra de píxeles y se asignan después a todo el ráster por franjas. Con la muestra se calculan la silueta y el índice de Calinski–Harabasz, que van al registro. La salida es un ráster de 8 bits con los grupos numerados desde 1 y el 0 para los píxeles sin datos.
+
+Por la línea de comandos: `hipso ml-cluster bandas/*.tif --method isodata -k 8 --model grupos.json`.
+
+#### Clasificación/regresión
+
+El *bosque aleatorio* (Breiman, 2001) crece sus árboles con una muestra con reemplazo, prueba unas pocas variables en cada división y da una estimación de error con las muestras que no entraron en cada árbol. Para clases usa el criterio de Gini, y para valores, la varianza. El *boosting* sigue el esquema de XGBoost (Chen y Guestrin, 2016): árboles que se añaden de uno en uno ajustando el gradiente y el hessiano de la pérdida (cuadrática para valores, logística para dos clases y softmax para varias), con regularización L2, submuestreo de filas y de variables y parada temprana con una parte de las muestras. Las variables se cuantifican en 255 intervalos como máximo, lo que acelera mucho el cálculo y no cambia apreciablemente el resultado.
+
+Las muestras son puntos (la celda bajo el punto) o polígonos (las celdas cuyo centro está dentro). Si la capa tiene otro sistema de coordenadas se reproyecta. Para repartirlas entre entrenamiento y prueba hay tres maneras. *Por elemento*, el valor por defecto, lleva todos los píxeles de un polígono al mismo lado, de modo que la prueba nunca contiene píxeles vecinos de los de entrenamiento. *Por bloques* hace lo mismo con bloques cuadrados de la rejilla. *Por celda* reparte píxel a píxel y, con polígonos, infla la exactitud porque los píxeles de un mismo polígono se parecen mucho (Roberts et al., 2017). El reparto es estratificado por clase.
+
+Con la prueba se calculan la exactitud, el kappa, la exactitud por clase y la matriz de confusión (para clases), o el R², la raíz del error cuadrático medio y el error absoluto medio (para valores). El informe sale en el registro. La importancia de cada variable se mide por permutación sobre la prueba, que sirve para cualquier modelo. Si se pide, por ejemplo, el 95 %, se conservan las variables que suman ese porcentaje de la importancia y el modelo se reentrena solo con ellas; el informe dice cuáles se han quedado.
+
+Por la línea de comandos: `hipso ml-train bandas/*.tif --samples parcelas.gpkg --field clase --method boost --importance 95 -o modelo.json`.
+
+#### Aplicar modelos
+
+El modelo guarda las variables en su orden, la celda y el sistema con que se entrenó y las clases. Al aplicarlo, la rejilla toma por defecto esa celda y ese sistema, de modo que un modelo entrenado con 20 m da un mapa de 20 m aunque se le pasen imágenes más finas. Las variables se unen a los rásteres por el nombre de la banda; si los nombres no coinciden se unen por posición y el programa lo avisa. Se predice por franjas y en paralelo. La salida es un ráster de clases (8 bits, con el 0 para los píxeles sin datos y la clase numerada desde 1), o de valores en coma flotante, junto con una tabla `.csv` que dice qué clase es cada número. Con *Confianza* se escribe además `…_confianza.tif`, con la probabilidad de la clase elegida.
+
+Por la línea de comandos: `hipso ml-apply escena/*.tif --model modelo.json --confidence`.
 
 ## 9. Vectorial
 
@@ -4765,7 +4884,7 @@ Referencias de los métodos descritos en este manual.
 - Lloyd, S. P. (1982). Least squares quantization in PCM. *IEEE Transactions on Information Theory*, 28(2), 129–137.
 - Neyman, J. (1934). On the two different aspects of the representative method: the method of stratified sampling and the method of purposive selection. *Journal of the Royal Statistical Society*, 97(4), 558–625.
 
-### Modelos lineales
+### Modelos de transición
 
 - Akaike, H. (1974). A new look at the statistical model identification. *IEEE Transactions on Automatic Control*, 19(6), 716–723.
 - Allen, D. M. (1974). The relationship between variable selection and data augmentation and a method for prediction. *Technometrics*, 16(1), 125–127.

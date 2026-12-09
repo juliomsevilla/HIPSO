@@ -475,7 +475,7 @@ impl Grid {
         if crate::rasterfmt::kind_of(path).is_some() {
             return crate::pyramid::Pyramid::open(path).ok()?.epsg;
         }
-        let mut d = Decoder::new(BufReader::new(File::open(path).ok()?)).ok()?;
+        let mut d = Decoder::new(BufReader::new(crate::tiffio::PaletteAsGray::new(File::open(path).ok()?).ok()?)).ok()?;
         let keys = d.get_tag_u32_vec(Tag::GeoKeyDirectoryTag).ok()?;
         // cuatro números de cabecera y luego cuatro por clave: identificador, ubicación, recuento,
         // valor
@@ -493,7 +493,7 @@ impl Grid {
     /// El código EPSG del sistema vertical que declara un GeoTIFF (GeoKey 4096), si lo hay.
     pub fn read_vertical_epsg(path: &Path) -> Option<u16> {
         use tiff::decoder::Decoder;
-        let mut d = Decoder::new(BufReader::new(File::open(path).ok()?)).ok()?;
+        let mut d = Decoder::new(BufReader::new(crate::tiffio::PaletteAsGray::new(File::open(path).ok()?).ok()?)).ok()?;
         let keys = d.get_tag_u32_vec(Tag::GeoKeyDirectoryTag).ok()?;
         keys.get(4..)?
             .as_chunks::<4>()
@@ -507,7 +507,7 @@ impl Grid {
     /// orientado al norte, solo a partir de su cabecera.
     pub fn read_extent(path: &Path) -> Result<([f64; 4], f64)> {
         use tiff::decoder::Decoder;
-        let mut d = Decoder::new(BufReader::new(crate::open_file(path)?)).map_err(tiff_err)?;
+        let mut d = Decoder::new(BufReader::new(crate::tiffio::PaletteAsGray::new(crate::open_file(path)?)?)).map_err(tiff_err)?;
         let (w, h) = d.dimensions().map_err(tiff_err)?;
         let scale = d
             .get_tag_f64_vec(Tag::ModelPixelScaleTag)

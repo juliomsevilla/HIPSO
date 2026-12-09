@@ -120,7 +120,14 @@ fn crawl_all(report: &mut Report, contexts: Vec<(String, Open)>) {
         Some((i.parse::<usize>().ok()?, n.parse::<usize>().ok()?.max(1)))
     });
     let (i, n) = part.unwrap_or((0, 1));
-    let mine: Vec<_> = contexts.into_iter().skip(i).step_by(n).collect();
+    // `HIPSO_SOLO=ml-` recorre solo las ventanas cuyo nombre contiene ese texto
+    let solo = std::env::var("HIPSO_SOLO").ok();
+    let mine: Vec<_> = contexts
+        .into_iter()
+        .filter(|(name, _)| solo.as_deref().is_none_or(|t| name.contains(t)))
+        .skip(i)
+        .step_by(n)
+        .collect();
     let total = mine.len();
     for (k, (name, open)) in mine.into_iter().enumerate() {
         println!("[{}/{total}] {name}: {}", k + 1, report.tally());
@@ -272,6 +279,7 @@ fn crawl_process_windows() {
         Action::Reproject,
         Action::Change,
         Action::Model,
+        Action::ModelCompare,
         Action::Corridor,
         Action::RasterTool(0),
         Action::RasterTool(1),

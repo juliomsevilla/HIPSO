@@ -5,7 +5,6 @@
 //! la ventana, no del archivo.
 
 use std::fs::File;
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -67,7 +66,7 @@ pub fn is_jp2_file(path: &Path) -> bool {
         .is_ok_and(|()| jp2::is_jp2(&head))
 }
 
-fn open_decoder(path: &Path) -> Result<Decoder<BufReader<File>>> {
+fn open_decoder(path: &Path) -> Result<Decoder<crate::tiffio::TiffReader>> {
     crate::tiffio::open(path)
 }
 

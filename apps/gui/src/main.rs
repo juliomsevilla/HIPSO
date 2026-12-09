@@ -47,6 +47,7 @@ mod identify;
 mod manual;
 mod seltext;
 mod numfield;
+mod ml_ui;
 mod obia_ui;
 mod palettes;
 mod prefs;
@@ -561,6 +562,7 @@ enum Action {
     VectorOp(u8),
     Change,
     Model,
+    ModelCompare,
     Corridor,
     ClearMarks,
     ToggleTheme,
@@ -1539,7 +1541,7 @@ impl App {
                         for g in &groups {
                             println!("GROUP\t{}", g.caption);
                             let line = |kind: &str, i: &ribbon::Item<Action>| {
-                                let l = i.label.replace('\n', " ");
+                                let l = i.label.replace("/\n", "/").replace('\n', " ");
                                 println!("{kind}\t{l}\t{}", tips::tip(i.label).unwrap_or(""));
                             };
                             for i in &g.big {
@@ -1816,14 +1818,15 @@ impl App {
                 big: vec![
                     tool("@plots", "Extraer\nmuestras", ToolId::Clip),
                     tool("@metrics", "Métricas\npor celda", ToolId::Metrics),
-                    other(
-                        "@model",
-                        "Modelos\nlineales",
-                        self.mo.open,
-                        Action::Model,
-                    ),
                 ],
-                menus: vec![],
+                menus: vec![ribbon::Menu {
+                    icon: "@model",
+                    label: "Modelos de\ntransición",
+                    items: vec![
+                        other("@model", "Modelos de transición", self.mo.open && !self.mo.compare, Action::Model),
+                        other("@modelcompare", "Comparar modelos", self.mo.open && self.mo.compare, Action::ModelCompare),
+                    ],
+                }],
                 columns: vec![
                     vec![
                         tool("@segment", "Segmentar con CHM", ToolId::Trees),
@@ -2082,6 +2085,12 @@ impl App {
 
     fn raster_groups(&self) -> Vec<ribbon::Group<Action>> {
         use ribbon::{Group, Item};
+        let ml_item = |k: usize| Item {
+            icon: cli_tool_ui::TOOLS[k].1,
+            label: cli_tool_ui::TOOLS[k].2,
+            on: self.cli_tool_open(k),
+            action: Action::CliTool(k as u8),
+        };
         vec![
             Group {
                 caption: "Imagen",
@@ -2245,6 +2254,13 @@ impl App {
                     ],
                 }))
                 .collect(),
+                columns: vec![],
+            },
+            Group {
+                caption: "Aprendizaje automático",
+                icon: "@mltrain",
+                big: vec![ml_item(40), ml_item(41), ml_item(42), ml_item(43)],
+                menus: vec![],
                 columns: vec![],
             },
         ]
@@ -3420,7 +3436,14 @@ impl App {
                 }
             }
             Action::Change => self.ct.open = true,
-            Action::Model => self.mo.open = true,
+            Action::Model => {
+                self.mo.compare = false;
+                self.mo.open = true;
+            }
+            Action::ModelCompare => {
+                self.mo.compare = true;
+                self.mo.open = true;
+            }
             Action::Corridor => self.co.open = true,
             Action::ClearMarks => {
                 self.measure.clear();
@@ -3529,8 +3552,12 @@ impl App {
                 Action::Change,
             ),
             (
-                "Modelos lineales (regresión de una variable de campo sobre las métricas LiDAR de las unidades de muestreo)",
+                "Modelos de transición (regresión de una variable de campo sobre las métricas LiDAR de las unidades de muestreo)",
                 Action::Model,
+            ),
+            (
+                "Comparar modelos (lineal, bosque aleatorio y boosting con la misma validación cruzada)",
+                Action::ModelCompare,
             ),
             (
                 "Corredores eléctricos (conductores, postes y vegetación en riesgo)",
@@ -4659,7 +4686,24 @@ ui.menu_button("⚙", |ui| {
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             let font = egui::TextStyle::Monospace.resolve(ui.style());
-                            seltext::selectable_text(ui, "log", &text, font);
+                            let r = seltext::selectable_text(ui, "log", &text, font);
+                            // al arrastrar la selección fuera del cuadro, el registro se desplaza
+                            if r.dragged() {
+                                if let Some(p) = ui.input(|i| i.pointer.interact_pos()) {
+                                    let vis = ui.clip_rect();
+                                    let dy = if p.y < vis.top() {
+                                        vis.top() - p.y
+                                    } else if p.y > vis.bottom() {
+                                        vis.bottom() - p.y
+                                    } else {
+                                        0.0
+                                    };
+                                    if dy != 0.0 {
+                                        ui.scroll_with_delta(Vec2::new(0.0, dy.clamp(-40.0, 40.0) * 0.5));
+                                        ui.ctx().request_repaint();
+                                    }
+                                }
+                            }
                         });
                     if close {
                         self.show_log = false;
