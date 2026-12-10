@@ -260,6 +260,52 @@ impl App {
 
     /// Las rejillas de transformación y los demás ajustes que sin la aplicación se darían con
     /// variables de entorno.
+    /// Las carpetas donde se buscan el MDT, el CHM y el MDS de las nubes además de la de resultados,
+    /// la de la propia nube y los rásteres cargados. Es una preferencia de la instalación, no de
+    /// cada herramienta, por eso vive aquí.
+    fn product_dirs_settings(ui: &mut egui::Ui, t: &Tokens) {
+        ui.add_space(14.0);
+        ui.label(egui::RichText::new("MDT, CHM y MDS de las nubes").size(16.0).strong().color(t.text));
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(
+                "Cada nube busca su MDT, su CHM y su MDS (nube_mdt…) en la carpeta de resultados, \
+                 junto a ella y entre los rásteres cargados. Si los guardas en otro sitio, añade \
+                 aquí esa carpeta.",
+            )
+            .color(t.weak),
+        );
+        let mut dirs = crate::prefs::search_dirs();
+        let mut remove = None;
+        for (i, d) in dirs.iter().enumerate() {
+            ui.horizontal(|ui| {
+                if ui.button("Quitar").clicked() {
+                    remove = Some(i);
+                }
+                let text = egui::RichText::new(d.display().to_string());
+                ui.label(if d.is_dir() { text } else { text.color(t.weak).strikethrough() });
+                if !d.is_dir() {
+                    ui.label(egui::RichText::new("(no existe)").size(11.5).color(t.weak));
+                }
+            });
+        }
+        let mut changed = false;
+        if let Some(i) = remove {
+            dirs.remove(i);
+            changed = true;
+        }
+        if ui.button("Añadir carpeta…").clicked()
+            && let Some(d) = crate::prefs::dialog().set_title("Carpeta con MDT, CHM o MDS de las nubes").pick_folder()
+            && !dirs.contains(&d)
+        {
+            dirs.push(d);
+            changed = true;
+        }
+        if changed {
+            crate::prefs::set_search_dirs(dirs);
+        }
+    }
+
     fn advanced_settings(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens();
         let weak = |s: &str| egui::RichText::new(s.to_string()).size(11.5).color(t.weak);
@@ -528,6 +574,7 @@ impl App {
             ui.add_space(6.0);
             ui.label(egui::RichText::new(&self.settings.result).color(theme::brand_text(&t)));
         }
+        Self::product_dirs_settings(ui, &t);
         self.ai_settings(ui);
         self.advanced_settings(ui);
         if self.settings.confirm {

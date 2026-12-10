@@ -2255,39 +2255,6 @@ pub fn output_row(ui: &mut egui::Ui, out_dir: &mut String) {
     });
     let dir = out_dir.trim();
     hipso_core::paths::set_output_dir((!dir.is_empty()).then(|| std::path::PathBuf::from(dir)));
-    search_row(ui);
-}
-
-/// La fila de las carpetas donde buscar el MDT, el CHM y el MDS de cada nube además de la carpeta
-/// de resultados y la de la propia nube. Las comparten todas las herramientas, igual que
-/// «Guardar en»; los rásteres cargados en el mapa se buscan siempre.
-fn search_row(ui: &mut egui::Ui) {
-    let mut dirs = crate::prefs::search_dirs();
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        ui.label("Buscar MDT, CHM y MDS también en")
-            .on_hover_text("Cada nube busca su MDT, su CHM y su MDS (`nube_mdt…`) en la carpeta de resultados, junto a ella, entre los rásteres cargados y en estas carpetas.");
-        let text = if dirs.is_empty() {
-            "(solo las demás)".to_string()
-        } else {
-            dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join("  ·  ")
-        };
-        ui.label(egui::RichText::new(text).weak());
-        if ui.button("Añadir carpeta…").clicked()
-            && let Some(d) = crate::prefs::dialog().set_title("Carpeta con MDT, CHM o MDS de las nubes").pick_folder()
-            && !dirs.contains(&d)
-        {
-            dirs.push(d);
-            changed = true;
-        }
-        if !dirs.is_empty() && ui.button("Quitar").on_hover_text("Quita la última carpeta de la lista").clicked() {
-            dirs.pop();
-            changed = true;
-        }
-    });
-    if changed {
-        crate::prefs::set_search_dirs(dirs);
-    }
 }
 
 #[cfg(test)]

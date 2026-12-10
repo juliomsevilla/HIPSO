@@ -458,7 +458,7 @@ impl Tools {
             .collect();
         if !missing.is_empty() && self.mp.heights == hipso_core::metricrecipe::Heights::Dtm {
             crate::procwin::note(format!(
-                    "Sin MDT: {}. Genera antes el MDT de esas hojas, añade la carpeta donde está en «Buscar MDT, CHM y MDS también en», o elige otras alturas en «Opciones de métricas».",
+                    "Sin MDT: {}. Genera antes el MDT de esas hojas, añade la carpeta donde está en Ajustes, o elige otras alturas en «Opciones de métricas».",
                     missing.join(", ")
                 ),
             );
@@ -1246,7 +1246,7 @@ impl Tools {
                     Some(d) => job.dtms.push(d),
                     None => {
                         log.push(format!(
-                            "Falta el MDT de {}: calcúlalo antes, añade la carpeta donde está en «Buscar MDT, CHM y MDS también en», o elige otras alturas en «Opciones de métricas».",
+                            "Falta el MDT de {}: calcúlalo antes, añade la carpeta donde está en Ajustes, o elige otras alturas en «Opciones de métricas».",
                             paths::stem(p)
                         ));
                         return None;
