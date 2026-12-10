@@ -178,6 +178,7 @@ pub fn clip(job: &MaskJob) -> Result<String> {
         nearest: nb == 1 && dtype != Dtype::F32,
         bigtiff: false,
         band_names: pyr.band_names.clone(),
+        dataset_xml: String::new(),
     };
     crate::paths::ensure_parent(&job.output)?;
     crate::progress::begin(orows as u64);

@@ -36,6 +36,62 @@ pub struct SampleMetrics {
     /// Las métricas que escribir, por el nombre de su columna (`Elev P90`, `Int mean`…); vacío:
     /// todas. Un nombre que no es una columna es un error que lista los válidos.
     pub only: Vec<String>,
+    /// Los límites de los estratos de altura y de intensidad; vacíos: sin estratos. Con ellos la
+    /// tabla lleva las mismas columnas de estratos que la de «Métricas por celda».
+    pub strata: Vec<f64>,
+    pub int_strata: Vec<f64>,
+    /// Las métricas de estructura (huecos, LAI, complejidad vertical, base de la copa).
+    pub structure: Option<metrics::StructureParams>,
+    /// Las métricas de vóxel (capas de altura dentro de cada muestra).
+    pub voxel: Option<crate::voxelmetrics::VoxelParams>,
+    /// La tabla de árboles de «Métricas por árbol»: añade el grupo «Árboles» (densidad, alturas y
+    /// copas de los árboles de cada muestra).
+    pub trees: Option<PathBuf>,
+    /// De dónde salen las alturas cuando no se da un MDT (con MDT son siempre sobre el suelo): la
+    /// nube ya normalizada o las cotas originales. Solo se anota en la receta.
+    pub heights: crate::metricrecipe::Heights,
+    /// Deja fuera de las métricas el ruido (clases 7 y 18) aunque el filtro de puntos lo deje
+    /// pasar, como hacen las métricas por celda.
+    pub skip_noise: bool,
+}
+
+impl SampleMetrics {
+    /// Las métricas de elevación e intensidad, sin estratos ni estructura.
+    pub fn basic(csv: PathBuf, formats: crate::paths::Formats, heightbreak: f64, min_height: f64) -> Self {
+        Self {
+            csv,
+            formats,
+            heightbreak,
+            min_height,
+            only: Vec::new(),
+            strata: Vec::new(),
+            int_strata: Vec::new(),
+            structure: None,
+            voxel: None,
+            trees: None,
+            heights: crate::metricrecipe::Heights::Raw,
+            skip_noise: true,
+        }
+    }
+
+    /// Las columnas que escribe esta tabla, en su orden: elevación, intensidad, estratos y
+    /// estructura.
+    pub fn columns(&self) -> Vec<String> {
+        let mut all = metrics::sample_header(self.heightbreak);
+        if !self.strata.is_empty() || !self.int_strata.is_empty() {
+            all.extend(metrics::sample_strata_header(&self.strata, &self.int_strata));
+        }
+        if self.structure.is_some() {
+            all.extend(metrics::sample_structure_header());
+        }
+        if self.voxel.is_some() {
+            all.extend(crate::voxelmetrics::group_columns());
+        }
+        if self.trees.is_some() {
+            all.extend(crate::treemetrics::group_columns());
+        }
+        all
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -211,6 +267,10 @@ pub fn run(job: &ClipJob) -> Result<ClipReport> {
     }
     let mut report = ClipReport::default();
     let mut sample_rows: Vec<(usize, Vec<String>)> = Vec::new();
+    let trees = match job.metrics.as_ref().and_then(|m| m.trees.as_ref()) {
+        Some(t) => Some(crate::treemetrics::read_trees(t)?),
+        None => None,
+    };
     let mut used = Vec::new();
 
     // Los grupos de regiones que maneja cada pasada: todas a la vez, salvo un archivo por región.
@@ -395,7 +455,7 @@ pub fn run(job: &ClipJob) -> Result<ClipReport> {
                                 if let Some(w) = writers[k].as_mut() {
                                     w.write(bytes_out)?;
                                 }
-                                collect(&mut samples, k, job, z, p.return_number, p.intensity);
+                                collect(&mut samples, k, job, z, &p);
                             }
                         }
                         _ => {
@@ -405,7 +465,7 @@ pub fn run(job: &ClipJob) -> Result<ClipReport> {
                             merged_count += 1;
                             for &k in &hit {
                                 counts[k] += 1;
-                                collect(&mut samples, k, job, z, p.return_number, p.intensity);
+                                collect(&mut samples, k, job, z, &p);
                             }
                         }
                     }
@@ -458,8 +518,32 @@ pub fn run(job: &ClipJob) -> Result<ClipReport> {
         }
         if let Some(m) = &job.metrics {
             for (k, mut s) in samples.into_iter().enumerate() {
-                let row =
+                // los estratos y la estructura leen las alturas sin ordenar, así que van antes de las
+                // métricas de elevación, que las ordenan
+                let mut extra = Vec::new();
+                if !m.strata.is_empty() || !m.int_strata.is_empty() {
+                    extra.extend(metrics::sample_strata_row(&s.heights, &s.intensity, &m.strata, &m.int_strata));
+                }
+                if let Some(sp) = &m.structure {
+                    extra.extend(metrics::sample_structure_row(&s.heights, sp)?);
+                }
+                if let Some(vp) = &m.voxel {
+                    vp.check()?;
+                    let side = job.regions.get(group.start + k).map_or(0.0, |r| r.area().sqrt());
+                    extra.extend(if s.heights.is_empty() {
+                        crate::voxelmetrics::group_row(&[], side, vp)
+                    } else {
+                        crate::voxelmetrics::group_row(&s.heights, side, vp)
+                    });
+                }
+                if let Some(all) = &trees {
+                    let r = &job.regions[group.start + k];
+                    let here: Vec<&crate::treemetrics::TreeRow> = all.iter().filter(|t| r.contains(t.x, t.y)).collect();
+                    extra.extend(crate::treemetrics::group_row(&here, r.area()));
+                }
+                let mut row =
                     metrics::sample_row(&mut s.heights, &s.ret, &mut s.intensity, m.heightbreak);
+                row.extend(extra);
                 sample_rows.push((group.start + k, row));
             }
         }
@@ -471,15 +555,39 @@ pub fn run(job: &ClipJob) -> Result<ClipReport> {
 }
 
 /// Guarda los números de un punto para las métricas de una región.
-fn collect(samples: &mut [Sample], k: usize, job: &ClipJob, z: f64, ret: u8, intensity: u16) {
+fn collect(samples: &mut [Sample], k: usize, job: &ClipJob, z: f64, p: &las::Point) {
     let (Some(m), Some(s)) = (&job.metrics, samples.get_mut(k)) else {
         return;
     };
-    if z > m.min_height {
+    if z > m.min_height && !(m.skip_noise && p.is_noise()) {
         s.heights.push(z as f32);
-        s.ret.push(ret);
-        s.intensity.push(f32::from(intensity));
+        s.ret.push(p.return_number);
+        s.intensity.push(f32::from(p.intensity));
     }
+}
+
+/// Con qué opciones se midieron las muestras de este trabajo (véase [`crate::metricrecipe`]).
+pub fn recipe_of(m: &SampleMetrics, job: &ClipJob) -> crate::metricrecipe::MetricRecipe {
+    use crate::metricrecipe::{Heights, MetricRecipe};
+    let heights = if job.dtm.is_some() || !job.dtms.is_empty() { Heights::Dtm } else { m.heights };
+    let area = if job.regions.is_empty() {
+        f64::NAN
+    } else {
+        job.regions.iter().map(Region::area).sum::<f64>() / job.regions.len() as f64
+    };
+    let filter = Filter { skip_noise: m.skip_noise || job.filter.skip_noise, ..job.filter.clone() };
+    let mut r = MetricRecipe::new("muestra", area, &filter, heights, m.heightbreak);
+    r.min_height = (m.min_height > -1e8).then_some(m.min_height);
+    if !m.strata.is_empty() || !m.int_strata.is_empty() {
+        r.strata = m.strata.clone();
+        r.int_strata = m.int_strata.clone();
+    }
+    r.structure = m.structure.as_ref().map(crate::metricrecipe::structure_of).unwrap_or_default();
+    r.voxel = m.voxel.as_ref().map(crate::metricrecipe::voxel_of).unwrap_or_default();
+    if let Some(t) = &m.trees {
+        r = r.with("arboles", t.display().to_string());
+    }
+    r
 }
 
 fn write_metrics(m: &SampleMetrics, job: &ClipJob, readers: &[Reader], rows: &[(usize, Vec<String>)]) -> Result<()> {
@@ -498,7 +606,7 @@ fn write_metrics(m: &SampleMetrics, job: &ClipJob, readers: &[Reader], rows: &[(
     };
     let mut rows: Vec<&(usize, Vec<String>)> = rows.iter().collect();
     rows.sort_by_key(|r| r.0);
-    let all = metrics::sample_header(m.heightbreak);
+    let all = m.columns();
     // las columnas pedidas, en el orden pedido (todas, en su propio orden, cuando no se pide
     // ninguna)
     let keep: Vec<usize> = if m.only.is_empty() {
@@ -520,7 +628,9 @@ fn write_metrics(m: &SampleMetrics, job: &ClipJob, readers: &[Reader], rows: &[(
     let head: Vec<String> = keep.iter().map(|&k| all[k].clone()).collect();
     let pick = |row: &[String]| -> Vec<String> { keep.iter().map(|&k| row[k].clone()).collect() };
     let f = m.formats.fixed();
+    let recipe = recipe_of(m, job);
     if f.csv {
+        crate::metricrecipe::store(&crate::paths::swap_ext(&m.csv, "csv"), &recipe)?;
         let path = crate::paths::swap_ext(&m.csv, "csv");
         let mut out = std::io::BufWriter::new(std::fs::File::create(&path)?);
         writeln!(out, "Muestra,Area,{},Date", head.join(","))?;
@@ -578,6 +688,7 @@ fn write_metrics(m: &SampleMetrics, job: &ClipJob, readers: &[Reader], rows: &[(
     if let Some(t) = table {
         t.finish()?;
     }
+    crate::metricrecipe::store(&crate::paths::vector_path(&m.csv), &recipe)?;
     Ok(())
 }
 
@@ -673,6 +784,165 @@ mod tests {
         }
     }
 
+    /// Lo que justifica que un modelo ajustado con muestras sirva para un mapa de celdas: una
+    /// muestra que cubre justo una celda da, en cada grupo de métricas, los mismos números.
+    #[test]
+    fn a_sample_equal_to_a_cell_gives_the_same_metrics_in_every_group() -> Result<()> {
+        use crate::metricrecipe::Heights;
+        let dir = tmp("same")?;
+        let input = cloud(&dir)?;
+        let p = metrics::MetricParams {
+            cell: 50.0,
+            min_points: 1,
+            heights: Heights::Raw,
+            structure: Some(metrics::StructureParams::default()),
+            voxel: Some(crate::voxelmetrics::VoxelParams { max_height: 200.0, ..Default::default() }),
+            ..metrics::MetricParams::default()
+        };
+        let (mut elev, mut int, mut strata, mut structure, mut voxel) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        metrics::grid_metrics(
+            &Reader::open(&input)?,
+            None,
+            &p,
+            metrics::Outputs {
+                elevation: &mut elev,
+                intensity: Some(&mut int),
+                strata: Some(&mut strata),
+                structure: Some(&mut structure),
+                voxel: Some(&mut voxel),
+            },
+        )?;
+        // las tablas de grupo no llevan el centro: se unen a la de elevación por su fila y columna
+        let text_of = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        let elev_text = text_of(&elev);
+        let at = elev_text
+            .lines()
+            .skip(1)
+            .find(|l| {
+                let c: Vec<&str> = l.split(',').collect();
+                c[2] == "1000.0000" && c[3] == "2000.0000"
+            })
+            .map(|l| l.split(',').take(2).collect::<Vec<_>>().join(","))
+            .expect("la celda");
+        let cell_row = |bytes: &[u8], skip: usize| -> Vec<String> {
+            let text = text_of(bytes);
+            let line = text.lines().skip(1).find(|l| l.starts_with(&format!("{at},"))).unwrap_or_default();
+            let cols: Vec<String> = line.split(',').map(str::to_string).collect();
+            cols[skip..cols.len() - 1].to_vec()
+        };
+        // la celda centrada en (1000, 2000) cubre de 975 a 1025 y de 1975 a 2025: los puntos de 1000 a 1024
+        let region = Region {
+            name: "A".into(),
+            shape: Shape2::Rect([974.5, 1974.5, 1024.5, 2024.5]),
+            attrs: vec![],
+        };
+        let mut job = ClipJob::new(vec![input], vec![region], dir.join("out/plot.las"));
+        job.mode = ClipMode::MetricsOnly;
+        let mut m = SampleMetrics::basic(
+            dir.join("out/m.csv"),
+            crate::paths::Formats { vector: false, csv: true },
+            p.heightbreak,
+            f64::NEG_INFINITY,
+        );
+        m.strata = p.strata.clone();
+        m.int_strata = p.int_strata.clone();
+        m.structure = p.structure.clone();
+        m.voxel = p.voxel.clone();
+        job.metrics = Some(m.clone());
+        run(&job)?;
+        let csv = std::fs::read_to_string(dir.join("out/m.csv"))?;
+        let mut lines = csv.lines();
+        let head: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
+        let row: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
+        let sample = |name: &str| -> &str { row[head.iter().position(|h| *h == name).expect(name)] };
+        let check = |names: Vec<String>, values: Vec<String>, what: &str| {
+            assert_eq!(names.len(), values.len(), "{what}");
+            for (n, v) in names.iter().zip(&values) {
+                assert_eq!(sample(n), v, "{what}: {n}");
+            }
+        };
+        let cols = |t: &[String], a: usize, b: usize| t[a..b].to_vec();
+        let all = m.columns();
+        check(cols(&all, 0, 67), cell_row(&elev, 4), "elevación");
+        check(cols(&all, 67, 67 + 34), cell_row(&int, 4), "intensidad");
+        let sh = metrics::sample_strata_header(&m.strata, &m.int_strata);
+        check(sh.clone(), cell_row(&strata, 2), "estratos");
+        check(metrics::sample_structure_header(), cell_row(&structure, 4), "estructura");
+        check(crate::voxelmetrics::group_columns(), cell_row(&voxel, 4), "vóxel");
+        // y la receta dice lo mismo en los dos lados
+        let cells = crate::metricrecipe::MetricRecipe::of_cells(&p, true);
+        let samples = recipe_of(&m, &job);
+        assert_eq!(samples.check(&cells), Ok(vec![]));
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
+    /// Las métricas de árbol son las mismas en una muestra y en la celda que cubre.
+    #[test]
+    fn the_tree_group_is_the_same_in_a_sample_and_in_the_cell_it_covers() -> Result<()> {
+        use crate::metricrecipe::Heights;
+        let dir = tmp("trees")?;
+        let input = cloud(&dir)?;
+        let table = dir.join("arboles.csv");
+        std::fs::write(
+            &table,
+            "treeID,X,Y,Z,H,Puntos,Puntos_copa,CBH,Long_copa,Prop_copa,Area_copa,Radio_copa,Vol_convexo,Vol_alfa,Sup_alfa,DAP\n\
+             1,1010.0,2010.0,0,18.5,100,80,4.0,14.5,0.78,25.0,2.8,200,150,90,\n\
+             2,1015.0,2012.0,0,12.0,100,80,3.0,9.0,0.75,12.0,1.9,90,60,50,0.31\n\
+             3,1100.0,2100.0,0,30.0,100,80,3.0,9.0,0.75,12.0,1.9,90,60,50,\n",
+        )?;
+        let p = metrics::MetricParams {
+            cell: 50.0,
+            min_points: 1,
+            heights: Heights::Raw,
+            trees: Some(table.clone()),
+            ..metrics::MetricParams::default()
+        };
+        let job = crate::jobs::MetricsJob {
+            input: input.clone(),
+            dtm: PathBuf::new(),
+            output: dir.join("c.csv"),
+            params: p.clone(),
+            intensity: false,
+            strata: false,
+            formats: crate::paths::Formats { vector: false, csv: true },
+            raster: false,
+        };
+        crate::jobs::metrics(&job)?;
+        let cells = std::fs::read_to_string(dir.join("c_arboles.csv"))?;
+        let mut lines = cells.lines();
+        let head: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
+        let cell: Vec<&str> = lines
+            .find(|l| l.split(',').nth(2) == Some("1000.0000") && l.split(',').nth(3) == Some("2000.0000"))
+            .expect("la celda")
+            .split(',')
+            .collect();
+        let region = Region { name: "A".into(), shape: Shape2::Rect([974.5, 1974.5, 1024.5, 2024.5]), attrs: vec![] };
+        let mut sample_job = ClipJob::new(vec![input], vec![region], dir.join("out/plot.las"));
+        sample_job.mode = ClipMode::MetricsOnly;
+        let mut m = SampleMetrics::basic(dir.join("out/m.csv"), crate::paths::Formats { vector: false, csv: true }, 2.0, f64::NEG_INFINITY);
+        m.trees = Some(table);
+        sample_job.metrics = Some(m.clone());
+        run(&sample_job)?;
+        let csv = std::fs::read_to_string(dir.join("out/m.csv"))?;
+        let mut sl = csv.lines();
+        let sh: Vec<&str> = sl.next().unwrap_or_default().split(',').collect();
+        let row: Vec<&str> = sl.next().unwrap_or_default().split(',').collect();
+        for name in crate::treemetrics::group_columns() {
+            let a = row[sh.iter().position(|h| *h == name).expect("muestra")];
+            let b = cell[head.iter().position(|h| *h == name).expect("celda")];
+            assert_eq!(a, b, "{name}");
+        }
+        // 2 árboles en 0,25 ha: 8 por ha
+        assert_eq!(cell[head.iter().position(|h| *h == "Arboles por ha").unwrap()], "8.0000");
+        // las dos tablas dicen que usaron los mismos árboles
+        let (cr, sr) = (crate::metricrecipe::load(&dir.join("c.csv"))?.unwrap(), recipe_of(&m, &sample_job));
+        assert_eq!(cr.extra("arboles"), sr.extra("arboles"));
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
     #[test]
     fn only_the_metrics_asked_for_are_written() -> Result<()> {
         let dir = tmp("only")?;
@@ -680,11 +950,13 @@ mod tests {
         let mut job = ClipJob::new(vec![input], vec![circle("A", 1025.0, 2025.0, 10.0)], dir.join("out/plot.las"));
         job.mode = ClipMode::MetricsOnly;
         let metrics = |only: &[&str]| SampleMetrics {
-            csv: dir.join("out/m.csv"),
-            formats: crate::paths::Formats { vector: false, csv: true },
-            heightbreak: 2.0,
-            min_height: -1e9,
             only: only.iter().map(|s| s.to_string()).collect(),
+            ..SampleMetrics::basic(
+                dir.join("out/m.csv"),
+                crate::paths::Formats { vector: false, csv: true },
+                2.0,
+                -1e9,
+            )
         };
         job.metrics = Some(metrics(&["Elev P90", "elev mean", "Int mean"]));
         run(&job)?;
@@ -709,16 +981,15 @@ mod tests {
         ];
         let mut job = ClipJob::new(vec![input], regions, dir.join("out/plot.las"));
         job.mode = ClipMode::PerRegion;
-        job.metrics = Some(SampleMetrics {
-            csv: dir.join("out/m.csv"),
-            formats: crate::paths::Formats {
+        job.metrics = Some(SampleMetrics::basic(
+            dir.join("out/m.csv"),
+            crate::paths::Formats {
                 vector: true,
                 csv: true,
             },
-            heightbreak: 2.0,
-            min_height: -1e9,
-            only: Vec::new(),
-        });
+            2.0,
+            -1e9,
+        ));
         let r = run(&job)?;
         assert_eq!(r.files.len(), 2);
         assert!(r.files[0].path.ends_with("plot_A.las"));

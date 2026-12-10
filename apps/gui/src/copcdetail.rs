@@ -189,6 +189,8 @@ impl App {
                     });
                 }
                 Ok(_) => {}
+                // mientras el trabajo detenido no termina, la lectura vuelve a intentarse sola
+                Err(_) if hipso_core::is_cancelled() => {}
                 Err(e) => self.log(format!("No se pudo leer el detalle de la ventana: {e}")),
             }
         }

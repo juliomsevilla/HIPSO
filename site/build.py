@@ -117,7 +117,8 @@ IMAGENES = {
 APARTADOS = {
     7: [("preparar", "Preparar"), ("clasificar", "Clasificar"), ("calidad", "Calidad"), ("superficies", "Superficies"),
         ("als", "ALS: inventario aéreo"), ("tls", "TLS: escáner terrestre"), ("infraestructuras", "Infraestructuras")],
-    8: [("raster-imagen", "Imagen"), ("raster-geoprocesos", "Geoprocesos"), ("raster-terreno", "Análisis del terreno")],
+    8: [("raster-imagen", "Imagen"), ("raster-geoprocesos", "Geoprocesos"), ("raster-terreno", "Análisis del terreno"),
+        ("raster-aprendizaje", "Aprendizaje automático")],
     9: [("vectorial-capas", "Capas"), ("tabla-de-atributos", "Tabla de atributos"), ("vectorial-edicion", "Edición de elementos"),
         ("vectorial-geometria", "Geometría"), ("vectorial-tabla", "Tabla"), ("vectorial-geoprocesos", "Geoprocesos"),
         ("vectorial-conversion", "Conversión"), ("vectorial-consultas", "Consultas y relaciones")],

@@ -138,6 +138,78 @@ pub fn column_metrics(
     ]
 }
 
+/// Cómo se miden los vóxeles dentro de una celda o una muestra (el grupo de métricas «Vóxel» de
+/// «Métricas por celda» y de «Extraer muestras»): las mismas capas y los mismos números que la
+/// herramienta de vóxeles, pero con una columna por celda o muestra.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VoxelParams {
+    /// Grosor de la capa (m).
+    pub dz: f64,
+    /// Altura (m) por encima de la cual los puntos no cuentan.
+    pub max_height: f64,
+    /// Un vóxel está ocupado con al menos tantos puntos.
+    pub min_points: u32,
+    /// Los puntos a menos de esta altura (m) son «suelo» para la fracción de huecos y el LAI.
+    pub ground_h: f64,
+    /// Coeficiente de extinción de la luz del LAI.
+    pub k: f64,
+}
+
+impl Default for VoxelParams {
+    fn default() -> Self {
+        Self { dz: 1.0, max_height: 60.0, min_points: 1, ground_h: 1.0, k: 0.5 }
+    }
+}
+
+impl VoxelParams {
+    pub fn check(&self) -> Result<()> {
+        let layers = (self.max_height / self.dz).ceil();
+        if !(self.dz > 0.0 && self.max_height > 0.0 && self.k > 0.0 && self.ground_h >= 0.0) || !(1.0..=4096.0).contains(&layers) {
+            return Err(Error::Param(
+                "los vóxeles necesitan un grosor de capa, una altura máxima y un coeficiente de extinción positivos, y entre 1 y 4096 capas".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Las columnas del grupo vóxel de una tabla de celdas o de muestras.
+pub fn group_columns() -> Vec<String> {
+    METRICS.iter().map(|m| format!("Voxel {m}")).collect()
+}
+
+/// Las métricas de vóxel de una celda o muestra de lado `side` (m) a partir de las alturas sobre
+/// el suelo de sus puntos, con el formato de las demás tablas de métricas.
+pub fn group_row(heights: &[f32], side: f64, vp: &VoxelParams) -> Vec<String> {
+    let nz = (vp.max_height / vp.dz).ceil().max(1.0) as usize;
+    let mut counts = vec![0u32; nz];
+    let mut low = 0u32;
+    for &h in heights {
+        let h = f64::from(h);
+        if !h.is_finite() || h < -1.0 || h >= vp.max_height {
+            continue;
+        }
+        counts[((h.max(0.0) / vp.dz) as usize).min(nz - 1)] += 1;
+        low += u32::from(h < vp.ground_h);
+    }
+    let m = column_metrics(&counts, low, side, vp.dz, vp.min_points, vp.k);
+    if counts.iter().all(|&c| c == 0) {
+        return METRICS.iter().enumerate().map(|(i, _)| if i < 2 { "-9999".into() } else { "-9999.0000".into() }).collect();
+    }
+    m.iter()
+        .enumerate()
+        .map(|(i, v)| {
+            if v.is_nan() {
+                "-9999.0000".to_string()
+            } else if i < 2 {
+                format!("{}", *v as i64)
+            } else {
+                format!("{:.4}", f64::from(*v))
+            }
+        })
+        .collect()
+}
+
 pub type Rasters = Vec<(&'static str, Grid)>;
 
 /// Las métricas pedidas, cada una como ráster, con el sistema de coordenadas de la nube.
@@ -300,6 +372,20 @@ pub fn compute(job: &VoxelJob) -> Result<(Rasters, Option<u16>, u64)> {
 }
 
 /// Calcula las métricas y las escribe, una por ráster; devuelve el resumen.
+/// Con qué opciones se midieron estos vóxeles (véase [`crate::metricrecipe`]).
+pub fn recipe_of(job: &VoxelJob) -> crate::metricrecipe::MetricRecipe {
+    use crate::metricrecipe::{Heights, MetricRecipe};
+    let heights = if job.dtm.is_some() { Heights::Dtm } else { Heights::Normalized };
+    let mut r = MetricRecipe::new("columna", job.cell * job.cell, &job.filter, heights, f64::NAN);
+    r.voxel = crate::metricrecipe::voxel_of(&params_of(job));
+    r
+}
+
+/// Los parámetros de vóxel de este trabajo.
+pub fn params_of(job: &VoxelJob) -> VoxelParams {
+    VoxelParams { dz: job.dz, max_height: job.max_height, min_points: job.min_points, ground_h: job.ground_h, k: job.k }
+}
+
 pub fn run(job: &VoxelJob) -> Result<String> {
     let (grids, epsg, dropped) = compute(job)?;
     paths::ensure_parent(&job.output)?;
@@ -324,6 +410,7 @@ pub fn run(job: &VoxelJob) -> Result<String> {
         }
     )];
     let base = paths::stem(&job.output);
+    crate::metricrecipe::store_beside(&job.output, &recipe_of(job))?;
     for (name, g) in &grids {
         let p = job.output.with_file_name(format!("{base}_{name}.tif"));
         g.write_tiff(&p, epsg)?;

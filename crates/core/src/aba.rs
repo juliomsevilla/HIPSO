@@ -556,8 +556,8 @@ fn header_of(path: &Path) -> Result<Vec<String>> {
 }
 
 /// Los sufijos de las tablas de los demás grupos de métricas, que la herramienta de métricas escribe
-/// junto a la de elevación (`<nombre>_intensity.csv`, `<nombre>_strata.csv`, `<nombre>_estructura.csv`).
-const GROUP_SUFFIXES: [&str; 3] = ["intensity", "strata", "estructura"];
+/// junto a la de elevación (`<nombre>_intensity.csv`, `_strata`, `_estructura`, `_voxel` y `_arboles`).
+const GROUP_SUFFIXES: [&str; 5] = ["intensity", "strata", "estructura", "voxel", "arboles"];
 
 /// Las tablas de los otros grupos de métricas de la misma hoja que `main`, las que existen.
 fn group_tables(main: &Path) -> Vec<PathBuf> {
@@ -590,6 +590,88 @@ fn sheet_tables(cells: &[PathBuf]) -> Vec<PathBuf> {
     cells.iter().filter(|p| !is_group_of_given(p)).cloned().collect()
 }
 
+/// Si una hoja de celdas es el ráster multibanda de «Métricas por celda» (una banda por métrica) y
+/// no su tabla de texto.
+fn is_raster(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"))
+}
+
+/// Las columnas de una hoja de celdas, sea tabla de texto o ráster multibanda (los nombres de sus
+/// bandas).
+fn names_of(path: &Path) -> Result<Vec<String>> {
+    if is_raster(path) {
+        return Ok(crate::pyramid::Pyramid::open(path)?.band_names);
+    }
+    header_of(path)
+}
+
+/// Las celdas de un ráster multibanda como `(x, y, valores de las métricas pedidas)`. Las métricas
+/// que no están en este ráster se buscan en los de los otros grupos de la misma hoja
+/// (`_intensity`, `_strata`, `_estructura`), que comparten su rejilla. Una celda sin dato (el valor
+/// de «sin datos» del archivo) queda como `NaN`.
+fn raster_points(path: &Path, vars: &[String]) -> Result<Vec<(f64, f64, Vec<f64>)>> {
+    let mut rasters = vec![path.to_path_buf()];
+    rasters.extend(group_tables(path));
+    let mut opened = Vec::new();
+    for r in &rasters {
+        let pyr = crate::pyramid::Pyramid::open(r)?;
+        let nodata = pyr.nodata();
+        let img = pyr.read_rows(0, usize::MAX)?;
+        opened.push((pyr.band_names.clone(), img, nodata));
+    }
+    let mut at: Vec<(usize, usize)> = Vec::new();
+    let mut missing = Vec::new();
+    for v in vars {
+        match opened.iter().enumerate().find_map(|(k, o)| lookup(&o.0, v).map(|b| (k, b))) {
+            Some(found) => at.push(found),
+            None => missing.push(v.clone()),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(Error::Param(format!(
+            "{} no tiene las métricas {} (ni los rásteres de intensidad, estratos o estructura que haya junto a él): las muestras y las celdas deben calcularse con el mismo corte de altura y las mismas opciones",
+            path.display(),
+            missing.join(", ")
+        )));
+    }
+    let (_, main, _) = &opened[0];
+    let (cols, rows, cell) = (main.cols, main.rows, main.cell);
+    if opened.iter().any(|o| o.1.cols != cols || o.1.rows != rows) {
+        return Err(Error::Param(format!(
+            "los rásteres de {} no tienen la misma rejilla",
+            path.display()
+        )));
+    }
+    let mut pts = Vec::new();
+    for r in 0..rows {
+        for c in 0..cols {
+            let i = r * cols + c;
+            let values: Vec<f64> = at
+                .iter()
+                .map(|&(k, b)| {
+                    let v = opened[k].1.bands[b][i];
+                    if v.is_finite() && opened[k].2.is_none_or(|nd| v != nd) {
+                        f64::from(v)
+                    } else {
+                        f64::NAN
+                    }
+                })
+                .collect();
+            // una celda que no está en la tabla de texto (sin métricas) no tiene ninguna
+            if values.iter().all(|v| v.is_nan()) {
+                continue;
+            }
+            pts.push((
+                main.x0 + (c as f64 + 0.5) * cell,
+                main.y0 + (rows - r) as f64 * cell - cell / 2.0,
+                values,
+            ));
+        }
+    }
+    Ok(pts)
+}
+
 /// Las métricas que ofrece la primera hoja de celdas: las columnas de su tabla de elevación y las de
 /// las tablas de los otros grupos que hay junto a ella.
 fn available_of(cells: &[PathBuf]) -> Result<Option<Vec<String>>> {
@@ -597,9 +679,9 @@ fn available_of(cells: &[PathBuf]) -> Result<Option<Vec<String>>> {
     let Some(first) = sheets.first() else {
         return Ok(None);
     };
-    let mut names = header_of(first)?;
+    let mut names = names_of(first)?;
     for g in group_tables(first) {
-        for n in header_of(&g)? {
+        for n in names_of(&g)? {
             if lookup(&names, &n).is_none() {
                 names.push(n);
             }
@@ -626,7 +708,12 @@ fn is_candidate_name(name: &str) -> bool {
     if SKIP.contains(&n) {
         return false;
     }
-    !(n.contains("return count")
+    // los recuentos y volúmenes absolutos dependen del tamaño de la unidad, no de lo que hay en ella
+    !(n == "points"
+        || n == "voxel puntos"
+        || n == "voxel voxeles"
+        || n == "voxel volumen"
+        || n.contains("return count")
         || n.contains("returns count")
         || n.starts_with("first returns above")
         || n.starts_with("all returns above")
@@ -2535,6 +2622,10 @@ pub fn predict_map<M: MapModel>(
     let mut pts: Vec<(f64, f64, Vec<f64>)> = Vec::new();
     for cells_csv in &sheet_tables(cells_csv) {
         crate::check_cancel()?;
+        if is_raster(cells_csv) {
+            pts.extend(raster_points(cells_csv, model.vars())?);
+            continue;
+        }
         let f = std::fs::File::open(cells_csv).map_err(|e| {
             Error::Io(std::io::Error::new(
                 e.kind(),
@@ -2771,13 +2862,58 @@ impl AbaJob {
     }
 }
 
+/// Comprueba que las muestras y las celdas se midieron con las mismas opciones (véase
+/// [`crate::metricrecipe`]). Un filtro, unas alturas o un corte distintos son un error: el modelo
+/// aprendería una cosa y el mapa le daría otra. Las salidas anteriores a las recetas no se pueden
+/// comprobar y solo dan un aviso.
+fn recipe_notes(job: &AbaJob) -> Result<Vec<String>> {
+    use crate::metricrecipe::load;
+    if job.cells.is_empty() {
+        return Ok(Vec::new());
+    }
+    let Some(samples) = load(&job.plots)? else {
+        return Ok(vec![
+            "Las muestras no llevan su receta (se calcularon con una versión anterior): no se puede comprobar que se midieron igual que las celdas. Vuelve a calcularlas para tener esa garantía.".into(),
+        ]);
+    };
+    let mut notes = Vec::new();
+    let mut without = 0usize;
+    for sheet in sheet_tables(&job.cells) {
+        match load(&sheet)? {
+            None => without += 1,
+            Some(cells) => match samples.check(&cells) {
+                Ok(n) => {
+                    for m in n {
+                        if !notes.contains(&m) {
+                            notes.push(m);
+                        }
+                    }
+                }
+                Err(why) => {
+                    return Err(Error::Param(format!(
+                        "las muestras y las celdas ({}) no se calcularon igual, así que el mapa saldría mal: {why}. Vuelve a calcular las celdas con las mismas opciones que las muestras (en «Métricas por celda», «Copiar opciones de…»).",
+                        sheet.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())
+                    )));
+                }
+            },
+        }
+    }
+    if without > 0 {
+        notes.push(format!(
+            "{without} tabla(s) de celdas no llevan receta (se calcularon con una versión anterior): no se puede comprobar que se midieron igual que las muestras."
+        ));
+    }
+    Ok(notes)
+}
+
 /// El análisis previo al ajuste (normalidad de la respuesta, qué métricas ofrecer) para los
 /// archivos de un trabajo, con las notas sobre lo que no se pudo usar.
 pub fn analyze(job: &AbaJob) -> Result<(Screening, Vec<String>)> {
     let plots = Table::read(&job.plots)?;
     let field = Table::read(&job.field)?;
     let available = available_of(&job.cells)?;
-    let (data, notes) = join(
+    let recipe_notes = recipe_notes(job)?;
+    let (data, mut notes) = join(
         &plots,
         &field,
         &JoinSpec {
@@ -2793,6 +2929,7 @@ pub fn analyze(job: &AbaJob) -> Result<(Screening, Vec<String>)> {
     if data.y.len() < 3 {
         return Err(Error::Param("hacen falta al menos 3 muestras".into()));
     }
+    notes.extend(recipe_notes);
     Ok((screen(&data, &job.spec), notes))
 }
 
@@ -2814,7 +2951,8 @@ pub fn run(job: &AbaJob) -> Result<String> {
     let field = Table::read(&job.field)?;
     // con un mapa que hacer, solo se pueden usar las métricas que también tiene la tabla de celdas
     let available = available_of(&job.cells)?;
-    let (data, notes) = join(
+    let recipe_notes = recipe_notes(job)?;
+    let (data, mut notes) = join(
         &plots,
         &field,
         &JoinSpec {
@@ -2827,6 +2965,7 @@ pub fn run(job: &AbaJob) -> Result<String> {
             intensity: job.spec.intensity,
         },
     )?;
+    notes.extend(recipe_notes);
     if job.compare {
         let text = compare(&data, job, notes)?;
         crate::paths::ensure_parent(&job.output)?;
@@ -3263,6 +3402,48 @@ mod tests {
     }
 
     #[test]
+    fn samples_and_cells_measured_differently_are_refused_and_old_tables_only_warn() -> Result<()> {
+        use crate::filter::{ClassSel, Filter};
+        use crate::metricrecipe::{Heights, MetricRecipe, store};
+        let dir = std::env::temp_dir().join(format!("hipso_aba_recipe_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let (plots, cells) = (dir.join("p.csv"), dir.join("c.csv"));
+        std::fs::write(&plots, "Muestra,Area,Elev P95\n1,500,10\n")?;
+        std::fs::write(&cells, "row,col,center X,center Y,Elev P95\n0,0,5,5,10\n")?;
+        let job = AbaJob {
+            plots: plots.clone(),
+            field: plots.clone(),
+            response: "Vol".into(),
+            plot_key: "Muestra".into(),
+            field_key: "Muestra".into(),
+            spec: Spec::default(),
+            cells: vec![cells.clone()],
+            output: dir.join("v.tif"),
+            interval_map: false,
+            mask_extrapolation: true,
+            epsg: None,
+            trees: None,
+            compare: false,
+        };
+        // sin recetas: aviso, no error
+        let n = recipe_notes(&job)?;
+        assert!(n.iter().any(|m| m.contains("no llevan su receta")), "{n:?}");
+        let veg = Filter { classes: ClassSel::parse("3,4,5")?, skip_noise: true, ..Filter::default() };
+        let all = Filter { skip_noise: true, ..Filter::default() };
+        store(&plots, &MetricRecipe::new("muestra", 500.0, &veg, Heights::Dtm, 2.0))?;
+        store(&cells, &MetricRecipe::new("celda", 100.0, &all, Heights::Dtm, 2.0))?;
+        let e = recipe_notes(&job).unwrap_err().to_string();
+        assert!(e.contains("clases: 3,4,5 en las muestras y todas en las celdas"), "{e}");
+        // iguales (con superficies de otro tamaño: se avisa pero se sigue)
+        store(&cells, &MetricRecipe::new("celda", 100.0, &veg, Heights::Dtm, 2.0))?;
+        let n = recipe_notes(&job)?;
+        assert_eq!(n.len(), 1, "{n:?}");
+        assert!(n[0].contains("500 m²") && n[0].contains("100 m²"), "{n:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
     fn map_follows_the_model_and_masks_extrapolation() -> Result<()> {
         let dir = std::env::temp_dir().join("hipso_aba_map");
         let _ = std::fs::create_dir_all(&dir);
@@ -3305,6 +3486,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
+    #[test]
+    fn the_map_is_the_same_from_the_text_table_and_from_the_multiband_raster() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("hipso_aba_tif_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let cells = dir.join("hoja_metricas_10m.csv");
+        let mut t = String::from("row,col,center X,center Y,Total return count,Elev P95,Date\n");
+        for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            t.push_str(&format!(
+                "{r},{c},{},{},50,{},2020\n",
+                105.0 + 10.0 * f64::from(c),
+                105.0 + 10.0 * f64::from(r),
+                10.0 + 4.0 * f64::from(c + r)
+            ));
+        }
+        std::fs::write(&cells, t)?;
+        let tif = dir.join("hoja_metricas_10m.tif");
+        crate::cellraster::metrics_to_raster(&cells, &cells, &tif, 10.0, Some(25830), None)?;
+        let mut g = Lcg(5);
+        let h: Vec<f64> = (0..20).map(|_| 5.0 + 20.0 * g.next()).collect();
+        let d = Data {
+            response: "Vol".into(),
+            keys: (0..20).map(|i| i.to_string()).collect(),
+            y: h.iter().map(|h| 4.0 * h + 1.0).collect(),
+            names: vec!["Elev P95".into()],
+            x: vec![h],
+        };
+        let f = fit(&d, &Spec { predictors: vec!["Elev P95".into()], ..Spec::default() })?;
+        assert_eq!(available_of(std::slice::from_ref(&tif))?, available_of(std::slice::from_ref(&cells))?.map(|mut v| { v.retain(|n| n != "row" && n != "col" && n != "center X" && n != "center Y" && n != "Date"); v }));
+        let (a, b) = (dir.join("a.tif"), dir.join("b.tif"));
+        let sa = predict_map(&f.model, &[cells], &a, None, true, Some(25830))?;
+        let sb = predict_map(&f.model, &[tif], &b, None, true, Some(25830))?;
+        assert_eq!((sa.cells, sa.estimated), (sb.cells, sb.estimated));
+        let (ga, gb) = (Grid::read(&a)?, Grid::read(&b)?);
+        assert_eq!((ga.cols, ga.rows), (gb.cols, gb.rows));
+        for (x, y) in ga.data.iter().zip(&gb.data) {
+            assert!((x - y).abs() < 1e-4 || x.is_nan() && y.is_nan(), "{x} {y}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
     #[test]
     fn map_uses_metrics_from_the_intensity_and_strata_tables_of_the_same_sheet() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("hipso_aba_groups_{}", std::process::id()));

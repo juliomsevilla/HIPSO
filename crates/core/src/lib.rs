@@ -78,6 +78,7 @@ pub mod las;
 pub mod markup;
 pub mod mcc;
 pub mod metric;
+pub mod metricrecipe;
 pub mod metrics;
 pub mod noise;
 pub mod obia;

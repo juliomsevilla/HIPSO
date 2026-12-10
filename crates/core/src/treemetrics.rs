@@ -253,6 +253,115 @@ impl TreeMetricsJob {
     }
 }
 
+/// Un árbol de la tabla que escribe «Métricas por árbol», lo que hace falta para resumir los
+/// árboles de una unidad (celda o muestra).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TreeRow {
+    pub x: f64,
+    pub y: f64,
+    pub height: f64,
+    pub cbh: f64,
+    pub crown_ratio: f64,
+    pub crown_area: f64,
+    pub crown_volume: f64,
+    /// `NaN` cuando el árbol no tiene DAP (las nubes aéreas no ven el tronco).
+    pub dbh: f64,
+}
+
+/// Lee la tabla de árboles (`<salida>.csv` de «Métricas por árbol»).
+pub fn read_trees(path: &std::path::Path) -> Result<Vec<TreeRow>> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| Error::Param(format!("no se lee la tabla de árboles {}: {e}", path.display())))?;
+    let mut lines = text.lines();
+    let head: Vec<&str> = lines.next().unwrap_or("").split(',').map(str::trim).collect();
+    let at = |n: &str| head.iter().position(|h| h.eq_ignore_ascii_case(n));
+    let (Some(x), Some(y), Some(h)) = (at("X"), at("Y"), at("H")) else {
+        return Err(Error::Param(format!(
+            "{} no es la tabla de árboles de «Métricas por árbol» (le faltan X, Y y H)",
+            path.display()
+        )));
+    };
+    let (cbh, ratio, area, vol, dbh) = (at("CBH"), at("Prop_copa"), at("Area_copa"), at("Vol_alfa"), at("DAP"));
+    let mut out = Vec::new();
+    for l in lines.filter(|l| !l.trim().is_empty()) {
+        let f: Vec<&str> = l.split(',').collect();
+        let g = |i: Option<usize>| i.and_then(|i| f.get(i)).and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(f64::NAN);
+        let (px, py, ph) = (g(Some(x)), g(Some(y)), g(Some(h)));
+        if px.is_finite() && py.is_finite() && ph.is_finite() {
+            out.push(TreeRow {
+                x: px,
+                y: py,
+                height: ph,
+                cbh: g(cbh),
+                crown_ratio: g(ratio),
+                crown_area: g(area),
+                crown_volume: g(vol),
+                dbh: g(dbh),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Las columnas de métricas de árboles de una celda o muestra (el grupo «Árboles»).
+pub const GROUP_COLUMNS: [&str; 10] = [
+    "Arboles por ha",
+    "Arboles altura media",
+    "Arboles altura dominante",
+    "Arboles altura maxima",
+    "Arboles base copa media",
+    "Arboles proporcion copa media",
+    "Arboles area copa media",
+    "Arboles cobertura copa",
+    "Arboles volumen copa ha",
+    "Arboles DAP medio",
+];
+
+pub fn group_columns() -> Vec<String> {
+    GROUP_COLUMNS.iter().map(|c| (*c).to_string()).collect()
+}
+
+/// Resume los árboles cuya cima cae en una unidad de `area` m². Son densidades y medias, no
+/// recuentos, para que un modelo ajustado con muestras de un tamaño sirva con celdas de otro. La
+/// altura dominante es la media de los `100` árboles más altos por hectárea (al menos uno); la
+/// cobertura de copa suma las áreas de copa sin descontar el solape, con tope de 1. Una unidad sin
+/// árboles vale 0 en todo (sin árboles no hay altura, copa ni diámetro que medir, y un modelo
+/// necesita un número); lo que sí falta es el DAP de una unidad con árboles medidos desde el aire.
+pub fn group_row(trees: &[&TreeRow], area: f64) -> Vec<String> {
+    let na = "-9999.0000".to_string();
+    let f = |v: f64| if v.is_finite() { format!("{v:.4}") } else { na.clone() };
+    let ha = area / 10_000.0;
+    if !(ha > 0.0) {
+        return vec![na; GROUP_COLUMNS.len()];
+    }
+    let n = trees.len() as f64;
+    if trees.is_empty() {
+        return vec!["0.0000".to_string(); GROUP_COLUMNS.len()];
+    }
+    let mean = |g: &dyn Fn(&TreeRow) -> f64| -> f64 {
+        let v: Vec<f64> = trees.iter().map(|t| g(t)).filter(|v| v.is_finite()).collect();
+        if v.is_empty() { f64::NAN } else { v.iter().sum::<f64>() / v.len() as f64 }
+    };
+    let mut heights: Vec<f64> = trees.iter().map(|t| t.height).collect();
+    heights.sort_by(|a, b| b.total_cmp(a));
+    let dom_n = ((100.0 * ha).round() as usize).clamp(1, heights.len());
+    let dominant = heights[..dom_n].iter().sum::<f64>() / dom_n as f64;
+    let cover = (trees.iter().map(|t| t.crown_area).filter(|a| a.is_finite()).sum::<f64>() / area).min(1.0);
+    let volume = trees.iter().map(|t| t.crown_volume).filter(|v| v.is_finite()).sum::<f64>() / ha;
+    vec![
+        f(n / ha),
+        f(mean(&|t| t.height)),
+        f(dominant),
+        f(heights[0]),
+        f(mean(&|t| t.cbh)),
+        f(mean(&|t| t.crown_ratio)),
+        f(mean(&|t| t.crown_area)),
+        f(cover),
+        f(volume),
+        f(mean(&|t| t.dbh)),
+    ]
+}
+
 pub fn measure_cloud(job: &TreeMetricsJob) -> Result<Vec<TreeMetrics>> {
     let p = &job.params;
     if !(p.gap > 0.0) || !(p.alpha > 0.0) || !(p.crown_min >= 0.0) {
@@ -347,6 +456,15 @@ pub fn run(job: &TreeMetricsJob) -> Result<String> {
         ));
     }
     std::fs::write(&csv, text)?;
+    let heights = if job.normalized {
+        crate::metricrecipe::Heights::Normalized
+    } else {
+        crate::metricrecipe::Heights::Dtm
+    };
+    crate::metricrecipe::store_beside(
+        &csv,
+        &crate::metricrecipe::MetricRecipe::new("árbol", f64::NAN, &job.filter, heights, f64::NAN),
+    )?;
     let n = trees.len().max(1) as f64;
     let mut lines = vec![format!(
         "{} árboles medidos (al menos {} puntos): altura media {:.2} m, base de copa media {:.2} m, proporción de copa media {:.2}, volumen de copa medio {:.1} m³ (alfa {} m) y {:.1} m³ (envolvente convexa)",
@@ -426,6 +544,23 @@ pub fn run(job: &TreeMetricsJob) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_unit_with_trees_gets_densities_and_means_and_an_empty_one_gets_zeros() {
+        let t = |x: f64, h: f64| TreeRow { x, y: 0.0, height: h, cbh: 2.0, crown_ratio: 0.5, crown_area: 10.0, crown_volume: 50.0, dbh: f64::NAN };
+        let (a, b, c) = (t(0.0, 20.0), t(1.0, 10.0), t(2.0, 15.0));
+        // 500 m² = 0,05 ha: 3 árboles son 60 por ha y la altura dominante son los 5 más altos (los 3)
+        let r = group_row(&[&a, &b, &c], 500.0);
+        assert_eq!(r.len(), GROUP_COLUMNS.len());
+        assert_eq!((r[0].as_str(), r[1].as_str(), r[3].as_str()), ("60.0000", "15.0000", "20.0000"));
+        assert_eq!(r[7], "0.0600");
+        assert_eq!(r[8], "3000.0000");
+        // sin DAP, sin dato; un tamaño de unidad distinto da la misma altura media
+        assert_eq!(r[9], "-9999.0000");
+        assert_eq!(group_row(&[&a, &b, &c], 5000.0)[1], "15.0000");
+        let e = group_row(&[], 500.0);
+        assert!(e.iter().all(|v| v == "0.0000"), "{e:?}");
+    }
+
     use super::*;
 
     /// Un tronco de `trunk` m con puntos cada 0,5 m y, encima, una copa esférica de radio `r`.

@@ -476,7 +476,7 @@ impl App {
                         ui.label(format!("Métricas de las celdas: {} archivo(s)", t.cells.len()));
                         if ui.button("Elegir…").clicked()
                             && let Some(f) = crate::prefs::dialog()
-                                .add_filter("Tabla de texto", &["csv", "txt"])
+                                .add_filter("Métricas por celda", &["csv", "txt", "tif", "tiff"])
                                 .pick_files()
                         {
                             t.cells = f;
@@ -485,7 +485,7 @@ impl App {
                             t.cells.clear();
                         }
                     });
-                    ui.label(egui::RichText::new("Son las tablas de texto (.csv) de «Métricas por celda»: la de elevación de cada hoja. Las de intensidad, estratos y estructura que haya junto a ella (mismo nombre con _intensity, _strata o _estructura) se leen solas, de modo que se puede usar una métrica de cualquier grupo. Deben calcularse igual que las de las unidades de muestreo: mismo corte de altura, mismas clases y retornos, y celdas de tamaño similar al de las unidades de muestreo. Solo se ofrecen las métricas que están en las dos tablas.").color(weak).size(11.0));
+                    ui.label(egui::RichText::new("Son las tablas de texto (.csv) o los rásteres multibanda (.tif) de «Métricas por celda»: la de elevación de cada hoja. Las de intensidad, estratos, estructura, vóxel y árboles que haya junto a ella (mismo nombre con _intensity, _strata, _estructura, _voxel o _arboles) se leen solas, de modo que se puede usar una métrica de cualquier grupo. Cada salida lleva su receta (con qué puntos y alturas se calculó): antes de ajustar se comprueba que las celdas y las unidades de muestreo se midieron igual, y si no, se dice en qué difieren. Las celdas deben tener un tamaño similar al de las unidades de muestreo. Solo se ofrecen las métricas que están en las dos.").color(weak).size(11.0));
                     if t.engine == 0 {
                         ui.checkbox(&mut t.interval, "Guardar también el intervalo de predicción del 95 % (semiancho)");
                     }

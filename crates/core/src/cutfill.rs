@@ -280,6 +280,7 @@ fn write_classes(
         nearest: true,
         bigtiff: false,
         band_names: Vec::new(),
+        dataset_xml: String::new(),
     };
     crate::tiled::write(path, spec, 256, |r0, r1| {
         Ok(dz.data[r0 * dz.cols..r1 * dz.cols]

@@ -902,7 +902,7 @@ impl App {
             && t.len() > 1
         {
             let first = t.first().map(|l| l.table.clone());
-            self.gpkg_pick = Some((
+            self.gpkg_pick.push((
                 p.to_path_buf(),
                 t.into_iter()
                     .map(|l| (l.table.clone(), Some(&l.table) == first.as_ref()))
@@ -913,11 +913,24 @@ impl App {
         self.add_vector_table(p, None);
     }
 
-    /// Pregunta qué tablas de un GeoPackage abrir como capas.
+    /// Abre todas las tablas de un GeoPackage como capas, sin preguntar.
+    pub fn add_vector_all_tables(&mut self, p: &Path) {
+        match hipso_core::gpkg::layers(p) {
+            Ok(t) if t.len() > 1 => {
+                for l in t {
+                    self.add_vector_table(p, Some(&l.table));
+                }
+            }
+            _ => self.add_vector_table(p, None),
+        }
+    }
+
+    /// Pregunta qué tablas de un GeoPackage abrir como capas; con varios GeoPackage, uno tras otro.
     pub fn gpkg_window(&mut self, ctx: &egui::Context) {
-        let Some((path, mut tables)) = self.gpkg_pick.take() else {
+        if self.gpkg_pick.is_empty() {
             return;
-        };
+        }
+        let (path, mut tables) = self.gpkg_pick.remove(0);
         let (mut open, mut load) = (true, false);
         egui::Window::new("Tablas del GeoPackage")
             .open(&mut open)
@@ -937,7 +950,7 @@ impl App {
                 self.add_vector_table(&path, Some(name));
             }
         } else if open {
-            self.gpkg_pick = Some((path, tables));
+            self.gpkg_pick.insert(0, (path, tables));
         }
     }
 

@@ -224,6 +224,7 @@ fn metrics_cells_on_the_seam_are_written_once_with_all_their_points() -> Result<
             vector: false,
             csv: true,
         },
+        raster: false,
     };
     let out_for = |p: &std::path::Path| dir.join(format!("{}_m.csv", hipso_core::paths::stem(p)));
     let dtm_for = |_: &std::path::Path| Ok(dtm_path.clone());
@@ -535,6 +536,7 @@ fn metrics_to_a_tif_are_the_csv_columns_as_named_bands() -> Result<()> {
         intensity: true,
         strata: false,
         formats,
+        raster: false,
     };
     let csv = dir.join("m.csv");
     metrics(&job(csv.clone(), Formats { vector: false, csv: true }))?;
@@ -587,6 +589,49 @@ fn metrics_to_a_tif_are_the_csv_columns_as_named_bands() -> Result<()> {
         .get_tag_ascii_string(tiff::tags::Tag::Unknown(42112))
         .map_err(|e| hipso_core::Error::Param(e.to_string()))?;
     assert!(imeta.contains("Int mean") && !imeta.contains("Elev mean"), "{imeta}");
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn metrics_write_layer_table_and_raster_in_one_run() -> Result<()> {
+    use hipso_core::jobs::{MetricsJob, metrics};
+    use hipso_core::metrics::MetricParams;
+    use hipso_core::paths::{self, Formats};
+    let dir = std::env::temp_dir().join(format!("hipso_mall_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let input = dir.join("hoja.las");
+    std::fs::rename(write_las_with("mall", &lattice(0.0, 30.0), |_| (1, 0))?, &input)?;
+    let mut dtm = Grid::new(-10.0, -10.0, 1.0, 60, 70)?;
+    dtm.data.iter_mut().for_each(|v| *v = 0.0);
+    let dtm_path = dir.join("mdt.tif");
+    dtm.write_tiff(&dtm_path, None)?;
+    let job = MetricsJob {
+        input,
+        dtm: dtm_path,
+        output: dir.join("m.shp"),
+        params: MetricParams {
+            cell: 10.0,
+            ..MetricParams::default()
+        },
+        intensity: true,
+        strata: false,
+        formats: Formats {
+            vector: true,
+            csv: true,
+        },
+        raster: true,
+    };
+    metrics(&job)?;
+    for name in ["m", "m_intensity"] {
+        for file in [
+            paths::vector_path(&dir.join(format!("{name}.shp"))),
+            dir.join(format!("{name}.csv")),
+            dir.join(format!("{name}.tif")),
+        ] {
+            assert!(file.is_file(), "falta {}", file.display());
+        }
+    }
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

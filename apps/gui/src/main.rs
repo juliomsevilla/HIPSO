@@ -661,6 +661,9 @@ struct App {
     colors_rev: u64,
     plan: Plan,
     plan_fit: bool,
+    /// La planta a la que ya corresponde la cámara 3D: mientras no cambie, al volver al 3D se
+    /// conserva lo navegado en él.
+    plan_3d: Option<[f64; 3]>,
     /// Se están cargando los resultados de una herramienta sobre un mapa que ya tenía algo: ni la
     /// planta ni la vista 3D se reencuadran.
     hold_view: bool,
@@ -745,7 +748,7 @@ struct App {
     edit_confirm: Option<(usize, Nav)>,
     /// La cinta estaba en la pestaña de edición vectorial la última vez que se dibujó.
     new_layer: Option<layers::NewLayerDlg>,
-    gpkg_pick: Option<(PathBuf, Vec<(String, bool)>)>,
+    gpkg_pick: Vec<(PathBuf, Vec<(String, bool)>)>,
     gpkg_manage: Option<gpkg_ui::Manage>,
     /// Escenas de Gaussian Splatting que se están leyendo, cada una en su hilo.
     splat_loading: Vec<layers::SplatJob>,
@@ -926,6 +929,7 @@ impl Default for App {
                 scale: 1.0,
             },
             plan_fit: true,
+            plan_3d: None,
             hold_view: false,
             prev_plans: Vec::new(),
             next_plans: Vec::new(),
@@ -986,7 +990,7 @@ impl Default for App {
             dig_draft: Vec::new(),
             edit_confirm: None,
             new_layer: None,
-            gpkg_pick: None,
+            gpkg_pick: Vec::new(),
             gpkg_manage: None,
             splat_loading: Vec::new(),
             splat_win: None,
@@ -1210,7 +1214,7 @@ impl App {
             self.style.edl = 0.4;
         }
         self.style.round_dots = false;
-        self.style.max_dot3 = 4;
+        self.style.max_dot3 = 2;
         self.vdet.on = true;
         self.vdet.budget_m = viewdetail::VIEW_BUDGET_M;
         self.touch();
@@ -2628,6 +2632,9 @@ impl App {
             let (label, show) = (run.label.clone(), run.show.clone());
             let (outputs, pre) = (run.outputs.clone(), run.pre.clone());
             self.running = None;
+            // la parada es una señal global: si no se retira aquí, las lecturas del visor nacen
+            // canceladas y se reintentan sin fin
+            hipso_core::reset_cancel();
             let swap = self.swap_clouds.take();
             if let Some((olds, was)) = swap
                 && result.is_ok()
@@ -2685,6 +2692,64 @@ impl App {
         w > 0 && lo.0 <= b[3] && hi.0 >= b[0] && lo.1 <= b[4] && hi.1 >= b[1]
     }
 
+    fn plan_state(&self) -> [f64; 3] {
+        [self.plan.cx, self.plan.cy, self.plan.scale]
+    }
+
+    /// Lleva la cámara 3D a lo que muestra la planta, si esta se ha movido. Solo cuenta la parte
+    /// que cae sobre la nube: con un ráster enorme la planta puede alejarse tanto que la nube se
+    /// quedaría en un punto.
+    fn orbit_to_plan(&mut self) {
+        let (w, h) = self.plan_px;
+        if w == 0 || self.plan_3d == Some(self.plan_state()) {
+            return;
+        }
+        if let Some(s) = self.store.clone() {
+            if !self.plan_overlaps(s.bounds) {
+                return;
+            }
+            let (lo, hi) = (
+                self.plan.to_map(0.0, h as f64, w, h),
+                self.plan.to_map(w as f64, 0.0, w, h),
+            );
+            let b = s.bounds;
+            let area = [lo.0.max(b[0]), lo.1.max(b[1]), hi.0.min(b[3]), hi.1.min(b[4])];
+            self.orbit = self.orbit.fit_area(&s, area);
+        } else {
+            self.orbit.target[0] = self.plan.cx;
+            self.orbit.target[1] = self.plan.cy;
+            let diag = (w as f64).hypot(h as f64);
+            self.orbit.dist = (1.2 * diag / self.plan.scale.max(1e-9)).max(1.0);
+        }
+        self.plan_3d = Some(self.plan_state());
+        self.touch();
+    }
+
+    /// Con solo la vista 3D no hay planta en la que ver un zoom: lo recibe la cámara.
+    fn follow_zoom_3d(&mut self) {
+        // sin referencia (un proyecto recién abierto) manda la cámara que traiga
+        if self.plan_3d.is_none() {
+            self.plan_3d = Some(self.plan_state());
+        }
+        self.orbit_to_plan();
+    }
+
+    /// La extensión completa en el 3D.
+    fn fit_scene_3d(&mut self) {
+        if self.layout != Layout::View3d {
+            return;
+        }
+        if let Some(s) = &self.store {
+            self.orbit = Orbit {
+                yaw: self.orbit.yaw,
+                pitch: self.orbit.pitch,
+                exaggeration: self.orbit.exaggeration,
+                ..Orbit::fit_scene(s)
+            };
+            self.touch();
+        }
+    }
+
     /// Carga lo que hizo un trabajo, de modo que un resultado nunca queda en el disco sin verse:
     /// los archivos que la herramienta pidió mostrar y todo ráster, capa vectorial o nube entre sus
     /// salidas. El primer resultado queda el primero en la lista de capas (dibujado encima y
@@ -2726,7 +2791,13 @@ impl App {
         let (clouds, layers): (Vec<PathBuf>, Vec<PathBuf>) =
             list.into_iter().partition(|f| is_cloud(f));
         for f in layers.into_iter().rev() {
-            self.open_path(ctx, f);
+            // un GeoPackage que sale de un proceso se abre entero: preguntar por sus tablas, y más
+            // con varias hojas, dejaría fuera las que el usuario no vio
+            if ext(&f) == "gpkg" {
+                self.add_vector_all_tables(&f);
+            } else {
+                self.open_path(ctx, f);
+            }
         }
         if clouds.is_empty() {
             return;
@@ -3237,6 +3308,7 @@ impl App {
                 self.prev_plans.push(self.plan);
         self.next_plans.clear();
                 self.plan_fit = true;
+                self.fit_scene_3d();
             }
             Action::ZoomPrev => self.zoom_back(),
             Action::GotoCoords => {
@@ -3477,6 +3549,12 @@ impl App {
                 ][usize::from(k.min(3))];
                 if self.layout == Layout::View3d && before != Layout::View3d {
                     self.view3d_defaults();
+                }
+                let has3d = |l| matches!(l, Layout::View3d | Layout::All);
+                match (has3d(before), has3d(self.layout)) {
+                    (false, true) => self.orbit_to_plan(),
+                    (true, false) => self.plan_3d = Some(self.plan_state()),
+                    _ => {}
                 }
             }
             Action::Classes => self.show_classes = !self.show_classes,
@@ -4924,6 +5002,7 @@ ui.menu_button("⚙", |ui| {
             if let Some(s) = &store {
                 self.plan = Plan::fit(s.bounds, w, h);
                 self.plan_fit = false;
+                self.plan_3d = Some([self.plan.cx, self.plan.cy, self.plan.scale]);
             } else if let Some(b) = self.refs_bounds() {
                 // un punto solo no tiene extensión: recibe una ventana de 40 m
                 let pad = if (b[2] - b[0]).max(b[3] - b[1]) < 1e-6 {
@@ -4937,6 +5016,7 @@ ui.menu_button("⚙", |ui| {
                     h,
                 );
                 self.plan_fit = false;
+                self.plan_3d = Some([self.plan.cx, self.plan.cy, self.plan.scale]);
             }
         }
         if !self.plan_fit
@@ -6084,6 +6164,9 @@ ui.menu_button("⚙", |ui| {
     }
 
     fn view_3d(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, rect: Rect) {
+        if self.layout == Layout::View3d {
+            self.follow_zoom_3d();
+        }
         let surf_layer = self.surface_layer();
         match surf_layer {
             Some(k) => self.prepare_surface(k),
@@ -6901,8 +6984,10 @@ impl eframe::App for App {
         if let Some(p) = procwin::take_any_batch() {
             self.open_requested_batch(p, Default::default());
         }
+        let loaded_rasters = self.loaded_rasters();
+        hipso_core::paths::set_loaded_rasters(loaded_rasters.iter().map(|r| r.1.clone()).collect());
         procwin::set_loaded(
-            self.loaded_rasters(),
+            loaded_rasters,
             self.loaded_vectors(),
             self.clouds
                 .iter()
@@ -7040,7 +7125,7 @@ mod view3d_defaults_tests {
         a.style.max_dot3 = 4;
         a.act(&egui::Context::default(), Action::Layout(2));
         assert!(a.layout == Layout::View3d);
-        assert!(a.style.edl > 0.0 && !a.style.round_dots && a.style.max_dot3 == 4);
+        assert!(a.style.edl > 0.0 && !a.style.round_dots && a.style.max_dot3 == 2);
         assert!(a.vdet.on && a.vdet.budget_m == 12);
         // el usuario los quita y vuelve a elegir el 3D: se respeta lo suyo
         a.style.edl = 0.0;
@@ -7052,5 +7137,69 @@ mod view3d_defaults_tests {
         a.act(&egui::Context::default(), Action::Layout(0));
         a.act(&egui::Context::default(), Action::Layout(2));
         assert!(!a.vdet.on);
+    }
+
+    #[test]
+    fn al_volver_al_3d_la_camara_va_a_lo_que_se_ha_movido_en_la_planta() {
+        let ctx = egui::Context::default();
+        let mut a = App::default();
+        a.plan_px = (800, 600);
+        a.plan = Plan { cx: 100.0, cy: 200.0, scale: 2.0 };
+        a.act(&ctx, Action::Layout(2));
+        assert_eq!((a.orbit.target[0], a.orbit.target[1], a.orbit.dist), (100.0, 200.0, 600.0));
+        // lo navegado en el 3D se conserva mientras la planta no cambie
+        a.orbit.dist = 50.0;
+        a.act(&ctx, Action::Layout(0));
+        a.act(&ctx, Action::Layout(2));
+        assert_eq!(a.orbit.dist, 50.0);
+        a.act(&ctx, Action::Layout(0));
+        a.plan = Plan { cx: 300.0, cy: 400.0, scale: 4.0 };
+        a.act(&ctx, Action::Layout(2));
+        assert_eq!((a.orbit.target[0], a.orbit.target[1], a.orbit.dist), (300.0, 400.0, 300.0));
+    }
+
+    #[test]
+    fn en_el_3d_los_zooms_encuadran_la_nube_y_nunca_se_alejan_mas_que_ella() {
+        let ctx = egui::Context::default();
+        let mut a = App::default();
+        let b = [0.0, 0.0, 0.0, 1000.0, 1000.0, 50.0];
+        a.store = Some(Arc::new(PointStore { bounds: b, file_bounds: vec![b], ..PointStore::default() }));
+        let whole = Orbit::fit(b).dist;
+        a.plan_px = (800, 600);
+        a.plan_fit = false;
+        // una planta alejadísima por culpa de un ráster enorme
+        a.plan = Plan { cx: 500.0, cy: 500.0, scale: 0.001 };
+        a.act(&ctx, Action::Layout(2));
+        assert_eq!(a.orbit.dist, whole);
+        // «zoom a la selección» o «a la capa» mueven la planta: la cámara 3D la sigue
+        a.plan = Plan { cx: 250.0, cy: 250.0, scale: 8.0 };
+        a.follow_zoom_3d();
+        assert!(a.orbit.dist < whole / 5.0 && (a.orbit.target[0] - 250.0).abs() < 1.0);
+        a.act(&ctx, Action::ZoomFull);
+        a.follow_zoom_3d();
+        assert_eq!(a.orbit.dist, whole);
+    }
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+
+    #[test]
+    fn detener_un_trabajo_no_deja_canceladas_las_lecturas_siguientes() {
+        let mut a = App::default();
+        let (tx, rx) = channel();
+        a.running = Some(Running {
+            outputs: Vec::new(),
+            pre: Default::default(),
+            rx,
+            started: Instant::now(),
+            label: "prueba".into(),
+            show: Default::default(),
+        });
+        hipso_core::request_cancel();
+        tx.send(Err("cancelado por el usuario".to_string())).unwrap();
+        a.poll(&egui::Context::default());
+        assert!(a.running.is_none() && !hipso_core::is_cancelled());
     }
 }

@@ -640,8 +640,29 @@ Recorta nubes con polígonos, parcelas o rectángulos
 | `--metrics` | archivo o carpeta | ninguno | Escribe además las CloudMetrics de cada región en este CSV. |
 | `--above` | número | `2` | Métricas: altura de corte para la cobertura. |
 | `--metrics-format` | una de las opciones | ninguno | Formato de la tabla de métricas: capa de las regiones, tabla de texto o ambos. Valores: `vector`: Solo la capa vectorial (GeoPackage; shapefile con --shapefile); `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
-| `--minht` | número | `0` | Métricas: solo los retornos por encima de esta altura. |
+| `--minht` | texto o número | ninguno | Métricas: solo los retornos por encima de esta altura (por defecto, todos, como en «metrics») |
 | `--metrics-columns` | texto o número | ninguno | Métricas: las columnas que se escriben, por nombre (`Elev P90,Elev mean,Int mean`); por defecto: todas. Se puede repetir. |
+| `--strata` | casilla | desactivada | Añade las métricas por estratos de altura y de intensidad. |
+| `--strata-limits` | número | `0.15` | Límites superiores de los estratos de altura. Se puede repetir. |
+| `--int-strata-limits` | número | `0.15` | Límites superiores de los estratos de intensidad. Se puede repetir. |
+| `--structure` | casilla | desactivada | Añade las métricas de estructura: fracción de huecos, índice de área foliar, diversidad de la altura del follaje, índice de complejidad vertical y altura de la base de la copa. |
+| `--structure-layer` | número | `1` | Estructura: grosor de las capas del perfil vertical. |
+| `--structure-top` | número | `30` | Estructura: altura del perfil (los retornos por encima caen en su última capa) |
+| `--gap-height` | número | `1` | Estructura: los retornos por debajo de esta altura cuentan como luz que llegó al suelo. |
+| `--extinction` | número | `0.5` | Estructura: coeficiente de extinción del índice de área foliar. |
+| `--cbh-floor` | número | `2` | Estructura: la base de la copa se busca por encima de esta altura. |
+| `--cbh-share` | número | `0.1` | Estructura: una capa es copa cuando guarda esta proporción de los retornos de la capa más llena. |
+| `--voxel` | casilla | desactivada | Añade las métricas de vóxel: la estructura vertical por capas de altura dentro de cada celda o muestra (relleno, altura máxima y media, entropía, huecos, LAI) |
+| `--voxel-dz` | número | `1` | Vóxel: grosor de la capa (m) |
+| `--voxel-max-height` | número | `60` | Vóxel: altura (m) por encima de la cual los puntos no cuentan. |
+| `--voxel-min-points` | número | `1` | Vóxel: puntos que ocupan un vóxel. |
+| `--voxel-ground-height` | número | `1` | Vóxel: los puntos por debajo de esta altura (m) son suelo para la fracción de huecos y el LAI. |
+| `--voxel-k` | número | `0.5` | Vóxel: coeficiente de extinción de la luz del LAI. |
+| `--trees` | archivo o carpeta | ninguno | Añade las métricas de los árboles de esta tabla (la que escribe «tree-metrics»): densidad, alturas, base y área de copa de los árboles cuya cima cae en cada celda o muestra. |
+| `--same-as` | archivo o carpeta | ninguno | Calcula con las mismas opciones con que se calculó otra salida de métricas (la receta que lleva dentro o a su lado): clases, retornos, límites de altura, alturas, corte de cobertura, altura mínima, estratos y estructura. Lo que dé aquí no la cambia. |
+| `--normalized` | casilla | desactivada | La nube ya trae alturas sobre el suelo: no hace falta MDT. |
+| `--raw` | casilla | desactivada | Usa las cotas originales de los puntos, sin normalizar. |
+| `--keep-noise` | casilla | desactivada | Deja pasar el ruido (clases 7 y 18) en las métricas; por defecto se descarta. |
 
 ### hipso metrics
 
@@ -661,18 +682,33 @@ Métricas por celda de la rejilla: elevación y, opcionalmente, intensidad y est
 | `--min-points` | número | `4` | Menor número de puntos con que una celda tiene métricas; con menos queda vacía. |
 | `--memory-mb` | número | `512` | Máximo de memoria, en MiB, para las alturas de los puntos (las nubes mayores requieren más pasadas) |
 | `--intensity` | casilla | desactivada | Escribe también métricas de intensidad en <nombre de salida>_intensity (mismo formato que la salida) |
-| `--strata` | casilla | desactivada | Escribe también métricas de estratos en <nombre de salida>_strata (mismo formato que la salida) |
+| `--strata` | casilla | desactivada | Añade las métricas por estratos de altura y de intensidad. |
 | `--strata-limits` | número | `0.15` | Límites superiores de los estratos de altura. Se puede repetir. |
 | `--int-strata-limits` | número | `0.15` | Límites superiores de los estratos de intensidad. Se puede repetir. |
-| `--structure` | casilla | desactivada | Escribe también métricas de estructura en <nombre de salida>_estructura: fracción de huecos, índice de área foliar, diversidad de la altura del follaje, índice de complejidad vertical y altura de la base de la copa. |
+| `--structure` | casilla | desactivada | Añade las métricas de estructura: fracción de huecos, índice de área foliar, diversidad de la altura del follaje, índice de complejidad vertical y altura de la base de la copa. |
 | `--structure-layer` | número | `1` | Estructura: grosor de las capas del perfil vertical. |
 | `--structure-top` | número | `30` | Estructura: altura del perfil (los retornos por encima caen en su última capa) |
 | `--gap-height` | número | `1` | Estructura: los retornos por debajo de esta altura cuentan como luz que llegó al suelo. |
 | `--extinction` | número | `0.5` | Estructura: coeficiente de extinción del índice de área foliar. |
 | `--cbh-floor` | número | `2` | Estructura: la base de la copa se busca por encima de esta altura. |
 | `--cbh-share` | número | `0.1` | Estructura: una capa es copa cuando guarda esta proporción de los retornos de la capa más llena. |
+| `--voxel` | casilla | desactivada | Añade las métricas de vóxel: la estructura vertical por capas de altura dentro de cada celda o muestra (relleno, altura máxima y media, entropía, huecos, LAI) |
+| `--voxel-dz` | número | `1` | Vóxel: grosor de la capa (m) |
+| `--voxel-max-height` | número | `60` | Vóxel: altura (m) por encima de la cual los puntos no cuentan. |
+| `--voxel-min-points` | número | `1` | Vóxel: puntos que ocupan un vóxel. |
+| `--voxel-ground-height` | número | `1` | Vóxel: los puntos por debajo de esta altura (m) son suelo para la fracción de huecos y el LAI. |
+| `--voxel-k` | número | `0.5` | Vóxel: coeficiente de extinción de la luz del LAI. |
+| `--trees` | archivo o carpeta | ninguno | Añade las métricas de los árboles de esta tabla (la que escribe «tree-metrics»): densidad, alturas, base y área de copa de los árboles cuya cima cae en cada celda o muestra. |
+| `--class` | texto o número | ninguno | Clases que cuentan: 2,5 o ~7,18 para todas menos esas. |
+| `--returns` | texto o número | ninguno | Retornos que cuentan: A, F, L o números (p. ej. 1,2) |
+| `--zmin` | texto o número | ninguno | Elevación (o altura) mínima de los puntos que cuentan. |
+| `--zmax` | texto o número | ninguno | Elevación (o altura) máxima de los puntos que cuentan. |
+| `--same-as` | archivo o carpeta | ninguno | Calcula con las mismas opciones con que se calculó otra salida de métricas (la receta que lleva dentro o a su lado): clases, retornos, límites de altura, alturas, corte de cobertura, altura mínima, estratos y estructura. Lo que dé aquí no la cambia. |
+| `--normalized` | casilla | desactivada | La nube ya trae alturas sobre el suelo: no hace falta MDT. |
+| `--raw` | casilla | desactivada | Usa las cotas originales de los puntos, sin normalizar. |
+| `--keep-noise` | casilla | desactivada | Deja pasar el ruido (clases 7 y 18) en las métricas; por defecto se descarta. |
 | `--format` | una de las opciones | ninguno | Formato de salida: capa de celdas, tabla de texto o ambos (por defecto: según el nombre de la salida) Valores: `vector`: Solo la capa vectorial (GeoPackage; shapefile con --shapefile); `csv`: Solo tabla de texto (lo mejor para ejecuciones muy grandes); `both`: Both. |
-| `--raster` | casilla | desactivada | Escribe las métricas como rásteres multibanda (GeoTIFF): una banda por métrica, con su nombre como descripción de la banda, para llevarlas a un modelo de aprendizaje automático. Hay un ráster por grupo: la salida (elevación) y, con --intensity, --strata y --structure, <salida>_intensity, <salida>_strata y <salida>_estructura. Una salida .tif lo activa por sí sola. |
+| `--raster` | casilla | desactivada | Escribe las métricas como rásteres multibanda (GeoTIFF): una banda por métrica, con su nombre como descripción de la banda, para llevarlas a un modelo de aprendizaje automático. Hay un ráster por grupo: la salida (elevación) y, con --intensity, --strata y --structure, <salida>_intensity, <salida>_strata y <salida>_estructura. Una salida .tif lo activa por sí sola. Con --format se escriben además los formatos que pida: `--raster --format both` da capa, tabla y rásteres de una sola pasada. |
 
 ### hipso model
 
@@ -793,6 +829,7 @@ Métricas de cada árbol de una nube con treeID: altura, base y longitud de la c
 | `--no-shp` | casilla | desactivada | No escribe las cimas como capa de puntos. |
 | `--dim` | texto | `treeID` | Atributo adicional que numera los individuos (por defecto treeID; vale cualquier dimensión entera, como la de un segmentador externo) |
 | `-o`, `--output` | archivo o carpeta | ninguno | Ruta base de los resultados; por defecto: <resultados>/<nube>_metricas_arboles. |
+| `--same-as` | archivo o carpeta | ninguno | Mide con las mismas clases con que se calculó otra salida de métricas (su receta) |
 
 ### hipso obia
 
@@ -872,6 +909,7 @@ Métricas de vóxeles: la estructura vertical del dosel en columnas de celdas y 
 | `--class` | texto o número | ninguno | Clases que se usan: 2,5 o ~7,18. |
 | `--tile` | número | `250` | Lado de las teselas (m) |
 | `-o`, `--output` | archivo o carpeta | ninguno | Ruta base: cada métrica es <ruta>_<métrica>.tif; por defecto: <resultados>/<primera nube>_voxeles. |
+| `--same-as` | archivo o carpeta | ninguno | Mide con las mismas opciones con que se calculó otra salida de métricas (su receta): clases, retornos, límites de altura y parámetros de vóxel. |
 
 ### hipso stem-volume
 

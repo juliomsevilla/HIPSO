@@ -540,7 +540,11 @@ pub fn metrics_each(
     let (lines, _, failed) = each_sheet(inputs, |input| {
         let job = MetricsJob {
             input: input.to_path_buf(),
-            dtm: dtm_for(input)?,
+            dtm: if matches!(base.params.heights, crate::metricrecipe::Heights::Dtm) {
+                dtm_for(input)?
+            } else {
+                PathBuf::new()
+            },
             output: out_for(input),
             ..base.clone()
         };

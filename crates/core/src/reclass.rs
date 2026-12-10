@@ -313,6 +313,7 @@ pub fn run(job: &ReclassJob) -> Result<String> {
         nearest: dtype != Dtype::F32,
         bigtiff: false,
         band_names: Vec::new(),
+        dataset_xml: String::new(),
     };
     crate::paths::ensure_parent(&job.output)?;
     crate::progress::begin(rows as u64);

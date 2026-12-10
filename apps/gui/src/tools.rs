@@ -30,6 +30,7 @@ use hipso_core::vector::{self, Polygon, Region, Shape2};
 use crate::theme::Tokens;
 
 mod lidar_ui;
+mod metric_opts;
 mod sheets_ui;
 pub use sheets_ui::related;
 
@@ -477,7 +478,12 @@ pub struct Tools {
     clip_returns: String,
     clip_zmin: String,
     clip_zmax: String,
-    clip_normalise: bool,
+    /// Cuenta también el ruido en las métricas (por defecto no).
+    keep_noise: bool,
+    /// Altura mínima de las métricas (vacío: todos los puntos).
+    min_height_text: String,
+    /// Lo que hizo el último «Copiar opciones de…».
+    copy_note: String,
     exclusive: bool,
     keep_empty: bool,
     clip_metrics: bool,
@@ -592,7 +598,9 @@ impl Default for Tools {
             clip_returns: String::new(),
             clip_zmin: String::new(),
             clip_zmax: String::new(),
-            clip_normalise: true,
+            keep_noise: false,
+            min_height_text: String::new(),
+            copy_note: String::new(),
             exclusive: false,
             keep_empty: false,
             clip_metrics: false,
@@ -719,9 +727,9 @@ fn describe(tool: ToolId) -> &'static str {
         ToolId::Classify => "Clasifica el ruido, el suelo y los edificios, y si se pide la vegetación, los cables y los postes, hoja a hoja y en paralelo por teselas, y escribe los puntos con su clase en una copia nueva. Las clases se aplican en un orden fijo (solape, ruido, suelo, edificios, carreteras y agua, vegetación, cables y postes, reglas) y cada paso solo ve lo que dejaron los anteriores. Las hojas no se unen: se clasifica una a una y cada una se escribe en su propio archivo. Se puede partir de una receta y guardar la propia.",
         ToolId::Dtm => "Calcula el modelo digital del terreno (MDT) a partir de los puntos de suelo de la nube: una rejilla con la cota del suelo en cada celda, por promedio de las celdas, por TIN o por ponderación inversa de la distancia (IDW), con líneas de rotura opcionales y relleno de huecos. Hace falta que la nube tenga el suelo clasificado (clase 2): clasifícala antes si no lo tiene. Se escribe un GeoTIFF en el sistema de la nube, uno por hoja.",
         ToolId::Chm => "Superficie de lo más alto que ve el sensor (copas, tejados). Con el MDT se resta y sale la altura sobre el suelo (CHM); sin él, la elevación absoluta (MDS).",
-        ToolId::Metrics => "Calcula métricas de altura y de densidad de la vegetación por celda a partir de las alturas sobre el suelo de los puntos: percentiles de altura, media, desviación y cobertura sobre una altura de corte, y si se piden las métricas de intensidad, por estratos y de estructura (huecos, índice de área foliar, complejidad vertical, base de la copa). Escribe una capa (GeoPackage) y/o una tabla (CSV) con una fila por celda. Hace falta un MDT de la nube para normalizar las alturas.",
+        ToolId::Metrics => "Calcula métricas de altura y de densidad de la vegetación por celda a partir de las alturas sobre el suelo de los puntos: percentiles de altura, media, desviación y cobertura sobre una altura de corte, y si se piden las métricas de intensidad, por estratos y de estructura (huecos, índice de área foliar, complejidad vertical, base de la copa). Se pueden filtrar los puntos (clases, retornos, alturas) y activar también el grupo de vóxeles, con las mismas opciones que «Extraer muestras» para que un modelo de transición pueda usar las dos. Escribe una capa (GeoPackage), una tabla (CSV) y/o un ráster multibanda con una fila o un píxel por celda, y la receta con que se calcularon. Con alturas sobre el suelo hace falta un MDT de la nube.",
         ToolId::Trees => "Detecta los individuos y sus copas en un modelo de alturas (CHM) en cinco pasos: suavizado del CHM, búsqueda de las cimas (máximos locales o un archivo de ápices), delimitación de las copas (Dalponte y Coomes, Silva o cuencas), filtros y comprobación con un inventario de campo. Escribe los individuos como capa (GeoPackage) y/o tabla (CSV) y, si se pide, etiqueta los puntos de la nube con el número de cada uno.",
-        ToolId::Clip => "Corta las nubes por unidades de muestreo (parcelas) y calcula sus métricas. Las unidades pueden venir de un archivo vectorial, generarse al azar o en malla, o tomarse de los polígonos dibujados, y ser circulares o cuadradas. Escribe una nube por unidad, la capa con su ubicación si se generaron, y la tabla de métricas.",
+        ToolId::Clip => "Corta las nubes por unidades de muestreo (parcelas) y calcula sus métricas. Las unidades pueden venir de un archivo vectorial, generarse al azar o en malla, o tomarse de los polígonos dibujados, y ser circulares o cuadradas. Escribe una nube por unidad, la capa con su ubicación si se generaron, y la tabla de métricas, con las mismas opciones y grupos de métricas que «Métricas por celda».",
         ToolId::Export => "Saca los puntos a otro formato: LAZ, LAS, texto con las columnas que se elijan o shapefile 3D, con filtro por clases, uno de cada n puntos y, si se marca Normalizar, alturas sobre el suelo. Con puntos seleccionados en pantalla, exporta solo la selección.",
         ToolId::Crs => "Da a las nubes cargadas que no tienen sistema de coordenadas el de otra nube, o un código EPSG. Se escribe una copia nueva (…_crs); los puntos no cambian.",
         ToolId::Thin => "Reduce la densidad de la nube sin cambiar su extensión. Sirve para llevar a la misma densidad nubes de coberturas distintas (por ejemplo la primera y la tercera del PNOA) antes de compararlas. Se escribe una copia nueva por hoja (…_delgada_…); la original no cambia.",
@@ -2247,6 +2255,39 @@ pub fn output_row(ui: &mut egui::Ui, out_dir: &mut String) {
     });
     let dir = out_dir.trim();
     hipso_core::paths::set_output_dir((!dir.is_empty()).then(|| std::path::PathBuf::from(dir)));
+    search_row(ui);
+}
+
+/// La fila de las carpetas donde buscar el MDT, el CHM y el MDS de cada nube además de la carpeta
+/// de resultados y la de la propia nube. Las comparten todas las herramientas, igual que
+/// «Guardar en»; los rásteres cargados en el mapa se buscan siempre.
+fn search_row(ui: &mut egui::Ui) {
+    let mut dirs = crate::prefs::search_dirs();
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.label("Buscar MDT, CHM y MDS también en")
+            .on_hover_text("Cada nube busca su MDT, su CHM y su MDS (`nube_mdt…`) en la carpeta de resultados, junto a ella, entre los rásteres cargados y en estas carpetas.");
+        let text = if dirs.is_empty() {
+            "(solo las demás)".to_string()
+        } else {
+            dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join("  ·  ")
+        };
+        ui.label(egui::RichText::new(text).weak());
+        if ui.button("Añadir carpeta…").clicked()
+            && let Some(d) = crate::prefs::dialog().set_title("Carpeta con MDT, CHM o MDS de las nubes").pick_folder()
+            && !dirs.contains(&d)
+        {
+            dirs.push(d);
+            changed = true;
+        }
+        if !dirs.is_empty() && ui.button("Quitar").on_hover_text("Quita la última carpeta de la lista").clicked() {
+            dirs.pop();
+            changed = true;
+        }
+    });
+    if changed {
+        crate::prefs::set_search_dirs(dirs);
+    }
 }
 
 #[cfg(test)]

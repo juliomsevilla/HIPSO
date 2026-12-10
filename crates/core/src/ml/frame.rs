@@ -423,6 +423,7 @@ impl Stack {
             nearest: categorical,
             bigtiff: false,
             band_names,
+            dataset_xml: String::new(),
         }
     }
 }

@@ -40,6 +40,8 @@ struct Prefs {
     cache_dir: Option<PathBuf>,
     /// Los gigabytes que guarda como máximo la caché de detalle.
     cache_gb: u64,
+    /// Carpetas extra donde buscar el MDT, el CHM y el MDS de las nubes.
+    search_dirs: Vec<PathBuf>,
 }
 
 /// Gigabytes que guarda la caché cuando el usuario no ha dicho nada.
@@ -82,6 +84,7 @@ fn load() -> Prefs {
         recent: Vec::new(),
         cache_dir: None,
         cache_gb: DEFAULT_CACHE_GB,
+        search_dirs: Vec::new(),
     };
     for line in text.lines() {
         if let Some(d) = line.strip_prefix("carpeta=") {
@@ -92,6 +95,8 @@ fn load() -> Prefs {
             p.cache_dir = Some(PathBuf::from(d)).filter(|d| !d.as_os_str().is_empty());
         } else if let Some(g) = line.strip_prefix("cache_gb=") {
             p.cache_gb = g.trim().parse().ok().filter(|g| *g > 0).unwrap_or(DEFAULT_CACHE_GB);
+        } else if let Some(d) = line.strip_prefix("productos_carpeta=") {
+            p.search_dirs.push(PathBuf::from(d));
         } else if let Some(d) = line.strip_prefix("rejillas_carpeta=") {
             p.adv.grid_dirs.push(PathBuf::from(d));
         } else if let Some(v) = line.strip_prefix("rejillas_red=") {
@@ -114,6 +119,7 @@ fn load() -> Prefs {
     }
     apply_cache(&p);
     apply_advanced(&p.adv);
+    hipso_core::paths::set_search_dirs(p.search_dirs.clone());
     p
 }
 
@@ -147,6 +153,9 @@ fn save(p: &Prefs) {
         text.push_str(&format!("cache_carpeta={}\n", d.display()));
     }
     text.push_str(&format!("cache_gb={}\n", p.cache_gb));
+    for d in &p.search_dirs {
+        text.push_str(&format!("productos_carpeta={}\n", d.display()));
+    }
     let a = &p.adv;
     for d in &a.grid_dirs {
         text.push_str(&format!("rejillas_carpeta={}\n", d.display()));
@@ -210,6 +219,20 @@ pub fn set_advanced(a: Advanced) {
     let _ = with(|p| {
         p.adv = a;
         apply_advanced(&p.adv);
+        save(p);
+    });
+}
+
+/// Las carpetas extra donde se buscan el MDT, el CHM y el MDS de cada nube.
+pub fn search_dirs() -> Vec<PathBuf> {
+    with(|p| p.search_dirs.clone()).unwrap_or_default()
+}
+
+/// Cambia las carpetas extra de búsqueda de productos, para esta sesión y las siguientes.
+pub fn set_search_dirs(dirs: Vec<PathBuf>) {
+    let _ = with(|p| {
+        p.search_dirs = dirs;
+        hipso_core::paths::set_search_dirs(p.search_dirs.clone());
         save(p);
     });
 }

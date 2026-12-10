@@ -71,7 +71,14 @@ fn read_table(path: &Path) -> Result<(Vec<String>, Vec<Vec<String>>)> {
 /// Escribe en `out` la tabla `table` como un GeoTIFF multibanda de celdas de lado `cell`, en el
 /// sistema `epsg` cuando se conoce. `positions` es la tabla que lleva `center X` y `center Y` (la de
 /// elevación; las de estratos no las tienen), y puede ser la misma `table`.
-pub fn metrics_to_raster(positions: &Path, table: &Path, out: &Path, cell: f64, epsg: Option<u16>) -> Result<Report> {
+pub fn metrics_to_raster(
+    positions: &Path,
+    table: &Path,
+    out: &Path,
+    cell: f64,
+    epsg: Option<u16>,
+    recipe: Option<&crate::metricrecipe::MetricRecipe>,
+) -> Result<Report> {
     let (pheader, prows) = read_table(positions)?;
     let at = |h: &[String], n: &str| h.iter().position(|x| x == n);
     let (ir, ic, ix, iy) = (
@@ -186,6 +193,7 @@ pub fn metrics_to_raster(positions: &Path, table: &Path, out: &Path, cell: f64, 
         nearest: false,
         bigtiff: false,
         band_names: names.clone(),
+        dataset_xml: recipe.map(crate::metricrecipe::gdal_item).unwrap_or_default(),
     };
     let step = 256;
     crate::tiled::write(out, spec, step, |r0, r1| Ok(data[r0 * ncols * nb..r1 * ncols * nb].to_vec()))?;
@@ -224,8 +232,8 @@ mod tests {
         )?;
         std::fs::write(&strata, "row,col,Elev strata (a) count,Date\n1,0,9,2020\n0,0,7,2020\n")?;
         let (t1, t2) = (d.join("m.tif"), d.join("m_strata.tif"));
-        let a = metrics_to_raster(&main, &main, &t1, 10.0, Some(25830))?;
-        let b = metrics_to_raster(&main, &strata, &t2, 10.0, Some(25830))?;
+        let a = metrics_to_raster(&main, &main, &t1, 10.0, Some(25830), None)?;
+        let b = metrics_to_raster(&main, &strata, &t2, 10.0, Some(25830), None)?;
         assert_eq!((a.cols, a.rows, a.bands), (2, 2, 2));
         assert_eq!(a.names, ["Total return count", "Elev mean"]);
         assert_eq!((b.bands, b.names.clone()), (1, vec!["Elev strata (a) count".to_string()]));

@@ -430,6 +430,18 @@ impl Tools {
         );
     }
 
+    /// Dice qué MDT se usará: su nombre si es una sola nube y cuántos se han encontrado si son
+    /// varias.
+    fn dtm_found_note(ui: &mut egui::Ui, t: &Tokens, inputs: &[PathBuf]) {
+        let text = match inputs {
+            [one] => paths::find_dtm(one).map(|d| format!("MDT: {}", paths::stem(&d))),
+            many => Some(format!("MDT encontrado para las {} hojas.", many.len())),
+        };
+        if let Some(text) = text {
+            ui.label(egui::RichText::new(text).color(t.weak).size(11.0));
+        }
+    }
+
     pub fn metrics_form(&mut self, ui: &mut egui::Ui, t: &Tokens, inputs: &[PathBuf]) {
         let tag = format!("metricas_{}m", paths::num(self.mp.cell));
         self.sheet_note(
@@ -444,81 +456,32 @@ impl Tools {
             .filter(|p| paths::find_dtm(p).is_none())
             .map(|p| paths::stem(p))
             .collect();
-        if !missing.is_empty() {
+        if !missing.is_empty() && self.mp.heights == hipso_core::metricrecipe::Heights::Dtm {
             crate::procwin::note(format!(
-                    "Sin MDT: {}. Genera antes el MDT de esas hojas.",
+                    "Sin MDT: {}. Genera antes el MDT de esas hojas, añade la carpeta donde está en «Buscar MDT, CHM y MDS también en», o elige otras alturas en «Opciones de métricas».",
                     missing.join(", ")
                 ),
             );
+        }
+        if missing.is_empty() && self.mp.heights == hipso_core::metricrecipe::Heights::Dtm {
+            Self::dtm_found_note(ui, t, inputs);
         }
         ui.horizontal(|ui| {
             ui.label("Formato de salida");
             ui.checkbox(&mut self.metrics_raster, "Ráster multibanda (GeoTIFF)").on_hover_text(
                 "Una banda por métrica, con su nombre como descripción de la banda: cada celda es un píxel y cada métrica una variable, listo para un modelo de aprendizaje automático. Hay un ráster por grupo: elevación y, si se piden, intensidad, estratos y estructura.",
             );
-            if !self.metrics_raster {
-                ui.checkbox(&mut self.fmt_vector, "Vectorial (GeoPackage)");
-                ui.checkbox(&mut self.fmt_csv, "CSV").on_hover_text("Más rápido y ligero en procesos muy grandes");
-                if !self.fmt_vector && !self.fmt_csv {
-                    self.fmt_vector = true;
-                }
+            ui.checkbox(&mut self.fmt_vector, "Vectorial (GeoPackage)");
+            ui.checkbox(&mut self.fmt_csv, "CSV").on_hover_text("Más rápido y ligero en procesos muy grandes");
+            if !self.metrics_raster && !self.fmt_vector && !self.fmt_csv {
+                self.fmt_vector = true;
             }
         });
         num(ui, "Celda", &mut self.mp.cell, 1.0..=1000.0, 0.5);
-        num(
-            ui,
-            "Altura de corte (cobertura)",
-            &mut self.mp.heightbreak,
-            0.0..=50.0,
-            0.1,
-        );
         self.neighbors_row(ui, t, inputs);
-        ui.checkbox(&mut self.intensity, "Métricas de intensidad (_intensity)");
-        ui.checkbox(&mut self.strata, "Métricas por estratos (_strata)");
-        let mut structure = self.mp.structure.is_some();
-        if ui
-            .checkbox(&mut structure, "Métricas de estructura (_estructura)")
-            .on_hover_text("Fracción de huecos, índice de área foliar, diversidad de alturas del follaje, complejidad vertical y altura de la base de la copa")
-            .changed()
-        {
-            self.mp.structure = structure.then(hipso_core::metrics::StructureParams::default);
-        }
-        if let Some(sp) = &mut self.mp.structure {
-            ui.horizontal(|ui| {
-                ui.label("Capa del perfil");
-                ui.add(
-                    crate::numfield::NumField::new(&mut sp.layer)
-                        .range(0.1..=10.0)
-                        .suffix(" m"),
-                );
-                ui.label("Altura del perfil");
-                ui.add(
-                    crate::numfield::NumField::new(&mut sp.top)
-                        .range(1.0..=200.0)
-                        .suffix(" m"),
-                );
-            });
-            ui.horizontal(|ui| {
-                ui.label("Hueco bajo");
-                ui.add(
-                    crate::numfield::NumField::new(&mut sp.gap_height)
-                        .range(0.0..=10.0)
-                        .suffix(" m"),
-                );
-                ui.label("Extinción k");
-                ui.add(crate::numfield::NumField::new(&mut sp.k).range(0.05..=2.0));
-            });
-            ui.horizontal(|ui| {
-                ui.label("Base de copa sobre");
-                ui.add(
-                    crate::numfield::NumField::new(&mut sp.cbh_floor)
-                        .range(0.0..=50.0)
-                        .suffix(" m"),
-                );
-                ui.label("proporción");
-                ui.add(crate::numfield::NumField::new(&mut sp.cbh_share).range(0.01..=1.0));
-            });
-        }
+        crate::collapsing("Opciones de métricas").default_open(true).show(ui, |ui| {
+            self.metric_options(ui, t, metric_opts::Unit::Cells);
+        });
         let mut mb = (self.mp.memory >> 20) as f64;
         num(ui, "Memoria máxima (MB)", &mut mb, 16.0..=65536.0, 16.0);
         self.mp.memory = (mb as u64) << 20;
@@ -713,38 +676,10 @@ impl Tools {
             ui.radio_value(&mut self.s2.clouds, 1, "una por unidad de muestreo");
             ui.radio_value(&mut self.s2.clouds, 2, "una con todas");
         });
+        crate::collapsing("Opciones de métricas").default_open(true).show(ui, |ui| {
+            self.metric_options(ui, t, metric_opts::Unit::Samples);
+        });
         crate::collapsing("Filtros y opciones").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Clases");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.clip_class)
-                        .hint_text("2,5  o  ~7,18")
-                        .desired_width(90.0),
-                );
-                ui.label("Retornos");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.clip_returns)
-                        .hint_text("A, F, L, 1,2")
-                        .desired_width(90.0),
-                );
-            });
-            ui.horizontal(|ui| {
-                ui.label("Z mín");
-                ui.add(egui::TextEdit::singleline(&mut self.clip_zmin).desired_width(60.0));
-                ui.label("Z máx");
-                ui.add(egui::TextEdit::singleline(&mut self.clip_zmax).desired_width(60.0));
-            });
-            ui.checkbox(
-                &mut self.clip_normalise,
-                "Alturas sobre el suelo: cada nube menos su MDT (recomendado)",
-            );
-            ui.label(
-                egui::RichText::new(
-                    "Marcada, las unidades de muestreo y sus métricas salen con alturas normalizadas y hace falta el MDT de cada nube. Desmárcala para trabajar con las cotas originales.",
-                )
-                .size(11.0)
-                .weak(),
-            );
             ui.label("Puntos en el solape de dos unidades de muestreo:");
             ui.radio_value(
                 &mut self.s2.exclusive,
@@ -761,6 +696,8 @@ impl Tools {
 
     /// Qué métricas de cada unidad de muestreo se escriben: todas o las marcadas.
     fn metrics_picker(&mut self, ui: &mut egui::Ui) {
+        // las métricas que ofrece la tabla son las de los grupos que se hayan activado
+        let catalog = self.sample_metrics(PathBuf::new(), paths::Formats { vector: false, csv: true }).columns();
         let s = &mut self.s2;
         crate::collapsing(if s.metrics_all {
             "Métricas: todas".to_string()
@@ -773,7 +710,7 @@ impl Tools {
             if s.metrics_all {
                 return;
             }
-            let names = hipso_core::metrics::sample_header(2.0);
+            let names = catalog;
             ui.horizontal(|ui| {
                 ui.label("Buscar");
                 ui.add(egui::TextEdit::singleline(&mut s.metrics_find).desired_width(140.0));
@@ -987,13 +924,18 @@ impl Tools {
                 (task, show, outputs)
             }
             ToolId::Metrics => {
-                if !need_dtm(log) {
+                if let Err(e) = self.sync_metric_params() {
+                    log.push(e);
+                    return None;
+                }
+                if self.mp.heights == hipso_core::metricrecipe::Heights::Dtm && !need_dtm(log) {
                     return None;
                 }
                 let tag = format!("metricas_{}m", paths::num(self.mp.cell));
                 let raster = self.metrics_raster;
                 let formats = self.formats();
-                let outs = names(&tag, if raster { "tif" } else { "shp" });
+                let only_raster = raster && !self.fmt_vector && !self.fmt_csv;
+                let outs = names(&tag, if only_raster { "tif" } else { "shp" });
                 let base = jobs::MetricsJob {
                     input: PathBuf::new(),
                     dtm: PathBuf::new(),
@@ -1002,26 +944,38 @@ impl Tools {
                     intensity: self.intensity,
                     strata: self.strata,
                     formats,
+                    raster,
                 };
                 let mut outputs = Vec::new();
                 let mut show = Vec::new();
                 for o in outs.values() {
                     outputs.push(o.clone());
                     if raster {
-                        show.push(o.clone());
-                    } else if formats.vector {
-                        show.push(paths::vector_path(o));
+                        let tif = paths::swap_ext(o, "tif");
+                        outputs.push(tif.clone());
+                        show.push(tif);
+                    }
+                    if !only_raster && self.fmt_csv {
+                        outputs.push(paths::swap_ext(o, "csv"));
+                    }
+                    if !only_raster && self.fmt_vector {
+                        let layer = paths::vector_path(o);
                         for (on, suffix) in [
                             (self.intensity, "intensity"),
                             (self.strata, "strata"),
                             (self.mp.structure.is_some(), "estructura"),
+                            (self.mp.voxel.is_some(), "voxel"),
                         ] {
                             if on {
-                                show.push(
-                                    o.with_file_name(format!("{}_{suffix}.{}", paths::stem(o), o.extension().map_or_else(|| paths::vector_ext().into(), |e| e.to_string_lossy()))),
-                                );
+                                show.push(layer.with_file_name(format!(
+                                    "{}_{suffix}.{}",
+                                    paths::stem(&layer),
+                                    layer.extension().map_or_else(|| paths::vector_ext().into(), |e| e.to_string_lossy())
+                                )));
                             }
                         }
+                        outputs.push(layer.clone());
+                        show.push(layer);
                     }
                 }
                 (
@@ -1098,11 +1052,15 @@ impl Tools {
         aois: &[Aoi],
         log: &mut Vec<String>,
     ) -> Option<Launch> {
-        use hipso_core::clip::{ClipJob, ClipMode, SampleMetrics};
+        use hipso_core::clip::{ClipJob, ClipMode};
         let first = inputs.first()?.clone();
         let ext = first
             .extension()
             .map_or("las".to_string(), |e| e.to_string_lossy().into_owned());
+        if let Err(e) = self.sync_metric_params() {
+            log.push(e);
+            return None;
+        }
         let s = &self.s2;
         let mut show: Vec<PathBuf> = Vec::new();
         let mut outputs: Vec<PathBuf> = Vec::new();
@@ -1259,24 +1217,6 @@ impl Tools {
             log.push("No hay unidades de muestreo.".into());
             return None;
         }
-        let classes = match class_mask(&self.clip_class) {
-            Ok(c) => c,
-            Err(e) => {
-                log.push(format!("Clases: {e}"));
-                return None;
-            }
-        };
-        let returns = if self.clip_returns.trim().is_empty() {
-            ReturnSel::all()
-        } else {
-            match ReturnSel::parse(&self.clip_returns) {
-                Ok(r) => r,
-                Err(e) => {
-                    log.push(format!("Retornos: {e}"));
-                    return None;
-                }
-            }
-        };
         if !self.s2.vector && self.s2.clouds == 0 {
             log.push(
                 "Elige qué quieres obtener: la capa de unidades de muestreo, nubes recortadas, o ambas.".into(),
@@ -1297,21 +1237,16 @@ impl Tools {
         if matches!(s.source, PlotSource::File) {
             job.regions_source = Some(PathBuf::from(s.file.trim()));
         }
-        job.filter = Filter {
-            classes,
-            returns,
-            zmin: parse_opt(&self.clip_zmin),
-            zmax: parse_opt(&self.clip_zmax),
-            decimate: 1,
-            skip_noise: false,
-        };
-        if self.clip_normalise {
+        // las nubes recortadas conservan todo lo que pasa el filtro de clases, retornos y alturas;
+        // el ruido solo se deja fuera de las métricas
+        job.filter = Filter { skip_noise: false, ..self.mp.filter.clone() };
+        if self.mp.heights == hipso_core::metricrecipe::Heights::Dtm {
             for p in inputs {
                 match paths::find_dtm(p) {
                     Some(d) => job.dtms.push(d),
                     None => {
                         log.push(format!(
-                            "Falta el MDT de {}: calcúlalo antes, o desmarca «Alturas sobre el suelo» en Filtros y opciones.",
+                            "Falta el MDT de {}: calcúlalo antes, añade la carpeta donde está en «Buscar MDT, CHM y MDS también en», o elige otras alturas en «Opciones de métricas».",
                             paths::stem(p)
                         ));
                         return None;
@@ -1331,13 +1266,9 @@ impl Tools {
                 show.push(paths::vector_path(&base));
             }
             outputs.push(base.clone());
-            job.metrics = Some(SampleMetrics {
-                formats,
-                csv: base,
-                heightbreak: 2.0,
-                min_height: 0.0,
-                only: if self.s2.metrics_all { Vec::new() } else { self.s2.metrics_pick.clone() },
-            });
+            let mut m = self.sample_metrics(base, formats);
+            m.only = if self.s2.metrics_all { Vec::new() } else { self.s2.metrics_pick.clone() };
+            job.metrics = Some(m);
         }
         Some(Launch {
             label: ToolId::Clip.title().to_string(),

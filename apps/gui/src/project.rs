@@ -238,6 +238,7 @@ impl App {
         while !self.refs.is_empty() {
             self.remove_ref(0);
         }
+        self.plan_3d = None;
         if let Some(l) = j.get("layout").and_then(Json::as_f64) {
             self.layout = LAYOUTS[(l as usize).min(3)];
         }

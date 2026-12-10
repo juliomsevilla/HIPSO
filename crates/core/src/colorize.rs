@@ -281,6 +281,7 @@ mod tests {
             nearest: false,
             bigtiff: false,
             band_names: Vec::new(),
+            dataset_xml: String::new(),
         };
         crate::tiled::write(&img, spec, 20, |r0, r1| {
             let mut v = Vec::new();

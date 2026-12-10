@@ -533,6 +533,7 @@ fn write_frame(
             || ((job.resample == Resample::Nearest || job.resample == Resample::Mode) && nb == 1 && dtype != Dtype::F32),
         bigtiff: job.bigtiff,
         band_names: Vec::new(),
+        dataset_xml: String::new(),
     };
     crate::tiled::write(&job.output, spec, step, rows_of)
 }

@@ -1506,6 +1506,7 @@ impl App {
         }
         if clouds_zoom {
             self.plan_fit = true;
+            self.fit_scene_3d();
         }
         if clouds_remove_all {
             self.act(ctx, Action::CloseAll);

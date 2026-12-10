@@ -1137,7 +1137,7 @@ impl Default for Style {
             spacing: 0.0,
             fill: true,
             edl: 0.0,
-            max_dot3: 4,
+            max_dot3: 2,
             pixel_ratio: 1,
             round_dots: true,
         }

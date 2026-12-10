@@ -105,6 +105,8 @@ pub struct Outputs<'a> {
     pub strata: Option<&'a mut dyn Write>,
     /// Las métricas de estructura ([`StructureParams`]), cuando se piden.
     pub structure: Option<&'a mut dyn Write>,
+    /// Las métricas de vóxel ([`crate::voxelmetrics::VoxelParams`]), cuando se piden.
+    pub voxel: Option<&'a mut dyn Write>,
 }
 
 /// Métricas de estructura de una celda, a partir de las alturas de sus retornos sobre el suelo:
@@ -240,6 +242,7 @@ struct RowText {
     intensity: Vec<u8>,
     strata: Vec<u8>,
     structure: Vec<u8>,
+    voxel: Vec<u8>,
     with_metrics: usize,
 }
 
@@ -288,9 +291,10 @@ const STRATA_STATS: [&str; 11] = [
     "kurtosis",
 ];
 
-fn strata_header(p: &MetricParams) -> String {
-    let mut cols = vec!["row".to_string(), "col".to_string()];
-    for (kind, limits) in [("Elev", &p.strata), ("Int", &p.int_strata)] {
+/// Las columnas de los estratos de altura y de intensidad, sin `row` ni `col`.
+fn strata_columns(strata: &[f64], int_strata: &[f64]) -> Vec<String> {
+    let mut cols = Vec::new();
+    for (kind, limits) in [("Elev", strata), ("Int", int_strata)] {
         for (name, _, _) in strata_names(limits) {
             cols.extend(
                 STRATA_STATS
@@ -299,7 +303,64 @@ fn strata_header(p: &MetricParams) -> String {
             );
         }
     }
+    cols
+}
+
+fn strata_header(p: &MetricParams) -> String {
+    let mut cols = vec!["row".to_string(), "col".to_string()];
+    cols.extend(strata_columns(&p.strata, &p.int_strata));
     cols.join(",")
+}
+
+/// Las columnas de estratos de una tabla de muestras: las mismas que las de las tablas de celdas.
+pub fn sample_strata_header(strata: &[f64], int_strata: &[f64]) -> Vec<String> {
+    strata_columns(strata, int_strata)
+}
+
+/// Los estratos de una muestra, con el formato de las tablas de celdas. `heights` e `intensity`
+/// van emparejados y sin ordenar.
+pub fn sample_strata_row(heights: &[f32], intensity: &[f32], strata: &[f64], int_strata: &[f64]) -> Vec<String> {
+    let mut text = Vec::new();
+    let n = heights.len();
+    for (by_height, limits) in [(true, strata), (false, int_strata)] {
+        for (_, low, up) in strata_names(limits) {
+            if n == 0 {
+                text.extend_from_slice(b",-9999,-9999.0");
+                for _ in 0..9 {
+                    text.extend_from_slice(b",-9999.0");
+                }
+                continue;
+            }
+            let mut v: Vec<f32> = heights
+                .iter()
+                .zip(intensity)
+                .filter(|(h, _)| f64::from(**h) >= low && f64::from(**h) < up)
+                .map(|(h, i)| if by_height { *h } else { *i })
+                .collect();
+            let _ = stratum(&mut text, &mut v, n);
+        }
+    }
+    String::from_utf8_lossy(&text).split(',').skip(1).map(str::to_string).collect()
+}
+
+/// Las columnas de estructura de una tabla de muestras.
+pub fn sample_structure_header() -> Vec<String> {
+    STRUCTURE_COLUMNS.iter().map(|c| (*c).to_string()).collect()
+}
+
+/// La estructura de una muestra, con el formato de las tablas de celdas.
+pub fn sample_structure_row(heights: &[f32], sp: &StructureParams) -> Result<Vec<String>> {
+    sp.check()?;
+    if heights.is_empty() {
+        let mut row = vec!["-9999".to_string()];
+        row.extend((0..5).map(|_| "-9999.0000".to_string()));
+        return Ok(row);
+    }
+    let mut row = vec![heights.len().to_string()];
+    row.extend(structure_metrics(heights, sp).iter().map(|v| {
+        if v.is_nan() { "-9999.0000".to_string() } else { format!("{v:.4}") }
+    }));
+    Ok(row)
 }
 
 /// Los estadísticos de un estrato, con el formato de esa disposición.
@@ -382,6 +443,16 @@ pub struct MetricParams {
     pub int_strata: Vec<f64>,
     /// Calcula también las métricas de estructura (escritas junto a las demás).
     pub structure: Option<StructureParams>,
+    /// Calcula también las métricas de vóxel (capas de altura dentro de cada celda).
+    pub voxel: Option<crate::voxelmetrics::VoxelParams>,
+    /// La tabla de árboles de «Métricas por árbol»: añade el grupo «Árboles» (densidad, alturas y
+    /// copas de los árboles de cada celda). La escribe el trabajo, no la pasada de las celdas.
+    pub trees: Option<std::path::PathBuf>,
+    /// Qué puntos cuentan: clases, retornos y límites de altura. Por defecto, todos menos el ruido
+    /// y los retenidos.
+    pub filter: crate::filter::Filter,
+    /// De dónde salen las alturas; con `Dtm` hace falta el modelo del suelo.
+    pub heights: crate::metricrecipe::Heights,
 }
 
 impl Default for MetricParams {
@@ -395,6 +466,13 @@ impl Default for MetricParams {
             strata: vec![0.15, 1.37, 5.0, 10.0, 20.0, 30.0],
             int_strata: vec![0.15, 1.37],
             structure: None,
+            voxel: None,
+            trees: None,
+            filter: crate::filter::Filter {
+                skip_noise: true,
+                ..crate::filter::Filter::default()
+            },
+            heights: crate::metricrecipe::Heights::Dtm,
         }
     }
 }
@@ -720,10 +798,18 @@ fn scan_with_halo(
     Ok(())
 }
 
+/// La rejilla de celdas de una nube: centros de celda en múltiplos del tamaño de celda.
+pub fn cell_grid(bounds: &[f64; 6], cell: f64) -> Result<Grid> {
+    let (c0, r0) = ((bounds[0] / cell).floor(), (bounds[1] / cell).floor());
+    let cols = ((bounds[3] / cell).ceil() - c0) as usize + 1;
+    let rows = ((bounds[4] / cell).ceil() - r0) as usize + 1;
+    Grid::new(c0 * cell - cell / 2.0, r0 * cell - cell / 2.0, cell, cols, rows)
+}
+
 /// Escribe las métricas de cada celda como CSV, empezando por la fila más al norte.
 pub fn grid_metrics(
     reader: &Reader,
-    dtm: &Grid,
+    dtm: Option<&Grid>,
     p: &MetricParams,
     outs: Outputs,
 ) -> Result<MetricReport> {
@@ -734,7 +820,7 @@ pub fn grid_metrics(
 /// y escribiendo solo las celdas que le pertenecen.
 pub fn grid_metrics_in(
     reader: &Reader,
-    dtm: &Grid,
+    dtm: Option<&Grid>,
     p: &MetricParams,
     outs: Outputs,
     ctx: &Context,
@@ -744,7 +830,16 @@ pub fn grid_metrics_in(
         mut intensity,
         mut strata,
         mut structure,
+        mut voxel,
     } = outs;
+    let voxel_params = match (&voxel, &p.voxel) {
+        (Some(_), Some(vp)) => Some(vp.clone()),
+        (Some(_), None) => Some(crate::voxelmetrics::VoxelParams::default()),
+        _ => None,
+    };
+    if let Some(vp) = &voxel_params {
+        vp.check()?;
+    }
     let structure_params = match (&structure, &p.structure) {
         (Some(_), Some(sp)) => Some(sp.clone()),
         (Some(_), None) => Some(StructureParams::default()),
@@ -764,21 +859,8 @@ pub fn grid_metrics_in(
             "las métricas necesitan una celda positiva y un límite de memoria".into(),
         ));
     }
-    let h = &reader.header;
-    // Alineación: centros de celda en múltiplos del tamaño de celda.
-    let (c0, r0) = (
-        (h.bounds[0] / p.cell).floor(),
-        (h.bounds[1] / p.cell).floor(),
-    );
-    let cols = ((h.bounds[3] / p.cell).ceil() - c0) as usize + 1;
-    let rows = ((h.bounds[4] / p.cell).ceil() - r0) as usize + 1;
-    let grid = Grid::new(
-        c0 * p.cell - p.cell / 2.0,
-        r0 * p.cell - p.cell / 2.0,
-        p.cell,
-        cols,
-        rows,
-    )?;
+    let grid = cell_grid(&reader.header.bounds, p.cell)?;
+    let (cols, rows) = (grid.cols, grid.rows);
 
     // las celdas que escribe esta ejecución
     let owned: Option<Vec<bool>> = ctx.owns.map(|owns| {
@@ -790,16 +872,22 @@ pub fn grid_metrics_in(
             .collect()
     });
     let is_owned = |i: usize| owned.as_ref().is_none_or(|o| o.get(i).copied().unwrap_or(false));
+    if matches!(p.heights, crate::metricrecipe::Heights::Dtm) && dtm.is_none() {
+        return Err(Error::Param("estas métricas necesitan el MDT para normalizar las alturas".into()));
+    }
     let height = |pt: &crate::las::Point| -> Option<(usize, f32)> {
-        if pt.is_noise() {
+        if !p.filter.keeps(pt) {
             return None;
         }
         let i = grid.index(pt.x, pt.y)?;
         if !is_owned(i) {
             return None;
         }
-        let h = pt.z as f32 - dtm.sample(pt.x, pt.y)?;
-        (f64::from(h) > p.min_height).then_some((i, h))
+        let h = match (p.heights, dtm) {
+            (crate::metricrecipe::Heights::Dtm, Some(g)) => pt.z as f32 - g.sample(pt.x, pt.y)?,
+            _ => pt.z as f32,
+        };
+        (p.filter.z_ok(f64::from(h)) && f64::from(h) > p.min_height).then_some((i, h))
     };
 
     // Pasada 1: puntos por celda.
@@ -835,6 +923,13 @@ pub fn grid_metrics_in(
             o,
             "row,col,center X,center Y,{},Date",
             STRUCTURE_COLUMNS.join(",")
+        )?;
+    }
+    if let Some(o) = voxel.as_mut() {
+        writeln!(
+            o,
+            "row,col,center X,center Y,{},Date",
+            crate::voxelmetrics::group_columns().join(",")
         )?;
     }
     let (elev_strata, int_strata) = (strata_names(&p.strata), strata_names(&p.int_strata));
@@ -991,6 +1086,20 @@ pub fn grid_metrics_in(
                         }
                         writeln!(o, ",{date}")?;
                     }
+                    if let Some(vp) = &voxel_params {
+                        let o = &mut t.voxel;
+                        o.extend_from_slice(prefix.as_bytes());
+                        if enough {
+                            for v in crate::voxelmetrics::group_row(&hrow[s..e], p.cell, vp) {
+                                write!(o, ",{v}")?;
+                            }
+                        } else {
+                            for (i, _) in crate::voxelmetrics::METRICS.iter().enumerate() {
+                                o.write_all(if i < 2 { b",-9999" } else { b",-9999.0000" })?;
+                            }
+                        }
+                        writeln!(o, ",{date}")?;
+                    }
                     if enough {
                         for (k, v) in cell_metrics(&mut hrow[s..e], rs, p.heightbreak)
                             .into_iter()
@@ -1028,6 +1137,9 @@ pub fn grid_metrics_in(
             }
             if let Some(o) = structure.as_mut() {
                 o.write_all(&t.structure)?;
+            }
+            if let Some(o) = voxel.as_mut() {
+                o.write_all(&t.voxel)?;
             }
             report.cells_with_metrics += t.with_metrics;
         }

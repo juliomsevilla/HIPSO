@@ -185,6 +185,7 @@ pub(crate) fn short_label(tool: &str, id: &str) -> Option<String> {
         ("voxel-metrics", "returns") => Some("Retornos"),
         ("voxel-metrics", "class") | ("trees3d", "class") | ("tree-metrics", "class") => Some("Clases"),
         ("voxel-metrics", "tile") | ("trees3d", "tile") => Some("Lado de las teselas (m)"),
+        ("voxel-metrics", "same_as") | ("tree-metrics", "same_as") => Some("Calcular igual que (otra salida de métricas)"),
         ("trees3d", "hmin") => Some("Altura mínima (m)"),
         ("trees3d", "dt1") => Some("Separación bajo la altura Zu (m)"),
         ("trees3d", "dt2") => Some("Separación sobre la altura Zu (m)"),
@@ -509,8 +510,20 @@ impl App {
         let name = TOOLS[k].0;
         let Some(schema) = self.tool_schema() else { return };
         let Some(spec) = schema.tool(name) else { return };
-        let Some(a) = spec.args.iter().find(|a| a.required && model::wirable(name, a) && !a.multiple) else { return };
+        let Some(a) = spec.args.iter().find(|a| a.required && model::wirable(name, a)) else { return };
         let kind = model::arg_kind(name, &a.id);
+        // una lista de nubes se abre con todas las del mapa, que es lo que dice «Aplicar a: todas
+        // las nubes abiertas»; sin ellas la herramienta no dejaba ejecutar
+        if a.multiple && matches!(kind, Kind::Cloud) {
+            let clouds: Vec<String> = self.clouds.iter().filter(|p| kind.accepts(p)).map(|p| p.display().to_string()).collect();
+            if !clouds.is_empty() {
+                self.cli.args[k].insert(a.id.clone(), clouds);
+            }
+            return;
+        }
+        if a.multiple {
+            return;
+        }
         let path = self.sel_layer.and_then(|i| self.refs.get(i)).map(|r| r.source()).filter(|p| kind.accepts(p));
         if let Some(p) = path {
             self.cli.args[k].insert(a.id.clone(), vec![p.display().to_string()]);

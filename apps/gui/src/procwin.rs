@@ -470,7 +470,7 @@ fn scope_row(ui: &mut egui::Ui) -> Option<(u32, String)> {
         let role = crate::cli_tool_ui::short_label(&tool, &lead.id).unwrap_or_else(|| lead.id.clone());
         weak_line(
             ui,
-            &format!("Se abre el proceso por lotes con esta herramienta: cada capa se procesa por separado y hace de «{role}»."),
+            &format!("Al pulsar se abre el proceso por lotes con esta herramienta: ahí se eligen sus opciones, y cada capa se procesa por separado y hace de «{role}»."),
         );
         BATCH.with(|b| b.borrow_mut().current = Some((tool, preset)));
     }

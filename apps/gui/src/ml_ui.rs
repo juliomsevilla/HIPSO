@@ -152,6 +152,7 @@ pub fn section(
     {
         match rx.try_recv() {
             Ok(r) => {
+                hipso_core::reset_cancel();
                 c.result = Some(r);
                 c.rx = None;
             }

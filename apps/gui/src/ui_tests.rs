@@ -2036,6 +2036,7 @@ fn a_project_gives_back_the_symbology_of_rasters_images_and_vectors() {
             nearest: false,
             bigtiff: false,
             band_names: bands.iter().map(|b| (*b).to_string()).collect(),
+            dataset_xml: String::new(),
         };
         hipso_core::tiled::write(&path, spec, 8, |r0, r1| {
             Ok((r0 * 8 * nb..r1 * 8 * nb).map(|i| i as f32).collect())
@@ -2153,6 +2154,7 @@ fn multiband_rasters_are_offered_and_the_selected_layer_prefills_the_tools() {
         nearest: false,
         bigtiff: false,
         band_names: vec!["a".into(), "b".into()],
+        dataset_xml: String::new(),
     };
     hipso_core::tiled::write(&path, spec, 4, |r0, r1| Ok(vec![1.0; (r1 - r0) * 8])).unwrap();
     let ctx = egui::Context::default();

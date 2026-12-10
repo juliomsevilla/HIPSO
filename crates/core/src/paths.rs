@@ -424,8 +424,43 @@ fn is_derived(name: &str) -> bool {
         .any(|w| DERIVED.contains(&w))
 }
 
+/// Dónde más buscar los productos de una nube (MDT, CHM, MDS) además de la carpeta de resultados y
+/// la de la propia nube: las carpetas que ha dado el usuario y los rásteres que tiene cargados.
+#[derive(Default)]
+struct Search {
+    dirs: Vec<PathBuf>,
+    loaded: Vec<PathBuf>,
+}
+
+static SEARCH: std::sync::RwLock<Search> = std::sync::RwLock::new(Search { dirs: Vec::new(), loaded: Vec::new() });
+
+/// Fija las carpetas extra donde buscar los productos de las nubes.
+pub fn set_search_dirs(dirs: Vec<PathBuf>) {
+    if let Ok(mut s) = SEARCH.write() {
+        s.dirs = dirs;
+    }
+}
+
+/// Las carpetas extra donde se buscan los productos de las nubes.
+pub fn search_dirs() -> Vec<PathBuf> {
+    SEARCH.read().map(|s| s.dirs.clone()).unwrap_or_default()
+}
+
+/// Fija los rásteres cargados que también cuentan como candidatos a producto de una nube, estén
+/// donde estén. Devuelve si cambió la lista, para quien la renueva a cada fotograma.
+pub fn set_loaded_rasters(files: Vec<PathBuf>) -> bool {
+    match SEARCH.write() {
+        Ok(mut s) if s.loaded != files => {
+            s.loaded = files;
+            true
+        }
+        _ => false,
+    }
+}
+
 /// El ráster `<nombre>_<etiqueta>…` más reciente hecho a partir de `input`, si lo hay: nunca uno de
-/// otra entrada.
+/// otra entrada. Se busca en la carpeta de resultados, en la de la entrada, en las carpetas extra y
+/// entre los rásteres cargados.
 fn find_raster(input: &Path, tag: &str) -> Option<PathBuf> {
     let prefix = format!("{}_{tag}", stem(input)).to_lowercase();
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
@@ -434,22 +469,30 @@ fn find_raster(input: &Path, tag: &str) -> Option<PathBuf> {
     if !dirs.contains(&default) {
         dirs.push(default);
     }
-    for e in dirs
-        .iter()
-        .filter_map(|d| std::fs::read_dir(d).ok())
-        .flatten()
-        .flatten()
-    {
-        let name = e.file_name().to_string_lossy().to_lowercase();
+    let (extra, loaded) = SEARCH.read().map(|s| (s.dirs.clone(), s.loaded.clone())).unwrap_or_default();
+    for d in extra {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    let mut consider = |path: PathBuf| {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         let ok = name.starts_with(&prefix)
             && !is_derived(name.strip_prefix(&prefix).unwrap_or(&name))
             && (name.ends_with(".tif") || name.ends_with(".tiff") || name.ends_with(".asc"));
-        let time = e.metadata().and_then(|m| m.modified()).ok();
-        if let (true, Some(t)) = (ok, time)
-            && best.as_ref().is_none_or(|b| t > b.0)
-        {
-            best = Some((t, e.path()));
+        if !ok {
+            return;
         }
+        let Some(t) = std::fs::metadata(&path).and_then(|m| m.modified()).ok() else { return };
+        if best.as_ref().is_none_or(|b| t > b.0) {
+            best = Some((t, path));
+        }
+    };
+    for e in dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten() {
+        consider(e.path());
+    }
+    for f in loaded {
+        consider(f);
     }
     best.map(|b| b.1)
 }
@@ -550,6 +593,32 @@ pub fn pair_by_name<'a>(candidates: &'a [PathBuf], input: &Path) -> Option<&'a P
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_product_is_found_in_a_search_folder_or_among_the_loaded_rasters() {
+        let root = std::env::temp_dir().join(format!("hipso_busca_producto_{}", std::process::id()));
+        let (clouds, products) = (root.join("nubes"), root.join("productos"));
+        std::fs::create_dir_all(&clouds).unwrap();
+        std::fs::create_dir_all(&products).unwrap();
+        let cloud = clouds.join("hojabusca7.laz");
+        let dtm = products.join("hojabusca7_mdt_1m.tif");
+        std::fs::write(&dtm, b"x").unwrap();
+        // el de otra nube no vale aunque esté en la carpeta
+        std::fs::write(products.join("otrabusca8_mdt_1m.tif"), b"x").unwrap();
+        assert_eq!(find_dtm(&cloud), None);
+
+        set_search_dirs(vec![products.clone()]);
+        assert_eq!(find_dtm(&cloud), Some(dtm.clone()));
+        assert_eq!(find_dtm(&clouds.join("nadabusca9.laz")), None);
+        set_search_dirs(Vec::new());
+        assert_eq!(find_dtm(&cloud), None);
+
+        assert!(set_loaded_rasters(vec![dtm.clone()]));
+        assert!(!set_loaded_rasters(vec![dtm.clone()]));
+        assert_eq!(find_dtm(&cloud), Some(dtm));
+        set_loaded_rasters(Vec::new());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     #[test]
     fn small_numbers_keep_their_significant_digits() {
         assert_eq!(num_sig(0.0000900), "0.00009");

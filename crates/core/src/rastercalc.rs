@@ -919,6 +919,7 @@ pub fn run(job: &CalcJob) -> Result<String> {
         nearest: job.nearest,
         bigtiff: false,
         band_names: Vec::new(),
+        dataset_xml: String::new(),
     };
     let started = std::time::Instant::now();
     let (mut valid, mut lo, mut hi, mut sum) = (0u64, f32::INFINITY, f32::NEG_INFINITY, 0.0f64);

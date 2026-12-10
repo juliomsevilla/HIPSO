@@ -56,6 +56,8 @@ pub struct Spec {
     /// El nombre de cada banda (vacío: sin nombres). Se escribe como descripción de banda, que es
     /// lo que leen GDAL, QGIS y `rasterio`, de modo que un ráster multibanda dice qué es cada banda.
     pub band_names: Vec<String>,
+    /// Ítems de metadato del conjunto de datos, ya en XML de GDAL (`<Item name=…>…</Item>`).
+    pub dataset_xml: String,
 }
 
 impl Spec {
@@ -586,8 +588,9 @@ fn directory(
             keys.extend([3072, 0, 1, code]);
         }
         e.push(shorts(34735, &keys));
-        if !spec.band_names.is_empty() {
+        if !spec.band_names.is_empty() || !spec.dataset_xml.is_empty() {
             let mut xml = String::from("<GDALMetadata>\n");
+            xml.push_str(&spec.dataset_xml);
             for (i, n) in spec.band_names.iter().enumerate() {
                 xml.push_str(&format!(
                     "  <Item name=\"DESCRIPTION\" sample=\"{i}\" role=\"description\">{}</Item>\n",
@@ -674,6 +677,7 @@ mod tests {
             nearest: false,
             bigtiff: false,
             band_names: Vec::new(),
+            dataset_xml: String::new(),
         }
     }
 

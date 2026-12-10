@@ -452,6 +452,9 @@ pub struct MetricsJob {
     pub intensity: bool,
     pub strata: bool,
     pub formats: paths::Formats,
+    /// Además de lo que pidan `formats`, los rásteres multibanda. Una salida `.tif` los pide a
+    /// ellos solos.
+    pub raster: bool,
 }
 
 impl MetricsJob {
@@ -486,10 +489,16 @@ pub struct MetricsContext {
 
 /// [`metrics`] sobre una hoja de un bloque, con su contexto.
 pub fn metrics_with(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
-    let u = crate::crs::unify(&[j.input.as_path(), j.dtm.as_path()], false)?;
+    let needs_dtm = matches!(j.params.heights, crate::metricrecipe::Heights::Dtm);
+    let files: Vec<&std::path::Path> = if needs_dtm {
+        vec![j.input.as_path(), j.dtm.as_path()]
+    } else {
+        vec![j.input.as_path()]
+    };
+    let u = crate::crs::unify(&files, false)?;
     let j = MetricsJob {
         input: u.path(&j.input),
-        dtm: u.path(&j.dtm),
+        dtm: if needs_dtm { u.path(&j.dtm) } else { j.dtm.clone() },
         ..j.clone()
     };
     metrics_run(&j, ctx).map(|s| s + &u.notes())
@@ -499,131 +508,97 @@ fn metrics_run(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
     paths::ensure_parent(&j.output)?;
     // una salida `.tif` es un ráster multibanda: una banda por métrica, listo para un modelo de
     // aprendizaje automático
-    if j.output
+    let only_raster = j
+        .output
         .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"))
-    {
-        return metrics_raster(j, ctx);
-    }
+        .is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"));
+    let raster = only_raster || j.raster;
     let f = j.formats.fixed();
-    let csv_main = paths::swap_ext(&j.output, "csv");
-    if !f.vector {
-        let job = MetricsJob {
-            output: csv_main.clone(),
-            ..j.clone()
-        };
-        return metrics_csv(&job, &csv_main, ctx);
-    }
-    // las capas vectoriales se hacen a partir de las tablas de texto, que se conservan cuando se
-    // piden
-    let csv_target = if f.csv {
-        csv_main
+    let (vector, csv) = (!only_raster && f.vector, !only_raster && f.csv);
+    // las capas y los rásteres se hacen a partir de las tablas de texto, que solo se conservan
+    // cuando se piden
+    let table = if csv {
+        paths::swap_ext(&j.output, "csv")
     } else {
         paths::swap_ext(&j.output, "tmp.csv")
     };
     let tmp_job = MetricsJob {
-        output: csv_target.clone(),
+        output: table.clone(),
         ..j.clone()
     };
-    let summary = metrics_csv(&tmp_job, &csv_target, ctx)?;
-    let prj = Reader::open(&j.input)
-        .ok()
-        .and_then(|r| r.header.epsg)
-        .and_then(crate::vector::prj_for_epsg);
-    let mut centres = std::collections::HashMap::new();
-    let shp_main = paths::vector_path(&j.output);
-    let mut files = vec![shp_main.display().to_string()];
-    crate::vector::metrics_csv_to_shp(
-        &csv_target,
-        &shp_main,
-        j.params.cell,
-        &mut centres,
-        prj.as_deref(),
-    )?;
-    let mut texts = vec![csv_target.clone()];
+    // cada grupo: su sufijo y su tabla
+    let mut groups = vec![(String::new(), table.clone())];
     for (flag, suffix) in [
         (j.intensity, "intensity"),
         (j.strata, "strata"),
         (j.params.structure.is_some(), "estructura"),
-    ] {
-        if !flag {
-            continue;
-        }
-        let csv = tmp_job.sibling(suffix);
-        let shp = shp_main.with_file_name(format!("{}_{suffix}.{}", paths::stem(&shp_main), shp_main.extension().map_or_else(|| paths::vector_ext().into(), |e| e.to_string_lossy())));
-        crate::vector::metrics_csv_to_shp(&csv, &shp, j.params.cell, &mut centres, prj.as_deref())?;
-        files.push(shp.display().to_string());
-        texts.push(csv);
-    }
-    let mut summary = summary.replace(
-        &csv_target.display().to_string(),
-        &shp_main.display().to_string(),
-    );
-    if f.csv {
-        summary.push_str(&format!(
-            "\n  tablas CSV: {}",
-            texts
-                .iter()
-                .map(|t| t.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    } else {
-        for t in &texts {
-            let _ = std::fs::remove_file(t);
-        }
-    }
-    Ok(format!("{summary}\n  capas: {}", files.join(", ")))
-}
-
-/// Las métricas de cada celda como GeoTIFF multibanda, uno por grupo (elevación, y si se piden,
-/// intensidad, estratos y estructura), con una banda por métrica, igual que las capas vectoriales
-/// van en un shapefile por grupo. Las tablas intermedias se borran al terminar.
-fn metrics_raster(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
-    let main = paths::swap_ext(&j.output, "tmp.csv");
-    let tmp_job = MetricsJob {
-        output: main.clone(),
-        ..j.clone()
-    };
-    // cada grupo: su tabla de texto y su ráster
-    let mut groups = vec![(main.clone(), j.output.clone())];
-    for (flag, suffix) in [
-        (j.intensity, "intensity"),
-        (j.strata, "strata"),
-        (j.params.structure.is_some(), "estructura"),
+        (j.params.voxel.is_some(), "voxel"),
+        (j.params.trees.is_some(), "arboles"),
     ] {
         if flag {
-            groups.push((
-                tmp_job.sibling(suffix),
-                j.output
-                    .with_file_name(format!("{}_{suffix}.tif", paths::stem(&j.output))),
-            ));
+            groups.push((format!("_{suffix}"), tmp_job.sibling(suffix)));
         }
     }
-    let result = metrics_csv(&tmp_job, &main, ctx).and_then(|summary| {
+    let recipe = crate::metricrecipe::MetricRecipe::of_cells(&j.params, j.strata);
+    let result = metrics_csv(&tmp_job, &table, ctx).and_then(|summary| {
+        let shown = if vector {
+            paths::vector_path(&j.output)
+        } else if only_raster {
+            j.output.clone()
+        } else {
+            paths::swap_ext(&j.output, "csv")
+        };
+        let mut out = summary.replace(&table.display().to_string(), &shown.display().to_string());
+        let named = |base: &std::path::Path, suffix: &str| {
+            let ext = base.extension().map_or_else(String::new, |e| e.to_string_lossy().into_owned());
+            base.with_file_name(format!("{}{suffix}.{ext}", paths::stem(base)))
+        };
         let epsg = Reader::open(&j.input).ok().and_then(|r| r.header.epsg);
-        let mut lines = Vec::new();
-        let mut files = Vec::new();
-        for (csv, tif) in &groups {
-            let rep = crate::cellraster::metrics_to_raster(&main, csv, tif, j.params.cell, epsg)?;
-            lines.push(format!(
-                "{} bandas, {} x {} celdas de {} m",
-                rep.bands,
-                rep.cols,
-                rep.rows,
-                paths::num(j.params.cell)
-            ));
-            files.push(tif.display().to_string());
+        if vector {
+            let prj = epsg.and_then(crate::vector::prj_for_epsg);
+            let mut centres = std::collections::HashMap::new();
+            let mut files = Vec::new();
+            for (suffix, text) in &groups {
+                let layer = named(&paths::vector_path(&j.output), suffix);
+                crate::vector::metrics_csv_to_shp(text, &layer, j.params.cell, &mut centres, prj.as_deref())?;
+                crate::metricrecipe::store(&layer, &recipe)?;
+                files.push(layer.display().to_string());
+            }
+            out.push_str(&format!("\n  capas: {}", files.join(", ")));
         }
-        Ok(format!(
-            "{}\n  rásteres multibanda ({}): {}",
-            summary.replace(&main.display().to_string(), &j.output.display().to_string()),
-            lines.first().cloned().unwrap_or_default(),
-            files.join(", ")
-        ))
+        if raster {
+            let base = paths::swap_ext(&j.output, "tif");
+            let mut size = String::new();
+            let mut files = Vec::new();
+            for (suffix, text) in &groups {
+                let tif = named(&base, suffix);
+                let rep = crate::cellraster::metrics_to_raster(&table, text, &tif, j.params.cell, epsg, Some(&recipe))?;
+                if size.is_empty() {
+                    size = format!(
+                        "{} bandas, {} x {} celdas de {} m",
+                        rep.bands,
+                        rep.cols,
+                        rep.rows,
+                        paths::num(j.params.cell)
+                    );
+                }
+                files.push(tif.display().to_string());
+            }
+            out.push_str(&format!("\n  rásteres multibanda ({size}): {}", files.join(", ")));
+        }
+        if csv {
+            crate::metricrecipe::store(&paths::swap_ext(&j.output, "csv"), &recipe)?;
+        }
+        if csv && (vector || raster) {
+            let texts: Vec<String> = groups.iter().map(|g| g.1.display().to_string()).collect();
+            out.push_str(&format!("\n  tablas CSV: {}", texts.join(", ")));
+        }
+        Ok(out)
     });
-    for (csv, _) in &groups {
-        let _ = std::fs::remove_file(csv);
+    if !csv {
+        for (_, text) in &groups {
+            let _ = std::fs::remove_file(text);
+        }
     }
     result
 }
@@ -631,10 +606,15 @@ fn metrics_raster(j: &MetricsJob, ctx: &MetricsContext) -> Result<String> {
 fn metrics_csv(j: &MetricsJob, output: &std::path::Path, ctx: &MetricsContext) -> Result<String> {
     let mut out = BufWriter::new(File::create(output)?);
     let r = Reader::open(&j.input)?.for_passes()?;
-    let mut ground = Grid::read(&j.dtm)?;
-    if !ctx.ground_around.is_empty() && ctx.margin > 0.0 {
-        ground = grown_with_neighbours(ground, &ctx.ground_around, ctx.margin)?.0;
-    }
+    let ground = if matches!(j.params.heights, crate::metricrecipe::Heights::Dtm) {
+        let mut g = Grid::read(&j.dtm)?;
+        if !ctx.ground_around.is_empty() && ctx.margin > 0.0 {
+            g = grown_with_neighbours(g, &ctx.ground_around, ctx.margin)?.0;
+        }
+        Some(g)
+    } else {
+        None
+    };
     let mut int_out = if j.intensity {
         Some(BufWriter::new(File::create(j.sibling("intensity"))?))
     } else {
@@ -650,15 +630,21 @@ fn metrics_csv(j: &MetricsJob, output: &std::path::Path, ctx: &MetricsContext) -
     } else {
         None
     };
+    let mut voxel_out = if j.params.voxel.is_some() {
+        Some(BufWriter::new(File::create(j.sibling("voxel"))?))
+    } else {
+        None
+    };
     let outs = metrics::Outputs {
         elevation: &mut out,
+        voxel: voxel_out.as_mut().map(|w| w as &mut dyn Write),
         intensity: int_out.as_mut().map(|w| w as &mut dyn Write),
         strata: strata_out.as_mut().map(|w| w as &mut dyn Write),
         structure: structure_out.as_mut().map(|w| w as &mut dyn Write),
     };
     let rep = metrics::grid_metrics_in(
         &r,
-        &ground,
+        ground.as_ref(),
         &j.params,
         outs,
         &metrics::Context {
@@ -667,10 +653,14 @@ fn metrics_csv(j: &MetricsJob, output: &std::path::Path, ctx: &MetricsContext) -
         },
     )?;
     out.flush()?;
+    if let Some(trees) = &j.params.trees {
+        trees_table(j, trees, &r, ctx)?;
+    }
     for w in [
         int_out.as_mut(),
         strata_out.as_mut(),
         structure_out.as_mut(),
+        voxel_out.as_mut(),
     ]
     .into_iter()
     .flatten()
@@ -685,6 +675,44 @@ fn metrics_csv(j: &MetricsJob, output: &std::path::Path, ctx: &MetricsContext) -
         rep.bands,
         j.output.display()
     ))
+}
+
+/// La tabla del grupo «Árboles» de las celdas de una hoja: por cada celda que escribe esta hoja,
+/// la densidad y las medias de los árboles de la tabla de «Métricas por árbol» cuya cima cae en
+/// ella.
+fn trees_table(j: &MetricsJob, trees: &std::path::Path, reader: &Reader, ctx: &MetricsContext) -> Result<()> {
+    let all = crate::treemetrics::read_trees(trees)?;
+    let grid = metrics::cell_grid(&reader.header.bounds, j.params.cell)?;
+    let mut bins: Vec<Vec<usize>> = vec![Vec::new(); grid.len()];
+    for (k, t) in all.iter().enumerate() {
+        if let Some(i) = grid.index(t.x, t.y) {
+            bins[i].push(k);
+        }
+    }
+    let date = reader.capture_date().unwrap_or_else(|| "NA".into());
+    let mut out = BufWriter::new(File::create(j.sibling("arboles"))?);
+    writeln!(out, "row,col,center X,center Y,{},Date", crate::treemetrics::group_columns().join(","))?;
+    let area = j.params.cell * j.params.cell;
+    for r in 0..grid.rows {
+        for c in 0..grid.cols {
+            let (cx, cy) = grid.center(c, r);
+            if ctx.owns.as_ref().is_some_and(|f| !f(cx, cy)) {
+                continue;
+            }
+            let here: Vec<&crate::treemetrics::TreeRow> = bins[r * grid.cols + c].iter().map(|&k| &all[k]).collect();
+            writeln!(
+                out,
+                "{},{},{:.4},{:.4},{},{date}",
+                grid.rows - 1 - r,
+                c,
+                cx,
+                cy,
+                crate::treemetrics::group_row(&here, area).join(",")
+            )?;
+        }
+    }
+    out.flush()?;
+    Ok(())
 }
 
 /// Inventario de campo con el que comprobar las detecciones.
@@ -807,13 +835,7 @@ fn crown_metrics(
     ));
     let mut job = ClipJob::new(clouds.to_vec(), regions, csv.clone());
     job.mode = ClipMode::MetricsOnly;
-    job.metrics = Some(SampleMetrics {
-        csv: csv.clone(),
-        formats: paths::Formats { vector: false, csv: true },
-        heightbreak: 2.0,
-        min_height: 0.0,
-        only: Vec::new(),
-    });
+    job.metrics = Some(SampleMetrics::basic(csv.clone(), paths::Formats { vector: false, csv: true }, 2.0, 0.0));
     crate::clip::run(&job)?;
     let text = std::fs::read_to_string(&csv);
     let _ = std::fs::remove_file(&csv);

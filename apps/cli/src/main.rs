@@ -388,6 +388,178 @@ impl TileArgs {
     }
 }
 
+/// Los grupos de métricas que se suman a las de elevación, los mismos en «metrics» y en «clip»:
+/// con ellos las muestras y las celdas llevan las mismas columnas.
+#[derive(clap::Args, Clone, Debug)]
+struct GroupArgs {
+    /// Añade las métricas por estratos de altura y de intensidad
+    #[arg(long)]
+    strata: bool,
+    /// Límites superiores de los estratos de altura
+    #[arg(long, value_delimiter = ',', default_values_t = [0.15, 1.37, 5.0, 10.0, 20.0, 30.0])]
+    strata_limits: Vec<f64>,
+    /// Límites superiores de los estratos de intensidad
+    #[arg(long, value_delimiter = ',', default_values_t = [0.15, 1.37])]
+    int_strata_limits: Vec<f64>,
+    /// Añade las métricas de estructura: fracción de huecos, índice de área foliar, diversidad de
+    /// la altura del follaje, índice de complejidad vertical y altura de la base de la copa
+    #[arg(long)]
+    structure: bool,
+    /// Estructura: grosor de las capas del perfil vertical
+    #[arg(long, default_value_t = 1.0)]
+    structure_layer: f64,
+    /// Estructura: altura del perfil (los retornos por encima caen en su última capa)
+    #[arg(long, default_value_t = 30.0)]
+    structure_top: f64,
+    /// Estructura: los retornos por debajo de esta altura cuentan como luz que llegó al suelo
+    #[arg(long, default_value_t = 1.0)]
+    gap_height: f64,
+    /// Estructura: coeficiente de extinción del índice de área foliar
+    #[arg(long, default_value_t = 0.5)]
+    extinction: f64,
+    /// Estructura: la base de la copa se busca por encima de esta altura
+    #[arg(long, default_value_t = 2.0)]
+    cbh_floor: f64,
+    /// Estructura: una capa es copa cuando guarda esta proporción de los retornos de la capa más
+    /// llena
+    #[arg(long, default_value_t = 0.1)]
+    cbh_share: f64,
+    /// Añade las métricas de vóxel: la estructura vertical por capas de altura dentro de cada
+    /// celda o muestra (relleno, altura máxima y media, entropía, huecos, LAI)
+    #[arg(long)]
+    voxel: bool,
+    /// Vóxel: grosor de la capa (m)
+    #[arg(long, default_value_t = 1.0)]
+    voxel_dz: f64,
+    /// Vóxel: altura (m) por encima de la cual los puntos no cuentan
+    #[arg(long, default_value_t = 60.0)]
+    voxel_max_height: f64,
+    /// Vóxel: puntos que ocupan un vóxel
+    #[arg(long, default_value_t = 1)]
+    voxel_min_points: u32,
+    /// Vóxel: los puntos por debajo de esta altura (m) son suelo para la fracción de huecos y el
+    /// LAI
+    #[arg(long, default_value_t = 1.0)]
+    voxel_ground_height: f64,
+    /// Vóxel: coeficiente de extinción de la luz del LAI
+    #[arg(long, default_value_t = 0.5)]
+    voxel_k: f64,
+    /// Añade las métricas de los árboles de esta tabla (la que escribe «tree-metrics»): densidad,
+    /// alturas, base y área de copa de los árboles cuya cima cae en cada celda o muestra
+    #[arg(long)]
+    trees: Option<PathBuf>,
+}
+
+impl GroupArgs {
+    fn structure_params(&self) -> Option<hipso_core::metrics::StructureParams> {
+        self.structure.then_some(hipso_core::metrics::StructureParams {
+            layer: self.structure_layer,
+            top: self.structure_top,
+            gap_height: self.gap_height,
+            k: self.extinction,
+            cbh_floor: self.cbh_floor,
+            cbh_share: self.cbh_share,
+        })
+    }
+
+    /// Hace lo que dice la receta de otra salida de métricas: sus estratos y su estructura.
+    fn follow(&mut self, r: &hipso_core::metricrecipe::MetricRecipe) {
+        if !r.strata.is_empty() {
+            self.strata = true;
+            self.strata_limits = r.strata.clone();
+            self.int_strata_limits = r.int_strata.clone();
+        }
+        if let Some(sp) = hipso_core::metricrecipe::structure_params(&r.structure) {
+            self.structure = true;
+            self.structure_layer = sp.layer;
+            self.structure_top = sp.top;
+            self.gap_height = sp.gap_height;
+            self.extinction = sp.k;
+            self.cbh_floor = sp.cbh_floor;
+            self.cbh_share = sp.cbh_share;
+        }
+        if let Some(v) = hipso_core::metricrecipe::voxel_params(&r.voxel) {
+            self.voxel = true;
+            self.voxel_dz = v.dz;
+            self.voxel_max_height = v.max_height;
+            self.voxel_min_points = v.min_points;
+            self.voxel_ground_height = v.ground_h;
+            self.voxel_k = v.k;
+        }
+        if let Some(t) = r.extra("arboles") {
+            self.trees = Some(PathBuf::from(t));
+        }
+    }
+
+    fn voxel_params(&self) -> Option<hipso_core::voxelmetrics::VoxelParams> {
+        self.voxel.then_some(hipso_core::voxelmetrics::VoxelParams {
+            dz: self.voxel_dz,
+            max_height: self.voxel_max_height,
+            min_points: self.voxel_min_points,
+            ground_h: self.voxel_ground_height,
+            k: self.voxel_k,
+        })
+    }
+}
+
+/// La receta de la salida de métricas que se da con `--same-as`, si se da.
+fn recipe_of_output(path: Option<&Path>) -> Result<Option<hipso_core::metricrecipe::MetricRecipe>> {
+    let Some(p) = path else { return Ok(None) };
+    hipso_core::metricrecipe::load(p)?
+        .ok_or_else(|| {
+            hipso_core::Error::Param(format!(
+                "«{}» no lleva su receta (se calculó con una versión anterior): vuelve a calcularla",
+                p.display()
+            ))
+        })
+        .map(Some)
+}
+
+/// Con qué puntos y sobre qué alturas se miden las métricas, los mismos en «metrics» y en «clip»
+/// (para que las muestras de un modelo y las celdas de su mapa se midan igual).
+#[derive(clap::Args, Clone, Debug)]
+struct SameArgs {
+    /// Calcula con las mismas opciones con que se calculó otra salida de métricas (la receta que
+    /// lleva dentro o a su lado): clases, retornos, límites de altura, alturas, corte de cobertura,
+    /// altura mínima, estratos y estructura. Lo que dé aquí no la cambia
+    #[arg(long, value_name = "SALIDA")]
+    same_as: Option<PathBuf>,
+    /// La nube ya trae alturas sobre el suelo: no hace falta MDT
+    #[arg(long, conflicts_with = "raw")]
+    normalized: bool,
+    /// Usa las cotas originales de los puntos, sin normalizar
+    #[arg(long)]
+    raw: bool,
+    /// Deja pasar el ruido (clases 7 y 18) en las métricas; por defecto se descarta
+    #[arg(long)]
+    keep_noise: bool,
+}
+
+impl SameArgs {
+    fn heights(&self) -> hipso_core::metricrecipe::Heights {
+        use hipso_core::metricrecipe::Heights;
+        if self.normalized {
+            Heights::Normalized
+        } else if self.raw {
+            Heights::Raw
+        } else {
+            Heights::Dtm
+        }
+    }
+
+    fn recipe(&self) -> Result<Option<hipso_core::metricrecipe::MetricRecipe>> {
+        let Some(p) = &self.same_as else { return Ok(None) };
+        hipso_core::metricrecipe::load(p)?
+            .ok_or_else(|| {
+                hipso_core::Error::Param(format!(
+                    "«{}» no lleva su receta (se calculó con una versión anterior): vuelve a calcularla",
+                    p.display()
+                ))
+            })
+            .map(Some)
+    }
+}
+
 #[derive(Args)]
 struct SelArgs {
     /// Clases que se conservan: 2,5 o ~7,18 para todas menos esas
@@ -1779,13 +1951,19 @@ enum Cmd {
         /// Formato de la tabla de métricas: capa de las regiones, tabla de texto o ambos
         #[arg(long, value_enum)]
         metrics_format: Option<FormatArg>,
-        /// Métricas: solo los retornos por encima de esta altura
-        #[arg(long, default_value_t = 0.0)]
-        minht: f64,
+        /// Métricas: solo los retornos por encima de esta altura (por defecto, todos, como en
+        /// «metrics»)
+        #[arg(long)]
+        minht: Option<f64>,
         /// Métricas: las columnas que se escriben, por nombre (`Elev P90,Elev mean,Int mean`); por
         /// defecto: todas
         #[arg(long, value_delimiter = ',')]
         metrics_columns: Vec<String>,
+        /// Métricas: añade las columnas de estratos y de estructura, las mismas de «metrics»
+        #[command(flatten)]
+        groups: GroupArgs,
+        #[command(flatten)]
+        same: SameArgs,
     },
     /// Une, filtra, normaliza o convierte nubes en una pasada (LAS o LAZ según la extensión de la
     /// salida)
@@ -3090,6 +3268,10 @@ enum Cmd {
         /// <resultados>/<primera nube>_voxeles
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Mide con las mismas opciones con que se calculó otra salida de métricas (su receta):
+        /// clases, retornos, límites de altura y parámetros de vóxel
+        #[arg(long, value_name = "SALIDA")]
+        same_as: Option<PathBuf>,
     },
     /// Árboles individuales sobre los puntos, de arriba abajo, sin pasar por un ráster: crecimiento
     /// de regiones desde las cimas en la línea de Li et al. (2012). Escribe la nube con treeID, las
@@ -3180,6 +3362,9 @@ enum Cmd {
         /// Ruta base de los resultados; por defecto: <resultados>/<nube>_metricas_arboles
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Mide con las mismas clases con que se calculó otra salida de métricas (su receta)
+        #[arg(long, value_name = "SALIDA")]
+        same_as: Option<PathBuf>,
     },
     /// Estadísticas de un ráster (un CHM, un índice, un MDT) dentro de cada polígono. El resultado
     /// es una capa de polígonos con los atributos propios de los polígonos más un campo
@@ -4457,40 +4642,24 @@ enum Cmd {
         /// que la salida)
         #[arg(long)]
         intensity: bool,
-        /// Escribe también métricas de estratos en <nombre de salida>_strata (mismo formato que la
-        /// salida)
+        /// Escribe además las métricas por estratos (<nombre de salida>_strata) y de estructura
+        /// (<nombre de salida>_estructura) en el mismo formato que la salida
+        #[command(flatten)]
+        groups: GroupArgs,
+        /// Clases que cuentan: 2,5 o ~7,18 para todas menos esas
         #[arg(long)]
-        strata: bool,
-        /// Límites superiores de los estratos de altura
-        #[arg(long, value_delimiter = ',', default_values_t = [0.15, 1.37, 5.0, 10.0, 20.0, 30.0])]
-        strata_limits: Vec<f64>,
-        /// Límites superiores de los estratos de intensidad
-        #[arg(long, value_delimiter = ',', default_values_t = [0.15, 1.37])]
-        int_strata_limits: Vec<f64>,
-        /// Escribe también métricas de estructura en <nombre de salida>_estructura: fracción de
-        /// huecos, índice de área foliar, diversidad de la altura del follaje, índice de
-        /// complejidad vertical y altura de la base de la copa
+        class: Option<String>,
+        /// Retornos que cuentan: A, F, L o números (p. ej. 1,2)
         #[arg(long)]
-        structure: bool,
-        /// Estructura: grosor de las capas del perfil vertical
-        #[arg(long, default_value_t = 1.0)]
-        structure_layer: f64,
-        /// Estructura: altura del perfil (los retornos por encima caen en su última capa)
-        #[arg(long, default_value_t = 30.0)]
-        structure_top: f64,
-        /// Estructura: los retornos por debajo de esta altura cuentan como luz que llegó al suelo
-        #[arg(long, default_value_t = 1.0)]
-        gap_height: f64,
-        /// Estructura: coeficiente de extinción del índice de área foliar
-        #[arg(long, default_value_t = 0.5)]
-        extinction: f64,
-        /// Estructura: la base de la copa se busca por encima de esta altura
-        #[arg(long, default_value_t = 2.0)]
-        cbh_floor: f64,
-        /// Estructura: una capa es copa cuando guarda esta proporción de los retornos de la capa
-        /// más llena
-        #[arg(long, default_value_t = 0.1)]
-        cbh_share: f64,
+        returns: Option<String>,
+        /// Elevación (o altura) mínima de los puntos que cuentan
+        #[arg(long, allow_negative_numbers = true)]
+        zmin: Option<f64>,
+        /// Elevación (o altura) máxima de los puntos que cuentan
+        #[arg(long, allow_negative_numbers = true)]
+        zmax: Option<f64>,
+        #[command(flatten)]
+        same: SameArgs,
         /// Formato de salida: capa de celdas, tabla de texto o ambos (por defecto: según el
         /// nombre de la salida)
         #[arg(long, value_enum)]
@@ -4499,7 +4668,8 @@ enum Cmd {
         /// nombre como descripción de la banda, para llevarlas a un modelo de aprendizaje
         /// automático. Hay un ráster por grupo: la salida (elevación) y, con --intensity,
         /// --strata y --structure, <salida>_intensity, <salida>_strata y <salida>_estructura. Una
-        /// salida .tif lo activa por sí sola
+        /// salida .tif lo activa por sí sola. Con --format se escriben además los formatos que
+        /// pida: `--raster --format both` da capa, tabla y rásteres de una sola pasada
         #[arg(long)]
         raster: bool,
     },
@@ -5936,6 +6106,8 @@ fn run(cmd: Cmd) -> Result<()> {
             minht,
             metrics_format,
             metrics_columns,
+            mut groups,
+            same,
         } => {
             use hipso_core::clip::{ClipJob, ClipMode, SampleMetrics};
             use hipso_core::filter::{ClassSel, Filter, ReturnSel};
@@ -6132,17 +6304,52 @@ fn run(cmd: Cmd) -> Result<()> {
                 decimate,
                 skip_noise: false,
             };
+            let mut heights = if dtm.is_some() {
+                hipso_core::metricrecipe::Heights::Dtm
+            } else if same.normalized {
+                hipso_core::metricrecipe::Heights::Normalized
+            } else {
+                hipso_core::metricrecipe::Heights::Raw
+            };
+            let (mut above, mut minht) = (above, minht);
+            if let Some(r) = same.recipe()? {
+                // las muestras se miden como esa salida: sus puntos, su corte y sus grupos
+                job.filter = Filter { decimate, ..r.filter()? };
+                above = r.heightbreak;
+                minht = r.min_height;
+                groups.follow(&r);
+                if r.heights == hipso_core::metricrecipe::Heights::Dtm && dtm.is_none() {
+                    return Err(hipso_core::Error::Param(
+                        "esa salida se calculó con alturas sobre el MDT: indica el MDT con --dtm".into(),
+                    ));
+                }
+                if dtm.is_none() {
+                    heights = r.heights;
+                }
+            }
             job.dtm = dtm;
             job.z_offset = z_offset;
             job.exclusive = exclusive;
             job.keep_empty = keep_empty;
             job.max_open = max_open;
-            job.metrics = metrics.map(|csv| SampleMetrics {
-                formats: formats_of(metrics_format, &csv),
-                csv,
-                heightbreak: above,
-                min_height: minht,
-                only: metrics_columns,
+            job.metrics = metrics.map(|csv| {
+                let mut m = SampleMetrics::basic(
+                    csv.clone(),
+                    formats_of(metrics_format, &csv),
+                    above,
+                    minht.unwrap_or(f64::NEG_INFINITY),
+                );
+                m.only = metrics_columns;
+                if groups.strata {
+                    m.strata = groups.strata_limits.clone();
+                    m.int_strata = groups.int_strata_limits.clone();
+                }
+                m.structure = groups.structure_params();
+                m.voxel = groups.voxel_params();
+                m.trees = groups.trees.clone();
+                m.heights = heights;
+                m.skip_noise = !same.keep_noise;
+                m
             });
             let text = jobs::clip(&job)?;
             match layout_note {
@@ -7267,6 +7474,7 @@ fn run(cmd: Cmd) -> Result<()> {
             class,
             tile,
             output,
+            same_as,
         } => {
             use hipso_core::filter::{ClassSel, Filter, ReturnSel};
             let first = inputs.first().cloned().unwrap_or_default();
@@ -7287,6 +7495,16 @@ fn run(cmd: Cmd) -> Result<()> {
                 ..Filter::default()
             };
             job.tiling.size = tile;
+            if let Some(r) = recipe_of_output(same_as.as_deref())? {
+                job.filter = r.filter()?;
+                if let Some(v) = hipso_core::metricrecipe::voxel_params(&r.voxel) {
+                    job.dz = v.dz;
+                    job.max_height = v.max_height;
+                    job.min_points = v.min_points;
+                    job.ground_h = v.ground_h;
+                    job.k = v.k;
+                }
+            }
             hipso_core::voxelmetrics::run(&job)?
         }
         Cmd::Trees3d {
@@ -7324,7 +7542,7 @@ fn run(cmd: Cmd) -> Result<()> {
             job.shp = !no_shp;
             hipso_core::trees3d::run(&job)?
         }
-        Cmd::TreeMetrics { input, dtm, normalized, gap, crown_min, alpha, min_points, class, no_shp, dim, output } => {
+        Cmd::TreeMetrics { input, dtm, normalized, gap, crown_min, alpha, min_points, class, no_shp, dim, output, same_as } => {
             use hipso_core::filter::{ClassSel, Filter};
             let out = output.unwrap_or_else(|| paths::unique(&paths::product(&input, "metricas_arboles", "csv")));
             let mut job = hipso_core::treemetrics::TreeMetricsJob::new(input, out);
@@ -7336,6 +7554,9 @@ fn run(cmd: Cmd) -> Result<()> {
                 skip_noise: true,
                 ..Filter::default()
             };
+            if let Some(r) = recipe_of_output(same_as.as_deref())? {
+                job.filter = r.filter()?;
+            }
             job.shp = !no_shp;
             job.dim = dim;
             hipso_core::treemetrics::run(&job)?
@@ -8528,19 +8749,34 @@ fn run(cmd: Cmd) -> Result<()> {
             min_points,
             memory_mb,
             intensity,
-            strata,
-            strata_limits,
-            int_strata_limits,
-            structure,
-            structure_layer,
-            structure_top,
-            gap_height,
-            extinction,
-            cbh_floor,
-            cbh_share,
+            mut groups,
+            class,
+            returns,
+            zmin,
+            zmax,
+            same,
             format,
             raster,
         } => {
+            use hipso_core::filter::{ClassSel, Filter, ReturnSel};
+            let mut heightbreak = heightbreak;
+            let mut minht = minht;
+            let mut heights = same.heights();
+            let mut filter = Filter {
+                classes: class.as_deref().map_or(Ok(ClassSel::all()), ClassSel::parse)?,
+                returns: returns.as_deref().map_or(Ok(ReturnSel::all()), ReturnSel::parse)?,
+                zmin,
+                zmax,
+                decimate: 1,
+                skip_noise: !same.keep_noise,
+            };
+            if let Some(r) = same.recipe()? {
+                filter = r.filter()?;
+                heights = r.heights;
+                heightbreak = r.heightbreak;
+                minht = r.min_height;
+                groups.follow(&r);
+            }
             let output = single_output(output, inputs.len())?;
             check_dtms(&dtm, inputs.len())?;
             // un ráster de métricas lleva siempre la extensión .tif
@@ -8549,13 +8785,16 @@ fn run(cmd: Cmd) -> Result<()> {
                     .is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"))
             };
             let raster = raster || output.as_deref().is_some_and(is_tif);
+            // sin --format el ráster va solo; con él, junto a los formatos que pida
+            let only_raster = raster && format.is_none();
             let output = match output {
-                Some(o) if raster && !is_tif(&o) => Some(paths::swap_ext(&o, "tif")),
+                Some(o) if only_raster && !is_tif(&o) => Some(paths::swap_ext(&o, "tif")),
+                Some(o) if !only_raster && is_tif(&o) => Some(paths::swap_ext(&o, paths::vector_ext())),
                 o => o,
             };
             let formats = formats_of(format, output.as_deref().unwrap_or(Path::new("x.shp")));
             let tag = format!("metricas_{}m", paths::num(cell));
-            let ext = if raster { "tif" } else { "shp" };
+            let ext = if only_raster { "tif" } else { "shp" };
             let out_for = |p: &Path| out_path(output.clone(), p, &tag, ext);
             let index = paths::NameIndex::new(&dtm);
             let dtm_of = |p: &Path| dtm_among(&dtm, &index, p);
@@ -8564,25 +8803,23 @@ fn run(cmd: Cmd) -> Result<()> {
                 dtm: PathBuf::new(),
                 output: PathBuf::new(),
                 formats,
+                raster,
                 params: MetricParams {
                     cell,
                     heightbreak,
                     min_height: minht.unwrap_or(f64::NEG_INFINITY),
                     min_points,
                     memory: memory_mb.saturating_mul(1 << 20),
-                    strata: strata_limits,
-                    int_strata: int_strata_limits,
-                    structure: structure.then_some(hipso_core::metrics::StructureParams {
-                        layer: structure_layer,
-                        top: structure_top,
-                        gap_height,
-                        k: extinction,
-                        cbh_floor,
-                        cbh_share,
-                    }),
+                    strata: groups.strata_limits.clone(),
+                    int_strata: groups.int_strata_limits.clone(),
+                    structure: groups.structure_params(),
+                    voxel: groups.voxel_params(),
+                    trees: groups.trees.clone(),
+                    filter,
+                    heights,
                 },
                 intensity,
-                strata,
+                strata: groups.strata,
             };
             hipso_core::sheets::metrics_each(&inputs, &base, &out_for, &dtm_of, neighbors)?
         }
