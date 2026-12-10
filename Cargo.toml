@@ -53,3 +53,7 @@ field_reassign_with_default = "allow"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# parche propio sobre winit 0.30.13: ver vendor/winit/HIPSO.md
+[patch.crates-io]
+winit = { path = "vendor/winit" }
