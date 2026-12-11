@@ -19,9 +19,15 @@ salida = subprocess.run([gui, "--dump-ribbon"], capture_output=True, text=True, 
 manual = (RAIZ / "docs" / "MANUAL.md").read_text(encoding="utf-8")
 cap4 = manual[manual.index("## 4. La interfaz"): manual.index("## 5. ")]
 faltan = []
+pestana_actual = ""
 for linea in salida.splitlines():
     campos = linea.split("\t")
     tipo, nombre = campos[0], campos[1]
+    if tipo == "TAB":
+        pestana_actual = nombre
+    # el panel de herramientas muestra cada grupo sin los menús de la cinta antigua
+    if tipo == "MENU" and pestana_actual in ("LiDAR", "Vectorial", "Ráster"):
+        continue
     if nombre and nombre not in cap4:
         faltan.append(f"{tipo}: {nombre}")
 if faltan:

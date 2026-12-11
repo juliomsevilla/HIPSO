@@ -5,7 +5,7 @@ Se ejecuta con el programa ya compilado (`cargo build --release`) y se vuelve a 
 cada versión. Lee la definición de las órdenes con `hipso schema` (las mismas opciones que usan la
 interfaz y el constructor de flujos) y la ayuda larga de cada una (`hipso <orden> --help`) para
 los valores posibles de cada opción, de modo que la referencia nunca se desfasa del programa. Lo
-único que escribe a mano este script es el reparto en áreas y el botón de la cinta donde vive cada
+único que escribe a mano este script es el reparto en áreas y el sitio del panel de herramientas donde vive cada
 herramienta.
 """
 import json
@@ -260,7 +260,7 @@ def main():
     out = [
         "# Referencia de herramientas",
         "",
-        "Cada herramienta del programa es una orden de la línea de comandos, y la interfaz gráfica y el constructor de flujos ejecutan estas mismas órdenes. Por eso esta página sirve para las tres cosas: para cada herramienta dice qué hace, dónde está en la cinta y qué significa cada una de sus opciones, con su valor por defecto y los valores que admite. Las ventanas de la interfaz muestran estas mismas opciones, con la misma ayuda, y el constructor de flujos las ofrece como puertos y parámetros de cada nodo.",
+        "Cada herramienta del programa es una orden de la línea de comandos, y la interfaz gráfica y el constructor de flujos ejecutan estas mismas órdenes. Por eso esta página sirve para las tres cosas: para cada herramienta dice qué hace, dónde está en el panel de herramientas y qué significa cada una de sus opciones, con su valor por defecto y los valores que admite. Las ventanas de la interfaz muestran estas mismas opciones, con la misma ayuda, y el constructor de flujos las ofrece como puertos y parámetros de cada nodo.",
         "",
         "La página se genera con `scripts/gen_cli_docs.py` a partir de la definición de las órdenes del propio programa, de modo que lista exactamente lo que admite la versión publicada. Todas las órdenes aceptan además `--help`, que imprime lo mismo en la terminal. Todas admiten también `--force`, que permite que la salida dada con `-o` sustituya a un archivo existente (nunca a una entrada). Los resultados vectoriales salen como GeoPackage; `--shapefile` los deja como shapefile cuando la salida no dice su formato, `--append` permite que `-o` sea un GeoPackage que ya existe (se le añade una tabla sin tocar las demás) y, en entradas y salidas, `archivo.gpkg:tabla` nombra una tabla concreta. Cuando una opción no lleva valor por defecto, la herramienta decide por sí misma o no actúa hasta que se le dé un valor.",
         "",

@@ -340,4 +340,4 @@ Ver [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) y `NOTICE`.
 
 ## Manual y licencia
 
-El manual de uso está en `docs/MANUAL.md` y dentro del programa (Inicio → Manual, o F1). HIPSO es de uso gratuito: ver `LICENSE`; los componentes de terceros están en `NOTICE` y `THIRD_PARTY_LICENSES.md`.
+El manual de uso está en `docs/MANUAL.md` y dentro del programa (Proyecto → Manual, o F1). HIPSO es de uso gratuito: ver `LICENSE`; los componentes de terceros están en `NOTICE` y `THIRD_PARTY_LICENSES.md`.

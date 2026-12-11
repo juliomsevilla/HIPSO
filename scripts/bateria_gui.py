@@ -119,7 +119,7 @@ def escenarios(D):
     add("r03_mdt_aba", [aba_mdt])
     add("r04_mdt_aba_3d", [aba_mdt, "--layout", "3d", "--exag", "2"])
     # pestañas de la cinta con datos delante
-    for t, nombre in enumerate(("archivo", "vista", "lidar", "vectorial", "raster", "flujos")):
+    for t, nombre in enumerate(("mapa", "ver", "flujos")):
         add(f"c0{t}_cinta_{nombre}", [pnoa, f"{D}/Vectorial/FINCA.geojson", "--tab", str(t)], 6)
     # ventanas de herramientas
     for a in ("terrain", "obia", "align", "reproject", "rasterops", "vector", "change", "model", "corridor",

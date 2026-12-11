@@ -78,7 +78,7 @@ HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su 
 
 **Modelos y vegetación.** Modelos digitales del terreno y de superficie (MDT y MDS), modelo de altura de copas (CHM), métricas por celda, segmentación de árboles con el CHM o directamente sobre los puntos, métricas por árbol, modelos de transición de variables de campo con validación cruzada (lineales, o con bosque aleatorio y boosting de árboles como alternativa), medición de troncos en escáner terrestre y corredores eléctricos con informe por vano.
 
-**Aprendizaje automático.** La pestaña *Ráster* tiene un grupo propio que comprueba las muestras (celdas vacías, equilibrio entre clases, normalidad, colinealidad), agrupa los píxeles sin muestras con k-medias o ISODATA, y entrena y aplica bosques aleatorios y boosting de árboles, con puntos o polígonos de entrenamiento, para clases o para valores continuos, con la importancia de las variables, la validación y un mapa de confianza. Los algoritmos son de implementación propia y se han contrastado con ranger, xgboost y `kmeans` de R, con exactitudes y sumas de cuadrados prácticamente iguales. Los *Modelos de transición* usan esos mismos algoritmos como alternativa al ajuste lineal, y comparan los tres con las mismas muestras y la misma validación.
+**Aprendizaje automático.** La familia *Ráster* del panel de herramientas tiene un grupo propio que comprueba las muestras (celdas vacías, equilibrio entre clases, normalidad, colinealidad), agrupa los píxeles sin muestras con k-medias o ISODATA, y entrena y aplica bosques aleatorios y boosting de árboles, con puntos o polígonos de entrenamiento, para clases o para valores continuos, con la importancia de las variables, la validación y un mapa de confianza. Los algoritmos son de implementación propia y se han contrastado con ranger, xgboost y `kmeans` de R, con exactitudes y sumas de cuadrados prácticamente iguales. Los *Modelos de transición* usan esos mismos algoritmos como alternativa al ajuste lineal, y comparan los tres con las mismas muestras y la misma validación.
 
 
 
@@ -92,7 +92,7 @@ HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su 
 
 **Formatos.** LAS, LAZ, COPC, PLY y E57; GeoTIFF, JPEG 2000 (bandas de Sentinel-2), ENVI y SRTM; GeoPackage, shapefile, GeoJSON, KML y GML con lectura y escritura. Las capas de resultados salen en GeoPackage, y al guardar una capa editada solo se escriben las filas que cambian. También se muestran escenas de Gaussian Splatting.
 
-El manual completo explica cada una de las herramientas, y está en [la web del programa](https://juliomsevilla.github.io/HIPSO/) y dentro del software (**Inicio → Manual** o la tecla **F1**).
+El manual completo explica cada una de las herramientas, y está en [la web del programa](https://juliomsevilla.github.io/HIPSO/) y dentro del software (**Proyecto → Manual** o la tecla **F1**).
 
 ---
 
