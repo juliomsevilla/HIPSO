@@ -235,7 +235,7 @@ impl<A> Group<A> {
 
 /// Dibuja un botón; si `reason` dice por qué no se puede usar ahora, queda atenuado, no responde y
 /// su ayuda emergente explica el motivo en lugar de desaparecer.
-fn gated(ui: &mut Ui, reason: Option<&'static str>, add: impl FnOnce(&mut Ui) -> Response) -> Response {
+pub fn gated(ui: &mut Ui, reason: Option<&'static str>, add: impl FnOnce(&mut Ui) -> Response) -> Response {
     match reason {
         None => add(ui),
         Some(why) => ui.add_enabled_ui(false, add).inner.on_disabled_hover_text(why),

@@ -152,6 +152,10 @@ impl App {
             (true, Some(c)) => format!(",\n\"view_crs\":{c}"),
             _ => String::new(),
         };
+        let view = match &self.results_dir {
+            Some(d) => format!("{view},\n\"results_dir\":{}", text(d)),
+            None => view,
+        };
         let layout = LAYOUTS.iter().position(|l| *l == self.layout).unwrap_or(0);
         let (p, o) = (&self.plan, &self.orbit);
         let body = format!(
@@ -238,6 +242,9 @@ impl App {
         while !self.refs.is_empty() {
             self.remove_ref(0);
         }
+        // un proyecto sin carpeta de resultados deja los procesos junto a las nubes
+        let results = j.get("results_dir").and_then(Json::as_str).map(PathBuf::from).filter(|d| d.is_dir());
+        self.set_results_dir(results);
         self.plan_3d = None;
         if let Some(l) = j.get("layout").and_then(Json::as_f64) {
             self.layout = LAYOUTS[(l as usize).min(3)];

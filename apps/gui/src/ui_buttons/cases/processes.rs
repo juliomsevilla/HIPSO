@@ -521,6 +521,16 @@ fn cli_args(s: &Scene, name: &str) -> Vec<(&'static str, Vec<String>)> {
         "parallel" => vec![("input", p(s.lines())), ("distance", t("2"))],
         "fields" => vec![("input", p(s.polys())), ("drop", t("h"))],
         "dtm-validate" => vec![("dtm", p(s.dtm())), ("reference", p(s.cloud()))],
+        "ml-check" | "ml-train" => vec![
+            ("inputs", vec![s.dtm().display().to_string(), s.chm().display().to_string()]),
+            ("samples", p(s.samples())),
+            ("field", t("h")),
+        ],
+        "ml-cluster" => vec![("inputs", vec![s.dtm().display().to_string(), s.chm().display().to_string()])],
+        "ml-apply" => vec![
+            ("inputs", vec![s.dtm().display().to_string(), s.chm().display().to_string()]),
+            ("model", p(s.dir.join("modelo.json"))),
+        ],
         "canopy-gaps" => vec![("input", p(s.chm()))],
         "voxel-metrics" => vec![
             ("inputs", p(s.cloud())),
@@ -608,6 +618,22 @@ fn process_cli_tools() {
                     return Err(String::from_utf8_lossy(&ok.stderr).into_owned());
                 }
             }
+            // aplicar un modelo parte de uno ya entrenado
+            if name == "ml-apply" {
+                let exe = crate::flow_ui::hipso_exe().ok_or("falta hipso")?;
+                let ok = std::process::Command::new(exe)
+                    .arg("ml-train")
+                    .args([s.dtm(), s.chm()])
+                    .arg("--samples")
+                    .arg(s.samples())
+                    .args(["--field", "h", "-o"])
+                    .arg(s.dir.join("modelo.json"))
+                    .output()
+                    .map_err(|e| e.to_string())?;
+                if !ok.status.success() {
+                    return Err(String::from_utf8_lossy(&ok.stderr).into_owned());
+                }
+            }
             let args = cli_args(&s, name);
             if args.is_empty() {
                 return Err("sin argumentos de prueba".into());
@@ -616,7 +642,7 @@ fn process_cli_tools() {
                 ui.app.cli.args[k].insert(id.to_string(), v);
             }
             ui.settle();
-            run(&mut ui, &s, true).map(drop)
+            run(&mut ui, &s, name != "ml-check").map(drop)
         });
     }
     report.finish();

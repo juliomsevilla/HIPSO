@@ -622,12 +622,7 @@ enum Place {
 
 type Groups = fn(&App) -> Vec<ribbon::Group<Action>>;
 
-const TABS: [(usize, &str, Groups); 4] = [
-    (2, "LiDAR", App::lidar_groups),
-    (3, "Vectorial", App::vector_groups),
-    (4, "Ráster", App::raster_groups),
-    (FLOWS_TAB, "Flujos", App::flow_groups),
-];
+const TABS: [(usize, &str, Groups); 1] = [(FLOWS_TAB, "Flujos", App::flow_groups)];
 
 /// Las órdenes de una pestaña: grupo, dónde está el botón, rótulo y orden.
 fn commands_of(
@@ -746,16 +741,42 @@ fn ribbon_folded_groups() {
     report.finish();
 }
 
-/// Las órdenes de las pestañas Archivo y Vista, que no salen de una lista de datos.
+/// Cada herramienta de LiDAR, vectorial y ráster, pulsada en el panel de geoprocesamiento después de
+/// buscarla por su nombre.
+#[test]
+#[ignore]
+fn geo_panel_tools() {
+    let mut report = Report::new("1b_panel_de_herramientas");
+    for e in App::default().tool_entries() {
+        let name = format!("{} › {} › {}", e.family, e.group, e.label);
+        report.case(&name, || {
+            let (mut ui, s) = scene_ui("panel_herramientas");
+            check_action(&mut ui, &s, e.action, &mut |ui| {
+                ui.app.geo.open = true;
+                ui.app.geo.query = e.label.clone();
+                ui.settle();
+                let r = ui
+                    .texts
+                    .iter()
+                    .rev()
+                    .find(|(t, r)| t.starts_with(&format!("{}   · ", e.label)) && r.min.x > 900.0 && r.min.y > 180.0)
+                    .map(|(_, r)| *r)
+                    .ok_or("el panel no muestra la herramienta al buscarla")?;
+                ui.click_at(r.center());
+                Ok(())
+            })
+        });
+    }
+    report.finish();
+}
+
+/// Las órdenes de las pestañas Mapa y Ver, que no salen de una lista de datos.
 #[test]
 #[ignore]
 fn ribbon_file_and_view_tabs() {
     let mut report = Report::new("3_cinta_archivo_vista");
-    let file: [(&str, Action); 11] = [
-        ("Guardar\nproyecto", Action::SaveProject),
-        ("Abrir\nproyecto", Action::OpenProject),
+    let file: [(&str, Action); 8] = [
         ("Sistema\ndel mapa", Action::ViewCrs),
-        ("Guardar como…", Action::SaveProjectAs),
         ("Añadir nubes\ny capas", Action::Open),
         ("Nueva\ncapa", Action::NewLayer),
         ("Servicio\nweb", Action::WebServices),
@@ -781,7 +802,7 @@ fn ribbon_file_and_view_tabs() {
         ("Curvas de nivel", Action::ToggleContours),
         ("Visor de splats", Action::ToggleSplat),
     ];
-    for (tab, list) in [(0, &file[..]), (1, &view[..])] {
+    for (tab, list) in [(0, &file[..]), (0, &view[..10]), (1, &view[10..])] {
         for &(label, action) in list {
             report.case(
                 &format!("pestaña {tab} › {}", label.replace('\n', " ")),
@@ -798,12 +819,6 @@ fn ribbon_file_and_view_tabs() {
             );
         }
     }
-    report.case("pestaña 0 › Tema", || {
-        let mut ui = Ui::new();
-        let was = ui.app.dark;
-        ui.press_ribbon(if was { "Tema\nclaro" } else { "Tema\noscuro" })?;
-        need(ui.app.dark != was, "cambia el tema")
-    });
     report.case("pestaña 1 › Medir", || {
         let (mut ui, _s) = scene_ui("medir");
         ui.app.tab = 1;
@@ -848,6 +863,14 @@ fn header_and_command_finder() {
         report.case(name, || {
             let (mut ui, s) = scene_ui("buscador");
             check_action(&mut ui, &s, action, &mut |ui| {
+                // la cinta no debe tener un botón con el mismo nombre que la entrada que se busca
+                for tab in [0, 1] {
+                    ui.app.tab = tab;
+                    ui.settle();
+                    if ui.ribbon_label(name).is_none() {
+                        break;
+                    }
+                }
                 // los flujos tienen su propia cabecera de trabajo, pero el buscador está siempre
                 ui.press("🔍 Buscar comando  Ctrl+K")?;
                 need(ui.app.palette.is_some(), "se abre el buscador")?;
@@ -860,7 +883,7 @@ fn header_and_command_finder() {
                 let entry = ui
                     .buttons(name)
                     .into_iter()
-                    .rfind(|r| r.min.y < 700.0)
+                    .rfind(|r| r.min.y < 700.0 && r.max.x < 1000.0)
                     .unwrap_or(label);
                 ui.click_at(entry.center());
                 need(ui.app.palette.is_none(), "el buscador se cierra al elegir")

@@ -149,12 +149,49 @@ fn results_of(model: &Model) -> PathBuf {
         .join("resultados_flujo")
 }
 
-fn group_color(group: &str) -> Color32 {
-    match group {
-        "Nubes" | "Preparar" => Color32::from_rgb(0x3A, 0x6F, 0xB5),
-        "Superficies" => Color32::from_rgb(0x3A, 0x8E, 0x4A),
-        "Inventario" => Color32::from_rgb(0xC7, 0x7A, 0x1E),
-        "Terreno" => Color32::from_rgb(0x8A, 0x6A, 0x3C),
+/// Las familias y grupos del panel de geoprocesamiento, en su orden.
+pub const PLACES: [(&str, &[&str]); 3] = [
+    ("LiDAR", &["Preparar", "Calidad", "Superficies", "ALS", "TLS", "Infraestructuras"]),
+    ("Vectorial", &["Geometría", "Conversión", "Tabla", "Geoprocesos"]),
+    ("Ráster", &["Imagen", "Geoprocesos", "Análisis del terreno", "Aprendizaje automático"]),
+];
+
+/// La familia y el grupo del panel de geoprocesamiento en que está una orden, para que la paleta
+/// del constructor reparta las herramientas igual que el panel.
+pub fn place(tool: &str) -> (&'static str, &'static str) {
+    const L: &str = "LiDAR";
+    const V: &str = "Vectorial";
+    const R: &str = "Ráster";
+    match tool {
+        "classify" | "filter" | "thin" | "tile" | "clip" | "edit" | "apply-edits" | "propagate-class" | "crs"
+        | "dedup" | "hag" | "colorize" | "intensity" | "import" | "copc" | "export" | "grids" => (L, "Preparar"),
+        "info" | "catalog" | "render" | "merge-clouds" | "fit" | "compare" | "flightlines" | "swath"
+        | "voronoi-density" | "dtm-validate" => (L, "Calidad"),
+        "dtm" | "chm" | "dsm" | "change" | "raster" | "contour" => (L, "Superficies"),
+        "trees" | "obia" | "metrics" | "model" | "canopy-gaps" | "voxel-metrics" | "trees3d" | "tree-metrics" => (L, "ALS"),
+        "stem-volume" => (L, "TLS"),
+        "corridor" => (L, "Infraestructuras"),
+        "make-valid" | "is-valid" | "simplify" | "fix-topology" | "topology" | "smooth" | "parallel" | "remove-holes"
+        | "split-polygons" | "clip-vector" | "drape" | "shape-metrics" | "bounding" | "concave-hull" | "grid"
+        | "table-to-points" | "random-points" | "regular-points" | "transform-features" => (V, "Geometría"),
+        "polygons-to-lines" | "lines-to-polygons" | "split" | "vertices" | "cells-to-points" | "cells-to-polygons"
+        | "explode" | "geojson" | "web-layers" | "wfs-download" => (V, "Conversión"),
+        "join-table" | "fields" | "field-calc" | "select-expression" | "query" | "group-stats" | "pivot" | "summary" => {
+            (V, "Tabla")
+        }
+        "buffer" | "zonal" | "extract" | "union" | "intersect" | "difference" | "sym-difference" | "dissolve" | "merge"
+        | "spatial-join" | "near" | "centroids" | "surface-points" | "voronoi" | "select-by-location" => (V, "Geoprocesos"),
+        "align" | "mosaic" | "stack" | "cog" => (R, "Imagen"),
+        "calc" | "reclass" | "clip-raster" | "sieve" | "proximity" | "fill-nodata" | "vectorize" | "rasterize" | "focal"
+        | "reproject" | "rstats" | "tabulate" => (R, "Geoprocesos"),
+        "ml-check" | "ml-cluster" | "ml-train" | "ml-apply" => (R, "Aprendizaje automático"),
+        _ => (R, "Análisis del terreno"),
+    }
+}
+
+fn group_color(family: &str) -> Color32 {
+    match family {
+        "LiDAR" => Color32::from_rgb(0x3A, 0x6F, 0xB5),
         "Ráster" => Color32::from_rgb(0x7A, 0x52, 0xA8),
         "Vectorial" => Color32::from_rgb(0x2E, 0x8C, 0x8C),
         _ => Color32::from_rgb(0x6B, 0x74, 0x80),
@@ -531,36 +568,40 @@ impl App {
                     }
                 });
             let q = self.flow.search.trim().to_lowercase();
-            let mut groups: Vec<&str> = Vec::new();
-            for e in model::CATALOG {
-                if !groups.contains(&e.group) {
-                    groups.push(e.group);
-                }
-            }
-            for g in groups {
-                let tools: Vec<&model::Entry> = model::CATALOG
-                    .iter()
-                    .filter(|e| e.group == g && schema.tool(e.tool).is_some())
-                    .filter(|e| {
-                        q.is_empty() || e.title.to_lowercase().contains(&q) || e.tool.contains(&q)
-                    })
-                    .collect();
-                if tools.is_empty() {
+            for (family, groups) in PLACES {
+                let in_family = |e: &&model::Entry| place(e.tool).0 == family && schema.tool(e.tool).is_some();
+                let matches = |e: &&model::Entry| {
+                    q.is_empty() || e.title.to_lowercase().contains(&q) || e.tool.contains(&q)
+                };
+                if !model::CATALOG.iter().filter(in_family).any(|e| matches(&e)) {
                     continue;
                 }
-                let head = egui::RichText::new(g).strong().color(group_color(g));
-                egui::CollapsingHeader::new(head)
-                    .id_salt(("flow_group", g))
+                egui::CollapsingHeader::new(egui::RichText::new(family).strong().color(group_color(family)))
+                    .id_salt(("flow_family", family))
+                    .default_open(family == "LiDAR")
                     .open(if q.is_empty() { None } else { Some(true) })
                     .show(ui, |ui| {
-                        for e in tools {
-                            let about = schema.tool(e.tool).map(|s| s.about.clone()).unwrap_or_default();
-                            if ui.selectable_label(false, e.title).on_hover_text(about).clicked() {
-                                add = Some(NodeKind::Tool {
-                                    tool: e.tool.to_string(),
-                                    args: Default::default(),
-                                });
+                        for g in groups {
+                            let tools: Vec<&model::Entry> = model::CATALOG
+                                .iter()
+                                .filter(in_family)
+                                .filter(|e| place(e.tool).1 == *g)
+                                .filter(matches)
+                                .collect();
+                            if tools.is_empty() {
+                                continue;
                             }
+                            egui::CollapsingHeader::new(egui::RichText::new(*g).size(12.0).color(t.weak))
+                                .id_salt(("flow_group", family, *g))
+                                .default_open(true)
+                                .show(ui, |ui| {
+                                    for e in tools {
+                                        let about = schema.tool(e.tool).map(|s| s.about.clone()).unwrap_or_default();
+                                        if ui.selectable_label(false, e.title).on_hover_text(about).clicked() {
+                                            add = Some(NodeKind::Tool { tool: e.tool.to_string(), args: Default::default() });
+                                        }
+                                    }
+                                });
                         }
                     });
             }
@@ -689,7 +730,7 @@ impl App {
             let (color, title) = match &n.kind {
                 NodeKind::Input { .. } => (group_color(""), self.flow.model.name(n)),
                 NodeKind::Tool { tool, .. } => (
-                    group_color(model::entry(tool).map_or("", |e| e.group)),
+                    group_color(place(tool).0),
                     self.flow.model.name(n),
                 ),
             };

@@ -174,6 +174,8 @@ pub fn tip(label: &str) -> Option<&'static str> {
             "Pasa nubes, rásteres y capas vectoriales a otro sistema de coordenadas y cambia la referencia vertical de las alturas."
         }
         "Tema claro" | "Tema oscuro" => "Cambia entre el tema claro y el oscuro.",
+        "Herramientas" => "Muestra u oculta el panel de herramientas: todas las de LiDAR, vectorial y ráster en un árbol con buscador. Cada una se abre en su ventana, que puedes mover o dejar flotando aunque cierres el panel.",
+        "Catálogo" => "Abre el catálogo en el panel de la izquierda: las carpetas del disco para encontrar archivos y abrirlos en el mapa con doble clic. Fija tus carpetas de trabajo como favoritas.",
         "Registro" => "Muestra lo que se ha hecho, los errores y el avance de los procesos largos.",
         "2D" => "Solo la planta.",
         "2D + perfil" => "La planta y el perfil.",

@@ -1904,6 +1904,28 @@ fn ctrl_s_rewrites_the_open_project_without_asking_and_shift_asks_again() {
 }
 
 #[test]
+fn the_results_folder_is_the_default_of_every_process_and_travels_with_the_project() {
+    let dir = std::env::temp_dir().join(format!("hipso_resultados_{}", std::process::id()));
+    let results = dir.join("resultados");
+    std::fs::create_dir_all(&results).unwrap();
+    let file = dir.join("p.hipso");
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.set_results_dir(Some(results.clone()));
+    assert_eq!(app.tools.out_dir, results.display().to_string());
+    app.project_file = Some(file.clone());
+    app.save_project(false);
+    assert!(std::fs::read_to_string(&file).unwrap().contains("results_dir"));
+    // otro proyecto sin carpeta fijada deja los procesos junto a las nubes
+    app.set_results_dir(None);
+    assert!(app.tools.out_dir.is_empty());
+    app.open_project(&ctx, &file);
+    assert_eq!(app.results_dir.as_deref(), Some(results.as_path()));
+    assert_eq!(app.tools.out_dir, results.display().to_string());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn the_header_undo_buttons_are_off_until_there_is_something_to_undo() {
     let mut app = App::default();
     assert_eq!(app.undo_state(), (false, false));
@@ -2972,4 +2994,32 @@ fn a_setting_that_cannot_be_written_leaves_a_warning() {
     let warned = prefs::take_unsaved();
     let _ = std::fs::remove_file(&blocker);
     assert!(warned.iter().any(|m| m.contains("los ajustes")), "{warned:?}");
+}
+
+#[test]
+fn the_flow_palette_groups_tools_like_the_geoprocessing_panel() {
+    let entries = App::default().tool_entries();
+    for (family, groups) in flow_ui::PLACES {
+        let mut seen: Vec<&str> = Vec::new();
+        for e in entries.iter().filter(|e| e.family == family) {
+            if !seen.contains(&e.group) {
+                seen.push(e.group);
+            }
+        }
+        assert_eq!(seen, groups, "grupos de {family}");
+    }
+    let mut missing = Vec::new();
+    for (k, (tool, ..)) in cli_tool_ui::TOOLS.iter().enumerate() {
+        if let Some(e) = entries.iter().find(|e| e.action == Action::CliTool(k as u8)) {
+            assert_eq!((e.family, e.group), flow_ui::place(tool), "{tool}");
+        } else {
+            missing.push(*tool);
+        }
+    }
+    // estas dos órdenes no tienen entrada en el panel y solo se ofrecen en el constructor de flujos
+    assert_eq!(missing, ["summary", "rstats"], "herramientas sin sitio en el panel");
+    for e in hipso_core::model::CATALOG {
+        let (family, group) = flow_ui::place(e.tool);
+        assert!(flow_ui::PLACES.iter().any(|(f, g)| *f == family && g.contains(&group)), "{}", e.tool);
+    }
 }

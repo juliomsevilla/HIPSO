@@ -12,6 +12,7 @@ mod rasterops_ui;
 mod reproject_ui;
 mod vector_ui;
 mod backstage;
+mod catalog;
 mod charts;
 mod cli_tool_ui;
 mod coords;
@@ -21,6 +22,7 @@ mod editmore;
 mod heights;
 mod fieldpick;
 mod flow_ui;
+mod geopanel;
 mod basemap;
 mod webdlg;
 mod sqlwin;
@@ -348,16 +350,16 @@ enum Layout {
     All,
 }
 
-/// Las pestañas de la cinta anteriores a las que dependen de la capa seleccionada: Archivo, Vista,
-/// LiDAR, Vectorial y Raster. La edición de puntos vive en el panel lateral, de modo que queda al
-/// alcance de las demás.
-const FIRST_EXTRA: usize = 6;
+/// Las pestañas fijas de la cinta: Mapa, Ver y Flujos. Las herramientas de LiDAR,
+/// vectorial y ráster no tienen pestaña propia: viven en el panel de geoprocesamiento.
+const FIRST_EXTRA: usize = 3;
 /// La pestaña del constructor de flujos.
-const FLOWS_TAB: usize = 5;
+const FLOWS_TAB: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Side {
     Layers,
+    Catalog,
     Info,
     Edit,
     Symbology,
@@ -633,6 +635,10 @@ struct App {
     /// `--bench`: fotogramas dibujados, para medir el renderizador (véase `ui`).
     bench: Option<(Instant, u64)>,
     tab: usize,
+    geo: geopanel::GeoPanel,
+    cat: catalog::Catalog,
+    /// La carpeta de resultados del proyecto: la que proponen por defecto todos los procesos.
+    results_dir: Option<PathBuf>,
     nav: Nav,
     layout: Layout,
     /// Dónde están las divisiones entre las vistas, como fracciones del espacio: la altura de la
@@ -904,6 +910,9 @@ impl Default for App {
             theme_pending: true,
             bench: None,
             tab: 0,
+            geo: geopanel::GeoPanel::new(),
+            cat: catalog::Catalog::default(),
+            results_dir: None,
             nav: Nav::Zoom,
             layout: Layout::Plan,
             split: [0.64, 0.56, 0.5],
@@ -1583,6 +1592,7 @@ impl App {
                     self.dark = false;
                     self.theme_pending = false;
                 }
+                "--side-catalog" => self.side = Side::Catalog,
                 "--side-info" => self.side = Side::Info,
                 "--side-edit" => self.side = Side::Edit,
                 "--side-sym" => self.side = Side::Symbology,
@@ -3885,6 +3895,10 @@ impl App {
                         let to = if capturing { Nav::Zoom } else { Nav::Coords };
                         self.act(ctx, Action::Nav(to));
                     }
+                    let (icon, tip) = if self.dark { ("@sun", "Tema claro") } else { ("@moon", "Tema oscuro") };
+                    if ribbon::icon_button(ui, &t, icon, tip).clicked() {
+                        self.act(ctx, Action::ToggleTheme);
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(10.0);
                         if ui
@@ -3915,9 +3929,9 @@ impl App {
                 if self.tab >= FIRST_EXTRA {
                     self.tab = 0;
                 }
-                let names = vec!["Archivo", "Vista", "LiDAR", "Vectorial", "Ráster", "Flujos"];
+                let names = vec!["Mapa", "Ver", "Flujos"];
                 let mut tab = self.tab;
-                if ribbon::tab_strip(ui, &t, "Inicio", &names, FIRST_EXTRA, &mut tab) {
+                if ribbon::tab_strip(ui, &t, "Proyecto", &names, FIRST_EXTRA, &mut tab) {
                     self.backstage = !self.backstage;
                     self.backstage_page = backstage::Page::Home;
                 }
@@ -3945,49 +3959,6 @@ impl App {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| match self.tab {
                             0 => {
-                                ribbon::fold_group(ui, &t, "Proyecto", "@save", 1, |ui| {
-                                    if ribbon::big_button(ui, &t, "@save", "Guardar\nproyecto", false)
-                                        .clicked()
-                                    {
-                                        self.act(ctx, Action::SaveProject);
-                                    }
-                                    if ribbon::big_button(ui, &t, "@open", "Abrir\nproyecto", false)
-                                        .clicked()
-                                    {
-                                        self.act(ctx, Action::OpenProject);
-                                    }
-                                    // el sistema de coordenadas del mapa es del proyecto: cambia con él y se guarda en él
-                                    if ribbon::big_button(ui, &t, "@mapcrs", "Sistema\ndel mapa", self.view_crs.open).clicked() {
-                                        self.act(ctx, Action::ViewCrs);
-                                    }
-                                    // el proyecto abierto: cómo guardarlo con otro nombre y qué archivo es, para que
-                                    // Ctrl+S no pise uno equivocado sin saberlo
-                                    ui.vertical(|ui| {
-                                        if ribbon::small_button(ui, &t, "@save", "Guardar como…", false).clicked() {
-                                            self.act(ctx, Action::SaveProjectAs);
-                                        }
-                                        let small = |s: String| egui::RichText::new(s).size(11.0).color(t.weak);
-                                        let name = self
-                                            .project_file
-                                            .as_ref()
-                                            .and_then(|f| f.file_name())
-                                            .map_or("Proyecto sin guardar".to_string(), |n| n.to_string_lossy().into_owned());
-                                        let shown = ui.add(egui::Label::new(small(name)).truncate());
-                                        if let Some(f) = &self.project_file {
-                                            shown.on_hover_text(f.display().to_string());
-                                        }
-                                        let count = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-                                        let mut info = format!(
-                                            "{} · {}",
-                                            count(self.clouds.len(), "nube", "nubes"),
-                                            count(self.refs.len(), "capa", "capas")
-                                        );
-                                        if let Some(c) = self.project_crs() {
-                                            info.push_str(&format!(" · EPSG:{c}"));
-                                        }
-                                        ui.label(small(info));
-                                    });
-                                });
                                 ribbon::fold_group(ui, &t, "Archivos", "@adddata", 2, |ui| {
                                     if ribbon::big_button(ui, &t, "@adddata", "Añadir nubes\ny capas", false)
                                         .clicked()
@@ -3999,6 +3970,10 @@ impl App {
                                     }
                                     if ribbon::big_button(ui, &t, "@basemap", "Servicio\nweb", self.webdlg.open).clicked() {
                                         self.act(ctx, Action::WebServices);
+                                    }
+                                    // el sistema de coordenadas del mapa es del proyecto: cambia con él y se guarda en él
+                                    if ribbon::big_button(ui, &t, "@mapcrs", "Sistema\ndel mapa", self.view_crs.open).clicked() {
+                                        self.act(ctx, Action::ViewCrs);
                                     }
                                     ui.vertical(|ui| {
                                         let recent = prefs::recent();
@@ -4046,17 +4021,78 @@ impl App {
                                         }
                                     });
                                 });
-                                ribbon::fold_group(ui, &t, "Análisis", "@charts", 3, |ui| {
+                                ribbon::fold_group(ui, &t, "Navegación", "✋", 1, |ui| {
+                                    if ribbon::big_button(ui, &t, "✋", "Desplazar", self.nav == Nav::Pan)
+                                        .clicked()
+                                    {
+                                        self.act(ctx, Action::Nav(Nav::Pan));
+                                    }
+                                    ui.vertical(|ui| {
+                                        if ribbon::small_button(ui, &t, "🔍", "Zoom", self.nav == Nav::Zoom)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::Nav(Nav::Zoom));
+                                        }
+                                        if ribbon::small_button(ui, &t, "@query", "Consultar", self.nav == Nav::Query)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::Nav(Nav::Query));
+                                        }
+                                        if ribbon::small_button(ui, &t, "@clear", "Limpiar marcas", false)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::ClearMarks);
+                                        }
+                                    });
+                                    ui.vertical(|ui| {
+                                        if ribbon::small_button(ui, &t, "@full", "Extensión completa", false)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::ZoomFull);
+                                        }
+                                        let on_layer = self.sel_layer.is_some_and(|k| k < self.refs.len());
+                                        if ribbon::small_button_on(ui, &t, "@zoomlayer", "Zoom a la capa", false, on_layer)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::ZoomLayer);
+                                        }
+                                        if ribbon::small_button(ui, &t, "@zoomsel", "Zoom a la selección", false)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::ZoomSel);
+                                        }
+                                    });
+                                    ui.vertical(|ui| {
+                                        if ribbon::small_button_on(ui, &t, "@prev", "Zoom anterior", false, !self.prev_plans.is_empty())
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::ZoomPrev);
+                                        }
+                                        if ribbon::small_button_on(ui, &t, "@next", "Zoom adelante", false, !self.next_plans.is_empty())
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::ZoomNext);
+                                        }
+                                        if ribbon::small_button(ui, &t, "@relink", "Refrescar 3D", false)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::Relink3d);
+                                        }
+                                    });
+                                });
+                                ribbon::fold_group(ui, &t, "Paneles", "@classify", 0, |ui| {
+                                    if ribbon::big_button(ui, &t, "@classify", "Herramientas", self.geo.open).clicked() {
+                                        self.geo.open = !self.geo.open;
+                                    }
+                                    if ribbon::big_button(ui, &t, "@open", "Catálogo", self.side == Side::Catalog).clicked() {
+                                        self.side = Side::Catalog;
+                                    }
                                     if ribbon::big_button(ui, &t, "@charts", "EDA", self.ch.open).clicked() {
                                         self.act(ctx, Action::ToggleCharts);
                                     }
-                                });
-                                ribbon::fold_group(ui, &t, "Asistente", "@assistant", 4, |ui| {
                                     if ribbon::big_button(ui, &t, "@assistant", "Asistente\nIA", self.ai.open).clicked() {
                                         self.act(ctx, Action::ToggleAssistant);
                                     }
-                                });
-                                ribbon::fold_group(ui, &t, "Interfaz", "@sun", 0, |ui| {
                                     if ribbon::big_button(
                                         ui,
                                         &t,
@@ -4068,40 +4104,7 @@ impl App {
                                     {
                                         self.act(ctx, Action::ToggleLog);
                                     }
-                                    let (icon, label) = if self.dark {
-                                        ("@sun", "Tema\nclaro")
-                                    } else {
-                                        ("@moon", "Tema\noscuro")
-                                    };
-                                    if ribbon::big_button(ui, &t, icon, label, false).clicked() {
-                                        self.act(ctx, Action::ToggleTheme);
-                                    }
                                 });
-                            }
-                            2 => {
-                                let (groups, gate) = (self.lidar_groups(), self.gate());
-                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
-                                if busy {
-                                    ui.spinner();
-                                }
-                            }
-                            3 => {
-                                let (groups, gate) = (self.vector_groups(), self.gate());
-                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
-                                if busy {
-                                    ui.spinner();
-                                }
-                            }
-                            4 => {
-                                let (groups, gate) = (self.raster_groups(), self.gate());
-                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
-                                if busy {
-                                    ui.spinner();
-                                }
-                            }
-                            FLOWS_TAB => {
-                                let (groups, gate) = (self.flow_groups(), self.gate());
-                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
                             }
                             1 => {
                                 ribbon::fold_group(ui, &t, "Visualización", "@intensity", 4, |ui| {
@@ -4211,66 +4214,7 @@ impl App {
                                         }
                                     });
                                 });
-                                ribbon::fold_group(ui, &t, "Navegación", "✋", 3, |ui| {
-                                    if ribbon::big_button(ui, &t, "✋", "Desplazar", self.nav == Nav::Pan)
-                                        .clicked()
-                                    {
-                                        self.act(ctx, Action::Nav(Nav::Pan));
-                                    }
-                                    ui.vertical(|ui| {
-                                        if ribbon::small_button(ui, &t, "🔍", "Zoom", self.nav == Nav::Zoom)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::Nav(Nav::Zoom));
-                                        }
-                                        if ribbon::small_button(ui, &t, "@query", "Consultar", self.nav == Nav::Query)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::Nav(Nav::Query));
-                                        }
-                                        if ribbon::small_button(ui, &t, "@clear", "Limpiar marcas", false)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::ClearMarks);
-                                        }
-                                    });
-                                    ui.vertical(|ui| {
-                                        if ribbon::small_button(ui, &t, "@full", "Extensión completa", false)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::ZoomFull);
-                                        }
-                                        let on_layer = self.sel_layer.is_some_and(|k| k < self.refs.len());
-                                        if ribbon::small_button_on(ui, &t, "@zoomlayer", "Zoom a la capa", false, on_layer)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::ZoomLayer);
-                                        }
-                                        if ribbon::small_button(ui, &t, "@zoomsel", "Zoom a la selección", false)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::ZoomSel);
-                                        }
-                                    });
-                                    ui.vertical(|ui| {
-                                        if ribbon::small_button_on(ui, &t, "@prev", "Zoom anterior", false, !self.prev_plans.is_empty())
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::ZoomPrev);
-                                        }
-                                        if ribbon::small_button_on(ui, &t, "@next", "Zoom adelante", false, !self.next_plans.is_empty())
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::ZoomNext);
-                                        }
-                                        if ribbon::small_button(ui, &t, "@relink", "Refrescar 3D", false)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::Relink3d);
-                                        }
-                                    });
-                                });
-                                ribbon::fold_group(ui, &t, "Herramientas", "@measure", 2, |ui| {
+                                ribbon::fold_group(ui, &t, "Herramientas", "@measure", 3, |ui| {
                                     ui.vertical(|ui| {
                                         for (icon, name, n) in [
                                             ("@density", "Densidad", Nav::Density),
@@ -4361,7 +4305,7 @@ ui.menu_button("⚙", |ui| {
 
                                     });
                                 });
-                                ribbon::fold_group(ui, &t, "Vista 3D", "@lay3dgear", 1, |ui| {
+                                ribbon::fold_group(ui, &t, "Vista 3D", "@lay3dgear", 2, |ui| {
                                     ribbon::compact(ui);
                                     ui.vertical(|ui| {
                                         ui.horizontal(|ui| {
@@ -4442,7 +4386,7 @@ ui.menu_button("⚙", |ui| {
                                         });
                                     });
                                 });
-                                ribbon::fold_group(ui, &t, "Perfil", "@profilegear", 0, |ui| {
+                                ribbon::fold_group(ui, &t, "Perfil", "@profilegear", 1, |ui| {
                                     ribbon::compact(ui);
                                     egui::Grid::new("rb_profile")
                                         .num_columns(2)
@@ -4546,6 +4490,13 @@ ui.menu_button("⚙", |ui| {
                                             ui.end_row();
                                         });
                                 });
+                                if busy {
+                                    ui.spinner();
+                                }
+                            }
+                            FLOWS_TAB => {
+                                let (groups, gate) = (self.flow_groups(), self.gate());
+                                ribbon::adaptive_groups(ui, &t, &groups, |a| gate.block(a), |a| self.act(ctx, a));
                             }
                             _ => {}
                         });
@@ -4568,6 +4519,7 @@ ui.menu_button("⚙", |ui| {
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.side, Side::Layers, "Contenido");
+                    ui.selectable_value(&mut self.side, Side::Catalog, "Catálogo");
                     ui.selectable_value(&mut self.side, Side::Info, "Información");
                     ui.selectable_value(&mut self.side, Side::Edit, "Edición");
                     ui.selectable_value(&mut self.side, Side::Symbology, "Simbología");
@@ -4604,6 +4556,7 @@ ui.menu_button("⚙", |ui| {
                             });
                     }
                     Side::Layers => self.contents_ui(ui, ctx),
+                    Side::Catalog => self.catalog_ui(ui, ctx),
                 }
             });
     }
@@ -6913,6 +6866,7 @@ impl eframe::App for App {
         } else {
             self.open_files(&ctx, dropped);
         }
+        self.catalog_drop(&ctx);
         self.keys(&ctx);
         self.update_window_title(&ctx);
         self.header(ui, &ctx);
@@ -6935,6 +6889,7 @@ impl eframe::App for App {
             self.flow_view(ui, &ctx);
         } else {
             self.ai_panel(ui, &ctx);
+            self.geo_panel(ui, &ctx);
             self.side_panel(ui, &ctx);
             self.views(ui, &ctx);
         }

@@ -338,6 +338,12 @@ impl Scene {
             GeomKind::Point,
             TREES.iter().map(|t| vec![[t[0], t[1]]]).collect(),
         );
+        // las herramientas de aprendizaje necesitan muestras de sobra
+        write_vector(
+            &s.samples(),
+            GeomKind::Point,
+            (0..40).map(|k| vec![[2.0 + (k % 8) as f64 * 4.5, 2.0 + (k / 8) as f64 * 7.0]]).collect(),
+        );
         std::fs::write(
             s.table(),
             "id,especie,x,y\n1,pino,500008,4400008\n2,roble,500020,4400009\n",
@@ -390,6 +396,9 @@ impl Scene {
     }
     pub fn pts(&self) -> PathBuf {
         self.dir.join("arboles.shp")
+    }
+    pub fn samples(&self) -> PathBuf {
+        self.dir.join("muestras.shp")
     }
     pub fn table(&self) -> PathBuf {
         self.dir.join("inventario.csv")
