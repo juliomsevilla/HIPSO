@@ -524,7 +524,7 @@ pub const CATALOG: &[Entry] = &[
     e("render", "Nubes", "Dibujar una nube en PNG", C, &[A], "png"),
     e("trees", "Inventario", "Árboles individuales", R, &[R, V, T], "gpkg"),
     e("obia", "Inventario", "Análisis por objetos", R, &[V, T], "gpkg"),
-    e("metrics", "Inventario", "Métricas por celda", C, &[V, T], "gpkg"),
+    e("metrics", "Inventario", "Métricas por celda", C, &[V, T, R], "gpkg"),
     e("model", "Inventario", "Modelo lineal por área", A, &[T, R], "csv"),
     e("change", "Inventario", "Cambio forestal", R, &[R, V, T], "tif"),
     e("corridor", "Inventario", "Corredor eléctrico", C, &[V, T], "gpkg"),
@@ -646,12 +646,16 @@ const ARG_KINDS: &[(&str, &str, Kind)] = &[
     ("filter", "dtm", R),
     ("export", "dtm", R),
     ("metrics", "dtm", R),
+    ("metrics", "trees", A),
+    ("metrics", "same_as", A),
+    ("clip", "trees", A),
+    ("clip", "same_as", A),
     ("edit", "regions", V),
     ("apply-edits", "edits", A),
     ("propagate-class", "reference", C),
     ("model", "plots", V),
     ("model", "field", T),
-    ("model", "cells", V),
+    ("model", "cells", A),
     ("piles", "piles", V),
     ("cutfill", "regions", V),
     ("cutfill", "design", R),
@@ -2068,5 +2072,23 @@ mod tests {
         assert_eq!(m.upto("n2")?.parameter_names(), ["celda"]);
         assert!(m.upto("ninguno").is_err());
         Ok(())
+    }
+
+    #[test]
+    fn metrics_outputs_can_feed_same_as_and_the_model_whatever_their_format() {
+        let node = |tool: &str| Node {
+            id: "x".into(),
+            label: String::new(),
+            kind: NodeKind::Tool { tool: tool.into(), args: Default::default() },
+            keep: false,
+            x: 0.0,
+            y: 0.0,
+        };
+        let clip = node("clip");
+        let metrics = node("metrics");
+        assert!(can_feed(&clip, "metrics", "same_as"));
+        assert!(can_feed(&metrics, "clip", "same_as"));
+        assert!(can_feed(&metrics, "model", "cells"));
+        assert!(entry("metrics").is_some_and(|e| e.makes.contains(&Kind::Raster)));
     }
 }
