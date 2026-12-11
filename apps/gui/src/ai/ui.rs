@@ -136,6 +136,8 @@ impl App {
                 if let Some(s) = &self.ai.stream {
                     ui.push_id("streaming", |ui| {
                         egui::Frame::new().fill(reply_fill(t)).inner_margin(egui::Margin::same(8)).corner_radius(8).show(ui, |ui| {
+                            // las filas alternas de las tablas, sobre blanco o negro, necesitan un tono que se distinga
+                            ui.visuals_mut().faint_bg_color = t.pane;
                             ui.set_width(ui.available_width());
                             if s.text.trim().is_empty() {
                                 ui.horizontal(|ui| {
@@ -309,6 +311,8 @@ impl App {
             }
             Who::Assistant => {
                 egui::Frame::new().fill(reply_fill(t)).inner_margin(egui::Margin::same(8)).corner_radius(8).show(ui, |ui| {
+                    // las filas alternas de las tablas, sobre blanco o negro, necesitan un tono que se distinga
+                    ui.visuals_mut().faint_bg_color = t.pane;
                     ui.set_width(ui.available_width());
                     manual::markdown(ui, &m.text, "ai_msg");
                     ui.add_space(4.0);
