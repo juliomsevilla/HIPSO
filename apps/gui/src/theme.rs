@@ -200,7 +200,9 @@ mod tests {
                     system_theme: Some(system),
                     ..Default::default()
                 };
-                let _ = ctx.run_ui(input, |_| {});
+                // egui exige gestionar las texturas del resultado o aborta al soltarlas
+                let mut out = ctx.run_ui(input, |_| {});
+                out.textures_delta.clear();
                 assert_eq!(ctx.global_style().visuals.panel_fill, t.pane);
                 assert_eq!(ctx.global_style().visuals.dark_mode, t.dark);
             }
