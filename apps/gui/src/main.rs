@@ -4507,8 +4507,8 @@ ui.menu_button("⚙", |ui| {
     fn side_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.tokens();
         egui::Panel::left("side")
-            .default_size(420.0)
-            .size_range(380.0..=620.0)
+            .default_size(300.0)
+            .size_range(240.0..=620.0)
             .resizable(true)
             .frame(
                 egui::Frame::new()
@@ -4517,12 +4517,24 @@ ui.menu_button("⚙", |ui| {
                     .stroke(Stroke::new(1.0, t.border)),
             )
             .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut self.side, Side::Layers, "Contenido");
-                    ui.selectable_value(&mut self.side, Side::Catalog, "Catálogo");
-                    ui.selectable_value(&mut self.side, Side::Info, "Información");
-                    ui.selectable_value(&mut self.side, Side::Edit, "Edición");
-                    ui.selectable_value(&mut self.side, Side::Symbology, "Simbología");
+                // solo iconos: los rótulos obligaban a un panel ancho; el nombre sale al pasar el ratón
+                // y, junto a los iconos, el de la pestaña abierta
+                ui.horizontal(|ui| {
+                    for (side, icon, name) in [
+                        (Side::Layers, "@layers", "Contenido"),
+                        (Side::Catalog, "@open", "Catálogo"),
+                        (Side::Info, "@info", "Información"),
+                        (Side::Edit, "@pencil", "Edición"),
+                        (Side::Symbology, "@colorize", "Simbología"),
+                    ] {
+                        let on = self.side == side;
+                        if ribbon::icon_button_on(ui, &t, icon, name, on).clicked() {
+                            self.side = side;
+                        }
+                        if on {
+                            ui.label(egui::RichText::new(name).strong());
+                        }
+                    }
                 });
                 ui.separator();
                 match self.side {

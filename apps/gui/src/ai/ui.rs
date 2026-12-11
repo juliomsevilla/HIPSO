@@ -135,7 +135,7 @@ impl App {
                 }
                 if let Some(s) = &self.ai.stream {
                     ui.push_id("streaming", |ui| {
-                        egui::Frame::new().fill(t.canvas).inner_margin(egui::Margin::same(8)).corner_radius(8).show(ui, |ui| {
+                        egui::Frame::new().fill(reply_fill(t)).inner_margin(egui::Margin::same(8)).corner_radius(8).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             if s.text.trim().is_empty() {
                                 ui.horizontal(|ui| {
@@ -308,7 +308,7 @@ impl App {
                 });
             }
             Who::Assistant => {
-                egui::Frame::new().fill(t.canvas).inner_margin(egui::Margin::same(8)).corner_radius(8).show(ui, |ui| {
+                egui::Frame::new().fill(reply_fill(t)).inner_margin(egui::Margin::same(8)).corner_radius(8).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     manual::markdown(ui, &m.text, "ai_msg");
                     ui.add_space(4.0);
@@ -645,3 +645,9 @@ fn kilo(v: u32) -> String {
     if v >= 1000 { format!("{:.1} k", f64::from(v) / 1000.0) } else { v.to_string() }
 }
 
+
+/// Blanco en el tema claro y negro en el oscuro: el gris del lienzo apagaba la respuesta frente al
+/// resto del panel.
+fn reply_fill(t: &Tokens) -> Color32 {
+    if t.dark { Color32::BLACK } else { Color32::WHITE }
+}

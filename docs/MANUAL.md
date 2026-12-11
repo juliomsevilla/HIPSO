@@ -2136,7 +2136,7 @@ Pone todos los nodos a la vista.
 
 ### 4.9 El panel lateral
 
-El panel lateral tiene cinco pestañas (*Contenido*, *Catálogo*, *Información*, *Edición* y *Simbología*) que se pueden usar a la vez que la cinta, de manera que *Ver* y las herramientas de edición están abiertas simultáneamente. Lo que muestran *Edición* y *Simbología* depende de la capa elegida en *Contenido*.
+El panel lateral tiene cinco pestañas (*Contenido*, *Catálogo*, *Información*, *Edición* y *Simbología*) que se eligen con cinco iconos en lo alto del panel (capas, carpeta, información, lápiz y paleta, por ese orden), con su nombre al pasar el ratón y a la derecha del icono de la pestaña abierta, y que se pueden usar a la vez que la cinta, de manera que *Ver* y las herramientas de edición están abiertas simultáneamente. Lo que muestran *Edición* y *Simbología* depende de la capa elegida en *Contenido*.
 
 #### Panel → Contenido
 
