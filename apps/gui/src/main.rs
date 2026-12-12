@@ -3238,7 +3238,7 @@ impl App {
                     go = Some(b.plan);
                 }
                 ui.add(egui::TextEdit::singleline(&mut b.name).desired_width(150.0));
-                if ui.button("✕").on_hover_text("Borra el marcador").clicked() {
+                if ui.button("×").on_hover_text("Borra el marcador").clicked() {
                     remove = Some(i);
                 }
             });
@@ -4649,7 +4649,7 @@ ui.menu_button("⚙", |ui| {
             )
             .show(ui, |ui| {
                 // solo iconos: los rótulos obligaban a un panel ancho; el nombre sale al pasar el ratón
-                // y, junto a los iconos, el de la pestaña abierta
+                // y la pestaña abierta lleva una línea de color debajo
                 ui.horizontal(|ui| {
                     for (side, icon, name) in [
                         (Side::Layers, "@layers", "Contenido"),
@@ -4659,11 +4659,8 @@ ui.menu_button("⚙", |ui| {
                         (Side::Symbology, "@colorize", "Simbología"),
                     ] {
                         let on = self.side == side;
-                        if ribbon::icon_button_on(ui, &t, icon, name, on).clicked() {
+                        if ribbon::tab_icon(ui, &t, icon, name, on).clicked() {
                             self.side = side;
-                        }
-                        if on {
-                            ui.label(egui::RichText::new(name).strong());
                         }
                     }
                 });

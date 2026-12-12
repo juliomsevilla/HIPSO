@@ -1205,6 +1205,23 @@ pub fn icon_button_on(ui: &mut Ui, t: &Tokens, icon: &str, tip: &str, on: bool) 
     r.on_hover_text(tip)
 }
 
+/// Un icono de pestaña: la abierta se marca con una línea de color bajo el botón, sin relleno.
+pub fn tab_icon(ui: &mut Ui, t: &Tokens, icon: &str, tip: &str, on: bool) -> Response {
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(28.0, 28.0), Sense::click());
+    if !on && r.hovered() {
+        ui.painter().rect_filled(rect.shrink2(Vec2::new(0.0, 2.0)), 4.0, t.hover);
+    }
+    draw_icon(ui.painter(), rect.center() - Vec2::new(0.0, 1.0), 15.0, icon, if on { t.accent } else { t.text });
+    if on {
+        let y = rect.bottom() - 1.0;
+        ui.painter().line_segment(
+            [Pos2::new(rect.left() + 3.0, y), Pos2::new(rect.right() - 3.0, y)],
+            Stroke::new(2.5, t.accent),
+        );
+    }
+    r.on_hover_text(tip)
+}
+
 fn circle_pts() -> Vec<[f32; 2]> {
     (0..16)
         .map(|k| {

@@ -137,7 +137,7 @@ impl App {
                     for family in ["LiDAR", "Vectorial", "Ráster"] {
                         egui::CollapsingHeader::new(egui::RichText::new(family).strong())
                             .id_salt(("geo_family", family))
-                            .default_open(family == "LiDAR")
+                            .default_open(true)
                             .show(ui, |ui| {
                                 let mut groups: Vec<&str> = Vec::new();
                                 for e in entries.iter().filter(|e| e.family == family) {
@@ -148,7 +148,7 @@ impl App {
                                 for g in groups {
                                     egui::CollapsingHeader::new(egui::RichText::new(g).size(12.0).color(t.weak))
                                         .id_salt(("geo_group", family, g))
-                                        .default_open(true)
+                                        .default_open(false)
                                         .show(ui, |ui| {
                                             let in_group = |e: &&Entry| e.family == family && e.group == g;
                                             let total = entries.iter().filter(in_group).count();
