@@ -180,10 +180,12 @@ pub fn place(tool: &str) -> (&'static str, &'static str) {
             (V, "Tabla")
         }
         "buffer" | "zonal" | "extract" | "union" | "intersect" | "difference" | "sym-difference" | "dissolve" | "merge"
-        | "spatial-join" | "near" | "centroids" | "surface-points" | "voronoi" | "select-by-location" => (V, "Geoprocesos"),
+        | "spatial-join" | "near" | "centroids" | "surface-points" | "voronoi" | "select-by-location" | "dbscan" => {
+            (V, "Geoprocesos")
+        }
         "align" | "mosaic" | "stack" | "cog" => (R, "Imagen"),
         "calc" | "reclass" | "clip-raster" | "sieve" | "proximity" | "fill-nodata" | "vectorize" | "rasterize" | "focal"
-        | "reproject" | "rstats" | "tabulate" => (R, "Geoprocesos"),
+        | "kernel-density" | "reproject" | "rstats" | "tabulate" => (R, "Geoprocesos"),
         "ml-check" | "ml-cluster" | "ml-train" | "ml-apply" => (R, "Aprendizaje automático"),
         _ => (R, "Análisis del terreno"),
     }

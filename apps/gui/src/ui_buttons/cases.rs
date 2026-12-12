@@ -88,6 +88,15 @@ fn check_action(ui: &mut Ui, s: &Scene, a: Action, press: Press) -> Result<(), S
                 "queda pedida la imagen de la vista",
             )
         }
+        Action::Bookmark(i) => {
+            let goal = hipso_core::view::Plan { cx: 1234.0, cy: 5678.0, scale: 0.5 };
+            ui.app.bookmarks.clear();
+            for _ in 0..=i {
+                ui.app.bookmarks.push(crate::compare::Bookmark { name: format!("m{i}"), plan: goal });
+            }
+            press(ui)?;
+            need(ui.app.plan == goal, "la vista va al marcador")
+        }
         Action::ZoomFull => {
             ui.app.plan.scale *= 4.0;
             let zoomed = ui.app.plan.scale;

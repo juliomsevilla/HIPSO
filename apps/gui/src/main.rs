@@ -13,6 +13,7 @@ mod reproject_ui;
 mod vector_ui;
 mod backstage;
 mod catalog;
+mod compare;
 mod charts;
 mod cli_tool_ui;
 mod coords;
@@ -477,6 +478,7 @@ struct Running {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Action {
+    Bookmark(usize),
     ToggleAssistant,
     Open,
     CloseAll,
@@ -675,6 +677,9 @@ struct App {
     hold_view: bool,
     prev_plans: Vec<Plan>,
     next_plans: Vec<Plan>,
+    /// Vistas guardadas con nombre, que van en el proyecto.
+    bookmarks: Vec<compare::Bookmark>,
+    swipe: compare::Swipe,
     orbit: Orbit,
     follow_plan: bool,
     /// Distancia de la cámara 3D tras cargar (solo pruebas).
@@ -942,6 +947,8 @@ impl Default for App {
             hold_view: false,
             prev_plans: Vec::new(),
             next_plans: Vec::new(),
+            bookmarks: Vec::new(),
+            swipe: compare::Swipe::default(),
             orbit: Orbit {
                 target: [0.0; 3],
                 yaw: 0.0,
@@ -1662,7 +1669,7 @@ impl App {
                     self.log(format!("No se pudo abrir {}", p.display()));
                 }
             }
-            "shp" | "geojson" | "json" | "gpkg" | "kml" | "kmz" | "gml" => self.add_vector(&p),
+            "shp" | "geojson" | "json" | "gpkg" | "kml" | "kmz" | "gml" | "gpx" | "fgb" | "dxf" | "parquet" | "geoparquet" => self.add_vector(&p),
             "csv" | "tsv" | "xlsx" => self.add_table(&p),
             "e57" => {
                 if self.running.is_some() {
@@ -2024,7 +2031,7 @@ impl App {
                     ribbon::Menu {
                         icon: "@centroid",
                         label: "Derivar",
-                        items: vec![op(Op::Centroids), op(Op::PointOnSurface), op(Op::Voronoi)],
+                        items: vec![op(Op::Centroids), op(Op::PointOnSurface), op(Op::Voronoi), tool(45)],
                     },
                 ],
                 columns: vec![],
@@ -2157,7 +2164,7 @@ impl App {
                         ribbon::Menu {
                             icon: "@proximity",
                             label: "Medir",
-                            items: vec![op(1), cli(10)],
+                            items: vec![op(1), cli(10), cli(44)],
                         },
                     ]
                 },
@@ -2793,7 +2800,7 @@ impl App {
                 .is_some_and(|n| n.to_string_lossy().ends_with("_troncos"));
             let loadable = !on_demand
                 && (hipso_core::raster::is_raster_ext(&e)
-                    || matches!(e.as_str(), "shp" | "geojson" | "gpkg" | "kml" | "kmz" | "gml" | "las" | "laz"));
+                    || matches!(e.as_str(), "shp" | "geojson" | "gpkg" | "kml" | "kmz" | "gml" | "gpx" | "fgb" | "dxf" | "parquet" | "geoparquet" | "las" | "laz"));
             if f.is_file() && loadable && !list.contains(f) {
                 list.push(f.clone());
             }
@@ -3211,6 +3218,110 @@ impl App {
         }
     }
 
+    /// Menú de los marcadores de extensión: guardar la vista, ir a una, renombrar y borrar.
+    fn bookmarks_menu(&mut self, ui: &mut egui::Ui) {
+        if ui.button("Guardar la vista actual").clicked() {
+            let name = compare::next_name(&self.bookmarks);
+            self.bookmarks.push(compare::Bookmark { name, plan: self.plan });
+        }
+        if self.bookmarks.is_empty() {
+            ui.weak("Aún no hay marcadores.");
+            return;
+        }
+        ui.separator();
+        let mut go = None;
+        let mut remove = None;
+        for (i, b) in self.bookmarks.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                let hint = if i < 9 { format!("Lleva la vista a este marcador (Ctrl+{})", i + 1) } else { "Lleva la vista a este marcador".to_string() };
+                if ui.button("Ir").on_hover_text(hint).clicked() {
+                    go = Some(b.plan);
+                }
+                ui.add(egui::TextEdit::singleline(&mut b.name).desired_width(150.0));
+                if ui.button("✕").on_hover_text("Borra el marcador").clicked() {
+                    remove = Some(i);
+                }
+            });
+        }
+        if let Some(i) = remove {
+            self.bookmarks.remove(i);
+        }
+        if let Some(p) = go {
+            self.zoom_to(p);
+        }
+    }
+
+    /// Menú de la cortinilla: activarla, orientarla y elegir qué capas parte.
+    fn swipe_menu(&mut self, ui: &mut egui::Ui) {
+        let mut on = self.swipe.on;
+        if ui.checkbox(&mut on, "Cortinilla").on_hover_text("Parte el mapa con una línea que se arrastra: las capas marcadas solo se ven a un lado y por el otro asoma lo que tienen debajo").changed() {
+            self.swipe.on = on;
+            if on && self.swipe.layers.is_empty() && !self.swipe.cloud {
+                // sin elección previa, se parte la capa activa
+                if let Some(r) = self.sel_layer.and_then(|k| self.refs.get(k)) {
+                    self.swipe.layers.push(r.path.clone());
+                } else if self.store.is_some() {
+                    self.swipe.cloud = true;
+                }
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.swipe.vertical, true, "Vertical");
+            ui.selectable_value(&mut self.swipe.vertical, false, "Horizontal");
+        });
+        let side = if self.swipe.vertical { "Verlas a la izquierda" } else { "Verlas arriba" };
+        ui.checkbox(&mut self.swipe.flip, side);
+        ui.separator();
+        ui.label("Capas que parte la línea");
+        if self.store.is_some() {
+            ui.checkbox(&mut self.swipe.cloud, "Nube de puntos");
+        }
+        if self.basemap.as_ref().is_some_and(|b| b.on || b.web.iter().any(|l| l.on)) {
+            ui.checkbox(&mut self.swipe.basemap, "Mapa base");
+        }
+        let list: Vec<(PathBuf, String)> = self.refs.iter().rev().filter(|r| r.visible).map(|r| (r.path.clone(), r.name.clone())).collect();
+        for (path, name) in list {
+            let mut held = self.swipe.layers.contains(&path);
+            if ui.checkbox(&mut held, name).changed() {
+                self.swipe.toggle_layer(&path);
+            }
+        }
+    }
+
+    /// Dibuja la línea de la cortinilla y la mueve cuando se arrastra.
+    fn swipe_line(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, rect: Rect) {
+        if !self.swipe.on {
+            return;
+        }
+        let handle = self.swipe.handle(rect);
+        let r = ui.interact(handle, ui.id().with("swipe_line"), Sense::drag());
+        if r.hovered() || r.dragged() {
+            ui.ctx().set_cursor_icon(if self.swipe.vertical {
+                egui::CursorIcon::ResizeHorizontal
+            } else {
+                egui::CursorIcon::ResizeVertical
+            });
+        }
+        if r.dragged()
+            && let Some(p) = r.interact_pointer_pos()
+        {
+            self.swipe.drag_to(rect, p);
+        }
+        let handle = self.swipe.handle(rect);
+        let (a, b) = if self.swipe.vertical {
+            (Pos2::new(handle.center().x, rect.top()), Pos2::new(handle.center().x, rect.bottom()))
+        } else {
+            (Pos2::new(rect.left(), handle.center().y), Pos2::new(rect.right(), handle.center().y))
+        };
+        let painter = painter.with_clip_rect(rect);
+        painter.line_segment([a, b], Stroke::new(4.0, Color32::from_black_alpha(160)));
+        painter.line_segment([a, b], Stroke::new(2.0, Color32::WHITE));
+        let c = handle.center();
+        painter.circle(c, 9.0, Color32::WHITE, Stroke::new(1.5, Color32::from_black_alpha(190)));
+        let arrow = |d: Vec2| painter.line_segment([c - d, c + d], Stroke::new(1.5, Color32::from_black_alpha(190)));
+        arrow(if self.swipe.vertical { Vec2::new(4.0, 0.0) } else { Vec2::new(0.0, 4.0) });
+    }
+
     fn zoom_to(&mut self, p: Plan) {
         self.prev_plans.push(self.plan);
         self.next_plans.clear();
@@ -3321,6 +3432,12 @@ impl App {
                 self.fit_scene_3d();
             }
             Action::ZoomPrev => self.zoom_back(),
+            Action::Bookmark(i) => {
+                if let Some(b) = self.bookmarks.get(i) {
+                    let plan = b.plan;
+                    self.zoom_to(plan);
+                }
+            }
             Action::GotoCoords => {
                 if self.crd.goto.is_none() {
                     self.crd.goto = Some(coords::Goto::default());
@@ -3454,7 +3571,7 @@ impl App {
             }
             Action::LoadVector => {
                 for p in crate::prefs::dialog()
-                    .add_filter("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"])
+                    .add_filter("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"])
                     .add_filter("Tabla (CSV, TSV, XLSX)", &["csv", "tsv", "xlsx"])
                     .pick_files()
                     .unwrap_or_default()
@@ -4107,7 +4224,7 @@ impl App {
                                 });
                             }
                             1 => {
-                                ribbon::fold_group(ui, &t, "Visualización", "@intensity", 4, |ui| {
+                                ribbon::fold_group(ui, &t, "Visualización", "@intensity", 5, |ui| {
                                     ribbon::compact(ui);
                                     let layouts = [
                                         ("@lay2d", "2D", Layout::Plan),
@@ -4213,6 +4330,20 @@ impl App {
                                             self.act(ctx, Action::ToggleSplat);
                                         }
                                     });
+                                });
+                                ribbon::fold_group(ui, &t, "Comparar", "@swipe", 4, |ui| {
+                                    ribbon::compact(ui);
+                                    if ribbon::in_folded_popup(ctx) {
+                                        ui.menu_button("Marcadores  ▾", |ui| self.bookmarks_menu(ui));
+                                        ui.menu_button("Cortinilla  ▾", |ui| self.swipe_menu(ui));
+                                    } else {
+                                        let r = ribbon::big_button_body(ui, &t, "@bookmark", "Marcadores\n▾", false)
+                                            .on_hover_text("Guarda vistas del mapa con nombre y vuelve a ellas");
+                                        egui::Popup::menu(&r).show(|ui| self.bookmarks_menu(ui));
+                                        let r = ribbon::big_button_body(ui, &t, "@swipe", "Cortinilla\n▾", self.swipe.on)
+                                            .on_hover_text("Compara capas partiendo el mapa con una línea que se arrastra");
+                                        egui::Popup::menu(&r).show(|ui| self.swipe_menu(ui));
+                                    }
                                 });
                                 ribbon::fold_group(ui, &t, "Herramientas", "@measure", 3, |ui| {
                                     ui.vertical(|ui| {
@@ -5281,8 +5412,13 @@ ui.menu_button("⚙", |ui| {
         };
         let plan_now = self.plan;
         // el aviso del mapa base se dibuja después de la nube, para que no lo tape
+        let basemap_painter = if self.swipe.on && self.swipe.basemap {
+            painter.with_clip_rect(self.swipe.open_side(rect))
+        } else {
+            painter.clone()
+        };
         let basemap_note = match &mut self.basemap {
-            Some(bm) => bm.paint(ctx, &painter, &plan_now, rect, w, h, project),
+            Some(bm) => bm.paint(ctx, &basemap_painter, &plan_now, rect, w, h, project),
             None => None,
         };
         self.paint_layers(&painter, rect, w, h, 0..slot);
@@ -5295,7 +5431,11 @@ ui.menu_button("⚙", |ui| {
                 && !(self.tin_on || self.contours_on)
                 && let Some((tex, _)) = &self.tex_plan
             {
-                painter.image(tex.id(), rect, uv, Color32::WHITE);
+                if self.swipe.on && self.swipe.cloud {
+                    painter.with_clip_rect(self.swipe.open_side(rect)).image(tex.id(), rect, uv, Color32::WHITE);
+                } else {
+                    painter.image(tex.id(), rect, uv, Color32::WHITE);
+                }
             }
         }
         if let Some(msg) = basemap_note {
@@ -5309,6 +5449,7 @@ ui.menu_button("⚙", |ui| {
             Pos2::new(px as f32, py as f32) + origin
         };
         self.paint_layers(&painter, rect, w, h, slot..self.refs.len());
+        self.swipe_line(ui, &painter, rect);
         // las etiquetas van sobre todas las capas y sobre las nubes
         self.paint_vector_labels(&painter, rect, w, h, 0..self.refs.len());
         self.paint_draft(&painter, pointer, rect, w, h);
@@ -6392,6 +6533,10 @@ ui.menu_button("⚙", |ui| {
                 }
             }
         }
+        for (i, b) in self.bookmarks.iter().enumerate() {
+            let atajo = if i < 9 { format!("  Ctrl+{}", i + 1) } else { String::new() };
+            out.push((format!("Marcador › {}{atajo}", b.name), "Lleva la vista a este marcador de extensión".to_string(), Action::Bookmark(i)));
+        }
         out
     }
 
@@ -6701,6 +6846,15 @@ ui.menu_button("⚙", |ui| {
                     Key::O,
                     Key::S,
                     Key::K,
+                    Key::Num1,
+                    Key::Num2,
+                    Key::Num3,
+                    Key::Num4,
+                    Key::Num5,
+                    Key::Num6,
+                    Key::Num7,
+                    Key::Num8,
+                    Key::Num9,
                     Key::Plus,
                     Key::Equals,
                     Key::Minus,
@@ -6731,6 +6885,10 @@ ui.menu_button("⚙", |ui| {
                     self.act(ctx, a)
                 }
                 (Key::K, true) => self.palette = Some(String::new()),
+                (Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 | Key::Num5 | Key::Num6 | Key::Num7 | Key::Num8 | Key::Num9, true) => {
+                    let i = k.name().parse::<usize>().unwrap_or(1) - 1;
+                    self.act(ctx, Action::Bookmark(i));
+                }
                 (Key::Q, false) => self.act(ctx, Action::Nav(Nav::Query)),
                 (Key::W, false) => self.act(ctx, Action::Nav(Nav::Measure)),
                 (Key::Z, false) => self.act(ctx, Action::Nav(Nav::Zoom)),
@@ -7076,7 +7234,7 @@ fn progress_text(started: Instant) -> Option<String> {
 
 fn layer_extensions() -> Vec<&'static str> {
     let mut v = hipso_core::raster::EXTENSIONS.to_vec();
-    v.extend(["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "tsv", "xlsx"]);
+    v.extend(["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet", "csv", "tsv", "xlsx"]);
     v
 }
 

@@ -158,7 +158,7 @@ impl App {
                 crate::pick::files_row(
                     ui,
                     "Archivos",
-                    ("Nubes, rásteres y capas", &["las", "laz", "tif", "tiff", "shp", "geojson", "json", "gpkg", "kml", "kmz"]),
+                    ("Nubes, rásteres y capas", &["las", "laz", "tif", "tiff", "shp", "geojson", "json", "gpkg", "kml", "kmz", "gpx", "fgb", "dxf", "parquet", "geoparquet"]),
                     &loaded,
                     "No hay capas cargadas",
                     &mut |p| added.push(p),

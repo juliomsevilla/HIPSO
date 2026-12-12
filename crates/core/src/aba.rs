@@ -455,7 +455,7 @@ impl Table {
             .is_some_and(|e| e.eq_ignore_ascii_case("shp") || e.eq_ignore_ascii_case("dbf"));
         let is_layer = crate::paths::is_gpkg(path)
             || path.extension().is_some_and(|e| {
-                ["geojson", "json", "kml", "kmz", "gml"]
+                ["geojson", "json", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"]
                     .iter()
                     .any(|v| e.eq_ignore_ascii_case(v))
             });

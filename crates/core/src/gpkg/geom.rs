@@ -123,6 +123,17 @@ fn parse(blob: &[u8]) -> Option<Read> {
     Some(out)
 }
 
+/// Las partes de una geometría en WKB puro (sin la cabecera de GeoPackage), como la guarda
+/// GeoParquet.
+pub(crate) fn decode_wkb(wkb_bytes: &[u8]) -> Option<(GeomKind, Vec<Vec<[f64; 2]>>)> {
+    let mut c = Cursor { b: wkb_bytes, at: 0, le: true };
+    let mut out = Read::default();
+    wkb(&mut c, &mut out, 0)?;
+    let kind = out.parts.first()?.0;
+    let all = out.parts.into_iter().filter(|(k, _)| *k == kind).flat_map(|(_, p)| p).collect();
+    Some((kind, all))
+}
+
 /// Las partes de la geometría de un blob; `None` cuando está vacío o es de un tipo no admitido.
 pub(crate) fn decode(blob: &[u8]) -> Option<(GeomKind, Vec<Vec<[f64; 2]>>)> {
     let read = parse(blob)?;
@@ -235,6 +246,14 @@ impl Form<'_> {
         if !closed && let Some(p) = r.last() {
             self.vertex(out, *p);
         }
+    }
+
+    /// La geometría de un elemento en WKB puro (sin la cabecera de GeoPackage), como la guarda
+    /// GeoParquet.
+    pub(crate) fn encode_wkb(&self, parts: &[Vec<[f64; 2]>]) -> Option<Vec<u8>> {
+        let blob = self.encode(parts)?;
+        let at = body(&blob)?;
+        Some(blob[at..].to_vec())
     }
 
     /// La geometría de un elemento como blob; `None` si no le queda nada que escribir.

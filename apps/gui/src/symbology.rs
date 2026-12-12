@@ -178,7 +178,9 @@ pub struct Symbology {
     pub ramp: usize,
     pub invert: bool,
     pub classes: usize,
-    pub quantile: bool,
+    pub method: hipso_core::classify::Method,
+    /// Desviación típica: ancho del intervalo, en desviaciones típicas.
+    pub sd_step: f64,
     /// Graduado: `clases + 1` límites de clase.
     pub breaks: Vec<f64>,
     /// Graduado: un color por clase. Único: uno por categoría.
@@ -216,7 +218,8 @@ impl Default for Symbology {
             ramp: 0,
             invert: false,
             classes: 5,
-            quantile: false,
+            method: hipso_core::classify::Method::Equal,
+            sd_step: 1.0,
             breaks: Vec::new(),
             colors: Vec::new(),
             categories: Vec::new(),
@@ -277,7 +280,7 @@ impl Symbology {
         for (((name, color), label), hidden) in old {
             kept.insert(name, (color, label, hidden));
         }
-        self.breaks.clear();
+        let old_breaks = std::mem::take(&mut self.breaks);
         self.colors.clear();
         self.counts.clear();
         self.rest = 0;
@@ -293,18 +296,21 @@ impl Symbology {
                     return;
                 }
                 v.sort_by(f64::total_cmp);
-                let n = self.classes.clamp(2, 12);
-                let (lo, hi) = (v[0], v[v.len() - 1]);
-                self.breaks = (0..=n)
-                    .map(|k| {
-                        if self.quantile {
-                            let i = (k * (v.len() - 1)) / n;
-                            v[i]
-                        } else {
-                            lo + (hi - lo) * k as f64 / n as f64
-                        }
-                    })
-                    .collect();
+                use hipso_core::classify::{self, Method};
+                // los límites escritos a mano se conservan: solo se recalculan si no hay ninguno
+                self.breaks = if self.method == Method::Manual && old_breaks.len() >= 3 {
+                    old_breaks
+                } else {
+                    let m = if self.method == Method::Manual { Method::Equal } else { self.method };
+                    classify::breaks(m, &v, self.classes, self.sd_step)
+                };
+                if self.breaks.len() < 2 {
+                    return;
+                }
+                let n = self.breaks.len() - 1;
+                if self.method != Method::Manual && !self.method.sets_own_count() {
+                    self.classes = n.clamp(2, classify::MAX_CLASSES);
+                }
                 self.colors = vec![GREY; n];
                 self.recolor();
             }
@@ -667,6 +673,12 @@ impl Symbology {
             _ => vec![(String::new(), base)],
         }
     }
+}
+
+/// Un límite de clase para editarlo: seis decimales como mucho y sin ceros de relleno.
+pub(crate) fn fmt_break(v: f64) -> String {
+    let s = format!("{v:.6}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 fn fmt(v: f64) -> String {

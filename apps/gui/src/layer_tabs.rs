@@ -115,11 +115,8 @@ impl App {
                 });
                 ui.horizontal(|ui| {
                     ui.add_enabled_ui(v.sym.kind == SymKind::Graduated, |ui| {
-                        ui.label("Clases");
-                        classify |= ui
-                            .add(crate::numfield::NumField::new(&mut v.sym.classes).range(2..=12))
-                            .changed();
-                        classify |= ui.checkbox(&mut v.sym.quantile, "Cuantiles").changed();
+                        let sym = &mut v.sym;
+                        classify |= class_method_controls(ui, "sym", &mut sym.method, &mut sym.sd_step, &mut sym.classes, &mut sym.breaks);
                     });
                 });
             });
@@ -874,10 +871,18 @@ impl App {
                 });
                 ui.add_enabled_ui(style.mode == GridMode::Classified, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label("Clases");
-                        changed |= ui
-                            .add(crate::numfield::NumField::new(&mut style.classes).range(2..=20))
-                            .changed();
+                        let moved = class_method_controls(
+                            ui,
+                            "grid",
+                            &mut style.method,
+                            &mut style.sd_step,
+                            &mut style.classes,
+                            &mut style.breaks,
+                        );
+                        if moved {
+                            style.reclassify(grid);
+                            changed = true;
+                        }
                     });
                 });
             });
@@ -938,4 +943,69 @@ impl App {
             );
         }
     }
+}
+
+/// Método de clasificación de una simbología graduada, con su ancho de intervalo o sus límites
+/// escritos a mano. Devuelve si hay que volver a clasificar.
+pub(crate) fn class_method_controls(
+    ui: &mut egui::Ui,
+    id: &str,
+    method: &mut hipso_core::classify::Method,
+    sd_step: &mut f64,
+    classes: &mut usize,
+    breaks: &mut Vec<f64>,
+) -> bool {
+    use hipso_core::classify::Method;
+    let mut changed = false;
+    egui::ComboBox::from_id_salt((id, "method"))
+        .width(150.0)
+        .selected_text(method.label())
+        .show_ui(ui, |ui| {
+            for m in Method::ALL {
+                if ui.selectable_value(method, m, m.label()).changed() {
+                    changed = true;
+                }
+            }
+        });
+    match *method {
+        Method::StdDev => {
+            ui.label("Intervalo (σ)");
+            changed |= ui
+                .add(crate::numfield::NumField::new(&mut *sd_step).range(0.1..=3.0))
+                .changed();
+        }
+        Method::Manual => {
+            let key = egui::Id::new((id, "manual_breaks"));
+            let mut text: String = ui.data_mut(|d| d.get_temp(key)).unwrap_or_default();
+            let editing = ui.memory(|m| m.focused() == Some(key));
+            if !editing {
+                text = breaks.iter().map(|b| crate::symbology::fmt_break(*b)).collect::<Vec<_>>().join("; ");
+            }
+            let r = ui.add(egui::TextEdit::singleline(&mut text).id(key).desired_width(220.0));
+            r.on_hover_text("Límites de clase separados por «;», de menor a mayor. El primero y el último son el mínimo y el máximo.");
+            if editing {
+                let parsed: Vec<f64> = text
+                    .split([';', ' '])
+                    .filter(|t| !t.is_empty())
+                    .filter_map(|t| t.replace(',', ".").parse().ok())
+                    .collect();
+                if parsed.len() >= 3 && parsed.windows(2).all(|w| w[0] < w[1]) && parsed != *breaks {
+                    *breaks = parsed;
+                    changed = true;
+                }
+            }
+            ui.data_mut(|d| d.insert_temp(key, text));
+        }
+        _ => {
+            ui.label("Clases");
+            if method.sets_own_count() {
+                ui.label(format!("{}", breaks.len().saturating_sub(1)));
+            } else {
+                changed |= ui
+                    .add(crate::numfield::NumField::new(classes).range(2..=12))
+                    .changed();
+            }
+        }
+    }
+    changed
 }

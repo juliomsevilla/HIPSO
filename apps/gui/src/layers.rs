@@ -1495,7 +1495,11 @@ impl App {
                 continue;
             }
             let visible: Vec<usize> = v.in_window(view);
-            self.paint_labels(&clip, v, &visible, &xf, rect);
+            if self.swipe.holds(&r.path) {
+                self.paint_labels(&clip.with_clip_rect(self.swipe.open_side(rect)), v, &visible, &xf, rect);
+            } else {
+                self.paint_labels(&clip, v, &visible, &xf, rect);
+            }
         }
     }
 
@@ -2311,7 +2315,7 @@ impl App {
             // una capa leída de un GeoPackage se guarda sobre su propia tabla, conservando las
             // otras tablas
             "gpkg" if v.table.is_some() => self.save_gpkg_over(k),
-            "kml" | "kmz" | "gml" if !v.rewrite_ok => self.vm.rewrite_loss = Some(k),
+            "kml" | "kmz" | "gml" | "gpx" | "dxf" if !v.rewrite_ok => self.vm.rewrite_loss = Some(k),
             _ => {
                 let path = path.clone();
                 self.write_layer_to(k, path);
@@ -2477,13 +2481,17 @@ impl App {
 
 /// Los formatos en los que se guarda una capa vectorial (nombre y extensión): los mismos que se
 /// leen.
-pub const SAVE_FORMATS: [(&str, &str); 6] = [
+pub const SAVE_FORMATS: [(&str, &str); 10] = [
     ("GeoPackage", "gpkg"),
     ("Shapefile", "shp"),
     ("GeoJSON", "geojson"),
     ("GML", "gml"),
     ("KML", "kml"),
     ("KMZ", "kmz"),
+    ("FlatGeobuf", "fgb"),
+    ("GPX", "gpx"),
+    ("DXF", "dxf"),
+    ("GeoParquet", "parquet"),
 ];
 
 /// Deja en el campo identificador `pk` de la capa (que se añade si no lo tiene) los

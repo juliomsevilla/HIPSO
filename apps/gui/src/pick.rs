@@ -158,7 +158,7 @@ pub fn vector(
         Some(loaded),
         (
             "Capa vectorial",
-            &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"],
+            &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"],
         ),
         "No hay capas vectoriales cargadas",
         NONE_CHOSEN,

@@ -156,6 +156,32 @@ impl App {
             Some(d) => format!("{view},\n\"results_dir\":{}", text(d)),
             None => view,
         };
+        let view = if self.bookmarks.is_empty() {
+            view
+        } else {
+            let marks: Vec<String> = self
+                .bookmarks
+                .iter()
+                .map(|b| format!("{{\"name\":{},\"plan\":[{:?},{:?},{:?}]}}", quote(&b.name), b.plan.cx, b.plan.cy, b.plan.scale))
+                .collect();
+            format!("{view},\n\"bookmarks\":[{}]", marks.join(","))
+        };
+        let view = if self.swipe.layers.is_empty() && !self.swipe.cloud && !self.swipe.basemap {
+            view
+        } else {
+            let s = &self.swipe;
+            let layers: Vec<String> = s.layers.iter().map(|p| text(p)).collect();
+            format!(
+                "{view},\n\"swipe\":{{\"on\":{},\"frac\":{:?},\"vertical\":{},\"flip\":{},\"cloud\":{},\"basemap\":{},\"layers\":[{}]}}",
+                s.on,
+                s.frac,
+                s.vertical,
+                s.flip,
+                s.cloud,
+                s.basemap,
+                layers.join(",")
+            )
+        };
         let layout = LAYOUTS.iter().position(|l| *l == self.layout).unwrap_or(0);
         let (p, o) = (&self.plan, &self.orbit);
         let body = format!(
@@ -245,6 +271,41 @@ impl App {
         // un proyecto sin carpeta de resultados deja los procesos junto a las nubes
         let results = j.get("results_dir").and_then(Json::as_str).map(PathBuf::from).filter(|d| d.is_dir());
         self.set_results_dir(results);
+        self.bookmarks = j
+            .get("bookmarks")
+            .and_then(Json::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|b| {
+                        let name = b.get("name").and_then(Json::as_str)?.to_string();
+                        let p: Vec<f64> = b.get("plan").and_then(Json::as_array)?.iter().filter_map(Json::as_f64).collect();
+                        let [cx, cy, scale] = p[..] else { return None };
+                        Some(crate::compare::Bookmark { name, plan: Plan { cx, cy, scale } })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.swipe = j
+            .get("swipe")
+            .map(|s| {
+                let flag = |k: &str| s.get(k) == Some(&Json::Bool(true));
+                crate::compare::Swipe {
+                    on: flag("on"),
+                    frac: s.get("frac").and_then(Json::as_f64).map_or(0.5, |v| (v as f32).clamp(0.02, 0.98)),
+                    vertical: s.get("vertical") != Some(&Json::Bool(false)),
+                    flip: flag("flip"),
+                    cloud: flag("cloud"),
+                    basemap: flag("basemap"),
+                    layers: s
+                        .get("layers")
+                        .and_then(Json::as_array)
+                        .unwrap_or_default()
+                        .iter()
+                        .filter_map(|p| p.as_str().map(PathBuf::from))
+                        .collect(),
+                }
+            })
+            .unwrap_or_default();
         self.plan_3d = None;
         if let Some(l) = j.get("layout").and_then(Json::as_f64) {
             self.layout = LAYOUTS[(l as usize).min(3)];

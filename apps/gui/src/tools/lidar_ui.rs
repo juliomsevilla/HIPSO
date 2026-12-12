@@ -631,7 +631,7 @@ impl Tools {
     pub fn clip_poly_form(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         let s = &mut self.lx;
         ui.separator();
-        crate::pick::path_row(ui, "Capa de polígonos", &mut s.cp_layer, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]), crate::pick::NONE_CHOSEN);
+        crate::pick::path_row(ui, "Capa de polígonos", &mut s.cp_layer, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"]), crate::pick::NONE_CHOSEN);
         ui.horizontal(|ui| {
             ui.radio_value(&mut s.cp_per_record, true, "Una nube por cada polígono");
             ui.radio_value(&mut s.cp_per_record, false, "Una sola nube ajustada al perímetro de todos");
@@ -727,7 +727,7 @@ impl Tools {
         ui.radio_value(&mut s.el_source, 1, "Dentro de unos polígonos (o parcelas)");
         ui.radio_value(&mut s.el_source, 0, "En toda la nube (solo por clase y cota)");
         if s.el_source != 0 {
-            crate::pick::path_row(ui, "Capa", &mut s.el_layer, crate::procwin::Layers::Vector, ("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "txt"]), crate::pick::NONE_CHOSEN);
+            crate::pick::path_row(ui, "Capa", &mut s.el_layer, crate::procwin::Layers::Vector, ("Capa vectorial", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet", "csv", "txt"]), crate::pick::NONE_CHOSEN);
         }
         if s.el_source == 2 {
             num(ui, "Distancia a cada lado (m)", &mut s.el_distance, 0.01..=10000.0, 0.5);
@@ -1071,7 +1071,7 @@ impl Tools {
         );
         ui.radio_value(&mut s.vol_regions, 2, "Polígonos de un archivo vectorial (el resultado es la capa con los volúmenes en su tabla)");
         if s.vol_regions == 2 {
-            crate::pick::path_row(ui, "Polígonos", &mut s.vol_file, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]), crate::pick::NONE_CHOSEN);
+            crate::pick::path_row(ui, "Polígonos", &mut s.vol_file, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"]), crate::pick::NONE_CHOSEN);
         }
     }
 

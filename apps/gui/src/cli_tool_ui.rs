@@ -12,7 +12,7 @@ use hipso_core::model::{self, Kind};
 use super::*;
 
 /// Las herramientas de esta ventana: orden, icono, rótulo de botón grande y de botón pequeño.
-pub const TOOLS: [(&str, &str, &str, &str); 44] = [
+pub const TOOLS: [(&str, &str, &str, &str); 46] = [
     ("extract", "@extract", "Extraer\nvalores", "Extraer valores"),
     ("join-table", "@jointable", "Unir\ntabla", "Unir tabla"),
     ("merge", "@merge", "Combinar\ncapas", "Combinar capas"),
@@ -57,6 +57,8 @@ pub const TOOLS: [(&str, &str, &str, &str); 44] = [
     ("ml-cluster", "@mlcluster", "Agrupación", "Agrupación"),
     ("ml-train", "@mltrain", "Clasificación/\nregresión", "Clasificación/regresión"),
     ("ml-apply", "@mlapply", "Aplicar\nmodelos", "Aplicar modelos"),
+    ("kernel-density", "@kde", "Densidad de\nnúcleo", "Densidad de núcleo"),
+    ("dbscan", "@dbscan", "Grupos por\ndensidad", "Grupos por densidad"),
 ];
 
 /// El párrafo de ayuda de la ventana de cada herramienta: qué hace, qué espera y qué escribe.
@@ -106,6 +108,8 @@ pub(crate) fn help_for(name: &str) -> &'static str {
         "ml-cluster" => "Agrupa los píxeles de varios rásteres sin muestras de entrenamiento. K-medias necesita el número de grupos; ISODATA parte de un número y divide o une grupos hasta ajustarlo entre un mínimo y un máximo. Los grupos se aprenden de una muestra de píxeles (estandarizados) y después se asigna cada píxel del ráster, por franjas, de modo que sirve para superficies muy grandes. El registro da el tamaño de cada grupo, la silueta y el índice de Calinski–Harabasz. Antes de agrupar revisa los datos (normalidad, colinealidad) en el registro. Los rásteres pueden tener distinta celda, extensión y sistema: se igualan a una rejilla común. Escribe un GeoTIFF de grupos (el 0 es sin datos) y, junto a él y con su nombre, el modelo (JSON) para asignar los mismos grupos a otros rásteres con «Aplicar modelos».",
         "ml-train" => "Entrena un bosque aleatorio o un boosting de árboles (como XGBoost) con muestras de puntos o de polígonos sobre varios rásteres, para clasificar o para estimar un valor. Los rásteres pueden tener distinta celda, extensión y sistema: se igualan a una rejilla común (la celda más fina o la más gruesa, el sistema que más comparten y la zona que cubren todos). Una parte de las muestras se reserva para probar el modelo; por defecto, por polígono entero, que es lo honrado cuando los píxeles vecinos se parecen. Se puede conservar solo el conjunto de variables que suman un porcentaje de la importancia por permutación. En el registro salen la comprobación de los datos, el reparto, la importancia de cada variable y las métricas del entrenamiento y de la prueba (exactitud, kappa, F1 y matriz de confusión, o R², RMSE y sesgo). Escribe el modelo (JSON) y un informe de texto; el modelo se aplica con «Aplicar modelos».",
         "ml-apply" => "Aplica un modelo guardado (por «Clasificación/regresión» o, para asignar los mismos grupos a otros rásteres, por «Agrupación») a otros rásteres: da un ráster de clases, de valores o de grupos. Los rásteres deben ser las mismas variables que en el entrenamiento y en el mismo orden; si los nombres no coinciden se usan por posición y se avisa. Por defecto se usan el sistema y la celda del entrenamiento. Se procesa por franjas, de modo que la superficie no está limitada por la memoria. Con la casilla de confianza escribe también la probabilidad de la clase elegida en cada píxel. Escribe un GeoTIFF y una tabla con el nombre de cada clase.",
+        "kernel-density" => "Convierte una capa de puntos en un mapa de calor: cada punto reparte su peso en un disco con un núcleo suave (cuártico, triweight, Epanechnikov, triangular o uniforme) y el ráster suma lo que aporta cada uno. El valor de cada celda es el peso por unidad de área del mapa, y la suma de todas las celdas por su superficie da el número de puntos (o la suma de los pesos). El radio decide cuánto se alisa: si no se escribe, se usa la regla de Scott, que parte de la dispersión de los puntos y de cuántos son, y es solo un punto de partida. Con un campo numérico, cada punto pesa lo que diga. Con una nube LAS/LAZ en lugar de una capa, cuenta todos sus puntos (o los de una clase) sin ruido. Escribe un GeoTIFF.",
+        "dbscan" => "Agrupa los puntos de una capa por densidad (DBSCAN): un punto con al menos el mínimo de vecinos a la distancia indicada, él incluido, es núcleo de un grupo; los núcleos que se alcanzan unos a otros forman el mismo grupo, y los puntos que quedan junto a un núcleo se unen al grupo del más cercano. El resto es ruido. A diferencia de las k-medias, no hay que decir cuántos grupos son y encuentra formas cualesquiera. Añade a la capa el campo cluster (0, 1, 2…; -1 es ruido). Con una nube LAS/LAZ (o una de sus clases) sale una capa de puntos con los campos cluster y clase. Escribe una capa nueva; la original no se toca.",
         _ => "",
     }
 }
@@ -324,6 +328,10 @@ pub(crate) fn short_label(tool: &str, id: &str) -> Option<String> {
 /// Las opciones cuyo valor es uno de una lista corta aunque la orden no lo declare como tal.
 fn known_values(tool: &str, id: &str) -> Vec<String> {
     match (tool, id) {
+        ("kernel-density", "kernel") => ["quartic", "triweight", "epanechnikov", "triangular", "uniform"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
         ("focal", "stat") => ["mean", "median", "min", "max", "sum", "range", "std", "majority", "gaussian"]
             .iter()
             .map(|s| s.to_string())
@@ -636,9 +644,9 @@ impl App {
         let joins = tool == "join-table" && a.id == "table";
         let (filter_name, exts): (&str, Vec<&str>) = match kind {
             Kind::Raster => ("Ráster", hipso_core::raster::EXTENSIONS.to_vec()),
-            Kind::Vector => ("Capa vectorial", vec!["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]),
+            Kind::Vector => ("Capa vectorial", vec!["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"]),
             Kind::Cloud => ("Nube de puntos", vec!["las", "laz"]),
-            Kind::Table if joins => ("Tabla o capa", vec!["csv", "txt", "tsv", "xlsx", "xls", "shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]),
+            Kind::Table if joins => ("Tabla o capa", vec!["csv", "txt", "tsv", "xlsx", "xls", "shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"]),
             Kind::Table => ("Tabla", vec!["csv", "txt", "tsv", "xlsx", "xls"]),
             _ => ("Archivo", Vec::new()),
         };

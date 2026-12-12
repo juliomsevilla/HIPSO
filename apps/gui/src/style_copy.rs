@@ -141,7 +141,7 @@ fn image_json(il: &ImageLayer) -> String {
 
 fn grid_json(s: &rs::GridStyle) -> String {
     format!(
-        "\"kind\":\"grid\",\"mode\":{},\"ramp\":{},\"invert\":{},\"lo\":{},\"hi\":{},\"classes\":{},\
+        "\"kind\":\"grid\",\"mode\":{},\"ramp\":{},\"invert\":{},\"lo\":{},\"hi\":{},\"classes\":{},\"method\":{},\"sd_step\":{},\"breaks\":{},\
          \"azimuth\":{},\"altitude\":{},\"zfactor\":{},\"blend\":{},{}",
         quote(s.mode.name()),
         s.ramp,
@@ -149,6 +149,9 @@ fn grid_json(s: &rs::GridStyle) -> String {
         num(f64::from(s.lo)),
         num(f64::from(s.hi)),
         s.classes,
+        quote(s.method.key()),
+        num(s.sd_step),
+        list(&s.breaks, |v| num(*v)),
         num(f64::from(s.azimuth)),
         num(f64::from(s.altitude)),
         num(f64::from(s.zfactor)),
@@ -181,14 +184,15 @@ fn vector_json(v: &layers::VecLayer) -> String {
     );
     format!(
         "\"kind\":\"vector\",\"symbol\":{},\"field\":{},\"ramp\":{},\"invert\":{},\"classes\":{},\
-         \"quantile\":{},\"breaks\":{},\"colors\":{},\"categories\":{},\"labels\":{},\"rest_color\":{},\"hidden\":{},\"rest_hidden\":{},\"size\":{},\"range\":{},\
+         \"method\":{},\"sd_step\":{},\"breaks\":{},\"colors\":{},\"categories\":{},\"labels\":{},\"rest_color\":{},\"hidden\":{},\"rest_hidden\":{},\"size\":{},\"range\":{},\
          \"color\":{},\"fill\":{},\"fill_alpha\":{},\"width\":{},\"point_size\":{},\"labels\":{labels},{}",
         quote(s.kind.name()),
         field(s.field),
         s.ramp,
         s.invert,
         s.classes,
-        s.quantile,
+        quote(s.method.key()),
+        num(s.sd_step),
         list(&s.breaks, |v| num(*v)),
         list(&s.colors, rgb),
         list(&s.categories, |c| quote(c)),
@@ -343,6 +347,13 @@ fn apply_grid(grid: &Grid, s: &mut rs::GridStyle, j: &Json, values: Values, note
         get_bool(j, "invert", &mut s.invert);
         get_usize(j, "classes", &mut s.classes);
         s.classes = s.classes.clamp(2, 20);
+        if let Some(m) = get_str(j, "method").and_then(hipso_core::classify::Method::from_key) {
+            s.method = m;
+        }
+        if let Some(x) = j.get("sd_step").and_then(Json::as_f64) {
+            s.sd_step = x;
+        }
+        s.breaks = j.get("breaks").map(numbers).unwrap_or_default();
         get_f32(j, "azimuth", &mut s.azimuth);
         get_f32(j, "altitude", &mut s.altitude);
         get_f32(j, "zfactor", &mut s.zfactor);
@@ -414,7 +425,18 @@ fn apply_vector(v: &mut layers::VecLayer, j: &Json, values: Values, notes: &mut 
     }
     get_bool(j, "invert", &mut s.invert);
     get_usize(j, "classes", &mut s.classes);
-    get_bool(j, "quantile", &mut s.quantile);
+    // los proyectos antiguos solo sabían de cuantiles
+    let mut quantile = false;
+    get_bool(j, "quantile", &mut quantile);
+    if quantile {
+        s.method = hipso_core::classify::Method::Quantile;
+    }
+    if let Some(m) = j.get("method").and_then(|m| m.as_str()).and_then(hipso_core::classify::Method::from_key) {
+        s.method = m;
+    }
+    if let Some(x) = j.get("sd_step").and_then(|x| x.as_f64()) {
+        s.sd_step = x;
+    }
     if let Some(m) = j.get("size").map(numbers)
         && let [a, b] = m[..]
     {
@@ -629,6 +651,49 @@ mod tests {
         let mut s = rs::GridStyle::new(&g);
         apply_grid(&g, &mut s, &old, Values::Same, &mut Vec::new());
         assert_eq!(s.ramp, 3);
+    }
+
+    #[test]
+    fn classification_methods_and_manual_breaks_survive_saving() {
+        use hipso_core::classify::Method;
+        let mut a = layer(&["x"], &[&[1.0], &[1.2], &[0.9], &[10.0], &[10.5], &[9.8], &[50.0], &[51.0]]);
+        a.sym.kind = SymKind::Graduated;
+        a.sym.field = Some(0);
+        a.sym.classes = 3;
+        a.sym.method = Method::Jenks;
+        a.reclassify();
+        assert_eq!(a.sym.breaks, vec![0.9, 9.8, 50.0, 51.0]);
+        a.sym.method = Method::Manual;
+        a.sym.breaks = vec![0.0, 5.0, 100.0];
+        a.reclassify();
+        assert_eq!(a.sym.breaks, vec![0.0, 5.0, 100.0]);
+        assert_eq!(a.sym.colors.len(), 2);
+        let j = Json::parse(&format!("{{{}}}", vector_json(&a))).unwrap();
+        let mut b = layer(&["x"], &[&[1.0], &[2.0]]);
+        apply_vector(&mut b, &j, Values::Same, &mut Vec::new());
+        assert_eq!((b.sym.method, b.sym.breaks.clone()), (Method::Manual, vec![0.0, 5.0, 100.0]));
+        // un proyecto anterior solo tenía la casilla de cuantiles
+        let old = Json::parse(r#"{"kind":"vector","symbol":"Colores graduados","field":"x","quantile":true,"classes":3}"#).unwrap();
+        let mut c = layer(&["x"], &[&[1.0], &[2.0], &[3.0]]);
+        apply_vector(&mut c, &old, Values::Own, &mut Vec::new());
+        assert_eq!(c.sym.method, Method::Quantile);
+    }
+
+    #[test]
+    fn a_grid_classified_by_jenks_keeps_its_breaks() {
+        use hipso_core::classify::Method;
+        let mut g = Grid::new(0.0, 0.0, 1.0, 10, 10).unwrap();
+        for (i, v) in g.data.iter_mut().enumerate() {
+            *v = if i < 50 { (i % 5) as f32 } else { 100.0 + (i % 5) as f32 };
+        }
+        let mut a = rs::GridStyle::new(&g);
+        (a.mode, a.method, a.classes) = (GridMode::Classified, Method::Jenks, 2);
+        a.reclassify(&g);
+        assert_eq!(a.class_breaks(), vec![0.0, 100.0, 104.0]);
+        let j = Json::parse(&format!("{{{}}}", grid_json(&a))).unwrap();
+        let mut b = rs::GridStyle::new(&g);
+        apply_grid(&g, &mut b, &j, Values::Same, &mut Vec::new());
+        assert_eq!((b.method, b.class_breaks()), (Method::Jenks, vec![0.0, 100.0, 104.0]));
     }
 
     #[test]

@@ -34,7 +34,7 @@ impl Kind {
             Kind::Any => &[],
             Kind::Cloud => &["las", "laz"],
             Kind::Raster => &["tif", "tiff", "jp2", "img", "hgt", "asc"],
-            Kind::Vector => &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"],
+            Kind::Vector => &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"],
             Kind::Table => &["csv", "txt", "xlsx", "xls"],
         }
     }
@@ -583,6 +583,7 @@ pub const CATALOG: &[Entry] = &[
     e("explode", "Vectorial", "Separar partes", V, &[V], "gpkg"),
     e("random-points", "Vectorial", "Puntos aleatorios", V, &[V], "gpkg"),
     e("regular-points", "Vectorial", "Puntos regulares", V, &[V], "gpkg"),
+    e("dbscan", "Vectorial", "Grupos por densidad (DBSCAN)", A, &[V], "gpkg"),
     e("voronoi", "Vectorial", "Voronoi", V, &[V], "gpkg"),
     e("extract", "Vectorial", "Extraer valores de un ráster", V, &[V], "gpkg"),
     e("join-table", "Vectorial", "Unir una tabla o una capa a una capa", V, &[V], "gpkg"),
@@ -616,6 +617,7 @@ pub const CATALOG: &[Entry] = &[
     e("parallel", "Vectorial", "Paralela", V, &[V], "gpkg"),
     e("fields", "Vectorial", "Quitar y renombrar campos", V, &[V], "gpkg"),
     e("rasterize", "Ráster", "Rasterizar una capa", V, &[R], "tif"),
+    e("kernel-density", "Ráster", "Densidad de núcleo", A, &[R], "tif"),
     e("focal", "Ráster", "Filtro focal", R, &[R], "tif"),
     e("rstats", "Ráster", "Estadísticas de un ráster", R, &[T], "csv"),
     e("tabulate", "Ráster", "Tabular áreas por clases", R, &[T], "csv"),

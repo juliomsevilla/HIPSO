@@ -739,6 +739,14 @@ fn regions_as_written(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
         crate::gml::read_regions(path, opts)
     } else if ext == "gpkg" {
         crate::geojson::regions_of(&crate::gpkg::read_layer(path, None)?, opts)
+    } else if ext == "gpx" {
+        crate::gpx::read_regions(path, opts)
+    } else if ext == "fgb" {
+        crate::fgb::read_regions(path, opts)
+    } else if ext == "dxf" {
+        crate::dxf::read_regions(path, opts)
+    } else if ext == "parquet" || ext == "geoparquet" {
+        crate::parquet::read_regions(path, opts)
     } else {
         read_text_regions(path, opts)
     }
@@ -1321,10 +1329,14 @@ fn nested(outers: &[&Vec<[f64; 2]>], holes: &[&Vec<[f64; 2]>]) -> Vec<Vec<[f64; 
     out
 }
 
+/// La extensión de una ruta en minúsculas, o vacía.
+pub(crate) fn lower_ext(path: &Path) -> String {
+    path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
+}
+
 /// Si la ruta pide un formato que se escribe a partir de la capa entera.
 fn written_whole(path: &Path) -> bool {
-    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
-    matches!(ext.as_deref(), Some("geojson" | "json" | "kml" | "kmz" | "gml"))
+    matches!(lower_ext(path).as_str(), "geojson" | "json" | "kml" | "kmz" | "gml" | "gpx" | "fgb" | "dxf" | "parquet" | "geoparquet")
 }
 
 fn write_prj(path: &Path, prj: Option<&str>) -> Result<()> {
@@ -2468,6 +2480,13 @@ pub fn write_layer_z(
         .is_some_and(|e| e.eq_ignore_ascii_case("gml"))
     {
         return crate::gml::write_vector(path, d, kind, prj.and_then(epsg_from_prj));
+    }
+    match lower_ext(path).as_str() {
+        "gpx" => return crate::gpx::write_vector(path, d, kind, prj.and_then(epsg_from_prj)),
+        "fgb" => return crate::fgb::write_vector(path, d, kind, prj.and_then(epsg_from_prj)),
+        "dxf" => return crate::dxf::write_vector(path, d, kind),
+        "parquet" | "geoparquet" => return crate::parquet::write_vector(path, d, kind, prj.and_then(epsg_from_prj)),
+        _ => {}
     }
     // el shapefile son varios archivos: se escriben aparte y sustituyen a los anteriores cuando
     // están completos

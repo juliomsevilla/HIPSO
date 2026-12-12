@@ -33,7 +33,7 @@ const ONLY_FORMATS: &[(&str, &[&str])] = &[
     ("import", &["ply", "e57"]),
     (
         "topology",
-        &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"],
+        &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"],
     ),
 ];
 

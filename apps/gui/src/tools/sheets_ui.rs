@@ -547,7 +547,7 @@ impl Tools {
         });
         match self.s2.source {
             PlotSource::File => {
-                crate::pick::path_row(ui, "Archivo", &mut self.s2.file, crate::procwin::Layers::Vector, ("Unidades de muestreo", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "csv", "txt"]), crate::pick::NONE_CHOSEN);
+                crate::pick::path_row(ui, "Archivo", &mut self.s2.file, crate::procwin::Layers::Vector, ("Unidades de muestreo", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet", "csv", "txt"]), crate::pick::NONE_CHOSEN);
                 ui.label(weak("Polígonos (se usan tal cual) o puntos con el centro de cada unidad de muestreo (la forma y el tamaño se dan abajo)."));
                 ui.horizontal(|ui| {
                     ui.label("Campo con el número de unidad de muestreo");
@@ -646,7 +646,7 @@ impl Tools {
                     );
                     self.s2.seed = s as u64;
                 }
-                crate::pick::path_row(ui, "Limitar a los polígonos de", &mut self.s2.limit, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml"]), "(opcional)");
+                crate::pick::path_row(ui, "Limitar a los polígonos de", &mut self.s2.limit, crate::procwin::Layers::Vector, ("Polígonos", &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"]), "(opcional)");
                 ui.label(weak(
                     "La ubicación de las unidades de muestreo generadas se guarda como capa vectorial.",
                 ));

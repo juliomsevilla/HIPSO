@@ -90,7 +90,7 @@ HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su 
 
 **Automatizar.** El **constructor de flujos** dibuja un trabajo como un grafo de herramientas, se guarda como archivo y se ejecuta sin interfaz con `hipso run` sobre otra zona, por teselas y con reanudación. Cada herramienta es también una orden de la línea de comandos, y `hipso mcp` las ofrece a cualquier cliente MCP. Un **asistente de IA** opcional, con la clave del propio usuario, explica el programa y propone flujos validados; nunca ejecuta nada por su cuenta.
 
-**Formatos.** LAS, LAZ, COPC, PLY y E57; GeoTIFF, JPEG 2000 (bandas de Sentinel-2), ENVI y SRTM; GeoPackage, shapefile, GeoJSON, KML y GML con lectura y escritura. Las capas de resultados salen en GeoPackage, y al guardar una capa editada solo se escriben las filas que cambian. También se muestran escenas de Gaussian Splatting.
+**Formatos.** LAS, LAZ, COPC, PLY y E57; GeoTIFF, JPEG 2000 (bandas de Sentinel-2), ENVI y SRTM; GeoPackage, shapefile, GeoJSON, KML, GML, GPX, FlatGeobuf, GeoParquet y DXF con lectura y escritura. Las capas de resultados salen en GeoPackage, y al guardar una capa editada solo se escriben las filas que cambian. También se muestran escenas de Gaussian Splatting.
 
 El manual completo explica cada una de las herramientas, y está en [la web del programa](https://juliomsevilla.github.io/HIPSO/) y dentro del software (**Proyecto → Manual** o la tecla **F1**).
 

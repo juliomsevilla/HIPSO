@@ -560,6 +560,8 @@ fn cli_args(s: &Scene, name: &str) -> Vec<(&'static str, Vec<String>)> {
         "smooth" => vec![("input", p(s.lines()))],
         "random-points" => vec![("input", p(s.polys())), ("count", t("20"))],
         "regular-points" => vec![("input", p(s.polys())), ("spacing", t("4"))],
+        "kernel-density" => vec![("input", p(s.pts())), ("radius", t("10"))],
+        "dbscan" => vec![("input", p(s.pts())), ("eps", t("5"))],
         "drape" => vec![("input", p(s.lines())), ("raster", p(s.dtm()))],
         "cells-to-points" => vec![("input", p(s.classes()))],
         "cells-to-polygons" => vec![("input", p(s.classes()))],

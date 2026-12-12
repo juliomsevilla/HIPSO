@@ -554,6 +554,11 @@ pub struct GridStyle {
     pub lo: f32,
     pub hi: f32,
     pub classes: usize,
+    /// Clasificar: cómo se reparten los valores. Con intervalos iguales los límites salen de
+    /// `lo`..`hi` y no se guardan; con los demás, de los datos o de la persona.
+    pub method: hipso_core::classify::Method,
+    pub sd_step: f64,
+    pub breaks: Vec<f64>,
     /// Acimut y altitud del sol en grados, exageración vertical y cuánto del color de la rampa se
     /// ve a través del relieve (0 = relieve gris).
     pub azimuth: f32,
@@ -589,6 +594,9 @@ impl GridStyle {
             lo,
             hi,
             classes: 6,
+            method: hipso_core::classify::Method::Equal,
+            sd_step: 1.0,
+            breaks: Vec::new(),
             azimuth: 315.0,
             altitude: 45.0,
             zfactor: 1.0,
@@ -685,18 +693,64 @@ pub fn value_names(raster: &std::path::Path) -> std::collections::BTreeMap<i64, 
     names
 }
 
+/// Los valores de una muestra del ráster, ordenados: para sacar los límites no hace falta mirar
+/// cada celda y con unas 400 000 los límites no se mueven.
+fn sample_sorted(g: &Grid) -> Vec<f64> {
+    const MAX: usize = 400_000;
+    let step = (g.data.len() / MAX).max(1);
+    let mut v: Vec<f64> = g
+        .data
+        .iter()
+        .step_by(step)
+        .filter(|x| x.is_finite())
+        .map(|x| f64::from(*x))
+        .collect();
+    v.sort_by(f64::total_cmp);
+    v
+}
+
 impl GridStyle {
+    /// Los `clases + 1` límites con los que se clasifica.
+    pub fn class_breaks(&self) -> Vec<f64> {
+        if self.breaks.len() >= 3 && self.method != hipso_core::classify::Method::Equal {
+            return self.breaks.clone();
+        }
+        let n = self.classes.clamp(2, 20);
+        hipso_core::classify::equal(f64::from(self.lo), f64::from(self.hi), n)
+    }
+
+    /// Recalcula los límites con el método elegido. El manual los conserva, y si no tiene ninguno
+    /// parte de los de intervalos iguales.
+    pub fn reclassify(&mut self, g: &Grid) {
+        use hipso_core::classify::{self, Method};
+        match self.method {
+            Method::Equal => self.breaks.clear(),
+            Method::Manual => {
+                if self.breaks.len() < 3 {
+                    self.breaks = self.class_breaks();
+                }
+            }
+            m => {
+                let v = sample_sorted(g);
+                self.breaks = if v.is_empty() { Vec::new() } else { classify::breaks(m, &v, self.classes, self.sd_step) };
+                if !m.sets_own_count() && self.breaks.len() >= 3 {
+                    self.classes = (self.breaks.len() - 1).clamp(2, 20);
+                }
+            }
+        }
+    }
+
     /// La leyenda, de arriba (valores altos) abajo: una muestra por clase al clasificar y cinco
     /// puntos de la rampa en los demás modos. El relieve sin color no tiene leyenda.
     pub fn legend(&self) -> Vec<(String, [u8; 3])> {
-        let at = |t: f64| f64::from(self.lo) + f64::from(self.hi - self.lo) * t;
         match self.mode {
             GridMode::Classified => {
-                let n = self.classes.clamp(2, 20);
+                let br = self.class_breaks();
+                let n = br.len() - 1;
                 (0..n)
                     .rev()
                     .map(|k| {
-                        let (a, b) = (at(k as f64 / n as f64), at((k + 1) as f64 / n as f64));
+                        let (a, b) = (br[k], br[k + 1]);
                         (
                             format!("{} – {}", legend_value(a), legend_value(b)),
                             ramp_rgb(self.ramp, (k as f64 + 0.5) / n as f64, self.invert),
@@ -757,6 +811,9 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
             .to_radians(),
     );
     let (cols, rows) = (g.cols, g.rows);
+    let class_limits = st.class_breaks();
+    let n_classes = class_limits.len() - 1;
+    let inner = &class_limits[1..n_classes];
     // los valores únicos ordenados por sus bits para buscar cada celda sin hacer un mapa por hilo
     let mut by_bits: Vec<(u32, Option<[u8; 3]>)> = st
         .uniques
@@ -787,9 +844,8 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
                         Err(_) => continue,
                     },
                     GridMode::Classified => {
-                        let n = st.classes.clamp(2, 20);
-                        let k = ((t_of(v) * n as f64).floor() as usize).min(n - 1);
-                        colour((k as f64 + 0.5) / n as f64)
+                        let k = inner.partition_point(|b| *b <= f64::from(v));
+                        colour((k as f64 + 0.5) / n_classes as f64)
                     }
                     GridMode::Hillshade => {
                         let (x0, x1) = (x.saturating_sub(1), (x + 1).min(cols - 1));
@@ -1008,6 +1064,15 @@ impl App {
         range: std::ops::Range<usize>,
     ) {
         for k in range.clone() {
+            let part;
+            // la cortinilla recorta las capas marcadas al lado que deja abierto
+            let painter = match self.refs.get(k) {
+                Some(r) if self.swipe.holds(&r.path) => {
+                    part = painter.with_clip_rect(self.swipe.open_side(rect));
+                    &part
+                }
+                _ => painter,
+            };
             self.paint_refs(painter, rect, w, h, k..k + 1);
             self.paint_vectors(painter, rect, w, h, k..k + 1);
         }

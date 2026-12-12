@@ -82,6 +82,8 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Radiación solar" => "La energía solar que recibe cada celda de un MDT o un MDS en un periodo, en kWh/m², con cielo despejado y con las sombras del relieve. También horas de sol e índice de carga de calor.",
         "Casco cóncavo" => "El contorno de los puntos de una capa metiéndose en las entrantes, a diferencia del casco convexo.",
         "Puntos aleatorios" => "Reparte puntos al azar dentro de polígonos, a lo largo de líneas o en la caja de unos puntos.",
+        "Densidad de núcleo" => "Mapa de calor: un ráster donde cada punto de una capa reparte su peso en un disco con un núcleo suave. El valor es peso por unidad de área.",
+        "Grupos por densidad" => "DBSCAN: agrupa los puntos por densidad sin decir cuántos grupos son y añade el campo cluster (-1 es ruido).",
         "Puntos regulares" => "Reparte puntos en una cuadrícula regular dentro de polígonos, o a intervalos a lo largo de líneas.",
         "Crear malla" => "Crea una malla de rectángulos o de hexágonos que cubre una capa, un ráster o una extensión, con el centro de cada celda en la tabla; con polígonos de recorte, solo donde los hay.",
         "Tabla a puntos" => "Convierte una tabla (CSV, texto o Excel) con columnas de coordenadas en una capa de puntos con todas las columnas como atributos.",

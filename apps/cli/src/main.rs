@@ -3571,6 +3571,53 @@ enum Cmd {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
+    /// Densidad de núcleo (mapa de calor): un ráster con los puntos de una capa repartidos en discos con un núcleo suave; el valor es peso por unidad de área del mapa
+    #[command(name = "kernel-density")]
+    KernelDensity {
+        /// La capa de puntos o una nube LAS/LAZ (cuenta todos sus puntos)
+        input: PathBuf,
+        /// Con una nube, solo los puntos de esta clase
+        #[arg(long)]
+        class: Option<u8>,
+        /// Radio del núcleo en las unidades de la capa (metros si está en grados); por defecto, el que da la regla de Scott según la dispersión y el número de puntos
+        #[arg(long)]
+        radius: Option<f64>,
+        /// Celda del ráster; por defecto, una décima parte del radio
+        #[arg(long)]
+        cell: Option<f64>,
+        /// Núcleo: quartic, triweight, epanechnikov, triangular o uniform
+        #[arg(long, default_value = "quartic")]
+        kernel: String,
+        /// Campo numérico con el peso de cada punto; por defecto todos pesan 1
+        #[arg(long)]
+        weight: Option<String>,
+        /// Ráster de salida; por defecto: <resultados>/<capa>_densidad.tif
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// DBSCAN: agrupa los puntos de una capa por densidad y añade el campo cluster (0, 1, 2…; -1 es ruido)
+    Dbscan {
+        /// La capa de puntos o una nube LAS/LAZ (sale una capa de puntos)
+        input: PathBuf,
+        /// Con una nube, solo se agrupan los puntos de esta clase
+        #[arg(long)]
+        class: Option<u8>,
+        /// Distancia máxima entre vecinos, en las unidades de la capa (metros si está en grados)
+        #[arg(long)]
+        eps: f64,
+        /// Vecinos que hacen falta, el punto incluido, para que un punto sea núcleo de un grupo
+        #[arg(long, default_value_t = 4)]
+        min_points: usize,
+        /// Escribe además un polígono por grupo (su casco cóncavo) en <resultados>/<capa>_dbscan_cascos.<ext>
+        #[arg(long)]
+        hulls: bool,
+        /// Razón del casco cóncavo, de 0 (el más ceñido) a 1 (el convexo)
+        #[arg(long, default_value_t = 0.3)]
+        hull_ratio: f64,
+        /// Capa de salida; por defecto: <resultados>/<capa>_dbscan.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
     /// Puntos regulares: una cuadrícula dentro de los polígonos, un punto cada cierta distancia a lo largo de las líneas o la cuadrícula en la caja de unos puntos
     RegularPoints {
         /// La capa que da dónde caen (polígonos, líneas o puntos)
@@ -4724,6 +4771,10 @@ fn metric_layer(path: &Path) -> Result<Measured> {
         d = m.project(&d)?;
     }
     Ok((d, kind, prj, metric))
+}
+
+fn is_cloud_file(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("las") || e.eq_ignore_ascii_case("laz"))
 }
 
 fn restore(metric: &Option<hipso_core::metric::Metric>, d: &mut hipso_core::view::VectorData) -> Result<()> {
@@ -8006,6 +8057,86 @@ fn run(cmd: Cmd) -> Result<()> {
             let out = out_path(output, &input, "aleatorios", &layer_ext(&input));
             hipso_core::vector::write_layer(&out, &r, hipso_core::view::GeomKind::Point, prj.as_deref())?;
             format!("{} puntos -> {}", r.features.len(), out.display())
+        }
+        Cmd::KernelDensity { input, class, radius, cell, kernel, weight, output } => {
+            use hipso_core::kde;
+            let cloud = is_cloud_file(&input);
+            let (d, kind, metric) = if cloud {
+                (hipso_core::view::VectorData::default(), hipso_core::view::GeomKind::Point, None)
+            } else {
+                let (d, kind, _, metric) = metric_layer(&input)?;
+                (d, kind, metric)
+            };
+            let w = match &weight {
+                Some(name) => Some(
+                    d.fields
+                        .iter()
+                        .position(|f| f.eq_ignore_ascii_case(name))
+                        .ok_or_else(|| hipso_core::Error::Param(format!("la capa no tiene el campo «{name}»")))?,
+                ),
+                None => None,
+            };
+            let (pts, skipped) = if cloud {
+                (kde::cloud_points(&input, class)?, 0)
+            } else {
+                kde::points_of(&d, kind, w)?
+            };
+            let radius = match radius {
+                Some(r) => r,
+                None => kde::auto_radius(&pts)?,
+            };
+            let opts = kde::KdeOptions {
+                radius,
+                cell: cell.unwrap_or(radius / 10.0),
+                kernel: kde::Kernel::parse(&kernel)?,
+                extent: None,
+            };
+            let g = kde::kernel_density(&pts, &opts)?;
+            let out = out_path(output, &input, "densidad", "tif");
+            paths::ensure_parent(&out)?;
+            let epsg = match &metric {
+                Some(m) => Some(m.to),
+                None => hipso_core::crs::epsg_of(&input),
+            };
+            g.write_tiff(&out, epsg)?;
+            let aviso = if skipped > 0 { format!("; {skipped} puntos sin coordenadas o peso válidos, fuera") } else { String::new() };
+            format!(
+                "densidad de {} puntos, radio {:.4} y celda {:.4}, {} x {} celdas{aviso} -> {}",
+                pts.len(),
+                radius,
+                opts.cell,
+                g.cols,
+                g.rows,
+                out.display()
+            )
+        }
+        Cmd::Dbscan { input, class, eps, min_points, hulls, hull_ratio, output } => {
+            let cloud = is_cloud_file(&input);
+            let (kind, prj, r, groups) = if cloud {
+                let (r, groups) = hipso_core::cluster::dbscan_cloud(&input, class, eps, min_points)?;
+                let prj = hipso_core::las::Reader::open(&input).ok().and_then(|c| c.header.epsg).and_then(hipso_core::vector::prj_for_epsg);
+                (hipso_core::view::GeomKind::Point, prj, r, groups)
+            } else {
+                let (d, kind, prj, metric) = metric_layer(&input)?;
+                let (mut r, groups) = hipso_core::cluster::dbscan_layer(&d, kind, eps, min_points)?;
+                restore(&metric, &mut r)?;
+                (kind, prj, r, groups)
+            };
+            let noise = r
+                .fields
+                .iter()
+                .position(|f| f.starts_with("cluster"))
+                .map_or(0, |c| r.num.iter().filter(|row| row.get(c) == Some(&-1.0)).count());
+            let out = out_path(output, &input, "dbscan", &layer_ext(&input));
+            hipso_core::vector::write_layer(&out, &r, kind, prj.as_deref())?;
+            let mut msg = format!("{groups} grupos y {noise} puntos de ruido en {} -> {}", r.features.len(), out.display());
+            if hulls {
+                let h = hipso_core::cluster::dbscan_hulls(&r, hull_ratio)?;
+                let hp = out_path(None, &input, "dbscan_cascos", &layer_ext(&input));
+                hipso_core::vector::write_layer(&hp, &h, hipso_core::view::GeomKind::Polygon, prj.as_deref())?;
+                msg.push_str(&format!("; {} cascos -> {}", h.features.len(), hp.display()));
+            }
+            msg
         }
         Cmd::RegularPoints { input, spacing, spacing_y, centered, output } => {
             let (d, kind, prj, metric) = metric_layer(&input)?;

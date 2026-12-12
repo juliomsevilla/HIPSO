@@ -25,7 +25,7 @@ Los requisitos son Windows 10/11, macOS 12 o superior, o un Linux con X11 o Wayl
 
 El flujo de trabajo normal tiene cuatro momentos, y conviene conocerlos en orden porque cada uno condiciona el siguiente.
 
-El primero es abrir los datos. El icono de la carpeta de la cabecera (Ctrl+O), el botón *Añadir nubes y capas* de *Archivo*, o arrastrar los archivos a la ventana, admiten nubes de puntos, rásteres e imágenes, GeoPackage, shapefiles, GeoJSON y KML/KMZ, varios a la vez, y los añaden a lo que ya está abierto (*Cerrar todo* empieza de nuevo). Cada nube es una hoja. *Recientes*, en *Archivo*, guarda los diez últimos archivos, y todos los diálogos de archivo empiezan en la carpeta del último abierto; el programa lo recuerda entre sesiones en `preferencias.txt`, dentro de la carpeta de configuración del sistema. Lo abierto aparece en el panel *Contenido*, a la izquierda.
+El primero es abrir los datos. El icono de la carpeta de la cabecera (Ctrl+O), el botón *Añadir nubes y capas* de *Archivo*, o arrastrar los archivos a la ventana, admiten nubes de puntos, rásteres e imágenes, GeoPackage, shapefiles, GeoJSON, KML/KMZ, GML, GPX, FlatGeobuf, GeoParquet y DXF, varios a la vez, y los añaden a lo que ya está abierto (*Cerrar todo* empieza de nuevo). Cada nube es una hoja. *Recientes*, en *Archivo*, guarda los diez últimos archivos, y todos los diálogos de archivo empiezan en la carpeta del último abierto; el programa lo recuerda entre sesiones en `preferencias.txt`, dentro de la carpeta de configuración del sistema. Lo abierto aparece en el panel *Contenido*, a la izquierda.
 
 El segundo es revisar. La nube se dibuja en la planta (y, si se elige en *Ver → Visualización → Ventanas*, también en el perfil y en 3D). La rueda del ratón acerca y aleja, el botón central desplaza y *Ver → Visualización → Color* cambia el atributo con el que se colorean los puntos. El apartado 4.4 explica cada botón de la pestaña *Ver*.
 
@@ -230,7 +230,7 @@ Muestra u oculta el Registro, que conserva el historial de lo hecho, los errores
 
 ### 4.4 Pestaña Ver
 
-La pestaña *Ver* reúne todo lo que cambia cómo se dibuja lo abierto, y se divide en cuatro grupos que van de lo general a lo particular: *Visualización* decide qué se ve y cómo se colorea, *Herramientas* actúa sobre lo que la vista deja a la vista (medir, perfilar, calcular densidades o curvas de nivel) y *Vista 3D* y *Perfil* ajustan esas dos ventanas.
+La pestaña *Ver* reúne todo lo que cambia cómo se dibuja lo abierto, y se divide en cinco grupos que van de lo general a lo particular: *Visualización* decide qué se ve y cómo se colorea, *Comparar* guarda vistas y pone dos capas frente a frente, *Herramientas* actúa sobre lo que la vista deja a la vista (medir, perfilar, calcular densidades o curvas de nivel) y *Vista 3D* y *Perfil* ajustan esas dos ventanas.
 
 #### Ver → Visualización
 
@@ -277,6 +277,16 @@ Debajo de *Puntos*, fija el máximo de millones de puntos que se cargan en panta
 ##### Visor de splats
 
 Debajo de *Máx. puntos*, abre o cierra la ventana donde se mira una escena de Gaussian Splatting. Con una escena seleccionada en *Contenido* abre esa; con varias abiertas y ninguna seleccionada, la primera; y sin ninguna pide el archivo (PLY de 3DGS, `.splat` o una nube LAS o LAZ, que se convierte al abrirla). La ventana es aparte, pero del mismo programa: sigue su tema y se cierra con él. Para convertir una nube que ya está cargada basta el botón derecho sobre ella en *Contenido* (*Ver en el visor de splats*). Se explica en el apartado *Visor de escenas de Gaussian Splatting* del capítulo 5.
+
+#### Ver → Comparar
+
+##### Marcadores
+
+Guarda la vista actual (el centro y la escala de la planta) con un nombre y vuelve a ella más tarde. El botón abre un menú: *Añadir marcador aquí* guarda la vista con el nombre «Marcador 1», «Marcador 2»… (el primero libre), y debajo de él cada marcador tiene una fila para ir a él, otra para renombrarlo y otra para borrarlo. Ir a un marcador cuenta como un cambio de vista, de modo que *Zoom anterior* devuelve a donde se estaba. Los marcadores se guardan con el proyecto, no con las capas: son vistas del trabajo, no datos. Los nueve primeros tienen atajo: Ctrl+1 a Ctrl+9 llevan la vista al marcador de ese número de la lista (el menú lo recuerda al pasar el ratón sobre *Ir*), y todos aparecen en el buscador de comandos (Ctrl+K) como «Marcador › nombre».
+
+##### Cortinilla
+
+Parte la planta en dos con una línea que se arrastra, y deja de un lado una capa y del otro lo demás, para comparar dos estados de la misma zona (un MDT de dos años, una ortofoto y su clasificación). El botón abre un menú: *Activar* enciende o apaga la cortinilla; *Vertical* o *Horizontal* orienta la línea; *Invertir lados* cambia el lado de lo recortado; y la lista de capas marca cuáles quedan en el lado recortado (por defecto, la capa elegida en *Contenido*), con la nube de puntos como una entrada más. Cada capa marcada solo se dibuja a un lado de la línea, y el resto, entero. La línea se agarra en cualquier punto, con una tolerancia de unos catorce píxeles. El mapa base (y las capas de servicio web que lo acompañan) entra en la lista como *Mapa base* cuando está encendido, y se recorta igual que una capa. La cortinilla se guarda con el proyecto: la posición de la línea, su orientación, el lado y las capas marcadas se recuperan al abrirlo, y una capa marcada que ya no está en el proyecto simplemente no se parte.
 
 #### Ver → Herramientas
 
@@ -1561,7 +1571,24 @@ Un polígono de Voronoi por cada punto de una capa (la zona más cercana a él),
 
 Da la celda de Voronoi de cada punto (el área que está más cerca de él que de ningún otro), con los atributos del punto. La orden es `hipso voronoi`.
 
-##### Combinar capas
+##### Grupos por densidad
+
+Agrupa los puntos de una capa por densidad (DBSCAN): los que tienen vecinos suficientes a una distancia dada forman grupos de cualquier forma, y el resto es ruido. A diferencia de las k-medias, no hay que decir cuántos grupos son. Método: apartado 9.6, *Grupos por densidad*.
+
+Opciones de la ventana (orden `hipso dbscan`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo o carpeta | ninguno | La capa de puntos o una nube LAS/LAZ. **Obligatoria.** |
+| Clase | `--class` | número | todas | Con una nube, agrupa solo los puntos de esa clase. |
+| Distancia | `--eps` | número | ninguno | Distancia máxima entre vecinos, en las unidades de la capa. **Obligatoria.** |
+| Puntos mínimos | `--min-points` | número | 4 | Vecinos que hacen falta, el punto incluido, para que un punto sea núcleo de un grupo. |
+| Polígonos de los grupos | `--hulls` | casilla | apagada | Escribe además `<capa>_dbscan_cascos` con el casco cóncavo de cada grupo. |
+| Razón del casco | `--hull-ratio` | número | 0,3 | De 0 (el más ceñido) a 1 (el convexo). |
+
+Escribe `<capa>_dbscan` con todos los campos y un campo `cluster` (0, 1, 2…; −1 es ruido); con una nube, una capa de puntos con `cluster` y `clase`. La original no se toca.
+
+#### Combinar capas
 
 Junta varias capas del mismo tipo de geometría en una; los campos son la unión de los de todas. Método: apartado 9.6, *Combinar capas*.
 
@@ -1811,6 +1838,23 @@ Opciones de la ventana (orden `hipso tabulate`):
 |---|---|---|---|---|
 | Ráster de zonas | `ZONES` | archivo o carpeta | ninguno | El ráster de zonas (clases enteras) **Obligatoria.** |
 | Ráster de clases | `--values` | archivo o carpeta | ninguno | El ráster de clases que se mide dentro de cada zona. **Obligatoria.** |
+
+##### Densidad de núcleo
+
+Convierte una capa de puntos en un mapa de calor: cada punto reparte su peso en un disco y el ráster suma lo que aporta cada uno. El valor es peso por unidad de área. Método: apartado 8.2, *Densidad de núcleo*.
+
+Opciones de la ventana (orden `hipso kernel-density`):
+
+| En la ventana | Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|---|
+| Capa | `INPUT` | archivo o carpeta | ninguno | La capa de puntos o una nube LAS/LAZ. **Obligatoria.** |
+| Clase | `--class` | número | todas | Con una nube, cuenta solo los puntos de esa clase. |
+| Radio | `--radius` | número | regla de Scott | Radio del núcleo, en las unidades de la capa. |
+| Celda | `--cell` | número | radio / 10 | Tamaño de celda del ráster. |
+| Núcleo | `--kernel` | texto | quartic | `quartic`, `triweight`, `epanechnikov`, `triangular` o `uniform`. |
+| Campo de peso | `--weight` | texto | ninguno | Campo numérico con el peso de cada punto; sin él, todos pesan 1. |
+
+Escribe `<capa>_densidad.tif`.
 
 #### Ráster → Análisis del terreno
 
@@ -2408,7 +2452,7 @@ La pestaña tiene cuatro grupos. Los cambios se ven al instante y se guardan en 
 | Símbolo | Modo | *Símbolo único* (todos los elementos iguales), *Valores únicos* (un color por cada valor distinto de un campo), *Colores graduados* (clases numéricas con una rampa) o *Tamaño proporcional* (el radio del punto crece con el valor de un campo). |
 | Símbolo | Campo… | Campo que gobierna los tres últimos modos; en los graduados y proporcionales, solo se ofrecen los numéricos. |
 | Símbolo | Clases | Con *Colores graduados*, número de clases (de 2 a 12). |
-| Símbolo | Cuantiles | Con *Colores graduados*, reparte las clases con el mismo número de elementos en cada una; sin marcar, intervalos de igual amplitud. |
+| Símbolo | Método | Con *Colores graduados*, cómo se reparten las clases (apartado 9.1, *Métodos de clasificación*): *Intervalos iguales*, *Cuantiles*, *Cortes naturales (Jenks)*, *Desviación típica*, *Cabeza y cola* o *Manual*. Con *Desviación típica* aparece el *Intervalo* en desviaciones, y con *Manual* un campo con los límites separados por «;», de menor a mayor (el primero y el último son el mínimo y el máximo). |
 | Colores | Color (puntos) o Trazo (líneas y polígonos), Relleno (polígonos) | Color del símbolo en el modo *Símbolo único*. La muestra abre el *Selector de color*. |
 | Colores | Rampa | Paleta de los modos graduado y de valores únicos: *Azul–rojo*, *Viridis*, *Rojo–amarillo–verde*, *Amarillo–marrón*, *Blancos–azules*, *Tierra*, *Espectral*, *Grises* y las propias. Con *Valores únicos* se ofrecen además las de colores sueltos, como *Categorías*. |
 | Colores | Paletas… | Abre la ventana *Paletas de color*. |
@@ -2476,7 +2520,8 @@ Los nombres de las bandas se leen de las descripciones de banda del GeoTIFF (las
 | Valores | Mín y Máx | Valores entre los que se reparte la rampa. |
 | Valores | Percentiles 2–98 % | Ajusta Mín y Máx a los percentiles 2 y 98, sin contar los extremos. |
 | Valores | Mín–máx | Ajusta Mín y Máx al mínimo y al máximo del ráster. |
-| Valores | Clases | Con *Clasificar*, número de clases. |
+| Valores | Método | Con *Clasificar*, el mismo reparto de clases que en las capas vectoriales (*Intervalos iguales*, *Cuantiles*, *Cortes naturales (Jenks)*, *Desviación típica*, *Cabeza y cola* o *Manual*), calculado sobre una muestra de las celdas. |
+| Valores | Clases | Con *Clasificar*, número de clases; en *Desviación típica* y *Cabeza y cola* lo decide el método. |
 | Relieve | Azimut, Altura | Dirección y altura de la luz del sombreado, en grados. |
 | Relieve | Exageración | Multiplica el relieve del sombreado. |
 | Relieve | Color | Color con el que se mezcla la iluminación. |
@@ -3879,6 +3924,14 @@ Sirve para pasar a polígonos una clasificación, una máscara de agua o el resu
 
 Como *Filtro focal* y *Tabular áreas*, abre la ventana que se genera a partir de la orden de la línea de comandos (`hipso rasterize`).
 
+#### Densidad de núcleo
+
+*Densidad de núcleo* (en *Ráster → Medir*, y `hipso kernel-density` en la línea de comandos) convierte una capa de puntos en un mapa de calor: cada punto reparte su peso en un disco de *Radio* con un núcleo que baja suavemente hasta cero en el borde, y el ráster suma lo que aporta cada uno. El *Núcleo* es cuártico por defecto (el habitual en los mapas de calor), y puede ser también triweight, Epanechnikov, triangular o uniforme; todos están normalizados para integrar 1 sobre el disco (Silverman, 1986). El valor de cada celda es el peso por unidad de área del mapa, de modo que la suma de las celdas por su superficie devuelve el número de puntos (o la suma de los pesos, si se elige un *Campo de peso*), salvo lo que cae fuera de la extensión. Esa es la diferencia con los mapas de calor que dan un valor relativo: aquí dos mapas de zonas distintas son comparables.
+
+El *Radio* decide cuánto se alisa, y es la decisión que más pesa. Si se deja vacío, se usa la regla de Scott en dos dimensiones (Scott, 1992), `σ·n^(−1/6)`, con σ la media de las dispersiones robustas en x y en y; es un punto de partida, porque no sabe nada del fenómeno. La *Celda* es por defecto una décima parte del radio. La salida es un GeoTIFF (`<capa>_densidad.tif`) con la extensión de los puntos ampliada en un radio. Se admiten capas de puntos y también nubes LAS/LAZ: cada punto de la nube cuenta con peso 1, sin el ruido (clases 7 y 18) ni los puntos retenidos, y `--class` deja solo los de una clase (por ejemplo, la densidad de los puntos de edificio). Con una nube, todos los puntos se guardan en memoria antes de calcular.
+
+Se contrastó con el mapa de calor de QGIS (núcleo cuártico, radio de 40 m, celda de 4 m): la forma del núcleo es la misma, y el valor de QGIS es el de HIPSO multiplicado por el radio al cuadrado, porque QGIS no divide por el área del disco. Esa relación varía alrededor de un 5 % de un punto a otro (1 570 a 1 675, frente a 1 600), porque las mallas no empiezan en el mismo sitio y los centros de celda caen en puntos distintos del núcleo.
+
 #### Filtro focal
 
 *Filtro focal* sustituye cada celda por la media, la mediana, el mínimo, el máximo, la suma, el rango, la desviación típica, la mayoría o un suavizado gaussiano de las celdas de una ventana a su alrededor (cuadrada o circular, de radio `--radius` en celdas); con `--min-valid` se deja vacía la celda que tiene menos vecinas con valor de las indicadas.
@@ -4170,9 +4223,22 @@ Al escribir en una celda, el valor se comprueba contra el tipo de su campo cuand
 
 Los tipos se conservan al guardar. En un *shapefile* los campos son numéricos (enteros o con decimales), lógicos, de fecha o de carácter, de modo que otros programas los leen con su tipo; el shapefile no distingue un hipervínculo de un texto, así que los hipervínculos se anotan en `<nombre>_tipos.txt` junto a él. En un *GeoPackage* las columnas se declaran `INTEGER`, `REAL`, `BOOLEAN`, `DATE` y `TEXT`, y los hipervínculos como `TEXT_HYPERLINK` (otros programas pueden leerlos como texto). En *GeoJSON* los números y los sí/no se escriben como números y como `true`/`false`, y las fechas y los enlaces como texto; al leerlo, una columna cuyos valores son todos fechas `AAAA-MM-DD` se toma como de fechas. Cuando un archivo no declara tipos (KML, o una capa de otro programa) cada campo se tipifica por sus valores: entero o decimal si todos son números, y texto si no.
 
+#### Métodos de clasificación
+
+Una capa con *Colores graduados* y un ráster de una banda con *Clasificar* reparten sus valores en clases con uno de seis métodos, que se eligen en el desplegable *Método* de la pestaña *Simbología* (apartado 4.9). Un valor igual a un límite interior pasa siempre a la clase de arriba.
+
+- **Intervalos iguales:** el rango entre el mínimo y el máximo se parte en tantas clases de la misma anchura como se pidan. Es el único que ignora cómo están repartidos los valores, y por eso sirve para comparar mapas entre sí.
+- **Cuantiles:** cada clase recibe el mismo número de elementos. Reparte bien los colores, pero puede separar valores casi iguales y juntar otros muy distintos.
+- **Cortes naturales (Jenks):** busca los límites que hacen mínima la suma de las varianzas dentro de las clases (Jenks, 1967), es decir, que dejan los valores parecidos juntos y los distintos en clases separadas. HIPSO calcula el óptimo exacto por programación dinámica (Fisher, 1958), no una aproximación por intercambios, de modo que el resultado no depende del orden de los datos. Con más de 10 000 valores distintos trabaja sobre una muestra fija de 10 000, repartida a intervalos regulares de los valores ordenados.
+- **Desviación típica:** una clase centrada en la media, con la anchura del *Intervalo* (en desviaciones típicas, 1 por defecto), y clases iguales a cada lado hasta cubrir el rango. El número de clases lo decide el rango, con un tope de doce: si hiciera falta más, el intervalo se duplica. Es el método que conviene cuando importa saber cuánto se aleja un valor de lo habitual.
+- **Cabeza y cola:** pensado para datos con cola larga, en los que unos pocos valores son enormes y casi todos pequeños (Jiang, 2013). Se parte por la media; lo que queda por encima es la cabeza, y mientras la cabeza sea menos del 40 % de lo que se partió, se repite con ella. El número de clases lo decide la propia distribución, con un tope de doce.
+- **Manual:** los límites se escriben en un campo, separados por «;», de menor a mayor, y el primero y el último son el mínimo y el máximo. Al pasar a este método los límites que había se conservan como punto de partida, y no se recalculan hasta que se cambia de método.
+
+El método, el intervalo y los límites manuales se guardan en el proyecto y con el estilo copiado de una capa a otra. Un proyecto anterior que marcaba *Cuantiles* se abre con ese método.
+
 #### Guardar capas
 
-Una capa se guarda sobre su archivo (*Guardar cambios*, que no interrumpe la edición) o en otro (*Guardar como…*). El formato lo da la extensión: GeoPackage, que es el propuesto, shapefile, GeoJSON, GML, KML o KMZ.
+Una capa se guarda sobre su archivo (*Guardar cambios*, que no interrumpe la edición) o en otro (*Guardar como…*). El formato lo da la extensión: GeoPackage, que es el propuesto, shapefile, GeoJSON, GML, KML, KMZ, FlatGeobuf, GPX, DXF o GeoParquet.
 
 **Texto de las tablas de un shapefile.** Un `.dbf` no dice con certeza en qué codificación está su texto. Al leerlo se decide en este orden, como hacen GDAL y QGIS: el archivo `.cpg`, el byte de página de códigos de la cabecera y, si ninguno la dice, los propios bytes (UTF-8 si es válido y Windows-1252 si no, que es lo que sale de un programa de Windows en España). Así las eñes y las tildes de un shapefile viejo se leen bien, y al guardar el texto va en UTF-8 y el `.cpg` lo dice a los demás programas.
 
@@ -4184,7 +4250,7 @@ Las capas con alturas (un shapefile PolyLineZ, PolygonZ o PointZ, o un GeoPackag
 
 *Guardar como…* sobre un GeoPackage que ya existe no lo borra: la ventana *Tabla del GeoPackage* pide el nombre de la tabla, que se añade (*Añadir la tabla*) o, si se elige una de las que tiene, la sustituye (*Sustituir la tabla*). En la tabla `hipso_styles` del propio archivo va la simbología de HIPSO, y por ello la capa se abre igual desde cualquier proyecto; los estilos de otros programas no se tocan, pero tampoco ellos leen los de HIPSO.
 
-En los demás formatos la capa se escribe entera. Un shapefile o un GeoJSON se escriben aparte y sustituyen al anterior solo cuando están completos, de modo que un fallo a mitad de escritura conserva la capa. Antes de escribir sobre un GML, un KML o un KMZ leídos, el programa avisa de lo que se perdería (estilos, carpetas, elementos de otro tipo) y deja *Reescribir* o *Guardar como…*. Los textos de un shapefile admiten hasta 254 bytes, que es el límite del formato; si alguno es más largo, el programa no lo recorta, sino que lo dice y deja el archivo como estaba (un GeoPackage o un GeoJSON no tienen ese límite).
+En los demás formatos la capa se escribe entera. Un shapefile o un GeoJSON se escriben aparte y sustituyen al anterior solo cuando están completos, de modo que un fallo a mitad de escritura conserva la capa. Antes de escribir sobre un GML, un KML, un KMZ, un GPX o un DXF leídos, el programa avisa de lo que se perdería (estilos, carpetas, elementos de otro tipo) y deja *Reescribir* o *Guardar como…*. Los textos de un shapefile admiten hasta 254 bytes, que es el límite del formato; si alguno es más largo, el programa no lo recorta, sino que lo dice y deja el archivo como estaba (un GeoPackage o un GeoJSON no tienen ese límite).
 
 *Editar* pone la capa en edición y *Parar edición* la cierra; varias capas pueden estar en edición a la vez. Si al parar hay cambios sin guardar, la ventana *Cambios en la capa* ofrece cinco salidas.
 
@@ -4485,6 +4551,12 @@ Las celdas de los puntos del borde del conjunto no tienen fin. Sin recorte se de
 
 Con *Guardar también las aristas de Delaunay* (`--delaunay`) se escribe otra capa (`…_voronoi_delaunay.gpkg`) con las líneas entre los puntos vecinos de la triangulación. El resultado es un GeoPackage, un shapefile o un GeoJSON, según la extensión.
 
+#### Grupos por densidad
+
+*Grupos por densidad* (en *Vectorial → Geoprocesos → Derivar*, y `hipso dbscan` en la línea de comandos) agrupa los puntos de una capa con DBSCAN (Ester y otros, 1996): un punto con al menos `--min-points` vecinos (él incluido) a una distancia no mayor que `--eps` es núcleo de un grupo; los núcleos que se alcanzan entre sí forman el mismo grupo, y cada punto que queda junto a un núcleo, sin serlo, se une al del núcleo más cercano. Lo que no cumple nada de eso es ruido. A diferencia de las k-medias (*Agrupación*), no hay que decir cuántos grupos son, y encuentra formas cualesquiera, no solo manchas redondas. La capa nueva (`<capa>_dbscan`) lleva todos los campos de la original y un campo entero `cluster`: 0, 1, 2… por orden de aparición del primer núcleo de cada grupo, y −1 para el ruido. La original no se toca. Se agrupan capas de puntos (para líneas o polígonos se calculan antes los centroides) y nubes LAS/LAZ: con una nube sale una capa de puntos, sin el ruido ni los retenidos de la nube, con los campos `cluster` y `clase`, y `--class` agrupa solo una clase. Con `--hulls` se escribe además una capa de polígonos (`<capa>_dbscan_cascos`) con el casco cóncavo de cada grupo, su área y su número de puntos; `--hull-ratio` (0,3 por defecto) va de 0, el más ceñido, a 1, el convexo. El ruido no forma polígono.
+
+Se contrastó con la herramienta equivalente de QGIS (*Agrupamiento DBSCAN*) sobre 710 puntos sintéticos con tres manchas y ruido, con un radio de 12 m y cinco puntos mínimos: los dos programas dan la misma partición (grupos de 298, 201, 116, 6 y 5 puntos, y 84 de ruido); solo cambia la numeración, que en QGIS empieza en 1.
+
 #### Combinar capas
 
 *Combinar capas* junta capas del mismo tipo de geometría en una, con la unión de sus campos y, si se pide, un campo con el archivo de origen de cada elemento. La orden es `hipso merge`.
@@ -4583,9 +4655,29 @@ Se leen archivos GML 2 y GML 3 (3.1 y 3.2, el de INSPIRE) con colecciones de ele
 
 Se leen y se escriben `.kml` y `.kmz` (un zip con un `doc.kml`). KML va siempre en longitud y latitud (WGS 84, EPSG:4326), así que al abrirlo se pasa al sistema de la nube como cualquier otra capa, y al guardar se pasan los vértices a longitud y latitud. Se leen los *Placemark* con puntos, líneas y polígonos (con huecos), también dentro de *MultiGeometry*; `name` y `description` pasan a campos con esos nombres, y los datos de `ExtendedData` (`Data` y `SimpleData`) a un campo cada uno. Como una capa tiene un solo tipo de geometría, se queda con el del primer elemento y cuenta los demás como omitidos. Las altitudes, los estilos, las carpetas, las superposiciones y los modelos 3D no se leen ni se escriben. Una capa sin sistema de coordenadas conocido y con coordenadas proyectadas no se puede guardar como KML: se guarda como GeoPackage o se le asigna antes un sistema.
 
+### GPX
+
+Se leen y se escriben `.gpx` (GPX 1.1, el formato de los receptores GPS). Va siempre en longitud y latitud (WGS 84, EPSG:4326), así que al abrirlo se pasa al sistema de la nube como cualquier otra capa. Un GPX mezcla puntos de paso (`wpt`), rutas (`rte`) y trazas (`trk`), y una capa tiene un solo tipo de geometría: se lee lo que más pesa, trazas si las hay, si no rutas y si no puntos de paso. Cada traza es un elemento, con una parte por cada `trkseg`. Los campos son `name`, `cmt`, `desc`, `src`, `type`, `sym`, `number`, y `ele` y `time` en los puntos de paso. Al guardar, los puntos pasan a puntos de paso y las líneas a trazas, con los vértices en longitud y latitud; un polígono no tiene equivalente en GPX y se rechaza con un mensaje. Las alturas de los vértices de una traza no se leen ni se escriben.
+
+### FlatGeobuf
+
+Se leen y se escriben `.fgb` (FlatGeobuf 3), un formato binario que guarda las geometrías con un índice espacial en el propio archivo. HIPSO lo lee entero, sin usar el índice, y lo escribe con un árbol R empaquetado en orden de Hilbert (nodos de 16), el que esperan otros programas para filtrar por una caja sin leer todo el archivo; por eso los elementos salen en un orden distinto al de la capa de origen. Se conservan el sistema de coordenadas (cuando es un código EPSG), los huecos de los polígonos, las geometrías de varias partes y los campos con su tipo: entero, decimal, sí/no, fecha y texto. Las alturas y las medidas no se leen, ni tampoco las geometrías curvas y los poliedros, que se rechazan con un mensaje. Los elementos de otro tipo de geometría que el de la capa se cuentan como omitidos.
+
+### GeoParquet
+
+Se leen y se escriben `.parquet` y `.geoparquet`, con un lector y un escritor propios de Apache Parquet. La capa necesita una columna de geometría en WKB, la que nombra el metadato `geo` de GeoParquet o, sin él, una llamada `geometry`, `geom`, `wkb_geometry` o `the_geom`. El sistema de coordenadas sale del metadato (un `id` EPSG en PROJJSON; si no hay clave `crs`, GeoParquet dice que es WGS 84; si es `null`, la capa queda sin sistema y se pregunta como en cualquier otra). Se leen las columnas planas de tipo entero, decimal, sí/no, texto, fecha, marca de tiempo y decimal fijo, con los valores nulos como campos vacíos; las columnas anidadas (listas y estructuras, como la caja `bbox` de GeoParquet 1.1) se dejan fuera. La compresión puede ser ninguna, Snappy, Gzip o Zstandard, y las páginas, planas, con diccionario o RLE; un archivo con otra compresión (LZ4, Brotli) o con codificaciones delta se rechaza diciendo cuál. No se lee la geometría nativa de GeoParquet 1.1 (coordenadas en estructuras), solo WKB. Los grupos de filas se decodifican en paralelo, por lo que un archivo escrito con varios (lo habitual) se lee más deprisa. Se escribe también: sin compresión y con codificación plana, que cualquier lector admite, con un grupo de filas por cada 131 072 elementos, los campos como columnas opcionales (los vacíos son nulos; el entero, el decimal, el sí/no y la fecha conservan su tipo) y la geometría en WKB en la columna `geometry`, con los huecos y las partes de cada polígono. El sistema de coordenadas va en PROJJSON completo para WGS 84 (que se omite, como manda la especificación), ETRS89, ED50 y las zonas UTM de ETRS89, WGS 84 y ED50; para cualquier otro código el archivo declara `crs` nulo y guarda el código en una clave propia (`hipso_epsg`) que HIPSO lee al abrirlo, pero que otros programas ignoran, así que en ellos hay que asignar el sistema a mano. Cuando solo hace falta mover datos entre programas, GDAL copia de Parquet a Parquet sin pasar por el modelo de entidades y es bastante más rápido (0,7 s frente a 3,6 s con dos millones de puntos).
+
+Se contrastó con GDAL sobre 710 puntos con enteros, decimales, textos con nulos, fechas y sí/no, escritos con las cuatro compresiones y varios grupos de filas, y sobre polígonos con huecos: todos los valores y coordenadas coinciden. Con dos millones de puntos con Zstandard (102 MB), leer el archivo y escribirlo como GeoJSON tarda 5,0 s en HIPSO y 8,0 s en la herramienta de GDAL.
+
+### DXF
+
+Se leen y se escriben los `.dxf` en ASCII; los binarios se rechazan, con la indicación de guardarlos como ASCII, y los `.dwg` no se leen. Un dibujo mezcla de todo y una capa tiene un solo tipo de geometría, así que se queda con el que más pesa (polígonos si dominan las figuras cerradas, si no líneas, si no puntos) y cuenta como omitido el resto. Se leen puntos, líneas, polilíneas (con sus arcos, que se parten en segmentos de 5°), círculos, arcos, elipses, caras 3D y sólidos, rellenos (`HATCH`, con sus huecos, cuando el contorno es de polilíneas, rectas o arcos) y textos (`TEXT` y `MTEXT`, como puntos con el texto, sin los códigos de formato). Los bloques se expanden donde se insertan, con su escala, giro y punto base, hasta ocho niveles de profundidad. Las splines, las cotas y las alturas no se leen. Los campos son `Layer`, `Color`, `Linetype` y `Text`. Un DXF no declara su sistema de coordenadas, así que la capa queda sin sistema y se pregunta, como un shapefile sin `.prj`.
+
+También se escribe (AutoCAD 2000, ASCII): los puntos como `POINT`, las líneas como `LWPOLYLINE` y los polígonos como `HATCH` sólido con un camino por anillo, de modo que los huecos siguen siéndolo al volver a leerlo. El campo `Layer`, si la capa lo tiene, da la capa del dibujo de cada elemento (sin los caracteres que el formato prohíbe ni los que no son ASCII, que pasan a «_») y `Color` (de 1 a 255), su color; el resto de los atributos no caben en un DXF y se pierden, y por eso guardar una capa que se leyó de otro formato avisa antes. Las coordenadas van tal cual, sin sistema de coordenadas. Se comprobó con GDAL: los polígonos con hueco, las líneas y los puntos se leen con la misma geometría.
+
 ### Formatos que se escriben
 
-Se escriben LAS/LAZ, COPC (*Exportar puntos* en formato COPC, o `hipso copc`), escenas de Gaussian Splatting en `.splat` (*Exportar puntos* en formato *Gaussian Splatting*), GeoTIFF, GeoPackage, shapefile, GeoJSON, GML, KML/KMZ, CSV y PNG. Para el GeoTIFF, *Mosaico*, *Crear multibanda*, *Igualar rásteres* y `hipso cog` escriben Cloud Optimized GeoTIFF, con teselas de 512 y vistas reducidas con todos los directorios al principio del archivo, y `cog` acepta también imágenes de varias bandas, de cualquier tamaño. La compresión del COG es JPEG (imágenes de 8 bits y tres bandas) o deflate (todo lo demás). **No se admiten zstd ni LERC**: ambas exigirían una dependencia escrita en C, y HIPSO está escrito en Rust sin ellas para que se compile y se distribuya en cualquier sistema sin bibliotecas externas. Un COG con zstd o LERC se puede producir fuera de HIPSO a partir del GeoTIFF que escribe.
+Se escriben LAS/LAZ, COPC (*Exportar puntos* en formato COPC, o `hipso copc`), escenas de Gaussian Splatting en `.splat` (*Exportar puntos* en formato *Gaussian Splatting*), GeoTIFF, GeoPackage, shapefile, GeoJSON, GML, KML/KMZ, GPX, FlatGeobuf, GeoParquet, DXF, CSV y PNG. Para el GeoTIFF, *Mosaico*, *Crear multibanda*, *Igualar rásteres* y `hipso cog` escriben Cloud Optimized GeoTIFF, con teselas de 512 y vistas reducidas con todos los directorios al principio del archivo, y `cog` acepta también imágenes de varias bandas, de cualquier tamaño. La compresión del COG es JPEG (imágenes de 8 bits y tres bandas) o deflate (todo lo demás). **No se admiten zstd ni LERC**: ambas exigirían una dependencia escrita en C, y HIPSO está escrito en Rust sin ellas para que se compile y se distribuya en cualquier sistema sin bibliotecas externas. Un COG con zstd o LERC se puede producir fuera de HIPSO a partir del GeoTIFF que escribe.
 
 El GeoJSON se obtiene guardando una capa con esa extensión, o con `hipso geojson`, que convierte una capa a GeoJSON y un GeoJSON a GeoPackage, y lleva el sistema de coordenadas en el miembro `crs`.
 
@@ -4925,6 +5017,23 @@ Referencias de los métodos descritos en este manual.
 - Weinmann, M., Jutzi, B., Hinz, S. y Mallet, C. (2015). Semantic point cloud interpretation based on optimal neighborhoods, relevant features and efficient classifiers. *ISPRS Journal of Photogrammetry and Remote Sensing*, 105, 286–304.
 - Zhang, K., Chen, S.-C., Whitman, D., Shyu, M.-L., Yan, J. y Zhang, C. (2003). A progressive morphological filter for removing nonground measurements from airborne LIDAR data. *IEEE Transactions on Geoscience and Remote Sensing*, 41(4), 872–882.
 - Zhang, W., Qi, J., Wan, P., Wang, H., Xie, D., Wang, X. y Yan, G. (2016). An easy-to-use airborne LiDAR data filtering method based on cloth simulation. *Remote Sensing*, 8(6), 501.
+
+### Clasificación de valores, densidad y agrupación
+
+- Fisher, W. D. (1958). On grouping for maximum homogeneity. *Journal of the American Statistical Association*, 53(284), 789–798. https://doi.org/10.1080/01621459.1958.10501479
+- Jenks, G. F. (1967). The data model concept in statistical mapping. *International Yearbook of Cartography*, 7, 186–190.
+- Jiang, B. (2013). Head/tail breaks: a new classification scheme for data with a heavy-tailed distribution. *The Professional Geographer*, 65(3), 482–494. https://doi.org/10.1080/00330124.2012.700499
+- Silverman, B. W. (1986). *Density Estimation for Statistics and Data Analysis*. Chapman & Hall.
+- Scott, D. W. (1992). *Multivariate Density Estimation: Theory, Practice, and Visualization*. Wiley. https://doi.org/10.1002/9780470316849
+- Ester, M., Kriegel, H.-P., Sander, J. y Xu, X. (1996). A density-based algorithm for discovering clusters in large spatial databases with noise. En *Proceedings of the Second International Conference on Knowledge Discovery and Data Mining (KDD-96)*, 226–231. AAAI Press.
+- Kamel, I. y Faloutsos, C. (1993). On packing R-trees. En *Proceedings of the Second International Conference on Information and Knowledge Management (CIKM '93)*, 490–499. https://doi.org/10.1145/170088.170403
+
+### Formatos de archivo
+
+- GPX 1.1 Schema Documentation. https://www.topografix.com/GPX/1/1/
+- FlatGeobuf, especificación. https://flatgeobuf.org/
+- Apache Parquet, formato de archivo. https://parquet.apache.org/docs/file-format/
+- GeoParquet 1.1, especificación. https://geoparquet.org/releases/v1.1.0/
 
 ### Análisis por objetos
 

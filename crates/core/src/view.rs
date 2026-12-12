@@ -2893,6 +2893,13 @@ pub fn read_vector(path: &Path) -> Result<VectorData> {
     {
         return crate::gpkg::read_layer(path, None).map(|l| crate::geojson::vector_of(l).0);
     }
+    match crate::vector::lower_ext(path).as_str() {
+        "gpx" => return crate::gpx::read_vector(path).map(|r| r.0),
+        "fgb" => return crate::fgb::read_vector(path).map(|r| r.0),
+        "dxf" => return crate::dxf::read_vector(path).map(|r| r.0),
+        "parquet" | "geoparquet" => return crate::parquet::read_vector(path).map(|r| r.0),
+        _ => {}
+    }
     use shapefile::Shape;
     use shapefile::dbase::FieldValue;
     let mut rd =

@@ -13,6 +13,7 @@ pub mod cellraster;
 pub mod change;
 pub mod chm;
 pub mod classes;
+pub mod classify;
 pub mod clip;
 pub mod cluster;
 pub mod cloudtools;
@@ -51,11 +52,16 @@ pub mod features;
 pub mod fieldcalc;
 pub mod fieldtype;
 pub mod filter;
+pub mod dxf;
+pub mod fgb;
+pub mod flatbuf;
+pub mod parquet;
 pub mod flightlines;
 pub mod flood;
 pub mod footprint;
 pub mod forest;
 pub mod geojson;
+pub mod gpx;
 pub mod gml;
 pub mod geomops;
 pub mod gpkg;
@@ -73,6 +79,7 @@ pub mod intensity;
 pub mod jobs;
 pub mod jp2;
 pub mod json;
+pub mod kde;
 pub mod kml;
 pub mod las;
 pub mod markup;
@@ -322,8 +329,7 @@ pub(crate) fn check_vector_format(path: &std::path::Path) -> Result<()> {
         "gdb" => "geodatabase de Esri",
         "mdb" | "accdb" => "geodatabase personal de Esri (base de datos Access)",
         "e00" => "de exportación de ArcInfo (.e00)",
-        "dxf" | "dwg" => "CAD",
-        "fgb" => "FlatGeobuf",
+        "dwg" => "CAD",
         _ => return Ok(()),
     };
     Err(Error::Unsupported(format!(

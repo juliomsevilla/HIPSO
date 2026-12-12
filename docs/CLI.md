@@ -1166,6 +1166,22 @@ Rasteriza una capa: cada celda recibe el valor de un campo del último elemento 
 | `--field` | texto o número | ninguno | Campo con el valor que se pinta (sin él, 1) |
 | `-o`, `--output` | archivo o carpeta | ninguno | GeoTIFF de salida; por defecto: <resultados>/<capa>_raster.tif. |
 
+### hipso kernel-density
+
+Densidad de núcleo (mapa de calor): un ráster con los puntos de una capa repartidos en discos con un núcleo suave; el valor es peso por unidad de área del mapa
+
+**En la interfaz:** Raster → Geoprocesos → Medir → Densidad de núcleo. El método se explica en el apartado 8.2.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa de puntos o una nube LAS/LAZ (cuenta todos sus puntos) **Obligatoria.** |
+| `--class` | texto o número | ninguno | Con una nube, solo los puntos de esta clase. |
+| `--radius` | texto o número | ninguno | Radio del núcleo en las unidades de la capa (metros si está en grados); por defecto, el que da la regla de Scott según la dispersión y el número de puntos. |
+| `--cell` | texto o número | ninguno | Celda del ráster; por defecto, una décima parte del radio. |
+| `--kernel` | texto | `quartic` | Núcleo: quartic, triweight, epanechnikov, triangular o uniform. |
+| `--weight` | texto o número | ninguno | Campo numérico con el peso de cada punto; por defecto todos pesan 1. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Ráster de salida; por defecto: <resultados>/<capa>_densidad.tif. |
+
 ### hipso focal
 
 Filtro focal de un ráster: media, mediana, mínimo, máximo, suma, rango, desviación o mayoría sobre una ventana
@@ -2151,6 +2167,22 @@ Polígonos de Voronoi (y, con --delaunay, las aristas de Delaunay) de una capa d
 | `--clip` | texto o número | ninguno | Las celdas se cortan por `bbox` (la caja de los puntos, algo mayor) o por una capa de polígonos; sin ello, se dejan fuera las celdas de los puntos del borde. |
 | `--delaunay` | casilla | desactivada | Escribe también las aristas de la triangulación de Delaunay. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Los polígonos: `.shp`, `.gpkg` o `.geojson`; por defecto: <resultados>/<entrada>_voronoi.gpkg. |
+
+### hipso dbscan
+
+DBSCAN: agrupa los puntos de una capa por densidad y añade el campo cluster (0, 1, 2…; -1 es ruido)
+
+**En la interfaz:** Vectorial → Geoprocesos → Derivar → Grupos por densidad. El método se explica en el apartado 9.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUT` | archivo o carpeta | ninguno | La capa de puntos o una nube LAS/LAZ (sale una capa de puntos) **Obligatoria.** |
+| `--class` | texto o número | ninguno | Con una nube, solo se agrupan los puntos de esta clase. |
+| `--eps` | texto o número | ninguno | Distancia máxima entre vecinos, en las unidades de la capa (metros si está en grados) **Obligatoria.** |
+| `--min-points` | número | `4` | Vecinos que hacen falta, el punto incluido, para que un punto sea núcleo de un grupo. |
+| `--hulls` | casilla | desactivada | Escribe además un polígono por grupo (su casco cóncavo) en <resultados>/<capa>_dbscan_cascos.<ext>. |
+| `--hull-ratio` | número | `0.3` | Razón del casco cóncavo, de 0 (el más ceñido) a 1 (el convexo) |
+| `-o`, `--output` | archivo o carpeta | ninguno | Capa de salida; por defecto: <resultados>/<capa>_dbscan.<ext>. |
 
 ### hipso merge
 

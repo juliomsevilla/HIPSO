@@ -492,7 +492,7 @@ impl App {
                             "Máscara",
                             &mut t.clip_mask,
                             &mask_layers,
-                            ("Polígonos o ráster", &["shp", "gpkg", "geojson", "json", "kml", "kmz", "tif", "tiff", "asc"]),
+                            ("Polígonos o ráster", &["shp", "gpkg", "geojson", "json", "kml", "kmz", "gpx", "fgb", "dxf", "parquet", "geoparquet", "tif", "tiff", "asc"]),
                             "No hay capas de polígonos ni rásteres cargados",
                         );
                         ui.checkbox(&mut t.clip_crop, "Cortar el ráster a la caja de la máscara (si no, conserva su tamaño)");

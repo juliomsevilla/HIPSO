@@ -61,8 +61,10 @@ pub fn epsg_of(path: &Path) -> Option<u16> {
         e if crate::raster::is_raster_ext(e) && e != "asc" => crate::grid::Grid::read_epsg(path),
         "geojson" | "json" => crate::geojson::epsg_hint(path),
         "gpkg" => crate::gpkg::epsg_hint(path),
-        "kml" | "kmz" => Some(4326),
+        "kml" | "kmz" | "gpx" => Some(4326),
         "gml" => crate::gml::epsg_hint(path),
+        "fgb" => crate::fgb::epsg_hint(path),
+        "parquet" | "geoparquet" => crate::parquet::epsg_hint(path),
         _ => std::fs::read_to_string(path.with_extension("prj"))
             .ok()
             .and_then(|t| crate::vector::epsg_from_prj(&t)),

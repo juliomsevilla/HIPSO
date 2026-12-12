@@ -439,7 +439,7 @@ pub fn vector_data(d: &mut crate::view::VectorData, from: u16, to: u16) -> Resul
 }
 
 /// Las extensiones de las capas vectoriales que [`file_with`] reproyecta.
-pub const VECTOR_EXTENSIONS: [&str; 6] = ["shp", "geojson", "json", "gpkg", "kml", "kmz"];
+pub const VECTOR_EXTENSIONS: [&str; 11] = ["shp", "geojson", "json", "gpkg", "kml", "kmz", "gpx", "fgb", "dxf", "parquet", "geoparquet"];
 
 /// Si la extensión es la de una capa vectorial que se sabe reproyectar.
 pub fn is_vector_ext(ext: &str) -> bool {
@@ -547,8 +547,8 @@ fn vector_file(input: &Path, output: &Path, from: u16, to: u16, policy: Policy, 
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    if matches!(ext.as_str(), "kml" | "kmz") && to != 4326 {
-        return Err(Error::Param("un KML solo admite WGS 84 (EPSG:4326)".into()));
+    if matches!(ext.as_str(), "kml" | "kmz" | "gpx") && to != 4326 {
+        return Err(Error::Param(format!("un {} solo admite WGS 84 (EPSG:4326)", ext.to_uppercase())));
     }
     let prj = crate::vector::prj_for_epsg(to).ok_or_else(|| {
         Error::Param(format!(

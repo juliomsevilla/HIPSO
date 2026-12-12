@@ -3023,3 +3023,99 @@ fn the_flow_palette_groups_tools_like_the_geoprocessing_panel() {
         assert!(flow_ui::PLACES.iter().any(|(f, g)| *f == family && g.contains(&group)), "{}", e.tool);
     }
 }
+
+#[test]
+fn bookmarks_travel_with_the_project() {
+    let dir = std::env::temp_dir().join(format!("hipso_marcadores_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("p.hipso");
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.plan = Plan { cx: 440_000.5, cy: 4_470_000.25, scale: 0.125 };
+    app.bookmarks.push(compare::Bookmark { name: "Parcela «norte»".into(), plan: app.plan });
+    app.bookmarks.push(compare::Bookmark { name: "Vista 2".into(), plan: Plan { cx: 1.0, cy: 2.0, scale: 3.0 } });
+    app.project_file = Some(file.clone());
+    app.save_project(false);
+    app.bookmarks.clear();
+    app.open_project(&ctx, &file);
+    assert_eq!(app.bookmarks.len(), 2);
+    assert_eq!(app.bookmarks[0].name, "Parcela «norte»");
+    assert_eq!(app.bookmarks[0].plan, Plan { cx: 440_000.5, cy: 4_470_000.25, scale: 0.125 });
+    // un proyecto sin marcadores no hereda los del anterior
+    app.bookmarks.clear();
+    app.save_project(false);
+    app.bookmarks.push(compare::Bookmark { name: "x".into(), plan: app.plan });
+    app.open_project(&ctx, &file);
+    assert!(app.bookmarks.is_empty());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_swipe_travels_with_the_project() {
+    let dir = std::env::temp_dir().join(format!("hipso_cortinilla_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("p.hipso");
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.swipe = compare::Swipe {
+        on: true,
+        frac: 0.25,
+        vertical: false,
+        flip: true,
+        layers: vec![dir.join("a.tif")],
+        cloud: true,
+        basemap: true,
+    };
+    app.project_file = Some(file.clone());
+    app.save_project(false);
+    app.swipe = compare::Swipe::default();
+    app.open_project(&ctx, &file);
+    let s = &app.swipe;
+    assert!(s.on && s.flip && s.cloud && s.basemap && !s.vertical);
+    assert_eq!(s.frac, 0.25);
+    assert_eq!(s.layers, vec![dir.join("a.tif")]);
+    app.swipe = compare::Swipe::default();
+    app.save_project(false);
+    app.swipe.on = true;
+    app.open_project(&ctx, &file);
+    assert!(!app.swipe.on);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn dragging_the_swipe_line_moves_it_and_the_split_layer_is_clipped() {
+    let mut app = editing_app(view::GeomKind::Polygon, vec![vec![vec![[-5.0, -5.0], [5.0, -5.0], [5.0, 5.0], [-5.0, 5.0], [-5.0, -5.0]]]]);
+    app.nav = Nav::Zoom;
+    app.swipe.on = true;
+    app.swipe.layers.push(PathBuf::from("/tmp/edicion.shp"));
+    let ctx = egui::Context::default();
+    let plan = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 500.0));
+    let run = |app: &mut App, t: f64, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 600.0))),
+            time: Some(t),
+            events,
+            ..egui::RawInput::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            let c = ui.ctx().clone();
+            app.plan_view(ui, &c, plan);
+        });
+        out.drop_without_applying_deltas();
+    };
+    for k in 0..3 {
+        run(&mut app, f64::from(k) * 0.05, vec![mv(Pos2::new(100.0, 100.0))]);
+    }
+    assert_eq!(app.swipe.frac, 0.5);
+    let (a, b) = (Pos2::new(400.0, 250.0), Pos2::new(200.0, 250.0));
+    run(&mut app, 0.2, vec![mv(a)]);
+    run(&mut app, 0.25, vec![button(a, true, egui::PointerButton::Primary)]);
+    for k in 1..=4 {
+        run(&mut app, 0.25 + f64::from(k) * 0.05, vec![mv(a + (b - a) * (k as f32 / 4.0))]);
+    }
+    run(&mut app, 0.6, vec![button(b, false, egui::PointerButton::Primary)]);
+    assert!((app.swipe.frac - 0.25).abs() < 0.02, "la línea quedó en {}", app.swipe.frac);
+    // con la línea a la izquierda, la capa partida solo se ve a su derecha
+    let open = app.swipe.open_side(plan);
+    assert!((open.left() - 200.0).abs() < 16.0 && open.right() == 800.0);
+}
