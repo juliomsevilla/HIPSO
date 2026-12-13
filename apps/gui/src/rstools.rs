@@ -6,7 +6,7 @@ use hipso_core::paths;
 use hipso_core::rastertools::{self, Dtype, Extent, Overlap, RasterJob, Resample, Source};
 
 pub struct RasterTools {
-    /// 0: multiband image, 1: mosaic.
+    /// 0: imagen multibanda, 1: mosaico, 2: mosaico virtual.
     pub open: Option<u8>,
     pub files: Vec<(PathBuf, String)>,
     pub overlap: Overlap,
@@ -19,6 +19,8 @@ pub struct RasterTools {
     pub nodata: String,
     pub out: String,
     pub out_manual: bool,
+    /// Mosaico virtual: cada ráster en su banda en vez de unidos en una imagen.
+    pub separate: bool,
 }
 
 impl Default for RasterTools {
@@ -35,6 +37,7 @@ impl Default for RasterTools {
             nodata: "0".into(),
             out: String::new(),
             out_manual: false,
+            separate: false,
         }
     }
 }
@@ -48,10 +51,10 @@ fn parse_bands(text: &str) -> Vec<usize> {
 impl App {
     pub fn raster_tools_window(&mut self, ctx: &egui::Context) {
         let Some(mode) = self.rt.open else { return };
-        let (title, tag) = if mode == 0 {
-            ("Crear imagen multibanda", "multibanda")
-        } else {
-            ("Mosaico de rásteres", "mosaico")
+        let (title, tag, tool) = match mode {
+            0 => ("Crear imagen multibanda", "multibanda", "stack"),
+            1 => ("Mosaico de rásteres", "mosaico", "mosaic"),
+            _ => ("Mosaico virtual", "virtual", "vrt"),
         };
         let loaded = self.loaded_rasters();
         let mut open = true;
@@ -62,12 +65,12 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 let rt = &mut self.rt;
-                crate::procwin::batch_tool(if mode == 0 { "stack" } else { "mosaic" });
-                crate::procwin::begin(ui, weak, if mode == 0 {
-                        "Cada banda de cada ráster de la lista pasa a ser una banda de la imagen nueva, en el orden de la lista (como apilar canales sueltos R, G, B, NIR en un solo archivo). En «Bandas» se pueden elegir las de cada ráster (por ejemplo 1,3); vacío = todas."
-                    } else {
-                        "Une rásteres que se tocan o se solapan en uno solo. Dónde hay píxeles de varios, el valor sale de la regla elegida. Todos deben tener el mismo número de bandas."
-                    });
+                crate::procwin::batch_tool(tool);
+                crate::procwin::begin(ui, weak, match mode {
+                    0 => "Cada banda de cada ráster de la lista pasa a ser una banda de la imagen nueva, en el orden de la lista (como apilar canales sueltos R, G, B, NIR en un solo archivo). En «Bandas» se pueden elegir las de cada ráster (por ejemplo 1,3); vacío = todas.",
+                    1 => "Une rásteres que se tocan o se solapan en uno solo. Dónde hay píxeles de varios, el valor sale de la regla elegida. Todos deben tener el mismo número de bandas.",
+                    _ => "Junta rásteres sin copiar sus píxeles: escribe un archivo .vrt pequeño que dice dónde va cada uno. Es casi instantáneo, pero deja de abrirse si los originales se mueven o se borran. Todos deben estar en el mismo sistema de coordenadas.",
+                });
                 let mut added = Vec::new();
                 let mut cleared = false;
                 crate::pick::files_row(
@@ -130,6 +133,10 @@ impl App {
                     rt.files.remove(k);
                 }
                 ui.separator();
+                if mode == 2 {
+                    ui.checkbox(&mut rt.separate, "Cada ráster en su banda")
+                        .on_hover_text("Como «Crear multibanda». Sin marcar, los une como «Mosaico»: donde se solapan manda el primero de la lista");
+                }
                 if mode == 1 {
                     ui.horizontal(|ui| {
                         ui.label("Donde se solapan");
@@ -142,65 +149,71 @@ impl App {
                         });
                     });
                 }
-                ui.horizontal(|ui| {
-                    ui.label("Zona que cubre");
-                    egui::ComboBox::from_id_salt("Zona que cubre")
-                    .selected_text(match rt.extent {
-                        Extent::Union => "Unión de todos",
-                        Extent::Intersection => "Solo donde coinciden todos",
-                        Extent::First => "La del primero",
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut rt.extent, Extent::Union, "Unión de todos");
-                        ui.selectable_value(&mut rt.extent, Extent::Intersection, "Solo donde coinciden todos");
-                        ui.selectable_value(&mut rt.extent, Extent::First, "La del primero");
+                if mode != 2 {
+                    ui.horizontal(|ui| {
+                        ui.label("Zona que cubre");
+                        egui::ComboBox::from_id_salt("Zona que cubre")
+                        .selected_text(match rt.extent {
+                            Extent::Union => "Unión de todos",
+                            Extent::Intersection => "Solo donde coinciden todos",
+                            Extent::First => "La del primero",
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut rt.extent, Extent::Union, "Unión de todos");
+                            ui.selectable_value(&mut rt.extent, Extent::Intersection, "Solo donde coinciden todos");
+                            ui.selectable_value(&mut rt.extent, Extent::First, "La del primero");
+                        });
                     });
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Remuestreo");
-                    egui::ComboBox::from_id_salt("Remuestreo")
-                    .selected_text(match rt.resample {
-                        Resample::Nearest => "Vecino más cercano",
-                        Resample::Bilinear => "Bilineal",
-                        Resample::Average => "Media (para reducir)",
-                        Resample::Cubic => "Cúbico",
-                        Resample::Mode => "Moda (clases, para reducir)",
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut rt.resample, Resample::Nearest, "Vecino más cercano");
-                        ui.selectable_value(&mut rt.resample, Resample::Bilinear, "Bilineal");
-                        ui.selectable_value(&mut rt.resample, Resample::Average, "Media (para reducir)");
-                        ui.selectable_value(&mut rt.resample, Resample::Cubic, "Cúbico");
-                        ui.selectable_value(&mut rt.resample, Resample::Mode, "Moda (clases, para reducir)");
+                    ui.horizontal(|ui| {
+                        ui.label("Remuestreo");
+                        egui::ComboBox::from_id_salt("Remuestreo")
+                        .selected_text(match rt.resample {
+                            Resample::Nearest => "Vecino más cercano",
+                            Resample::Bilinear => "Bilineal",
+                            Resample::Average => "Media (para reducir)",
+                            Resample::Cubic => "Cúbico",
+                            Resample::Mode => "Moda (clases, para reducir)",
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut rt.resample, Resample::Nearest, "Vecino más cercano");
+                            ui.selectable_value(&mut rt.resample, Resample::Bilinear, "Bilineal");
+                            ui.selectable_value(&mut rt.resample, Resample::Average, "Media (para reducir)");
+                            ui.selectable_value(&mut rt.resample, Resample::Cubic, "Cúbico");
+                            ui.selectable_value(&mut rt.resample, Resample::Mode, "Moda (clases, para reducir)");
+                        });
                     });
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Tipo de dato");
-                    egui::ComboBox::from_id_salt("Tipo de dato")
-                    .selected_text(["Como el primero", "8 bits", "16 bits", "Decimal de 32 bits"][rt.dtype])
-                    .show_ui(ui, |ui| {
-                        for (k, n) in ["Como el primero", "8 bits", "16 bits", "Decimal de 32 bits"].iter().enumerate() {
-                            ui.selectable_value(&mut rt.dtype, k, *n);
-                        }
+                    ui.horizontal(|ui| {
+                        ui.label("Tipo de dato");
+                        egui::ComboBox::from_id_salt("Tipo de dato")
+                        .selected_text(["Como el primero", "8 bits", "16 bits", "Decimal de 32 bits"][rt.dtype])
+                        .show_ui(ui, |ui| {
+                            for (k, n) in ["Como el primero", "8 bits", "16 bits", "Decimal de 32 bits"].iter().enumerate() {
+                                ui.selectable_value(&mut rt.dtype, k, *n);
+                            }
+                        });
                     });
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Tamaño de píxel");
-                    ui.add(egui::TextEdit::singleline(&mut rt.cell).desired_width(70.0).hint_text("el menor"));
-                    ui.label("Sin datos en la entrada");
-                    ui.add(egui::TextEdit::singleline(&mut rt.src_nodata).desired_width(60.0).hint_text("ninguno"));
-                    ui.label("en la salida");
-                    ui.add(egui::TextEdit::singleline(&mut rt.nodata).desired_width(60.0));
-                });
+                    ui.horizontal(|ui| {
+                        ui.label("Tamaño de píxel");
+                        ui.add(egui::TextEdit::singleline(&mut rt.cell).desired_width(70.0).hint_text("el menor"));
+                        ui.label("Sin datos en la entrada");
+                        ui.add(egui::TextEdit::singleline(&mut rt.src_nodata).desired_width(60.0).hint_text("ninguno"));
+                        ui.label("en la salida");
+                        ui.add(egui::TextEdit::singleline(&mut rt.nodata).desired_width(60.0));
+                    });
+                }
                 // la salida la decide «Guardar en», como en todas las ventanas de proceso: la carpeta
                 // de resultados (o la del primer ráster) y el nombre de la herramienta
                 rt.out_manual = false;
                 rt.out = rt.files.first().map_or(String::new(), |f| {
                     let t = if mode == 1 { format!("{tag}_{}", rt.overlap.tag()) } else { tag.to_string() };
-                    paths::unique(&paths::product(&f.0, &t, "tif")).display().to_string()
+                    let ext = if mode == 2 { "vrt" } else { "tif" };
+                    paths::unique(&paths::product(&f.0, &t, ext)).display().to_string()
                 });
-                ui.label(egui::RichText::new("La salida se escribe por franjas comprimidas (deflate), sin cargar las imágenes enteras.").color(weak).size(11.0));
-                let ready = !rt.files.is_empty() && !rt.out.trim().is_empty() && !(mode == 1 && rt.files.len() < 2);
+                if mode != 2 {
+                    ui.label(egui::RichText::new("La salida se escribe por franjas comprimidas (deflate), sin cargar las imágenes enteras.").color(weak).size(11.0));
+                }
+                let joins = mode == 1 || (mode == 2 && !rt.separate);
+                let ready = !rt.files.is_empty() && !rt.out.trim().is_empty() && !(joins && rt.files.len() < 2);
                 if crate::procwin::footer(ui, &mut self.tools.out_dir, accent, "Crear", ready, self.running.is_some(), "Faltan datos por elegir", &mut self.tools.s2.stop) {
                     go = true;
                 }
@@ -237,11 +250,13 @@ impl App {
                 job.dtype = [None, Some(Dtype::U8), Some(Dtype::U16), Some(Dtype::F32)][rt.dtype];
                 job.src_nodata = rt.src_nodata.trim().replace(',', ".").parse().ok();
                 job.nodata = rt.nodata.trim().replace(',', ".").parse().unwrap_or(0.0);
-                let task: tools::Task = Box::new(move || {
-                    if mode == 0 {
-                        rastertools::stack(&job)
-                    } else {
-                        rastertools::mosaic(&job)
+                let separate = rt.separate;
+                let task: tools::Task = Box::new(move || match mode {
+                    0 => rastertools::stack(&job),
+                    1 => rastertools::mosaic(&job),
+                    _ => {
+                        let inputs: Vec<PathBuf> = job.inputs.iter().map(|s| s.path.clone()).collect();
+                        hipso_core::vrt::build(&inputs, separate, &job.output)
                     }
                 });
                 self.start(

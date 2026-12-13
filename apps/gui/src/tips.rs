@@ -149,6 +149,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         }
         "Crear multibanda" => "Une varias imágenes de una banda en una sola multibanda.",
         "Mosaico" => "Une varios rásteres en uno.",
+        "Mosaico virtual" => "Junta varios rásteres en un .vrt, sin copiar sus píxeles.",
         "Igualar rásteres" => {
             "Reproyecta, recorta a la extensión y remuestrea varios rásteres a las celdas de uno de referencia (misma rejilla, proyección y tamaño de celda)."
         }
@@ -209,6 +210,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
             "Dibuja una franja de la nube vista de lado: clic en los dos extremos y en el borde de la caja."
         }
         "Medir" => "Mide distancias y áreas sobre la planta (W).",
+        "Estadísticas de zona" => "Arrastra un rectángulo (o pulsa en una celda) y da las estadísticas por banda de los rásteres visibles, con su gráfico espectral.",
         "TIN" => {
             "TIN sombreado del terreno (T). Oculta los puntos de la planta mientras está activo."
         }

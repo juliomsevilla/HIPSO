@@ -76,9 +76,15 @@ impl App {
                             Err(e) => failed.push(format!("{name}: {e}")),
                         }
                     }
-                    RefKind::Raster { grid, tex, style } => {
-                        match hipso_core::reproject::grid(grid, old, new) {
+                    RefKind::Raster { grid, tex, style, full } => {
+                        match hipso_core::reproject::grid(full.as_deref().unwrap_or(grid), old, new) {
                             Ok(g) => {
+                                let side = ctx.input(|i| i.max_texture_side).clamp(4096, 8192);
+                                let (g, whole) = match crate::thinned(&g, side) {
+                                    Some(s) => (s, Some(std::sync::Arc::new(g))),
+                                    None => (g, None),
+                                };
+                                *full = whole;
                                 *tex = to_texture(
                                     ctx,
                                     &format!("ref-{}-{new}", path.display()),

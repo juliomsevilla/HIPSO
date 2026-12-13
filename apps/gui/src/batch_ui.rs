@@ -25,6 +25,7 @@ const WHOLE_SET: &[&str] = &[
     "mosaic",
     "merge",
     "stack",
+    "vrt",
     "merge-clouds",
 ];
 

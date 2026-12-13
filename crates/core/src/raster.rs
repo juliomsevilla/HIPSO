@@ -4,6 +4,7 @@
 //! comparar el CHM.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use tiff::decoder::DecodingResult;
 use tiff::tags::Tag;
@@ -26,7 +27,7 @@ pub struct Image {
 /// Extensiones de los rásteres que se pueden leer (para diálogos de archivos), en minúsculas.
 pub const EXTENSIONS: &[&str] = &[
     "tif", "tiff", "asc", "jp2", "j2k", "j2c", "png", "jpg", "jpeg", "bil", "bsq", "bip", "img",
-    "hgt", "flt",
+    "hgt", "flt", "vrt",
 ];
 
 pub fn is_raster_ext(ext: &str) -> bool {
@@ -41,7 +42,7 @@ fn tiff_err(e: tiff::TiffError) -> Error {
 /// entrelazadas.
 pub fn read_image(path: &Path) -> Result<Image> {
     crate::check_raster_format(path)?;
-    if crate::pyramid::is_jp2_file(path) {
+    if crate::pyramid::is_jp2_file(path) || crate::vrt::is_vrt_file(path) {
         let pyr = crate::pyramid::Pyramid::open(path)?;
         return pyr.read(0, pyr.extent());
     }
@@ -200,6 +201,40 @@ pub struct RgbStyle {
     /// Pseudocolor monobanda: 256 colores de bajo a alto con los que se pinta la primera banda
     /// elegida en lugar del compuesto de tres.
     pub palette: Option<Vec<[u8; 3]>>,
+    /// Ecualización del histograma: los cuantiles de cada canal ([`quantiles`]). Con ellos cada
+    /// valor se coloca por su posición entre los demás y `lo` y `hi` no cuentan.
+    pub equalize: Option<[Arc<Vec<f32>>; 3]>,
+}
+
+/// Una muestra ordenada de la banda (como mucho unos 65 000 valores), para [`rank`].
+pub fn quantiles(band: &[f32]) -> Vec<f32> {
+    let mut v: Vec<f32> = band
+        .iter()
+        .step_by((band.len() / 65_536).max(1))
+        .copied()
+        .filter(|x| x.is_finite())
+        .collect();
+    v.sort_by(f32::total_cmp);
+    v
+}
+
+/// La fracción de la muestra que queda por debajo de `v`, contando la mitad de los empates.
+pub fn rank(quantiles: &[f32], v: f32) -> f32 {
+    let below = quantiles.partition_point(|q| *q < v);
+    let upto = quantiles.partition_point(|q| *q <= v);
+    (below + upto) as f32 / (2 * quantiles.len().max(1)) as f32
+}
+
+/// Balance de blancos de mundo gris: sin mover el negro de cada canal, los blancos que dejan las
+/// tres medias al mismo nivel, el promedio de los que tenían. `None` si alguna media no supera su
+/// negro.
+pub fn grey_world(lo: [f32; 3], hi: [f32; 3], means: [f32; 3]) -> Option<[f32; 3]> {
+    let level: [f32; 3] = std::array::from_fn(|k| (means[k] - lo[k]) / (hi[k] - lo[k]));
+    if !level.iter().all(|l| l.is_finite() && *l > 0.0) {
+        return None;
+    }
+    let target = level.iter().sum::<f32>() / 3.0;
+    Some(std::array::from_fn(|k| lo[k] + (means[k] - lo[k]) / target))
 }
 
 /// Una imagen RGBA de la imagen: los píxeles NaN son transparentes.
@@ -213,7 +248,10 @@ pub fn composite_style(img: &Image, st: &RgbStyle) -> Vec<u8> {
     let src = [b0, b1, b2];
     let inv_gamma = 1.0 / st.gamma.max(0.05);
     let map = |v: f32, k: usize| {
-        let t = ((v - st.lo[k]) / (st.hi[k] - st.lo[k]).max(1e-9)).clamp(0.0, 1.0);
+        let t = match &st.equalize {
+            Some(q) => rank(&q[k], v),
+            None => ((v - st.lo[k]) / (st.hi[k] - st.lo[k]).max(1e-9)).clamp(0.0, 1.0),
+        };
         let t = if (inv_gamma - 1.0).abs() > 1e-3 {
             t.powf(inv_gamma)
         } else {
@@ -455,6 +493,7 @@ mod tests {
             contrast: 1.0,
             gamma: 1.0,
             palette: None,
+            equalize: None,
         };
         let px = composite_style(&img, &st);
         assert_eq!(&px[..4], &[0, 0, 0, 255]);
@@ -466,5 +505,43 @@ mod tests {
         };
         let px = composite_style(&img, &st);
         assert_eq!(&px[..4], &[0, 255, 7, 255]);
+    }
+}
+
+#[cfg(test)]
+mod tone_tests {
+    use super::*;
+
+    #[test]
+    fn equalization_spreads_the_values_evenly_however_they_are_spaced() {
+        // un valor atípico enorme no aplasta a los demás
+        let band = vec![0.0, 1.0, 2.0, 3.0, 1000.0];
+        let q = quantiles(&band);
+        let t: Vec<f32> = band.iter().map(|v| rank(&q, *v)).collect();
+        assert_eq!(t, [0.1, 0.3, 0.5, 0.7, 0.9]);
+        let img = Image { x0: 0.0, y0: 0.0, cell: 1.0, cols: 5, rows: 1, bands: vec![band] };
+        let q = std::sync::Arc::new(q);
+        let st = RgbStyle {
+            bands: [0; 3],
+            lo: [0.0; 3],
+            hi: [1000.0; 3],
+            brightness: 0.0,
+            contrast: 1.0,
+            gamma: 1.0,
+            palette: None,
+            equalize: Some([q.clone(), q.clone(), q]),
+        };
+        let px: Vec<u8> = composite_style(&img, &st).chunks(4).map(|p| p[0]).collect();
+        assert_eq!(px, [25, 76, 127, 178, 229]);
+    }
+
+    #[test]
+    fn grey_world_moves_the_white_points_until_the_channel_means_match() {
+        let hi = grey_world([0.0; 3], [100.0; 3], [20.0, 40.0, 60.0]).unwrap();
+        // las tres medias quedan al mismo nivel, el promedio de los de partida
+        for (mean, hi) in [20.0, 40.0, 60.0].into_iter().zip(hi) {
+            assert!((mean / hi - 0.4f32).abs() < 1e-6, "{mean} / {hi}");
+        }
+        assert_eq!(grey_world([0.0; 3], [100.0; 3], [0.0, 40.0, 60.0]), None);
     }
 }

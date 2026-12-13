@@ -367,7 +367,7 @@ fn describe(path: &Path) -> String {
     }
     match ext(path).as_str() {
         "las" | "laz" => cloud_summary(path),
-        "tif" | "tiff" | "asc" | "jp2" | "hgt" => raster_summary(path),
+        "tif" | "tiff" | "asc" | "jp2" | "hgt" | "vrt" => raster_summary(path),
         "csv" | "txt" | "tsv" | "xlsx" => match hipso_core::view::read_table(path) {
             Ok(d) => table_summary(&d, "tabla"),
             Err(e) => format!("No se pudo leer la tabla: {e}"),
@@ -456,7 +456,7 @@ fn explore(path: &Path, only: &[String]) -> String {
     }
     match ext(path).as_str() {
         "las" | "laz" => return cloud_summary(path),
-        "tif" | "tiff" | "asc" | "jp2" | "hgt" => {
+        "tif" | "tiff" | "asc" | "jp2" | "hgt" | "vrt" => {
             return match hipso_core::grid::Grid::read(path).map_err(|e| e.to_string()).and_then(|g| hipso_core::rasterproc::stats(&g, 10).map_err(|e| e.to_string())) {
                 Ok(st) => format!("{}\nHistograma (10 intervalos): {:?}", hipso_core::rasterproc::stats_report(&st), st.histogram),
                 Err(e) => format!("No se pudo analizar el ráster: {e}"),

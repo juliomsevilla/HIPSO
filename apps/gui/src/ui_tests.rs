@@ -3119,3 +3119,208 @@ fn dragging_the_swipe_line_moves_it_and_the_split_layer_is_clipped() {
     let open = app.swipe.open_side(plan);
     assert!((open.left() - 200.0).abs() < 16.0 && open.right() == 800.0);
 }
+
+#[test]
+fn a_large_raster_is_queried_and_profiled_cell_by_cell() {
+    let ctx = egui::Context::default();
+    // sin una primera pasada, el contexto de pruebas admite texturas de solo 2048 píxeles
+    let input = egui::RawInput { max_texture_side: Some(8192), ..egui::RawInput::default() };
+    ctx.run_ui(input, |_| {}).textures_delta.clear();
+    let mut app = App::default();
+    // más ancha que la textura: lo que se dibuja se salta una columna de cada dos
+    let mut g = Grid::new(0.0, 0.0, 1.0, 9000, 3).unwrap();
+    for (i, v) in g.data.iter_mut().enumerate() {
+        *v = (i % 9000) as f32;
+    }
+    app.add_grid(&ctx, "ancha".into(), PathBuf::from("ancha.tif"), g);
+    assert_eq!(app.identify(1.5, 1.5, 0.1)[0].lines, ["Valor = 1.000"]);
+    let bx = ProfileBox { a: [1.5, 1.5], b: [3.5, 1.5], width: 1.0 };
+    let z: Vec<f64> = app.terrain_profile(&bx)[0].1.iter().map(|p| p[1]).collect();
+    assert_eq!((z[0], z[z.len() - 1]), (1.0, 3.0));
+}
+
+/// Una imagen de tres bandas de 8 × 8 con medias muy distintas, abierta como capa.
+fn app_with_colour_image(dir: &Path) -> (App, egui::Context) {
+    use hipso_core::rastertools::Dtype;
+    use hipso_core::tiled::{Compression, Spec};
+    std::fs::create_dir_all(dir).unwrap();
+    let path = dir.join("color.tif");
+    let spec = Spec {
+        cols: 8,
+        rows: 8,
+        bands: 3,
+        dtype: Dtype::F32,
+        cell: 1.0,
+        x0: 0.0,
+        top: 8.0,
+        epsg: Some(25830),
+        nodata: -9999.0,
+        compression: Compression::Deflate,
+        nearest: false,
+        bigtiff: false,
+        band_names: ["r", "g", "b"].map(String::from).to_vec(),
+        dataset_xml: String::new(),
+    };
+    hipso_core::tiled::write(&path, spec, 8, |r0, r1| {
+        // el rojo casi siempre oscuro, el verde en rampa y el azul casi siempre claro
+        let value = |i: usize| match (i % 3, i / 3 % 8) {
+            (0, col) => if col == 7 { 8.0 } else { 1.0 },
+            (1, col) => col as f32 + 1.0,
+            (_, col) => if col == 0 { 1.0 } else { 8.0 },
+        };
+        Ok((r0 * 8 * 3..r1 * 8 * 3).map(value).collect())
+    })
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    assert!(app.add_raster(&ctx, &path));
+    for _ in 0..500 {
+        if app.img_jobs.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        app.poll_images(&ctx);
+    }
+    (app, ctx)
+}
+
+#[test]
+fn white_balance_and_equalization_survive_copying_the_style() {
+    let dir = std::env::temp_dir().join(format!("hipso_tono_{}", std::process::id()));
+    let (mut app, ctx) = app_with_colour_image(&dir);
+    let k = 0;
+    let RefKind::Image(il) = &mut app.refs[k].kind else {
+        panic!("era una imagen");
+    };
+    il.stretch = rs::Stretch::MinMax;
+    let plain = il.style();
+    il.balance = true;
+    let balanced = il.style();
+    // la banda roja, la más apagada, gana y la azul pierde
+    assert!(balanced.hi[0] < plain.hi[0] && balanced.hi[2] > plain.hi[2], "{:?}", balanced.hi);
+    il.stretch = rs::Stretch::Equalized;
+    assert!(il.style().equalize.is_some());
+
+    app.copy_style(k);
+    let RefKind::Image(il) = &mut app.refs[k].kind else {
+        panic!("era una imagen");
+    };
+    (il.stretch, il.balance) = (rs::Stretch::Percent, false);
+    app.paste_style(&ctx, &[k], crate::style_copy::Values::Own);
+    let RefKind::Image(il) = &app.refs[k].kind else {
+        panic!("era una imagen");
+    };
+    assert!(il.stretch == rs::Stretch::Equalized && il.balance);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn an_equalized_grid_gives_every_value_its_own_tone() {
+    let mut g = Grid::new(0.0, 0.0, 1.0, 5, 1).unwrap();
+    g.data = vec![0.0, 1.0, 2.0, 3.0, 1000.0];
+    let mut st = rs::GridStyle::new(&g);
+    st.ramp = crate::symbology::GREYS;
+    (st.lo, st.hi) = (0.0, 1000.0);
+    st.set_equalize(true, &g);
+    let grey: Vec<u8> = rs::render_grid(&g, &st).rgba.chunks(4).map(|p| p[0]).collect();
+    assert!(grey.windows(2).all(|w| w[1] > w[0] + 30), "{grey:?}");
+    // el centro de la leyenda es la mediana, no la mitad del intervalo
+    assert!(st.legend()[2].0.starts_with('2'), "{:?}", st.legend());
+}
+
+/// Espera a que las estadísticas de zona terminen y las devuelve.
+fn region_tables(app: &mut App, ctx: &egui::Context) -> Vec<region::Table> {
+    for _ in 0..500 {
+        // la ventana se dibuja como en el programa, para que un fallo al pintarla salte aquí
+        ctx.run_ui(egui::RawInput::default(), |ui| app.region_window(ui.ctx())).textures_delta.clear();
+        if let Some(t) = app.region.tables() {
+            return t.to_vec();
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("las estadísticas no llegan");
+}
+
+#[test]
+fn a_rectangle_gives_the_statistics_of_the_cells_whose_centre_it_holds() {
+    let dir = std::env::temp_dir().join(format!("hipso_zona_{}", std::process::id()));
+    let (mut app, ctx) = app_with_colour_image(&dir);
+    let mut g = Grid::new(0.0, 0.0, 1.0, 8, 8).unwrap();
+    for (i, v) in g.data.iter_mut().enumerate() {
+        *v = (i % 8) as f32;
+    }
+    app.add_grid(&ctx, "cota".into(), dir.join("cota.tif"), g);
+    let run = |app: &mut App, rect: [f64; 4]| {
+        let ctx = egui::Context::default();
+        app.region_start(&ctx, rect);
+        region_tables(app, &ctx)
+    };
+    let tables = run(&mut app, [0.0, 4.0, 4.2, 8.0]);
+    let image = tables.iter().find(|t| t.layer == "color.tif").unwrap();
+    assert_eq!(image.bands.len(), 3);
+    let green = image.bands[1].stats.as_ref().unwrap();
+    assert_eq!((image.bands[1].name.as_str(), green.count, green.mean, green.max), ("2 · g", 16, 2.5, 4.0));
+    let grid = tables.iter().find(|t| t.layer == "cota").unwrap();
+    assert_eq!(grid.bands[0].stats.as_ref().unwrap().mean, 1.5);
+    let copied = region::text(&tables);
+    assert!(copied.starts_with("capa\tbanda\tceldas\t"), "{copied}");
+    assert!(copied.contains("color.tif\t2 · g\t16\t0\t2.5\t"), "{copied}");
+    let csv = region::csv(&tables);
+    assert!(csv.starts_with("capa,banda,celdas,"), "{csv}");
+    assert!(csv.contains("\"color.tif\",\"2 · g\",16,0,2.5,"), "{csv}");
+
+    // un clic es el espectro de la celda que hay debajo
+    let tables = run(&mut app, [7.5, 7.5, 7.5, 7.5]);
+    let image = tables.iter().find(|t| t.layer == "color.tif").unwrap();
+    let green = image.bands[1].stats.as_ref().unwrap();
+    assert_eq!((green.count, green.mean), (1, 8.0));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn dragging_on_the_map_with_the_zone_tool_measures_the_rectangle() {
+    let mut app = charts_app();
+    app.nav = Nav::Region;
+    let ctx = egui::Context::default();
+    let plan = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 500.0));
+    let frame_at = |app: &mut App, t: f64, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 600.0))),
+            time: Some(t),
+            events,
+            ..egui::RawInput::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            let c = ui.ctx().clone();
+            app.plan_view(ui, &c, plan);
+        });
+        out.drop_without_applying_deltas();
+    };
+    for k in 0..3 {
+        frame_at(&mut app, f64::from(k) * 0.05, vec![mv(Pos2::new(300.0, 300.0))]);
+    }
+    let (a, b) = (Pos2::new(200.0, 150.0), Pos2::new(500.0, 350.0));
+    frame_at(&mut app, 0.2, vec![mv(a)]);
+    frame_at(&mut app, 0.25, vec![button(a, true, egui::PointerButton::Primary)]);
+    frame_at(&mut app, 0.3, vec![mv(b)]);
+    frame_at(&mut app, 0.35, vec![button(b, false, egui::PointerButton::Primary)]);
+    frame_at(&mut app, 0.4, vec![]);
+    let r = app.region.rect.expect("el arrastre no midió ninguna zona");
+    let (x, y) = (r[2] - r[0], r[3] - r[1]);
+    assert!((x / y - 1.5).abs() < 0.01, "el rectángulo no es el arrastrado: {r:?}");
+}
+
+#[test]
+fn the_virtual_mosaic_window_proposes_a_vrt_next_to_the_first_raster() {
+    let mut app = App::default();
+    app.rt.open = Some(2);
+    app.rt.files = vec![
+        (PathBuf::from("/tmp/hipso_no_existe/a.tif"), String::new()),
+        (PathBuf::from("/tmp/hipso_no_existe/b.tif"), String::new()),
+    ];
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        ctx.run_ui(egui::RawInput::default(), |ui| app.raster_tools_window(ui.ctx())).textures_delta.clear();
+    }
+    assert!(app.rt.out.ends_with("a_virtual.vrt"), "{}", app.rt.out);
+}

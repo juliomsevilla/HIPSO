@@ -1006,6 +1006,18 @@ Mosaico de rásteres con las mismas bandas; --overlap dice qué hacer donde se s
 | `--compress` | una de las opciones | `auto` | Compresión de las teselas: auto (JPEG para imágenes de 8 bits y tres bandas, las ortofotos habituales; deflate en los demás casos), deflate (sin pérdidas) o jpeg (imágenes de 8 bits de 1 o 3 bandas) Valores: `auto`: JPEG en imágenes de 8 bits y tres bandas, deflate en los demás casos; `deflate`: Sin pérdidas; `jpeg`: Con pérdidas, para imágenes de 8 bits de una o tres bandas. |
 | `--quality` | número | `90` | Calidad JPEG, de 1 a 100. |
 
+### hipso vrt
+
+Mosaico virtual (.vrt): junta rásteres sin copiar sus píxeles; la salida depende de que los originales sigan en su sitio
+
+**En la interfaz:** Raster → Imagen → Mosaico virtual. El método se explica en el apartado 8.1.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUTS` | archivo o carpeta | ninguno | Rásteres que juntar, en el mismo sistema de coordenadas; donde se solapan manda el primero. **Obligatoria.** Se puede repetir. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Archivo .vrt de salida. **Obligatoria.** |
+| `--separate` | casilla | desactivada | Cada ráster en su banda en vez de unidos en una sola imagen. |
+
 ### hipso align
 
 Pone rásteres sobre las celdas de un ráster de referencia (mismo origen, celda y tamaño), de modo que coincidan celda a celda. Escribe <resultados>/<nombre>_alineado.tif para cada uno

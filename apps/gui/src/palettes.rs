@@ -393,7 +393,7 @@ impl App {
             match &mut r.kind {
                 // las demás capas no se tocan: perderían los colores cambiados uno a uno
                 RefKind::Vector(v) if changed.contains(&v.sym.ramp) => v.sym.recolor(),
-                RefKind::Raster { grid, tex, style } if changed.contains(&style.ramp) => {
+                RefKind::Raster { grid, tex, style, .. } if changed.contains(&style.ramp) => {
                     *tex = to_texture(ctx, &format!("ref-{}", r.name), &rs::render_grid(grid, style), GRID_TEXTURE);
                 }
                 RefKind::Image(il) if il.pseudo.is_some_and(|p| changed.contains(&p.0)) => {

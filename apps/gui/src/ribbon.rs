@@ -1109,6 +1109,14 @@ fn icon_shapes(name: &str) -> (Vec<Line>, Vec<[f32; 2]>) {
             ],
             vec![],
         ),
+        // dos hojas sueltas, a trazos: se juntan sin copiarse
+        "vrt" => (
+            vec![
+                (vec![[0.1, 0.1], [0.55, 0.1], [0.55, 0.55], [0.1, 0.55]], true),
+                (vec![[0.45, 0.45], [0.9, 0.45], [0.9, 0.9], [0.45, 0.9]], true),
+            ],
+            vec![[0.75, 0.2], [0.25, 0.8]],
+        ),
         "mosaic" => (
             vec![
                 (vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], true),

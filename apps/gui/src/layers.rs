@@ -1645,7 +1645,8 @@ impl App {
         let mut out = Vec::new();
         for r in self.refs.iter().rev().filter(|r| r.visible) {
             match &r.kind {
-                RefKind::Raster { grid, .. } => {
+                RefKind::Raster { grid, full, .. } => {
+                    let grid = full.as_deref().unwrap_or(grid);
                     if let Some(v) = grid
                         .index(x, y)
                         .and_then(|i| grid.data.get(i))

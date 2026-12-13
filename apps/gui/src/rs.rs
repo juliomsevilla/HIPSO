@@ -3,6 +3,7 @@
 //! zoom, rejillas de una banda con su simbología (estirado, clases, relieve sombreado),
 //! composiciones de color e índices espectrales.
 
+use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, channel};
 
 use super::*;
@@ -13,6 +14,8 @@ use hipso_core::raster::{self, BandStats, Expr, INDICES, Image as BandImage, Rgb
 /// Cómo se asignan los valores de una banda al negro y al blanco.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stretch {
+    /// Cada valor toma el tono de su posición entre los demás (ecualización del histograma).
+    Equalized,
     /// El rango del tipo de datos (0–255 para fotos).
     None,
     MinMax,
@@ -28,12 +31,13 @@ pub enum Stretch {
 }
 
 impl Stretch {
-    pub const ALL: [Stretch; 5] = [
+    pub const ALL: [Stretch; 6] = [
         Stretch::None,
         Stretch::MinMax,
         Stretch::Percent,
         Stretch::Sigma,
         Stretch::Manual,
+        Stretch::Equalized,
     ];
 
     pub fn name(self) -> &'static str {
@@ -43,6 +47,7 @@ impl Stretch {
             Stretch::Percent => "Percentiles 2–98 %",
             Stretch::Sigma => "±2 desviaciones",
             Stretch::Manual => "Cortes manuales",
+            Stretch::Equalized => "Ecualizado",
             Stretch::Fixed => "Valores copiados",
         }
     }
@@ -81,6 +86,10 @@ pub struct ImageLayer {
     pub brightness: f32,
     pub contrast: f32,
     pub gamma: f32,
+    /// Balance de blancos de mundo gris sobre el compuesto de tres bandas.
+    pub balance: bool,
+    /// Los cuantiles de cada banda de `work`, calculados la primera vez que se ecualiza.
+    quantiles: Vec<OnceLock<Arc<Vec<f32>>>>,
     /// Pseudocolor monobanda: la rampa (índice en `RAMPS`) y si va invertida; sin ella, gris o
     /// compuesto de tres bandas.
     pub pseudo: Option<(usize, bool)>,
@@ -196,6 +205,8 @@ impl ImageLayer {
             brightness: 0.0,
             contrast: 1.0,
             gamma: 1.0,
+            balance: false,
+            quantiles: (0..nb).map(|_| OnceLock::new()).collect(),
             // una sola banda se pinta con su rampa; de entrada, en grises
             pseudo: (nb == 1).then_some((crate::symbology::GREYS, false)),
             rev: 0,
@@ -231,7 +242,7 @@ impl ImageLayer {
                     16 => (0.0, 65535.0),
                     _ => (s.min, s.max),
                 },
-                Stretch::MinMax => (s.min, s.max),
+                Stretch::MinMax | Stretch::Equalized => (s.min, s.max),
                 Stretch::Percent => (s.p2, s.p98),
                 Stretch::Sigma => (s.mean - 2.0 * s.std, s.mean + 2.0 * s.std),
                 Stretch::Manual => (self.manual[0], self.manual[1].max(self.manual[0] + 1e-6)),
@@ -241,7 +252,20 @@ impl ImageLayer {
                 }
             };
         }
+        if self.balance && self.composite() && self.stretch != Stretch::Equalized {
+            let means = self.bands.map(|b| self.stats.get(b).map_or(0.0, |s| s.mean));
+            hi = raster::grey_world(lo, hi, means).unwrap_or(hi);
+        }
+        let equalize = (self.stretch == Stretch::Equalized).then(|| {
+            self.bands.map(|b| {
+                let b = if b < self.quantiles.len() { b } else { 0 };
+                self.quantiles[b]
+                    .get_or_init(|| Arc::new(raster::quantiles(&self.work.bands[b])))
+                    .clone()
+            })
+        });
         RgbStyle {
+            equalize,
             bands: self.bands,
             lo,
             hi,
@@ -256,11 +280,15 @@ impl ImageLayer {
         }
     }
 
+    /// Si se pintan tres bandas distintas como rojo, verde y azul.
+    pub fn composite(&self) -> bool {
+        !(self.work.bands.len() == 1 || self.pseudo.is_some() || self.bands == [self.bands[0]; 3])
+    }
+
     /// La leyenda: las tres bandas de un compuesto o, con una sola, su nombre y la rampa con los
     /// valores de los extremos.
     pub fn legend(&self) -> Vec<(String, [u8; 3])> {
-        let one = self.work.bands.len() == 1 || self.pseudo.is_some() || self.bands == [self.bands[0]; 3];
-        if !one {
+        if self.composite() {
             return [[220, 60, 60], [60, 170, 80], [60, 110, 220]]
                 .into_iter()
                 .zip(self.bands)
@@ -268,7 +296,8 @@ impl ImageLayer {
                 .collect();
         }
         let st = self.style();
-        let ramp = ramp_legend(st.lo[0], st.hi[0], |t| match self.pseudo {
+        let value = tone_value(st.lo[0], st.hi[0], st.equalize.as_ref().map(|q| q[0].as_slice()));
+        let ramp = ramp_legend(value, |t| match self.pseudo {
             Some((ramp, invert)) => ramp_rgb(ramp, t, invert),
             None => [(t * 255.0) as u8; 3],
         });
@@ -296,6 +325,17 @@ impl ImageLayer {
                 .transform_bounds((e[0], e[1], e[2], e[3]))
                 .map_or(e, |b| [b.0, b.1, b.2, b.3]),
             None => e,
+        }
+    }
+
+    /// Un rectángulo del mapa en el sistema de la imagen (el que lo envuelve, si son distintos).
+    pub fn image_rect(&self, r: [f64; 4]) -> Option<[f64; 4]> {
+        match &self.unwarp {
+            Some(t) => t
+                .transform_bounds((r[0], r[1], r[2], r[3]))
+                .ok()
+                .map(|b| [b.0, b.1, b.2, b.3]),
+            None => Some(r),
         }
     }
 
@@ -565,6 +605,8 @@ pub struct GridStyle {
     pub altitude: f32,
     pub zfactor: f32,
     pub blend: f32,
+    /// Ecualización del histograma: los cuantiles del ráster cuando está puesta.
+    pub equalize: Option<std::sync::Arc<Vec<f32>>>,
     /// Los valores distintos del ráster con su color y nombre, en el modo de valores únicos.
     pub uniques: Vec<UniqueClass>,
     /// Cuántos valores distintos hay, aunque pasen del límite de `uniques`.
@@ -601,9 +643,15 @@ impl GridStyle {
             altitude: 45.0,
             zfactor: 1.0,
             blend: 0.6,
+            equalize: None,
             uniques: Vec::new(),
             unique_total: 0,
         }
+    }
+
+    /// Pone o quita la ecualización, con los cuantiles de `g`.
+    pub fn set_equalize(&mut self, on: bool, g: &Grid) {
+        self.equalize = on.then(|| std::sync::Arc::new(raster::quantiles(&g.data)));
     }
 
     /// Reúne los valores distintos de `g` para el modo de valores únicos. Los que ya estaban
@@ -769,7 +817,7 @@ impl GridStyle {
                 })
                 .collect(),
             GridMode::Hillshade if self.blend <= 0.0 => Vec::new(),
-            _ => ramp_legend(self.lo, self.hi, |t| ramp_rgb(self.ramp, t, self.invert)),
+            _ => ramp_legend(tone_value(self.lo, self.hi, self.equalize.as_ref().map(|q| q.as_slice())), |t| ramp_rgb(self.ramp, t, self.invert)),
         }
     }
 }
@@ -785,10 +833,18 @@ fn legend_value(v: f64) -> String {
 }
 
 /// Cinco muestras de una rampa continua entre `lo` y `hi`.
-fn ramp_legend(lo: f32, hi: f32, colour: impl Fn(f64) -> [u8; 3]) -> Vec<(String, [u8; 3])> {
+/// El valor que se pinta con el tono `t` (de 0 a 1).
+fn tone_value(lo: f32, hi: f32, quantiles: Option<&[f32]>) -> impl Fn(f64) -> f64 {
+    move |t| match quantiles {
+        Some(q) if !q.is_empty() => f64::from(q[(t * (q.len() - 1) as f64).round() as usize]),
+        _ => f64::from(lo) + f64::from(hi - lo) * t,
+    }
+}
+
+fn ramp_legend(value: impl Fn(f64) -> f64, colour: impl Fn(f64) -> [u8; 3]) -> Vec<(String, [u8; 3])> {
     [1.0, 0.75, 0.5, 0.25, 0.0]
         .into_iter()
-        .map(|t| (legend_value(f64::from(lo) + f64::from(hi - lo) * t), colour(t)))
+        .map(|t| (legend_value(value(t)), colour(t)))
         .collect()
 }
 
@@ -803,7 +859,10 @@ pub fn render_grid(g: &Grid, st: &GridStyle) -> Image {
     let palette = crate::palettes::get(st.ramp).colors;
     let colour = |t: f64| crate::palettes::interpolate(&palette, t, st.invert);
     let span = f64::from(st.hi - st.lo).max(1e-9);
-    let t_of = |v: f32| (f64::from(v - st.lo) / span).clamp(0.0, 1.0);
+    let t_of = |v: f32| match &st.equalize {
+        Some(q) => f64::from(raster::rank(q, v)),
+        None => (f64::from(v - st.lo) / span).clamp(0.0, 1.0),
+    };
     let (zen, az) = (
         (90.0 - f64::from(st.altitude)).to_radians(),
         (360.0 - f64::from(st.azimuth) + 90.0)

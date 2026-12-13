@@ -47,6 +47,7 @@ mod layer_tabs;
 mod layers;
 mod gpkg_ui;
 mod identify;
+mod region;
 mod manual;
 mod seltext;
 mod numfield;
@@ -274,6 +275,8 @@ enum Nav {
     Pan,
     Query,
     Measure,
+    /// Estadísticas de los rásteres dentro de un rectángulo.
+    Region,
     /// Anota las coordenadas del punto en que se pulsa.
     Coords,
     Density,
@@ -307,6 +310,7 @@ impl Nav {
             Nav::Pan => "Desplazar",
             Nav::Query => "Consultar punto",
             Nav::Measure => "Medir",
+            Nav::Region => "Estadísticas de zona",
             Nav::Coords => "Capturar coordenadas",
             Nav::Density => "Densidad",
             Nav::Profile => "Perfil",
@@ -444,6 +448,9 @@ enum RefKind {
         grid: Grid,
         tex: egui::TextureHandle,
         style: rs::GridStyle,
+        /// La rejilla entera, solo cuando `grid` se diezmó para caber en una textura: lo que se
+        /// consulta y se mide sale de aquí.
+        full: Option<Arc<Grid>>,
     },
     Vector(Box<layers::VecLayer>),
     Image(Box<rs::ImageLayer>),
@@ -457,6 +464,21 @@ struct RefLayer {
     path: PathBuf,
     kind: RefKind,
     visible: bool,
+}
+
+/// Una celda de cada `n` por cada lado para que la rejilla quepa en `side`; `None` si ya cabe.
+fn thinned(g: &Grid, side: usize) -> Option<Grid> {
+    let step = g.cols.max(g.rows).div_ceil(side).max(1);
+    if step == 1 {
+        return None;
+    }
+    let (cols, rows) = ((g.cols / step).max(1), (g.rows / step).max(1));
+    let cell = g.cell * step as f64;
+    let data = (0..cols * rows)
+        .map(|i| g.data[(i / cols) * step * g.cols + (i % cols) * step])
+        .collect();
+    let y0 = g.y0 + g.rows as f64 * g.cell - rows as f64 * cell;
+    Some(Grid { x0: g.x0, y0, cell, cols, rows, data })
 }
 
 struct Tin {
@@ -626,6 +648,7 @@ struct Added {
 struct App {
     ed: editing::Editing,
     ident: identify::Results,
+    region: region::Region,
     /// Las respuestas pendientes de los servicios web a «Consultar punto».
     ident_web: Vec<std::sync::mpsc::Receiver<Vec<String>>>,
     plan_px: (usize, usize),
@@ -907,6 +930,7 @@ impl Default for App {
         Self {
             ed: editing::Editing::default(),
             ident: identify::Results::default(),
+            region: region::Region::default(),
             ident_web: Vec::new(),
             plan_px: (800, 600),
             snap_plan: None,
@@ -2125,6 +2149,7 @@ impl App {
                 menus: vec![],
                 columns: vec![vec![
                     Item { icon: "@stack", label: "Crear multibanda", on: self.rt.open == Some(0), action: Action::RasterTool(0) },
+                    Item { icon: "@vrt", label: "Mosaico virtual", on: self.rt.open == Some(2), action: Action::RasterTool(2) },
                     Item { icon: "@alignrs", label: "Igualar rásteres", on: self.at.open, action: Action::Align },
                 ]],
             },
@@ -2439,20 +2464,9 @@ impl App {
     fn add_grid(&mut self, ctx: &egui::Context, name: String, path: PathBuf, g: Grid) {
         // cada celda se ve con su tamaño mientras la rejilla quepa en una textura
         let side = ctx.input(|i| i.max_texture_side).clamp(4096, 8192);
-        let step = g.cols.max(g.rows).div_ceil(side).max(1);
-        let shown = if step > 1 {
-            let (w, h) = (g.cols / step, g.rows / step);
-            let mut s = g.clone();
-            s.cols = w;
-            s.rows = h;
-            s.cell = g.cell * step as f64;
-            s.y0 = g.y0 + (g.rows - h * step) as f64 * g.cell;
-            s.data = (0..w * h)
-                .map(|i| g.data[(i / w) * step * g.cols + (i % w) * step])
-                .collect();
-            s
-        } else {
-            g
+        let (shown, full) = match thinned(&g, side) {
+            Some(shown) => (shown, Some(Arc::new(g))),
+            None => (g, None),
         };
         let mut style = rs::GridStyle::new(&shown);
         if let Ok(g) = RASTER_STYLE.lock()
@@ -2486,6 +2500,7 @@ impl App {
                     grid: shown,
                     tex,
                     style,
+                    full,
                 },
                 visible: true,
                 opacity: 1.0,
@@ -3730,6 +3745,7 @@ impl App {
             ("Herramienta: Desplazar", Action::Nav(Nav::Pan)),
             ("Herramienta: Consultar punto", Action::Nav(Nav::Query)),
             ("Herramienta: Medir", Action::Nav(Nav::Measure)),
+            ("Herramienta: Estadísticas de zona", Action::Nav(Nav::Region)),
             ("Herramienta: Capturar coordenadas", Action::Nav(Nav::Coords)),
             ("Ir a coordenadas", Action::GotoCoords),
             ("Herramienta: Densidad de puntos", Action::Nav(Nav::Density)),
@@ -3745,6 +3761,7 @@ impl App {
             ("Índices espectrales (NDVI…)", Action::ImageTool(1)),
             ("Crear imagen multibanda", Action::RasterTool(0)),
             ("Mosaico de rásteres", Action::RasterTool(1)),
+            ("Mosaico virtual (VRT)", Action::RasterTool(2)),
             (
                 "Igualar rásteres (mismas celdas que una referencia)",
                 Action::Align,
@@ -4154,6 +4171,11 @@ impl App {
                                             .clicked()
                                         {
                                             self.act(ctx, Action::Nav(Nav::Query));
+                                        }
+                                        if ribbon::small_button(ui, &t, "@hist", "Estadísticas de zona", self.nav == Nav::Region)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::Nav(Nav::Region));
                                         }
                                         if ribbon::small_button(ui, &t, "@clear", "Limpiar marcas", false)
                                             .clicked()
@@ -5168,7 +5190,8 @@ ui.menu_button("⚙", |ui| {
             )
         };
         if resp.drag_started_by(egui::PointerButton::Primary) {
-            self.drag_start = resp.interact_pointer_pos();
+            // egui da el arrastre por empezado cuando el puntero ya se ha movido
+            self.drag_start = ui.input(|i| i.pointer.press_origin()).or_else(|| resp.interact_pointer_pos());
         }
         let click = if resp.clicked() {
             resp.interact_pointer_pos()
@@ -5278,6 +5301,17 @@ ui.menu_button("⚙", |ui| {
                 if let Some(p) = click {
                     let m = to_map(self, p);
                     self.capture_coord(ctx, m);
+                }
+            }
+            Nav::Region => {
+                let ends = if resp.drag_stopped_by(egui::PointerButton::Primary) {
+                    self.drag_start.take().zip(resp.interact_pointer_pos())
+                } else {
+                    click.map(|p| (p, p))
+                };
+                if let Some((a, b)) = ends {
+                    let (m1, m2) = (to_map(self, a), to_map(self, b));
+                    self.region_start(ctx, [m1.0.min(m2.0), m1.1.min(m2.1), m1.0.max(m2.0), m1.1.max(m2.1)]);
                 }
             }
             Nav::Density => {
@@ -5591,10 +5625,14 @@ ui.menu_button("⚙", |ui| {
         if let Some(p) = self.query_mark {
             painter.circle_stroke(m2s(self, p[0], p[1]), 7.0, Stroke::new(2.0, Color32::WHITE));
         }
+        if let Some(r) = self.region.rect {
+            let r = Rect::from_two_pos(m2s(self, r[0], r[1]), m2s(self, r[2], r[3]));
+            painter.rect_stroke(r, 0.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Outside);
+        }
         if let (Some(a), Some(p), true) = (
             self.drag_start,
             resp.interact_pointer_pos(),
-            matches!(self.nav, Nav::Zoom | Nav::Density),
+            matches!(self.nav, Nav::Zoom | Nav::Density | Nav::Region),
         ) && resp.dragged_by(egui::PointerButton::Primary)
         {
             let r = Rect::from_two_pos(a, p);
@@ -5776,8 +5814,6 @@ ui.menu_button("⚙", |ui| {
 
     /// Cada capa ráster visible muestreada a lo largo del eje del perfil: `(nombre, [[a lo largo,
     /// z], ..])`, con una z NaN donde el ráster no tiene datos.
-    // ponytail: muestrea la rejilla mostrada, que `add_grid` diezma por encima de 4096 px de lado;
-    // muestrear el archivo de origen si eso pierde demasiado detalle.
     fn terrain_profile(&self, bx: &view::ProfileBox) -> Vec<(String, Vec<[f64; 2]>)> {
         let len = bx.length();
         if len <= 0.0 {
@@ -5788,7 +5824,7 @@ ui.menu_button("⚙", |ui| {
             .iter()
             .filter(|r| r.visible)
             .filter_map(|r| match &r.kind {
-                RefKind::Raster { grid, .. } => Some((&r.name, grid)),
+                RefKind::Raster { grid, full, .. } => Some((&r.name, full.as_deref().unwrap_or(grid))),
                 _ => None,
             })
             .filter_map(|(name, g)| {
@@ -6205,7 +6241,7 @@ ui.menu_button("⚙", |ui| {
                 grid.cols,
                 grid.rows,
                 (style.mode as u8, style.ramp, style.invert, style.classes),
-                (style.lo.to_bits(), style.hi.to_bits()),
+                (style.lo.to_bits(), style.hi.to_bits(), style.equalize.is_some()),
                 (
                     style.azimuth.to_bits(),
                     style.altitude.to_bits(),
@@ -7167,6 +7203,7 @@ impl eframe::App for App {
             self.log(msg);
         }
         self.identify_window(&ctx);
+        self.region_window(&ctx);
         self.palette_window(&ctx);
         self.new_layer_window(&ctx);
         self.edit_confirm_window(&ctx);

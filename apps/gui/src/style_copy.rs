@@ -125,7 +125,7 @@ fn image_json(il: &ImageLayer) -> String {
     let palette = il.pseudo.map_or(String::new(), |(ramp, _)| format!(",{}", palette_json(ramp)));
     format!(
         "\"kind\":\"image\",\"bands\":{},\"band_names\":{},\"stretch\":{},\"manual\":{},\"fixed\":{},\
-         \"lo\":{},\"hi\":{},\"brightness\":{},\"contrast\":{},\"gamma\":{},\"pseudo\":{pseudo}{palette}",
+         \"lo\":{},\"hi\":{},\"brightness\":{},\"contrast\":{},\"gamma\":{},\"balance\":{},\"pseudo\":{pseudo}{palette}",
         list(&il.bands, usize::to_string),
         list(&il.bands, name),
         quote(il.stretch.name()),
@@ -136,13 +136,14 @@ fn image_json(il: &ImageLayer) -> String {
         num(f64::from(il.brightness)),
         num(f64::from(il.contrast)),
         num(f64::from(il.gamma)),
+        il.balance,
     )
 }
 
 fn grid_json(s: &rs::GridStyle) -> String {
     format!(
         "\"kind\":\"grid\",\"mode\":{},\"ramp\":{},\"invert\":{},\"lo\":{},\"hi\":{},\"classes\":{},\"method\":{},\"sd_step\":{},\"breaks\":{},\
-         \"azimuth\":{},\"altitude\":{},\"zfactor\":{},\"blend\":{},{}",
+         \"azimuth\":{},\"altitude\":{},\"zfactor\":{},\"blend\":{},\"equalize\":{},{}",
         quote(s.mode.name()),
         s.ramp,
         s.invert,
@@ -156,6 +157,7 @@ fn grid_json(s: &rs::GridStyle) -> String {
         num(f64::from(s.altitude)),
         num(f64::from(s.zfactor)),
         num(f64::from(s.blend)),
+        s.equalize.is_some(),
         palette_json(s.ramp),
     )
 }
@@ -274,6 +276,7 @@ fn apply_image(il: &mut ImageLayer, j: &Json, values: Values, notes: &mut Vec<St
     get_f32(j, "brightness", &mut il.brightness);
     get_f32(j, "contrast", &mut il.contrast);
     get_f32(j, "gamma", &mut il.gamma);
+    get_bool(j, "balance", &mut il.balance);
     if let Some(m) = j.get("manual").map(numbers)
         && let [a, b] = m[..]
     {
@@ -358,6 +361,9 @@ fn apply_grid(grid: &Grid, s: &mut rs::GridStyle, j: &Json, values: Values, note
         get_f32(j, "altitude", &mut s.altitude);
         get_f32(j, "zfactor", &mut s.zfactor);
         get_f32(j, "blend", &mut s.blend);
+        let mut equalize = s.equalize.is_some();
+        get_bool(j, "equalize", &mut equalize);
+        s.set_equalize(equalize, grid);
         if values != Values::Own {
             get_f32(j, "lo", &mut s.lo);
             get_f32(j, "hi", &mut s.hi);
@@ -521,7 +527,7 @@ impl App {
                 apply_image(il, j, values, &mut notes);
                 il.restyle(ctx, &name);
             }
-            RefKind::Raster { grid, tex, style } if raster => {
+            RefKind::Raster { grid, tex, style, .. } if raster => {
                 apply_grid(grid, style, j, values, &mut notes);
                 *tex = to_texture(ctx, &format!("ref-{name}"), &render_grid(grid, style), GRID_TEXTURE);
             }

@@ -391,7 +391,10 @@ impl Grid {
             .is_some_and(|e| e.eq_ignore_ascii_case("asc"));
         if asc {
             Self::read_asc(path)
-        } else if crate::pyramid::is_jp2_file(path) || crate::rasterfmt::kind_of(path).is_some() {
+        } else if crate::pyramid::is_jp2_file(path)
+            || crate::vrt::is_vrt_file(path)
+            || crate::rasterfmt::kind_of(path).is_some()
+        {
             let img = crate::raster::read_image(path)?;
             let mut g = Self::new(img.x0, img.y0, img.cell, img.cols, img.rows)?;
             if let Some(b) = img.bands.into_iter().next() {
@@ -472,7 +475,7 @@ impl Grid {
         if crate::pyramid::is_jp2_file(path) {
             return crate::jp2::Jp2::open(path).ok()?.geo?.epsg;
         }
-        if crate::rasterfmt::kind_of(path).is_some() {
+        if crate::vrt::is_vrt_file(path) || crate::rasterfmt::kind_of(path).is_some() {
             return crate::pyramid::Pyramid::open(path).ok()?.epsg;
         }
         let mut d = Decoder::new(BufReader::new(crate::tiffio::PaletteAsGray::new(File::open(path).ok()?).ok()?)).ok()?;
@@ -507,6 +510,10 @@ impl Grid {
     /// orientado al norte, solo a partir de su cabecera.
     pub fn read_extent(path: &Path) -> Result<([f64; 4], f64)> {
         use tiff::decoder::Decoder;
+        if crate::vrt::is_vrt_file(path) {
+            let v = crate::pyramid::Pyramid::open(path)?;
+            return Ok((v.extent(), v.cell));
+        }
         let mut d = Decoder::new(BufReader::new(crate::tiffio::PaletteAsGray::new(crate::open_file(path)?)?)).map_err(tiff_err)?;
         let (w, h) = d.dimensions().map_err(tiff_err)?;
         let scale = d

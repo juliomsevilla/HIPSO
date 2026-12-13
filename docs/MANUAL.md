@@ -182,6 +182,12 @@ Atajo Q. Un clic sobre un punto de la nube da sus atributos (coordenadas, clase,
 
 En la planta, la consulta y la medida trabajan con los puntos que se ven en cada momento, es decir, con los de la lectura de más detalle cuando la hay (apartado *Detalle al acercar*), y no solo con la muestra inicial de la nube.
 
+##### Estadísticas de zona
+
+Botón pequeño con el icono de un histograma. Al arrastrar un rectángulo sobre la planta se miden los rásteres y las imágenes visibles, con las celdas cuyo centro queda dentro, y un clic sin arrastrar mide la celda que está bajo el cursor. La ventana *Estadísticas de zona* da, por cada capa y cada banda, el número de celdas con valor y vacías, la media, la mediana, la desviación típica, la relación entre la media y la desviación (snr), el mínimo, el máximo y los percentiles 5, 25, 75 y 95. Cuando la imagen tiene varias bandas, añade debajo el gráfico espectral, que dibuja la media de cada banda y, por encima y por debajo, una desviación típica.
+
+El rectángulo queda dibujado mientras la ventana esté abierta. En una zona muy grande de una imagen (más de cuatro millones de celdas) se lee una celda de cada varias por cada lado, y la ventana lo dice junto a la capa. Es una herramienta de consulta, de modo que no escribe ningún archivo por sí sola: *Copiar* lleva las tablas al portapapeles, separadas por tabuladores para pegarlas en una hoja de cálculo, y *Exportar CSV…* las guarda únicamente cuando se pide. Para un resultado que forme parte de una cadena de proceso está *Estadística zonal* (apartado 9.6).
+
 ##### Limpiar marcas
 
 Quita de la vista las mediciones y la caja del perfil.
@@ -1622,7 +1628,7 @@ La familia *Ráster* del panel de herramientas (apartado 4.1) tiene cuatro grupo
 
 Elige qué bandas de una imagen multibanda se muestran como rojo, verde y azul (color natural, falso color infrarrojo y otras combinaciones), con estirado del contraste, brillo y gamma. Método: apartado 8.1, *Composición de bandas*.
 
-En el mapa, las bandas se eligen en la pestaña *Simbología* de la imagen, con un desplegable para el rojo, otro para el verde y otro para el azul, o uno solo si se pinta una única banda con una rampa. Con *Estirado* se reparte el contraste (*Sin estirar*, *Mínimo–máximo*, *Percentiles 2–98 %*, *±2 desviaciones* o *Cortes manuales*, con el mínimo y el máximo que se pintan, iguales para las tres bandas), y *Brillo*, *Contraste* y *Gamma* los ajustan; *Restablecer* los devuelve a sus valores iniciales. Véase el apartado 4.9, *Simbología de una imagen*.
+En el mapa, las bandas se eligen en la pestaña *Simbología* de la imagen, con un desplegable para el rojo, otro para el verde y otro para el azul, o uno solo si se pinta una única banda con una rampa. Con *Estirado* se reparte el contraste (*Sin estirar*, *Mínimo–máximo*, *Percentiles 2–98 %*, *±2 desviaciones*, *Ecualizado* o *Cortes manuales*, con el mínimo y el máximo que se pintan, iguales para las tres bandas). *Balance de blancos* corrige el tinte del compuesto de tres bandas, y *Brillo*, *Contraste* y *Gamma* los ajustan; *Restablecer* los devuelve a sus valores iniciales. Véase el apartado 4.9, *Simbología de una imagen*.
 
 ##### Índices espectrales
 
@@ -1652,6 +1658,18 @@ Une varios rásteres en uno, eligiendo qué hacer donde se solapan (primero, úl
 | Salida | GeoTIFF. |
 
 La salida se escribe por franjas comprimidas, sin cargar las imágenes enteras. La orden es `hipso mosaic`.
+
+##### Mosaico virtual
+
+Junta varios rásteres en un archivo `.vrt`, que no copia sus píxeles, sino que anota qué parte de cada archivo ocupa cada parte del conjunto. Se crea al instante y apenas ocupa. Método: apartado 8.1, *Mosaico virtual*.
+
+| Control | Qué hace |
+|---|---|
+| Rásteres | Lista de rásteres (archivos o capas cargadas), que se pueden subir, bajar o quitar. Sin apilar hacen falta al menos dos, con el mismo número de bandas. |
+| Cada ráster en su banda | Apila los rásteres como bandas distintas, en el orden de la lista. Desmarcada, se unen en un mosaico, y donde se solapan queda el primero de la lista. |
+| Salida | Archivo `.vrt`; por defecto, `<primer ráster>_virtual.vrt`. |
+
+La orden es `hipso vrt`, con `--separate` para apilar.
 
 ##### Crear multibanda
 
@@ -2501,9 +2519,10 @@ Al editar una capa se dibujan los vértices de los 200 primeros elementos selecc
 | Bandas | Banda | Con *Una sola banda* marcada, la que se pinta con la rampa. |
 | Pseudocolor | Una sola banda | Pinta una banda con una rampa de color en lugar del compuesto de tres. La rampa de partida es *Grises*. En un ráster de una banda está siempre marcada. |
 | Pseudocolor | Rampa, Invertir | La rampa de color y su inversión; el estirado fija los valores que van a los extremos. |
-| Estirado | Modo | *Sin estirar*, *Mínimo–máximo*, *Percentiles 2–98 %*, *±2 desviaciones* o *Cortes manuales*. |
+| Estirado | Modo | *Sin estirar*, *Mínimo–máximo*, *Percentiles 2–98 %*, *±2 desviaciones*, *Ecualizado* (reparte los tonos según el histograma de cada banda) o *Cortes manuales*. |
 | Estirado | Valores copiados | Modo que aparece al pegar la simbología de otra imagen con los mismos valores, con un mínimo y un máximo distintos para cada color. |
 | Estirado | Mín y Máx | Con *Cortes manuales*, los valores que se pintan de negro y de blanco (los mismos para las tres bandas); lo que queda fuera se satura. Al elegirlos parten de los límites en uso. |
+| Estirado | Balance de blancos | Mueve el blanco de cada canal hasta igualar las tres medias, sin tocar el negro. Solo en el compuesto de tres bandas, y no con *Ecualizado*. |
 | Estirado | Brillo, Contraste, Gamma | Retoques de la imagen ya estirada. |
 | Estirado | Restablecer | Devuelve brillo, contraste y gamma a sus valores iniciales. |
 | Capa | Opacidad | Transparencia de la imagen. |
@@ -3823,7 +3842,9 @@ El grupo *Imagen* trabaja con las bandas: cómo se combinan en pantalla, qué í
 
 #### Composición de bandas
 
-Permite color natural, falso color infrarrojo y otras combinaciones, con estirado del contraste, brillo y gamma. El estirado puede ser sin estirar, mínimo–máximo, percentiles 2–98 %, ±2 desviaciones o cortes manuales: se escriben el valor mínimo y el máximo que se pintan (los mismos para las tres bandas; por ejemplo, de 0 a 3000 en una reflectancia de Sentinel-2) y lo que queda fuera se satura. Al elegirlos parten de los límites que se estaban usando.
+Permite color natural, falso color infrarrojo y otras combinaciones, con estirado del contraste, brillo y gamma. El estirado puede ser sin estirar, mínimo–máximo, percentiles 2–98 %, ±2 desviaciones, ecualizado o cortes manuales: se escriben el valor mínimo y el máximo que se pintan (los mismos para las tres bandas; por ejemplo, de 0 a 3000 en una reflectancia de Sentinel-2) y lo que queda fuera se satura. Al elegirlos parten de los límites que se estaban usando.
+
+El estirado *Ecualizado* da a cada celda el tono que corresponde a su posición entre los valores ordenados de la banda (la ecualización del histograma), con lo que los intervalos más poblados reciben más tonos y el contraste aumenta precisamente donde hay más datos. A cambio, las diferencias de tono dejan de ser proporcionales a las diferencias de valor, por lo que sirve para ver y no para comparar magnitudes. Los rásteres de una banda tienen la misma opción en la casilla *Ecualizar* de su simbología. El *Balance de blancos* sigue la hipótesis del mundo gris, según la cual la media de una escena es neutra, y desplaza el blanco de cada canal hasta que las tres medias coinciden. La hipótesis falla cuando un color domina realmente la imagen (una masa forestal continua, por ejemplo), y en ese caso conviene dejarlo desmarcado.
 
 #### Índices espectrales
 
@@ -3834,6 +3855,10 @@ Están disponibles NDVI (Rouse et al., 1974), GNDVI (Gitelson et al., 1996), NDW
 Une rásteres con el mismo número de bandas. Donde se solapan se elige qué hacer: *primero*, *último*, *media*, *mínimo*, *máximo*, *mediana*, *suma* o *número de capas*. También se fijan la zona que cubre (unión, intersección o la del primero), el remuestreo (vecino, bilineal, media, cúbico o moda), el tipo de dato, el tamaño de píxel y el valor de 'sin datos'.
 
 Estas herramientas leen las imágenes por ventana y escriben un Cloud Optimized GeoTIFF (teselas de 512 × 512, vistas reducidas hasta caber en una tesela y todos los directorios al principio), por lo que se pueden unir imágenes de varios gigabytes con poca memoria y el resultado se abre al instante en QGIS o en un visor web. La compresión es JPEG (calidad 90, YCbCr, como las ortofotos del PNOA) para las imágenes de 8 bits y tres bandas, y deflate (sin pérdida) para todo lo demás (bandas de satélite, clases, alturas); en la línea de comandos se elige con `--compress deflate|jpeg` y `--quality`. Como referencia, el mosaico de tres hojas de ortofoto PNOA de 0,25 m (1,7 GB) ocupa 2,4 GB en JPEG frente a 14,7 GB sin pérdida, y sus colores difieren de los originales en menos de medio nivel sobre 255. Todos los rásteres deben estar en el mismo sistema de coordenadas, porque no se reproyecta.
+
+#### Mosaico virtual
+
+Escribe un mosaico virtual en el formato VRT de GDAL, que leen también QGIS y las demás herramientas basadas en esa biblioteca. A diferencia de *Mosaico*, no genera píxeles, sino que anota en un texto qué rectángulo de cada archivo ocupa cada rectángulo del conjunto. De ahí se derivan sus ventajas (es inmediato y no duplica datos) y sus condiciones. Todos los rásteres deben estar en el mismo sistema de coordenadas, ninguno puede ser a su vez un VRT y, si los originales se mueven o se borran, el mosaico deja de abrirse. Cuando los originales están en la carpeta del `.vrt` o por debajo, las rutas se escriben relativas, de modo que la carpeta se puede mover entera. Si las resoluciones difieren, cada celda toma la más cercana. Para elegir otra regla de solape o de remuestreo, o para entregar un archivo autónomo, corresponde usar *Mosaico*.
 
 #### Crear multibanda
 
@@ -4631,7 +4656,7 @@ Los resultados van a la misma carpeta que la entrada, con otro nombre, salvo que
 
 Las nubes admitidas son LAS/LAZ (incluido COPC, que además se lee solo en la parte que hace falta), PLY (ASCII o binario) y E57, el formato de intercambio de los escáneres terrestres y móviles. En E57 cada escaneo se coloca con su pose, las coordenadas esféricas se pasan a cartesianas, el color y la intensidad se guardan en 16 bits y cada punto lleva el número de su escaneo como ID de fuente. PLY y E57 se convierten a LAZ, con *Abrir* en el programa o con `hipso import`. También se leen ASCII `x y z` y, entre los vectores, GeoPackage, shapefile y GeoJSON. Un PLY con las propiedades de escala, giro, opacidad y color de grado cero (`scale_0`, `rot_0`, `opacity`, `f_dc_0`) no es una nube de puntos, sino una escena de Gaussian Splatting, y se abre en el visor de escenas en lugar de convertirse a LAZ; lo mismo ocurre con el formato `.splat` (32 bytes por gaussiana).
 
-Entre los rásteres, el GeoTIFF se lee también en sus variantes Cloud Optimized y BigTIFF, y el ASCII grid. El JPEG 2000 (`.jp2`, `.j2k`, `.j2c`) es la forma en que vienen las bandas de Sentinel-2, y se lee con código propio en Rust, sin librerías externas: se admiten la georreferencia GMLJP2 (la de Sentinel-2) y GeoJP2, las bandas de 8 a 16 bits y el color de las imágenes TCI. Solo se decodifican las teselas de la ventana pedida, y se usan las vistas reducidas que el propio archivo lleva (cada nivel divide el tamaño por dos), de modo que abrir una banda de 10 m es inmediato. Los valores salen tal cual vienen (en Sentinel-2, el número digital; el 0 es 'sin dato' pero no se enmascara).
+Entre los rásteres, el GeoTIFF se lee también en sus variantes Cloud Optimized y BigTIFF, y el ASCII grid. Los mosaicos virtuales de GDAL (`.vrt`) se abren como un ráster más, y solo se leen los archivos de origen que toca la ventana pedida. Se admiten los que unen o apilan rásteres, pero no los VRT deformados, las bandas calculadas o filtradas, las tablas de color aplicadas a una fuente, un VRT dentro de otro, las rutas `/vsi` ni las imágenes giradas o de píxeles no cuadrados. El JPEG 2000 (`.jp2`, `.j2k`, `.j2c`) es la forma en que vienen las bandas de Sentinel-2, y se lee con código propio en Rust, sin librerías externas: se admiten la georreferencia GMLJP2 (la de Sentinel-2) y GeoJP2, las bandas de 8 a 16 bits y el color de las imágenes TCI. Solo se decodifican las teselas de la ventana pedida, y se usan las vistas reducidas que el propio archivo lleva (cada nivel divide el tamaño por dos), de modo que abrir una banda de 10 m es inmediato. Los valores salen tal cual vienen (en Sentinel-2, el número digital; el 0 es 'sin dato' pero no se enmascara).
 
 El PNG y el JPEG se leen con su archivo de coordenadas (`.pgw`/`.pngw`/`.wld` y `.jgw`/`.jpgw`/`.wld`; el `.prj` da el sistema). ENVI admite `.bil`, `.bsq`, `.bip`, `.img` y `.dat` con su `.hdr`, y los `.flt` de Esri, y las teselas SRTM `.hgt` se reconocen por su nombre (tipo `N37W006`). Estos formatos se leen enteros en la memoria, por lo que son para imágenes de tamaño normal, y una ortofoto enorme conviene en GeoTIFF o JPEG 2000.
 
@@ -4677,7 +4702,7 @@ También se escribe (AutoCAD 2000, ASCII): los puntos como `POINT`, las líneas 
 
 ### Formatos que se escriben
 
-Se escriben LAS/LAZ, COPC (*Exportar puntos* en formato COPC, o `hipso copc`), escenas de Gaussian Splatting en `.splat` (*Exportar puntos* en formato *Gaussian Splatting*), GeoTIFF, GeoPackage, shapefile, GeoJSON, GML, KML/KMZ, GPX, FlatGeobuf, GeoParquet, DXF, CSV y PNG. Para el GeoTIFF, *Mosaico*, *Crear multibanda*, *Igualar rásteres* y `hipso cog` escriben Cloud Optimized GeoTIFF, con teselas de 512 y vistas reducidas con todos los directorios al principio del archivo, y `cog` acepta también imágenes de varias bandas, de cualquier tamaño. La compresión del COG es JPEG (imágenes de 8 bits y tres bandas) o deflate (todo lo demás). **No se admiten zstd ni LERC**: ambas exigirían una dependencia escrita en C, y HIPSO está escrito en Rust sin ellas para que se compile y se distribuya en cualquier sistema sin bibliotecas externas. Un COG con zstd o LERC se puede producir fuera de HIPSO a partir del GeoTIFF que escribe.
+Se escriben LAS/LAZ, COPC (*Exportar puntos* en formato COPC, o `hipso copc`), escenas de Gaussian Splatting en `.splat` (*Exportar puntos* en formato *Gaussian Splatting*), GeoTIFF, GeoPackage, shapefile, GeoJSON, GML, KML/KMZ, GPX, FlatGeobuf, GeoParquet, DXF, CSV y PNG, además de los mosaicos virtuales `.vrt`. Para el GeoTIFF, *Mosaico*, *Crear multibanda*, *Igualar rásteres* y `hipso cog` escriben Cloud Optimized GeoTIFF, con teselas de 512 y vistas reducidas con todos los directorios al principio del archivo, y `cog` acepta también imágenes de varias bandas, de cualquier tamaño. La compresión del COG es JPEG (imágenes de 8 bits y tres bandas) o deflate (todo lo demás). **No se admiten zstd ni LERC**: ambas exigirían una dependencia escrita en C, y HIPSO está escrito en Rust sin ellas para que se compile y se distribuya en cualquier sistema sin bibliotecas externas. Un COG con zstd o LERC se puede producir fuera de HIPSO a partir del GeoTIFF que escribe.
 
 El GeoJSON se obtiene guardando una capa con esa extensión, o con `hipso geojson`, que convierte una capa a GeoJSON y un GeoJSON a GeoPackage, y lleva el sistema de coordenadas en el miembro `crs`.
 
@@ -4903,6 +4928,8 @@ hipso swath vuelo.laz --cell 1
 hipso stack r.tif g.tif b.tif nir.tif -o multibanda.tif
 hipso mosaic a.tif b.tif -o mosaico.tif --overlap mean
 hipso mosaic orto1.tif orto2.tif -o orto.tif --compress jpeg --quality 85
+hipso vrt hoja1.tif hoja2.tif -o mosaico.vrt
+hipso vrt r.tif g.tif b.tif -o compuesto.vrt --separate
 hipso cog ortofoto.tif
 hipso align chm.tif mdt.tif ortofoto.tif
 hipso render nube.laz --view 3d -o vista.png --color class

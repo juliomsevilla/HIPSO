@@ -596,9 +596,9 @@ fn advance_export(ctx: &egui::Context, st: &mut Charts) {
 }
 
 /// Un gráfico con ejes: el rectángulo del trazado y el paso de coordenadas de datos a pantalla.
-struct Frame {
+pub(crate) struct Frame {
     resp: egui::Response,
-    painter: egui::Painter,
+    pub(crate) painter: egui::Painter,
     plot: Rect,
     lo: [f64; 2],
     hi: [f64; 2],
@@ -610,7 +610,7 @@ impl Frame {
         if self.ylog { (1.0 + y.max(0.0)).ln() } else { y }
     }
 
-    fn to(&self, x: f64, y: f64) -> Pos2 {
+    pub(crate) fn to(&self, x: f64, y: f64) -> Pos2 {
         let y = self.y_of(y);
         Pos2::new(
             self.plot.left() + ((x - self.lo[0]) / (self.hi[0] - self.lo[0])) as f32 * self.plot.width(),
@@ -646,7 +646,7 @@ fn ticks_that_fit(len: f32, sample: &str) -> f64 {
 
 /// El marco de un gráfico: fondo, título, cuadrícula, marcas y rótulos de los ejes. `lo` y `hi` son
 /// los límites de los datos; con `ylog` el eje vertical es logarítmico (de 1 + y).
-fn frame(ui: &mut egui::Ui, size: Vec2, title: &str, xl: &str, yl: &str, lo: [f64; 2], hi: [f64; 2], ylog: bool, yint: bool) -> Frame {
+pub(crate) fn frame(ui: &mut egui::Ui, size: Vec2, title: &str, xl: &str, yl: &str, lo: [f64; 2], hi: [f64; 2], ylog: bool, yint: bool) -> Frame {
     let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
     let v = ui.visuals();
     let (fg, weak) = (v.text_color(), v.weak_text_color());
@@ -769,7 +769,7 @@ impl App {
         match src {
             Src::Layer(k) => match &self.refs.get(k)?.kind {
                 RefKind::Vector(v) => Some(Data::Vector(v)),
-                RefKind::Raster { grid, .. } => Some(Data::Raster(grid)),
+                RefKind::Raster { grid, full, .. } => Some(Data::Raster(full.as_deref().unwrap_or(grid))),
                 RefKind::Image(_) | RefKind::Splat(_) => None,
             },
             Src::Points => self.store.as_deref().map(Data::Points),

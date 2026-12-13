@@ -15,6 +15,7 @@ use tiff::tags::Tag;
 
 use crate::jp2::{self, Jp2};
 use crate::raster::Image;
+use crate::vrt::Vrt;
 use crate::{Error, Result};
 
 fn tiff_err(e: tiff::TiffError) -> Error {
@@ -55,6 +56,8 @@ pub struct Pyramid {
     jp2: Option<Jp2>,
     /// Se fija para los formatos que se leen enteros (PNG, JPEG, ENVI, HGT).
     mem: Option<Arc<Image>>,
+    /// Se fija cuando el archivo es un mosaico virtual, que lee de otros archivos.
+    vrt: Option<Arc<Vrt>>,
 }
 
 /// Si el archivo empieza como un archivo JPEG 2000 (sea cual sea su extensión).
@@ -185,6 +188,9 @@ impl Pyramid {
         if is_jp2_file(path) {
             return Self::open_jp2(path);
         }
+        if crate::vrt::is_vrt_file(path) {
+            return Ok(Self::from_vrt(path, Vrt::open(path)?));
+        }
         if let Some(l) = crate::rasterfmt::load(path)? {
             return Ok(Self::from_memory(path, l));
         }
@@ -263,7 +269,32 @@ impl Pyramid {
             nodata,
             jp2: None,
             mem: None,
+            vrt: None,
         })
+    }
+
+    fn from_vrt(path: &Path, v: Vrt) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            levels: vec![Level {
+                ifd: 0,
+                cols: v.cols as u32,
+                rows: v.rows as u32,
+            }],
+            x0: v.x0,
+            y_top: v.y_top,
+            cell: v.cell,
+            bands: v.band_count(),
+            band_names: v.band_names.clone(),
+            bits: v.bits,
+            epsg: v.epsg,
+            planar: false,
+            ycbcr: false,
+            nodata: None,
+            jp2: None,
+            mem: None,
+            vrt: Some(Arc::new(v)),
+        }
     }
 
     fn from_memory(path: &Path, l: crate::rasterfmt::Loaded) -> Self {
@@ -287,6 +318,7 @@ impl Pyramid {
             nodata: None,
             jp2: None,
             mem: Some(Arc::new(img)),
+            vrt: None,
         }
     }
 
@@ -324,6 +356,7 @@ impl Pyramid {
             nodata: None,
             jp2: Some(j),
             mem: None,
+            vrt: None,
         })
     }
 
@@ -377,7 +410,7 @@ impl Pyramid {
     /// decodifica, de modo que la memoria sigue a la salida, no al archivo.
     pub fn read_step(&self, level: usize, win: [f64; 4], step: usize) -> Result<Image> {
         let img = self.read_step_blocks(level, win, step)?;
-        if self.nodata.is_none() && self.mem.is_none() && self.jp2.is_none() && self.bits >= 16 {
+        if self.nodata.is_none() && self.mem.is_none() && self.jp2.is_none() && self.vrt.is_none() && self.bits >= 16 {
             // una sola vez por archivo: las lecturas por bloques lo repetirían cientos de veces
             static SEEN: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
             if img.bands.first().is_some_and(|b| b.contains(&-9999.0)) {
@@ -405,6 +438,9 @@ impl Pyramid {
             return Err(Error::Param("la ventana queda fuera de la imagen".into()));
         }
         let (cols, rows) = ((c1 - c0).div_ceil(step), (r1 - r0).div_ceil(step));
+        if let Some(v) = &self.vrt {
+            return v.read(c0, r0, cols, rows, step);
+        }
         if let Some(m) = &self.mem {
             let bands = m
                 .bands

@@ -688,6 +688,12 @@ impl App {
                             .changed();
                     }
                 });
+                ui.add_enabled_ui(il.composite() && il.stretch != Stretch::Equalized, |ui| {
+                    changed |= ui
+                        .checkbox(&mut il.balance, "Balance de blancos")
+                        .on_hover_text("Mueve el blanco de cada canal hasta igualar las tres medias (mundo gris)")
+                        .changed();
+                });
                 ui.horizontal(|ui| {
                     ui.label("Brillo");
                     changed |= ui
@@ -718,7 +724,7 @@ impl App {
                         .changed();
                 });
                 if ribbon::small_button(ui, t, "@clear", "Restablecer", false).clicked() {
-                    (il.brightness, il.contrast, il.gamma) = (0.0, 1.0, 1.0);
+                    (il.brightness, il.contrast, il.gamma, il.balance) = (0.0, 1.0, 1.0, false);
                     changed = true;
                 }
             });
@@ -750,7 +756,7 @@ impl App {
         let r = &mut self.refs[k];
         let RefLayer {
             opacity,
-            kind: RefKind::Raster { grid, tex, style },
+            kind: RefKind::Raster { grid, tex, style, full },
             name,
             path,
             ..
@@ -758,6 +764,8 @@ impl App {
         else {
             return;
         };
+        // los valores distintos, los extremos y las clases salen de todas las celdas
+        let data: &Grid = full.as_deref().unwrap_or(grid);
         let mut changed = false;
         ribbon::group(ui, t, "Representación", |ui| {
             ui.vertical(|ui| {
@@ -775,7 +783,7 @@ impl App {
                     // que las herramientas de aprendizaje automático escriben junto al ráster
                     if style.uniques.is_empty() {
                         style.ramp = crate::symbology::CATEGORICAL;
-                        style.collect_uniques(grid, &crate::rs::value_names(path));
+                        style.collect_uniques(data, &crate::rs::value_names(path));
                     }
                 }
                 ui.horizontal(|ui| {
@@ -855,11 +863,11 @@ impl App {
                 });
                 ui.horizontal(|ui| {
                     if ribbon::small_button(ui, t, "@hist", "Percentiles 2–98 %", false).clicked() {
-                        (style.lo, style.hi) = hipso_core::raster::stretch(&grid.data);
+                        (style.lo, style.hi) = hipso_core::raster::stretch(&data.data);
                         changed = true;
                     }
                     if ribbon::small_button(ui, t, "@full", "Mín–máx", false).clicked() {
-                        let finite = grid.data.iter().copied().filter(|v| v.is_finite());
+                        let finite = data.data.iter().copied().filter(|v| v.is_finite());
                         let (lo, hi) = finite.fold((f32::INFINITY, f32::NEG_INFINITY), |a, v| {
                             (a.0.min(v), a.1.max(v))
                         });
@@ -867,6 +875,17 @@ impl App {
                             (style.lo, style.hi) = (lo, hi);
                             changed = true;
                         }
+                    }
+                });
+                ui.add_enabled_ui(matches!(style.mode, GridMode::Stretch | GridMode::Hillshade), |ui| {
+                    let mut on = style.equalize.is_some();
+                    if ui
+                        .checkbox(&mut on, "Ecualizar")
+                        .on_hover_text("Reparte la rampa según el histograma; Mín y Máx dejan de contar")
+                        .changed()
+                    {
+                        style.set_equalize(on, data);
+                        changed = true;
                     }
                 });
                 ui.add_enabled_ui(style.mode == GridMode::Classified, |ui| {
@@ -880,7 +899,7 @@ impl App {
                             &mut style.breaks,
                         );
                         if moved {
-                            style.reclassify(grid);
+                            style.reclassify(data);
                             changed = true;
                         }
                     });

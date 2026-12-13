@@ -150,6 +150,7 @@ pub mod viewshed;
 pub mod volume;
 pub mod voronoi;
 pub mod voxelmetrics;
+pub mod vrt;
 pub mod wand;
 pub mod xlsx;
 pub mod zonal;
@@ -299,7 +300,7 @@ pub(crate) fn check_raster_format(path: &std::path::Path) -> Result<()> {
         "img" if rasterfmt::kind_of(path).is_none() => {
             format!("formato Imagine (.img), que no se lee. {convert}")
         }
-        "gpkg" | "vrt" | "kea" | "ntf" | "rsw" | "mrf" => {
+        "gpkg" | "kea" | "ntf" | "rsw" | "mrf" => {
             format!("formato ráster que no se lee. {convert}")
         }
         _ => return Ok(()),

@@ -33,7 +33,7 @@ impl Kind {
         match self {
             Kind::Any => &[],
             Kind::Cloud => &["las", "laz"],
-            Kind::Raster => &["tif", "tiff", "jp2", "img", "hgt", "asc"],
+            Kind::Raster => &["tif", "tiff", "jp2", "img", "hgt", "asc", "vrt"],
             Kind::Vector => &["shp", "geojson", "json", "gpkg", "kml", "kmz", "gml", "gpx", "fgb", "dxf", "parquet", "geoparquet"],
             Kind::Table => &["csv", "txt", "xlsx", "xls"],
         }
@@ -551,6 +551,7 @@ pub const CATALOG: &[Entry] = &[
     e("align", "Ráster", "Igualar rásteres", R, &[R], "tif"),
     e("mosaic", "Ráster", "Mosaico", R, &[R], "tif"),
     e("stack", "Ráster", "Crear multibanda", R, &[R], "tif"),
+    e("vrt", "Ráster", "Mosaico virtual", R, &[R], "vrt"),
     e("ml-check", "Ráster", "Comprobar datos", R, &[], "txt"),
     e("ml-cluster", "Ráster", "Agrupación", R, &[R, A], "tif"),
     e("ml-train", "Ráster", "Clasificación/regresión", R, &[A], "json"),

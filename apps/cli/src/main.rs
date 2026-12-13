@@ -2360,6 +2360,19 @@ enum Cmd {
         #[command(flatten)]
         tiles: TileArgs,
     },
+    /// Mosaico virtual (.vrt): junta rásteres sin copiar sus píxeles; la salida depende de que los
+    /// originales sigan en su sitio
+    Vrt {
+        /// Rásteres que juntar, en el mismo sistema de coordenadas; donde se solapan manda el primero
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Archivo .vrt de salida
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Cada ráster en su banda en vez de unidos en una sola imagen
+        #[arg(long)]
+        separate: bool,
+    },
     /// Comprueba las muestras y los rásteres antes de entrenar: normalidad, colinealidad (VIF), datos
     /// vacíos, equilibrio de clases y autocorrelación espacial, y qué suponen los modelos de cada cosa
     MlCheck {
@@ -6930,6 +6943,11 @@ fn run(cmd: Cmd) -> Result<()> {
             job.compression = tiles.compression();
             stack(&job)?
         }
+        Cmd::Vrt {
+            inputs,
+            output,
+            separate,
+        } => hipso_core::vrt::build(&inputs, separate, &output)?,
         Cmd::Align {
             reference,
             inputs,
