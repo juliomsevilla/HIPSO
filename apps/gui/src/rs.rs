@@ -59,6 +59,8 @@ pub struct ViewTex {
     /// West, south, east, north.
     extent: [f64; 4],
     level: usize,
+    /// Se leyó una celda de cada `step` del nivel.
+    step: usize,
     rev: u64,
 }
 
@@ -67,6 +69,7 @@ type Window = Result<(Vec<u8>, [usize; 2], [f64; 4]), String>;
 struct ViewJob {
     rx: Receiver<Window>,
     level: usize,
+    step: usize,
     rev: u64,
 }
 
@@ -396,8 +399,8 @@ impl ImageLayer {
         let finished = self
             .job
             .as_ref()
-            .and_then(|j| j.rx.try_recv().ok().map(|r| (j.level, j.rev, r)));
-        if let Some((level, rev, r)) = finished {
+            .and_then(|j| j.rx.try_recv().ok().map(|r| (j.level, j.step, j.rev, r)));
+        if let Some((level, step, rev, r)) = finished {
             self.job = None;
             if let Ok((rgba, [cols, rows], extent)) = r
                 && rev == self.rev
@@ -410,6 +413,7 @@ impl ImageLayer {
                     ),
                     extent,
                     level,
+                    step,
                     rev,
                 });
             }
@@ -446,6 +450,12 @@ impl ImageLayer {
         if vis[2] <= vis[0] || vis[3] <= vis[1] {
             return false;
         }
+        // si la vista previa ya es tan fina como la pantalla, no hay nada que leer
+        let thinned = self.work.cols.max(self.work.rows);
+        let thinned = if thinned > 4096 { thinned / 4096 + 1 } else { 1 };
+        if per_px >= self.work.cell * thinned as f64 {
+            return false;
+        }
         let n = self.pyr.levels.len();
         let mut level = self.pyr.level_for(per_px);
         let px = |level: usize, a: f64, b: f64| (b - a) / self.pyr.cell_at(level);
@@ -454,22 +464,31 @@ impl ImageLayer {
         {
             level += 1;
         }
+        // la ventana: lo que se ve más un margen
+        let (dx, dy) = ((vis[2] - vis[0]) * 0.3, (vis[3] - vis[1]) * 0.3);
+        let window = [
+            (vis[0] - dx).max(ext[0]),
+            (vis[1] - dy).max(ext[1]),
+            (vis[2] + dx).min(ext[2]),
+            (vis[3] + dy).min(ext[3]),
+        ];
+        // sin un nivel reducido que sirva (un .vrt, un GeoTIFF sin vistas) se salta celdas: nunca
+        // más finas que la pantalla ni más de las que caben en una textura
+        let cells = px(level, window[0], window[2]).max(px(level, window[1], window[3]));
+        let step = ((per_px / self.pyr.cell_at(level)).floor() as usize)
+            .max(((cells + 2.0) / 4096.0).ceil() as usize)
+            .max(1);
         let inside = |a: &[f64; 4], b: &[f64; 4]| {
             let e = 1e-6;
             a[0] <= b[0] + e && a[1] <= b[1] + e && a[2] >= b[2] - e && a[3] >= b[3] - e
         };
-        if self
-            .view
-            .as_ref()
-            .is_some_and(|v| v.level == level && v.rev == self.rev && inside(&v.extent, &vis))
-        {
+        if self.view.as_ref().is_some_and(|v| {
+            v.level == level && v.step <= step && v.rev == self.rev && inside(&v.extent, &vis)
+        }) {
             return false;
         }
-        if self
-            .job
-            .as_ref()
-            .is_some_and(|j| j.level == level && j.rev == self.rev)
-        {
+        // una lectura cada vez: si la vista cambió entretanto, la siguiente la corrige
+        if self.job.as_ref().is_some_and(|j| j.rev == self.rev) {
             return true;
         }
         let wait = Duration::from_millis(120);
@@ -477,32 +496,13 @@ impl ImageLayer {
             ctx.request_repaint_after(wait);
             return true;
         }
-        // la ventana: lo que se ve más un margen, dentro de lo que cabe en una textura
-        let mut grow = 0.3;
-        let window = loop {
-            let (dx, dy) = ((vis[2] - vis[0]) * grow, (vis[3] - vis[1]) * grow);
-            let win = [
-                (vis[0] - dx).max(ext[0]),
-                (vis[1] - dy).max(ext[1]),
-                (vis[2] + dx).min(ext[2]),
-                (vis[3] + dy).min(ext[3]),
-            ];
-            if grow <= 0.0
-                || (px(level, win[0], win[2]) <= 4096.0 && px(level, win[1], win[3]) <= 4096.0)
-            {
-                break win;
-            }
-            grow -= 0.1;
-        };
         let (pyr, st, rev) = (self.pyr.clone(), self.style(), self.rev);
         let (tx, rx) = channel();
         let c = ctx.clone();
         std::thread::spawn(move || {
             let r = pyr
-                .read(level, window)
-                .map(|full| {
-                    // la ventana de una imagen demasiado grande para una textura se lee adelgazada
-                    let img = reduced(&full, 4096);
+                .read_step(level, window, step)
+                .map(|img| {
                     let extent = [
                         img.x0,
                         img.y0,
@@ -519,7 +519,7 @@ impl ImageLayer {
             let _ = tx.send(r);
             c.request_repaint();
         });
-        self.job = Some(ViewJob { rx, level, rev });
+        self.job = Some(ViewJob { rx, level, step, rev });
         true
     }
 
@@ -1465,6 +1465,80 @@ impl Default for RsState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un mosaico de 9000 × 9000 sin niveles reducidos, como los `.vrt`, sobre un archivo de 8 × 8.
+    fn single_level_layer(ctx: &egui::Context, dir: &std::path::Path) -> hipso_core::Result<ImageLayer> {
+        use hipso_core::rastertools::Dtype;
+        use hipso_core::tiled::{Compression, Spec};
+        std::fs::create_dir_all(dir)?;
+        let spec = Spec {
+            cols: 8,
+            rows: 8,
+            bands: 3,
+            dtype: Dtype::F32,
+            cell: 1.0,
+            x0: 0.0,
+            top: 8.0,
+            epsg: Some(25830),
+            nodata: -9999.0,
+            compression: Compression::Deflate,
+            nearest: false,
+            bigtiff: false,
+            band_names: Vec::new(),
+            dataset_xml: String::new(),
+        };
+        hipso_core::tiled::write(&dir.join("a.tif"), spec, 8, |r0, r1| Ok(vec![1.0; (r1 - r0) * 8 * 3]))?;
+        let bands: String = (1..=3)
+            .map(|b| {
+                format!(
+                    "<VRTRasterBand dataType=\"Float32\" band=\"{b}\"><SimpleSource>\
+                     <SourceFilename relativeToVRT=\"1\">a.tif</SourceFilename><SourceBand>{b}</SourceBand>\
+                     <SrcRect xOff=\"0\" yOff=\"0\" xSize=\"8\" ySize=\"8\"/>\
+                     <DstRect xOff=\"0\" yOff=\"0\" xSize=\"9000\" ySize=\"9000\"/></SimpleSource></VRTRasterBand>"
+                )
+            })
+            .collect();
+        let vrt = dir.join("m.vrt");
+        std::fs::write(
+            &vrt,
+            format!("<VRTDataset rasterXSize=\"9000\" rasterYSize=\"9000\"><GeoTransform>0,1,0,9000,0,-1</GeoTransform>{bands}</VRTDataset>"),
+        )?;
+        let pyr = Arc::new(Pyramid::open(&vrt)?);
+        let (work, reduction) = pyr.overview(12_000_000)?;
+        Ok(ImageLayer::new(ctx, "m", pyr, work, reduction))
+    }
+
+    fn settle(il: &mut ImageLayer, ctx: &egui::Context, plan: &Plan) {
+        for _ in 0..500 {
+            if !il.update(ctx, plan, 800, 600) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("la ventana no terminó de leerse");
+    }
+
+    #[test]
+    fn a_single_level_image_reads_no_more_cells_than_the_screen_can_show() -> hipso_core::Result<()> {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput { max_texture_side: Some(8192), ..egui::RawInput::default() };
+        ctx.run_ui(input, |_| {}).drop_without_applying_deltas();
+        let dir = std::env::temp_dir().join(format!("hipso_vrt_view_{}", std::process::id()));
+        let mut il = single_level_layer(&ctx, &dir)?;
+        // la imagen entera: la vista previa basta y no hay nada que leer
+        settle(&mut il, &ctx, &Plan { cx: 4500.0, cy: 4500.0, scale: 600.0 / 9000.0 });
+        assert!(il.view.is_none(), "se leyó una ventana que la vista previa ya cubría");
+        // 2000 × 1500 celdas en 800 × 600 puntos: se lee una de cada dos
+        settle(&mut il, &ctx, &Plan { cx: 4500.0, cy: 4500.0, scale: 0.4 });
+        let size = il.view.as_ref().map(|v| v.tex.size());
+        assert!(size.is_some_and(|s| s[0] <= 1700 && s[1] <= 1300), "{size:?}");
+        // al acercar, la ventana se vuelve a leer más fina
+        settle(&mut il, &ctx, &Plan { cx: 4500.0, cy: 4500.0, scale: 8.0 });
+        let v = il.view.as_ref().map(|v| (v.tex.size()[0] as f64, v.extent[2] - v.extent[0]));
+        assert!(v.is_some_and(|(px, wide)| (wide / px - 1.0).abs() < 1e-6 && wide < 200.0), "{v:?}");
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
 
     /// Un lado de 10980 píxeles (una tesela de Sentinel-2) es más de lo que muchas tarjetas
     /// gráficas admiten como textura.

@@ -1227,6 +1227,11 @@ impl App {
         }
     }
 
+    /// Solo con la planta y el 3D a la vez, sin enlazar y con una nube, hay algo que encuadrar.
+    pub fn can_frame_3d(&self) -> bool {
+        self.layout == Layout::All && !self.follow_plan && self.store.is_some()
+    }
+
     /// Encuadra la vista 3D en lo que muestra ahora la planta, conservando su dirección.
     pub fn relink_3d(&mut self) {
         let Some(s) = self.store.clone() else { return };

@@ -38,35 +38,35 @@ const INDENT: f32 = 16.0;
 
 /// Casilla de visibilidad de una fila: todo, parte o nada de lo que contiene.
 #[derive(Clone, Copy, PartialEq)]
-enum Check {
+pub(crate) enum Check {
     On,
     Off,
     Mixed,
 }
 
-struct RowSpec<'a> {
-    depth: usize,
+pub(crate) struct RowSpec<'a> {
+    pub(crate) depth: usize,
     /// `Some(open)`: la fila tiene hijos y muestra una flecha.
-    arrow: Option<bool>,
-    check: Option<Check>,
-    icon: Option<(&'a str, Color32)>,
+    pub(crate) arrow: Option<bool>,
+    pub(crate) check: Option<Check>,
+    pub(crate) icon: Option<(&'a str, Color32)>,
     /// Un icono pequeño tras el nombre, con su color (el lápiz de una capa en edición).
-    badge: Option<(&'a str, Color32)>,
+    pub(crate) badge: Option<(&'a str, Color32)>,
     /// Una muestra de color en lugar de un icono (las clases de una simbología).
-    swatch: Option<Color32>,
-    label: String,
-    bold: bool,
-    selected: bool,
-    dim: bool,
+    pub(crate) swatch: Option<Color32>,
+    pub(crate) label: String,
+    pub(crate) bold: bool,
+    pub(crate) selected: bool,
+    pub(crate) dim: bool,
     /// Acciones que se muestran a la derecha mientras el puntero está en la fila: (glifo, ayuda
     /// emergente).
-    actions: &'a [(&'a str, &'a str)],
+    pub(crate) actions: &'a [(&'a str, &'a str)],
 }
 
 #[derive(Default)]
-struct RowOut {
-    row: Option<Response>,
-    arrow: bool,
+pub(crate) struct RowOut {
+    pub(crate) row: Option<Response>,
+    pub(crate) arrow: bool,
     check: bool,
     action: Option<usize>,
 }
@@ -112,6 +112,11 @@ fn draw_arrow(p: &egui::Painter, r: Rect, open: bool, t: &Tokens) {
 }
 
 fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
+    row_sized(ui, t, id, s, 12.5)
+}
+
+/// La fila del árbol con el cuerpo de letra `size`, que también usa el catálogo.
+pub(crate) fn row_sized(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec, size: f32) -> RowOut {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::hover());
     let mut out = RowOut::default();
     let main = ui.interact(rect, id, Sense::click_and_drag());
@@ -189,7 +194,7 @@ fn row(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, s: &RowSpec) -> RowOut {
         if s.bold {
             FontId::proportional(13.0)
         } else {
-            FontId::proportional(12.5)
+            FontId::proportional(size)
         },
         t.text,
     );

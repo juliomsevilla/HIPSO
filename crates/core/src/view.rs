@@ -1769,6 +1769,12 @@ fn scaled(st: &Style, size: i64) -> i64 {
     ((size as f64 * f64::from(st.dot_scale)).ceil() as i64).clamp(1, (32 * st.pixel_ratio.max(1)) as i64)
 }
 
+/// El tamaño del punto en el 3D: la mitad del que da el cálculo, porque con el de la planta la nube
+/// en perspectiva queda empastada.
+fn scaled3(st: &Style, size: i64) -> i64 {
+    ((size as f64 * f64::from(st.dot_scale) * 0.5).ceil() as i64).clamp(1, (32 * st.pixel_ratio.max(1)) as i64)
+}
+
 /// Espaciado medio, en píxeles, a partir del cual la vista en planta toma los huecos por huecos de
 /// muestreo.
 const SPARSE_PX: f64 = 0.5;
@@ -2233,7 +2239,7 @@ pub fn render_3d_surface(
                     px as i64,
                     py as i64,
                     depth_axis as f32,
-                    scaled(st, natural.min((st.max_dot3.max(st.point_size).max(1) * ratio * reach) as i64)),
+                    scaled3(st, natural.min((st.max_dot3.max(st.point_size).max(1) * ratio * reach) as i64)),
                     st.color(s, i),
                     st.round_dots,
                 );
@@ -3627,7 +3633,8 @@ mod scattered_tests {
             st.spacing = spacing;
             let mut last = 0;
             for scale in scales {
-                st.dot_scale = scale;
+                // el 3D dibuja a la mitad: el doble de factor para los mismos tamaños
+                st.dot_scale = if what == "planta" { scale } else { scale * 2.0 };
                 let img = if what == "planta" {
                     render_plan(&s, &v, w, h, &st)
                 } else {
@@ -3648,6 +3655,15 @@ mod scattered_tests {
         let st = Style::fit(&grid_cloud());
         assert_eq!(st.dot_scale, 1.0);
         assert_eq!(dot(&st, 3.0), unscaled_dot(&st, 3.0));
+    }
+
+    #[test]
+    fn the_3d_draws_at_100_percent_half_of_the_computed_dot() {
+        let mut st = Style::fit(&grid_cloud());
+        assert_eq!(scaled3(&st, 4), 2);
+        assert_eq!(scaled3(&st, 1), 1);
+        st.dot_scale = 2.0;
+        assert_eq!(scaled3(&st, 4), 4);
     }
 
     #[test]

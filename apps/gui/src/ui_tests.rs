@@ -3324,3 +3324,34 @@ fn the_virtual_mosaic_window_proposes_a_vrt_next_to_the_first_raster() {
     }
     assert!(app.rt.out.ends_with("a_virtual.vrt"), "{}", app.rt.out);
 }
+
+#[test]
+fn framing_3d_like_the_plan_is_only_offered_when_it_would_do_something() {
+    let mut app = app_with_profile(Nav::Zoom);
+    app.layout = Layout::All;
+    assert!(app.can_frame_3d());
+    // con las dos vistas enlazadas el 3D ya está encuadrado
+    app.follow_plan = true;
+    assert!(!app.can_frame_3d());
+    app.follow_plan = false;
+    for l in [Layout::Plan, Layout::PlanProfile, Layout::View3d] {
+        app.layout = l;
+        assert!(!app.can_frame_3d());
+    }
+    app.layout = Layout::All;
+    app.store = None;
+    assert!(!app.can_frame_3d());
+}
+
+#[test]
+fn point_size_goes_up_and_down_one_percent_at_a_time() {
+    let ctx = egui::Context::default();
+    let mut app = app_with_profile(Nav::Zoom);
+    let percent = |a: &App| (a.style.dot_scale * 100.0).round() as i32;
+    for _ in 0..30 {
+        app.act(&ctx, Action::PointSize(-1));
+    }
+    assert_eq!(percent(&app), 70);
+    app.act(&ctx, Action::PointSize(1));
+    assert_eq!(percent(&app), 71);
+}

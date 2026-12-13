@@ -5,6 +5,7 @@
 //! muestran las subcarpetas y los archivos que HIPSO sabe abrir.
 
 use super::*;
+use crate::contents::{RowOut, RowSpec, row_sized};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -118,6 +119,64 @@ fn kind(ext: &str) -> &'static str {
     }
 }
 
+/// El icono de un archivo, el mismo que llevará su capa en «Contenido».
+fn icon_of(ext: &str) -> &'static str {
+    match (ext, kind(ext)) {
+        ("vrt", _) => "@vrt",
+        ("splat", _) => "@lsplat",
+        (_, "NUBE") => "@lcloud",
+        (_, "PROY") => "@layers",
+        (_, "RÁST") => "@lraster",
+        (_, "TABL") => "@table",
+        _ => "@lpoly",
+    }
+}
+
+/// El cuerpo de letra del árbol, algo menor que el de «Contenido»: los nombres de hoja son largos.
+const NAME_SIZE: f32 = 11.5;
+
+/// `name` en `keep` caracteres como mucho, quitando del centro: el final suele ser lo que distingue una
+/// hoja de otra.
+fn elide_middle(name: &str, keep: usize) -> String {
+    let n = name.chars().count();
+    if n <= keep {
+        return name.to_string();
+    }
+    // del final basta el número de hoja y la extensión; el resto del sitio, para el principio
+    let tail = (keep.saturating_sub(1) * 2 / 5).min(10);
+    let head = keep.saturating_sub(1) - tail;
+    let start: String = name.chars().take(head).collect();
+    let end: String = name.chars().skip(n - tail).collect();
+    format!("{start}…{end}")
+}
+
+/// Una fila del árbol: flecha (solo las carpetas), icono del tipo y nombre en una sola línea.
+fn entry(ui: &mut egui::Ui, t: &Tokens, path: &Path, depth: usize, arrow: Option<bool>, icon: (&str, Color32), selected: bool, star: bool) -> RowOut {
+    let mut label = if star { format!("★ {}", name_of(path)) } else { name_of(path) };
+    // lo que ocupan el margen, la flecha y el icono
+    let room = ui.available_width() - 46.0 - depth as f32 * 16.0;
+    let wide = ui.painter().layout_no_wrap(label.clone(), egui::FontId::proportional(NAME_SIZE), t.text).size().x;
+    if wide > room {
+        let keep = (label.chars().count() as f32 * room.max(0.0) / wide) as usize;
+        label = elide_middle(&label, keep.saturating_sub(1).max(8));
+    }
+    let spec = RowSpec {
+        depth,
+        arrow,
+        check: None,
+        icon: Some(icon),
+        badge: None,
+        swatch: None,
+        label,
+        bold: false,
+        selected,
+        dim: false,
+        actions: &[],
+    };
+    ui.spacing_mut().item_spacing.y = 0.0;
+    row_sized(ui, t, egui::Id::new(("cat", path, depth)), &spec, NAME_SIZE)
+}
+
 impl App {
     pub(crate) fn catalog_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         while let Ok((p, l)) = self.cat.rx.try_recv() {
@@ -185,7 +244,7 @@ impl App {
                         ui.weak(if pinned { "Ninguna: añade una carpeta." } else { "Ninguna." });
                     }
                     for r in roots {
-                        self.cat_dir(ui, ctx, &t, r, &mut open_file, pinned.then_some(&mut unpin));
+                        self.cat_dir(ui, ctx, &t, r, 0, &mut open_file, pinned.then_some(&mut unpin));
                     }
                 }
             });
@@ -284,22 +343,22 @@ impl App {
         ctx: &egui::Context,
         t: &Tokens,
         dir: &Path,
+        depth: usize,
         open_file: &mut Option<PathBuf>,
         mut unpin: Option<&mut Option<PathBuf>>,
     ) {
         let open = self.cat.expanded.contains(dir);
-        let label = if self.results_dir.as_deref() == Some(dir) { format!("★ {}", name_of(dir)) } else { name_of(dir) };
         let marked = self.cat.selected.iter().any(|q| q == dir);
-        let r = ui.add(
-            egui::Button::selectable(marked, format!("{} {label}", if open { "▾" } else { "▸" })).sense(egui::Sense::click_and_drag()),
-        );
+        let star = self.results_dir.as_deref() == Some(dir);
+        let out = entry(ui, t, dir, depth, Some(open), ("@open", t.text), marked, star);
+        let Some(r) = out.row else { return };
         let r = r.on_hover_text(dir.display().to_string());
         if r.drag_started() {
             self.cat_drag(ctx, dir);
         }
         if r.clicked() && ctx.input(|i| i.modifiers.command) {
             self.cat_toggle(dir);
-        } else if r.clicked() {
+        } else if r.clicked() || out.arrow {
             self.cat.selected = vec![dir.to_path_buf()];
             if open {
                 self.cat.expanded.remove(dir);
@@ -331,31 +390,31 @@ impl App {
             return;
         }
         self.cat_load(ctx, dir.to_path_buf());
-        ui.indent(("cat", dir), |ui| match self.cat.listing.get(dir) {
-            None | Some(Listing::Loading) => {
-                ui.weak("Leyendo…");
-            }
-            Some(Listing::Failed(e)) => {
-                ui.colored_label(procwin::WARNING, format!("No se pudo leer: {e}"));
-            }
+        // alineado con los nombres de los hijos
+        let under = |ui: &mut egui::Ui, text: egui::RichText| {
+            ui.horizontal(|ui| {
+                ui.add_space(38.0 + (depth + 1) as f32 * 16.0);
+                ui.label(text.size(NAME_SIZE));
+            });
+        };
+        match self.cat.listing.get(dir) {
+            None | Some(Listing::Loading) => under(ui, egui::RichText::new("Leyendo…").weak()),
+            Some(Listing::Failed(e)) => under(ui, egui::RichText::new(format!("No se pudo leer: {e}")).color(procwin::WARNING)),
             Some(Listing::Done(items)) => {
                 let items: Vec<(PathBuf, bool, u64)> = items.iter().map(|i| (i.path.clone(), i.dir, i.size)).collect();
                 if items.is_empty() {
-                    ui.weak("Sin archivos que abrir.");
+                    under(ui, egui::RichText::new("Sin archivos que abrir.").weak());
                 }
                 for (p, is_dir, size) in items {
                     if is_dir {
-                        self.cat_dir(ui, ctx, t, &p, open_file, None);
+                        self.cat_dir(ui, ctx, t, &p, depth + 1, open_file, None);
                         continue;
                     }
-                    let tag = kind(&ext_of(&p));
                     let selected = self.cat.selected.contains(&p);
-                    let r = ui
-                        .add(
-                            egui::Button::selectable(selected, egui::RichText::new(format!("{tag}  {}", name_of(&p))))
-                                .sense(egui::Sense::click_and_drag()),
-                        )
-                        .on_hover_text(format!("{} · {}", p.display(), crate::backstage::size_text(size)));
+                    let ext = ext_of(&p);
+                    let out = entry(ui, t, &p, depth + 1, None, (icon_of(&ext), t.text), selected, false);
+                    let Some(r) = out.row else { continue };
+                    let r = r.on_hover_text(format!("{} · {}", p.display(), crate::backstage::size_text(size)));
                     // arrastrar el archivo al mapa lo abre (ver `catalog_drop`)
                     if r.drag_started() {
                         self.cat_drag(ctx, &p);
@@ -380,6 +439,20 @@ impl App {
                     });
                 }
             }
-        });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_is_cut_in_the_middle_so_its_end_still_tells_it_apart() {
+        let cut = elide_middle("S2_STACK12_2026_SPRING-0000000000-0000013568.tif", 24);
+        assert_eq!(cut.chars().count(), 24);
+        assert!(cut.starts_with("S2_STACK") && cut.ends_with("13568.tif") && cut.contains('…'), "{cut}");
+        assert_eq!(elide_middle("año.tif", 24), "año.tif");
+        assert!(elide_middle("S2_STACK12_2026_SPRING-0000000000.tif", 29).starts_with("S2_STACK12_2026_SP"));
     }
 }

@@ -3516,9 +3516,8 @@ impl App {
                 self.touch();
             }
             Action::PointSize(d) => {
-                // cada paso cambia el tamaño dibujado una quinta parte, sobre el que ya dan el
-                // espaciado y el tope; redondeado a 0,01 para que subir y bajar vuelva al mismo valor
-                let v = f64::from(self.style.dot_scale) * 1.2f64.powi(d);
+                // redondeado a 0,01 para que subir y bajar vuelva al mismo valor
+                let v = f64::from(self.style.dot_scale) + 0.01 * f64::from(d);
                 self.style.dot_scale = ((v.clamp(0.2, 8.0) * 100.0).round() / 100.0) as f32;
             }
             Action::ProfileSize(d) => {
@@ -3738,7 +3737,7 @@ impl App {
             ("Guardar proyecto como… (Ctrl+Mayús+S)", Action::SaveProjectAs),
             ("Abrir proyecto", Action::OpenProject),
             (
-                "Refrescar la vista 3D (vincular con la planta)",
+                "Encuadrar la vista 3D como la planta",
                 Action::Relink3d,
             ),
             ("Herramienta: Zoom", Action::Nav(Nav::Zoom)),
@@ -4093,7 +4092,7 @@ impl App {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| match self.tab {
                             0 => {
-                                ribbon::fold_group(ui, &t, "Archivos", "@adddata", 2, |ui| {
+                                ribbon::fold_group(ui, &t, "Archivos", "@adddata", 3, |ui| {
                                     if ribbon::big_button(ui, &t, "@adddata", "Añadir nubes\ny capas", false)
                                         .clicked()
                                     {
@@ -4155,7 +4154,7 @@ impl App {
                                         }
                                     });
                                 });
-                                ribbon::fold_group(ui, &t, "Navegación", "✋", 1, |ui| {
+                                ribbon::fold_group(ui, &t, "Navegación", "✋", 2, |ui| {
                                     if ribbon::big_button(ui, &t, "✋", "Desplazar", self.nav == Nav::Pan)
                                         .clicked()
                                     {
@@ -4166,16 +4165,6 @@ impl App {
                                             .clicked()
                                         {
                                             self.act(ctx, Action::Nav(Nav::Zoom));
-                                        }
-                                        if ribbon::small_button(ui, &t, "@query", "Consultar", self.nav == Nav::Query)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::Nav(Nav::Query));
-                                        }
-                                        if ribbon::small_button(ui, &t, "@hist", "Estadísticas de zona", self.nav == Nav::Region)
-                                            .clicked()
-                                        {
-                                            self.act(ctx, Action::Nav(Nav::Region));
                                         }
                                         if ribbon::small_button(ui, &t, "@clear", "Limpiar marcas", false)
                                             .clicked()
@@ -4212,10 +4201,22 @@ impl App {
                                         {
                                             self.act(ctx, Action::ZoomNext);
                                         }
-                                        if ribbon::small_button(ui, &t, "@relink", "Refrescar 3D", false)
+                                    });
+                                });
+                                ribbon::fold_group(ui, &t, "Información", "@query", 1, |ui| {
+                                    if ribbon::big_button(ui, &t, "@charts", "EDA", self.ch.open).clicked() {
+                                        self.act(ctx, Action::ToggleCharts);
+                                    }
+                                    ui.vertical(|ui| {
+                                        if ribbon::small_button(ui, &t, "@query", "Consultar", self.nav == Nav::Query)
                                             .clicked()
                                         {
-                                            self.act(ctx, Action::Relink3d);
+                                            self.act(ctx, Action::Nav(Nav::Query));
+                                        }
+                                        if ribbon::small_button(ui, &t, "@hist", "Estadísticas de zona", self.nav == Nav::Region)
+                                            .clicked()
+                                        {
+                                            self.act(ctx, Action::Nav(Nav::Region));
                                         }
                                     });
                                 });
@@ -4225,9 +4226,6 @@ impl App {
                                     }
                                     if ribbon::big_button(ui, &t, "@open", "Catálogo", self.side == Side::Catalog).clicked() {
                                         self.side = Side::Catalog;
-                                    }
-                                    if ribbon::big_button(ui, &t, "@charts", "EDA", self.ch.open).clicked() {
-                                        self.act(ctx, Action::ToggleCharts);
                                     }
                                     if ribbon::big_button(ui, &t, "@assistant", "Asistente\nIA", self.ai.open).clicked() {
                                         self.act(ctx, Action::ToggleAssistant);
@@ -4305,12 +4303,12 @@ impl App {
                                             ui.label("Puntos");
                                             ribbon::stepper(
                                                 ui,
-                                                "Puntos más pequeños en la planta y el 3D (−): un quinto menos cada vez",
-                                                "Puntos más grandes en la planta y el 3D (+): un quinto más cada vez",
+                                                "Puntos más pequeños en la planta y el 3D (−): un 1 % menos cada vez",
+                                                "Puntos más grandes en la planta y el 3D (+): un 1 % más cada vez",
                                                 |d| self.act(ctx, Action::PointSize(d)),
                                             );
                                             ui.label(format!("{:.0} %", self.style.dot_scale * 100.0))
-                                                .on_hover_text("Tamaño de los puntos respecto al que da el programa (100 %). Se cambia con los botones − y +, o con las teclas − y +.");
+                                                .on_hover_text("Tamaño de los puntos respecto al que da el programa (100 %); en el 3D, con ese 100 % miden la mitad que en la planta. Se cambia con los botones − y +, o con las teclas − y +.");
                                         });
                                         ui.horizontal(|ui| {
                                             let status = self.store.as_ref().map_or_else(
@@ -4473,6 +4471,11 @@ ui.menu_button("⚙", |ui| {
                                             .on_hover_text("Exageración vertical de la vista 3D (nubes y superficies ráster). Arrastra o escribe el valor.");
                                             ui.checkbox(&mut self.follow_plan, "Enlazar con la planta")
                                                 .on_hover_text("En «2D + perfil + 3D», la vista 3D sigue lo que se ve en la planta.");
+                                            if ribbon::small_button_on(ui, &t, "@relink", "Encuadrar como la planta", false, self.can_frame_3d())
+                                                .clicked()
+                                            {
+                                                self.act(ctx, Action::Relink3d);
+                                            }
                                         });
                                         ui.horizontal(|ui| {
                                             let mut relieve = self.style.edl > 0.0;

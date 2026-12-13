@@ -194,8 +194,8 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Zoom a la selección" => {
             "Encuadra los puntos seleccionados o los elementos seleccionados de la capa vectorial activa."
         }
-        "Refrescar 3D" => {
-            "Vuelve a encuadrar la vista 3D en lo que se ve en la planta (útil con capas muy separadas)."
+        "Encuadrar como la planta" => {
+            "Lleva una vez la vista 3D a lo que se ve en la planta. Se usa en «2D + perfil + 3D», con una nube y sin «Enlazar con la planta»."
         }
         "Guardar proyecto" => {
             "Guarda qué nubes y capas están abiertas y cómo se ve (archivo .hipso). Ctrl+S lo vuelve a escribir sin preguntar; Ctrl+Mayús+S guarda con otro nombre."

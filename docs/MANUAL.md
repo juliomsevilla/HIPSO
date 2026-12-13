@@ -176,18 +176,6 @@ Botón grande (atajo X). Con él, arrastrar con el botón izquierdo mueve la pla
 
 Atajo Z. La rueda acerca y aleja. Un clic acerca ×2, un clic derecho aleja y arrastrar dibuja la ventana a la que se acerca.
 
-##### Consultar
-
-Atajo Q. Un clic sobre un punto de la nube da sus atributos (coordenadas, clase, intensidad, retorno, pasada y, cuando la nube los tiene, ángulo de barrido, altura sobre el suelo, árbol y archivo de origen), y sobre una capa vectorial, la fila de su tabla (apartado 5). Funciona en la planta, en el perfil y en la vista 3D; en 3D elige el punto más cercano a la cámara entre los que caen bajo el cursor. El punto queda marcado con un aro en todas las vistas, y la tarjeta con los datos sale en la que se hizo el clic. En la planta, el clic también pregunta a cada capa WMS encendida qué hay en ese punto (petición `GetFeatureInfo` del WMS 1.1.1 y 1.3.0, OGC 06-042): prueba texto plano, JSON, HTML y GML por ese orden y añade a la ficha lo que el servidor contesta, o «sin datos en este punto». Las capas WMTS y de teselas XYZ no tienen esa petición, y un servidor que no la admite no contesta nada útil.
-
-En la planta, la consulta y la medida trabajan con los puntos que se ven en cada momento, es decir, con los de la lectura de más detalle cuando la hay (apartado *Detalle al acercar*), y no solo con la muestra inicial de la nube.
-
-##### Estadísticas de zona
-
-Botón pequeño con el icono de un histograma. Al arrastrar un rectángulo sobre la planta se miden los rásteres y las imágenes visibles, con las celdas cuyo centro queda dentro, y un clic sin arrastrar mide la celda que está bajo el cursor. La ventana *Estadísticas de zona* da, por cada capa y cada banda, el número de celdas con valor y vacías, la media, la mediana, la desviación típica, la relación entre la media y la desviación (snr), el mínimo, el máximo y los percentiles 5, 25, 75 y 95. Cuando la imagen tiene varias bandas, añade debajo el gráfico espectral, que dibuja la media de cada banda y, por encima y por debajo, una desviación típica.
-
-El rectángulo queda dibujado mientras la ventana esté abierta. En una zona muy grande de una imagen (más de cuatro millones de celdas) se lee una celda de cada varias por cada lado, y la ventana lo dice junto a la capa. Es una herramienta de consulta, de modo que no escribe ningún archivo por sí sola: *Copiar* lleva las tablas al portapapeles, separadas por tabuladores para pegarlas en una hoja de cálculo, y *Exportar CSV…* las guarda únicamente cuando se pide. Para un resultado que forme parte de una cadena de proceso está *Estadística zonal* (apartado 9.6).
-
 ##### Limpiar marcas
 
 Quita de la vista las mediciones y la caja del perfil.
@@ -208,9 +196,23 @@ Encuadra los puntos seleccionados o, si la capa activa es vectorial, los element
 
 Recorren el historial de encuadres de la planta, como las flechas de un navegador. Cada uno se desactiva cuando no hay a dónde ir. El botón central del ratón hace también *Zoom anterior*.
 
-##### Refrescar 3D
+#### Mapa → Información
 
-Vuelve a encuadrar la vista 3D en lo que se ve en la planta. Es útil cuando hay capas muy separadas entre sí.
+##### EDA
+
+Muestra u oculta el dock del **EDA** (análisis exploratorio de datos), acoplado bajo las vistas y encima de la tabla de atributos si esta está abierta. Tiene dos pestañas: *Gráficos*, con un histograma, una dispersión y unas cajas de la misma fuente de datos, enlazados a la selección; y *Estadísticas*, con la tabla de recuento, media, desviación, cuartiles y demás de cada columna. La fuente puede ser una capa vectorial, una tabla CSV o XLSX abierta como capa, la nube de puntos o un ráster. Se explica con detalle en el capítulo 5, *EDA*.
+
+##### Consultar
+
+Atajo Q. Un clic sobre un punto de la nube da sus atributos (coordenadas, clase, intensidad, retorno, pasada y, cuando la nube los tiene, ángulo de barrido, altura sobre el suelo, árbol y archivo de origen), y sobre una capa vectorial, la fila de su tabla (apartado 5). Funciona en la planta, en el perfil y en la vista 3D; en 3D elige el punto más cercano a la cámara entre los que caen bajo el cursor. El punto queda marcado con un aro en todas las vistas, y la tarjeta con los datos sale en la que se hizo el clic. En la planta, el clic también pregunta a cada capa WMS encendida qué hay en ese punto (petición `GetFeatureInfo` del WMS 1.1.1 y 1.3.0, OGC 06-042): prueba texto plano, JSON, HTML y GML por ese orden y añade a la ficha lo que el servidor contesta, o «sin datos en este punto». Las capas WMTS y de teselas XYZ no tienen esa petición, y un servidor que no la admite no contesta nada útil.
+
+En la planta, la consulta y la medida trabajan con los puntos que se ven en cada momento, es decir, con los de la lectura de más detalle cuando la hay (apartado *Detalle al acercar*), y no solo con la muestra inicial de la nube.
+
+##### Estadísticas de zona
+
+Botón pequeño con el icono de un histograma. Al arrastrar un rectángulo sobre la planta se miden los rásteres y las imágenes visibles, con las celdas cuyo centro queda dentro, y un clic sin arrastrar mide la celda que está bajo el cursor. La ventana *Estadísticas de zona* da, por cada capa y cada banda, el número de celdas con valor y vacías, la media, la mediana, la desviación típica, la relación entre la media y la desviación (snr), el mínimo, el máximo y los percentiles 5, 25, 75 y 95. Cuando la imagen tiene varias bandas, añade debajo el gráfico espectral, que dibuja la media de cada banda y, por encima y por debajo, una desviación típica.
+
+El rectángulo queda dibujado mientras la ventana esté abierta. En una zona muy grande de una imagen (más de cuatro millones de celdas) se lee una celda de cada varias por cada lado, y la ventana lo dice junto a la capa. Es una herramienta de consulta, de modo que no escribe ningún archivo por sí sola: *Copiar* lleva las tablas al portapapeles, separadas por tabuladores para pegarlas en una hoja de cálculo, y *Exportar CSV…* las guarda únicamente cuando se pide. Para un resultado que forme parte de una cadena de proceso está *Estadística zonal* (apartado 9.6).
 
 #### Mapa → Paneles
 
@@ -221,10 +223,6 @@ Muestra u oculta el panel de herramientas, a la derecha de la ventana, que reún
 ##### Catálogo
 
 Abre el catálogo en el panel lateral, que pasa a mostrar la pestaña *Catálogo* (apartado 4.9). Sirve para encontrar los archivos en el disco, abrirlos y fijar la carpeta de resultados del proyecto.
-
-##### EDA
-
-Muestra u oculta el dock del **EDA** (análisis exploratorio de datos), acoplado bajo las vistas y encima de la tabla de atributos si esta está abierta. Tiene dos pestañas: *Gráficos*, con un histograma, una dispersión y unas cajas de la misma fuente de datos, enlazados a la selección; y *Estadísticas*, con la tabla de recuento, media, desviación, cuartiles y demás de cada columna. La fuente puede ser una capa vectorial, una tabla CSV o XLSX abierta como capa, la nube de puntos o un ráster. Se explica con detalle en el capítulo 5, *EDA*.
 
 ##### Asistente IA
 
@@ -274,7 +272,7 @@ Al colorear por clasificación o por retorno, la planta y la vista 3D muestran u
 
 ##### Puntos (− y +)
 
-Los dos botones agrandan o encogen el punto en la planta y en la vista 3D, un quinto cada vez, y a su derecha se lee el tamaño respecto al que da el programa (100 %, entre 20 % y 800 %). El factor se aplica sobre el tamaño ya calculado con el espaciado de los puntos y con el tope de *Punto máx.*, y por eso cada pulsación se nota aunque el espaciado, y no un mínimo, sea lo que fije el tamaño; los tamaños son píxeles enteros, de modo que un punto de un píxel no baja de ahí. En la planta de una nube aérea, que cierra sola los huecos entre puntos, estos se funden y el tamaño apenas se aprecia. El valor se guarda en el proyecto. Los atajos son las teclas + y −, que cambian el tamaño del perfil si el cursor está sobre él.
+Los dos botones agrandan o encogen el punto en la planta y en la vista 3D, un 1 % cada vez, y a su derecha se lee el tamaño respecto al que da el programa (100 %, entre 20 % y 800 %). El factor se aplica sobre el tamaño ya calculado con el espaciado de los puntos y con el tope de *Punto máx.*, y en la vista 3D se reduce además a la mitad, porque en perspectiva el tamaño de la planta empasta la nube. Los tamaños son píxeles enteros, de modo que no todas las pulsaciones cambian el dibujo y un punto de un píxel no baja de ahí. Con la tecla mantenida el valor avanza seguido. En la planta de una nube aérea, que cierra sola los huecos entre puntos, estos se funden y el tamaño apenas se aprecia. El valor se guarda en el proyecto. Los atajos son las teclas + y −, que cambian el tamaño del perfil si el cursor está sobre él.
 
 ##### Máx. puntos
 
@@ -327,6 +325,10 @@ Multiplica la escala vertical de la vista 3D, de × 0,1 a × 100, tanto para nub
 ##### Enlazar con la planta
 
 Con *2D + perfil + 3D* activo, hace que la vista 3D siga lo que se ve en la planta. Apagada, la vista 3D se mueve por su cuenta.
+
+##### Encuadrar como la planta
+
+Lleva una sola vez la vista 3D a lo que se ve en la planta, conservando su dirección de mirada. Sirve para quien prefiere mover las dos vistas por separado y, en un momento dado, quiere volver a hacerlas coincidir. Solo está activo con *2D + perfil + 3D*, con una nube cargada y con *Enlazar con la planta* desmarcada, porque en los demás casos el 3D ya sigue a la planta o no hay dos vistas que igualar.
 
 ##### Relieve de la nube
 
@@ -2515,7 +2517,7 @@ Al editar una capa se dibujan los vértices de los 200 primeros elementos selecc
 
 | Grupo | Control | Qué hace |
 |---|---|---|
-| Bandas | R, V y A | Qué banda de la imagen se pinta como rojo, como verde y como azul. Cada banda se muestra con su número y, si el archivo la nombra, con su nombre. |
+| Bandas | R, G y B | Qué banda de la imagen se pinta como rojo, como verde y como azul. Cada banda se muestra con su número y, si el archivo la nombra, con su nombre. |
 | Bandas | Banda | Con *Una sola banda* marcada, la que se pinta con la rampa. |
 | Pseudocolor | Una sola banda | Pinta una banda con una rampa de color en lugar del compuesto de tres. La rampa de partida es *Grises*. En un ráster de una banda está siempre marcada. |
 | Pseudocolor | Rampa, Invertir | La rampa de color y su inversión; el estirado fija los valores que van a los extremos. |
@@ -2597,7 +2599,7 @@ El encuadre solo se mueve cuando se pide. Al cargar los resultados de una herram
 | Zoom anterior | Botón central, o *Zoom anterior* |
 | Extensión completa | *Extensión completa* |
 
-La ampliación a la selección (*Mapa → Navegación*, *Zoom a la selección*) encuadra los puntos seleccionados o, si la capa activa es vectorial, los elementos seleccionados. En la vista 3D, *Refrescar 3D* la vuelve a encuadrar en lo que se ve en la planta, algo útil cuando hay capas muy separadas entre sí. Al abrir varios archivos a la vez se cargan todas las capas juntas, y quitar una nube ya no recarga las demás.
+La ampliación a la selección (*Mapa → Navegación*, *Zoom a la selección*) encuadra los puntos seleccionados o, si la capa activa es vectorial, los elementos seleccionados. En la vista 3D, *Encuadrar como la planta* (*Ver → Vista 3D*) la vuelve a encuadrar en lo que se ve en la planta. Al abrir varios archivos a la vez se cargan todas las capas juntas, y quitar una nube ya no recarga las demás.
 
 ##### Detalle al acercar
 
@@ -2817,7 +2819,7 @@ Las herramientas de consulta no modifican la nube, solo la preguntan, y se agrup
 
 ### Consultar (Q)
 
-*Consultar* (*Mapa → Navegación → Consultar*, tecla Q) interroga lo que hay bajo el cursor, sin modificar nada. Un clic selecciona el punto de la nube visible más cercano, dentro de unos 6 píxeles, lo rodea con un círculo blanco y abre una tarjeta en la esquina superior izquierda de la planta con sus coordenadas X, Y y Z, su clase (con el nombre ASPRS), su intensidad, su número de retorno (el retorno *n* de *m*) y su ID de fuente. Cuando la nube los tiene, la tarjeta añade el ángulo de barrido, la altura sobre el suelo (si está calculada, por ejemplo al colorear por ella), el número de copa (*treeID*) y, con varias nubes cargadas, el archivo de origen. Si no hay ningún punto a esa distancia, no se muestra tarjeta de punto.
+*Consultar* (*Mapa → Información → Consultar*, tecla Q) interroga lo que hay bajo el cursor, sin modificar nada. Un clic selecciona el punto de la nube visible más cercano, dentro de unos 6 píxeles, lo rodea con un círculo blanco y abre una tarjeta en la esquina superior izquierda de la planta con sus coordenadas X, Y y Z, su clase (con el nombre ASPRS), su intensidad, su número de retorno (el retorno *n* de *m*) y su ID de fuente. Cuando la nube los tiene, la tarjeta añade el ángulo de barrido, la altura sobre el suelo (si está calculada, por ejemplo al colorear por ella), el número de copa (*treeID*) y, con varias nubes cargadas, el archivo de origen. Si no hay ningún punto a esa distancia, no se muestra tarjeta de punto.
 
 La herramienta funciona también en el perfil y en la vista 3D, con la misma tarjeta y el mismo círculo. En el perfil se elige el punto más cercano al cursor dentro de la imagen del perfil, y en la vista 3D el más cercano a la cámara entre los que quedan a unos 6 píxeles del cursor.
 
@@ -2868,7 +2870,7 @@ El tiempo de esa lectura depende del formato. Con la copia COPC en caché (o en 
 
 ### EDA
 
-El **EDA** (*Mapa → Paneles → EDA*) es un dock acoplado bajo las vistas, encima de la tabla de atributos, para conocer los datos antes de procesarlos. Se elige la *fuente* en la lista de la barra superior: una capa vectorial, una tabla CSV, TSV o XLSX abierta como capa (apartado 10), un ráster, o la nube de puntos. Tiene dos pestañas.
+El **EDA** (*Mapa → Información → EDA*) es un dock acoplado bajo las vistas, encima de la tabla de atributos, para conocer los datos antes de procesarlos. Se elige la *fuente* en la lista de la barra superior: una capa vectorial, una tabla CSV, TSV o XLSX abierta como capa (apartado 10), un ráster, o la nube de puntos. Tiene dos pestañas.
 
 #### Gráficos
 

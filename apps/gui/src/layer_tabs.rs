@@ -616,7 +616,7 @@ impl App {
                 let pyr = il.pyr.clone();
                 ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                     // en pseudocolor solo se pinta una banda
-                    let channels: &[&str] = if il.pseudo.is_some() { &["Banda"] } else { &["R", "V", "A"] };
+                    let channels: &[&str] = if il.pseudo.is_some() { &["Banda"] } else { &["R", "G", "B"] };
                     for (c, label) in channels.iter().enumerate() {
                         ui.horizontal(|ui| {
                         ui.label(*label);
@@ -694,34 +694,19 @@ impl App {
                         .on_hover_text("Mueve el blanco de cada canal hasta igualar las tres medias (mundo gris)")
                         .changed();
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Brillo");
-                    changed |= ui
-                        .add(
-                            crate::numfield::NumField::new(&mut il.brightness)
-                                .range(-0.5..=0.5)
-                                .speed(0.01)
-                                .fixed_decimals(2),
-                        )
-                        .changed();
-                    ui.label("Contraste");
-                    changed |= ui
-                        .add(
-                            crate::numfield::NumField::new(&mut il.contrast)
-                                .range(0.3..=3.0)
-                                .speed(0.01)
-                                .fixed_decimals(2),
-                        )
-                        .changed();
-                    ui.label("Gamma");
-                    changed |= ui
-                        .add(
-                            crate::numfield::NumField::new(&mut il.gamma)
-                                .range(0.3..=3.0)
-                                .speed(0.01)
-                                .fixed_decimals(2),
-                        )
-                        .changed();
+                // uno por línea: en fila, el último se salía del panel
+                egui::Grid::new("tono").num_columns(2).show(ui, |ui| {
+                    for (label, value, range) in [
+                        ("Brillo", &mut il.brightness, -0.5..=0.5),
+                        ("Contraste", &mut il.contrast, 0.3..=3.0),
+                        ("Gamma", &mut il.gamma, 0.3..=3.0),
+                    ] {
+                        ui.label(label);
+                        changed |= ui
+                            .add(crate::numfield::NumField::new(value).range(range).speed(0.01).fixed_decimals(2))
+                            .changed();
+                        ui.end_row();
+                    }
                 });
                 if ribbon::small_button(ui, t, "@clear", "Restablecer", false).clicked() {
                     (il.brightness, il.contrast, il.gamma, il.balance) = (0.0, 1.0, 1.0, false);
