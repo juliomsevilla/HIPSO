@@ -70,7 +70,7 @@ En la página de **[Releases](https://github.com/juliomsevilla/HIPSO/releases/la
 
 ## Qué se puede hacer
 
-HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. Las herramientas se agrupan en las pestañas de la cinta, basadas en la tipología del producto sobre el que aplican: LiDAR, Vectorial, Ráster. Finalmente Flujos. permite encadenar las herramientas para crear productos finales sin tener que saltar entre las herramientas
+HIPSO tiene 130 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. Las herramientas se agrupan en las pestañas de la cinta, basadas en la tipología del producto sobre el que aplican: LiDAR, Vectorial, Ráster. Finalmente, Flujos permite encadenar las herramientas para crear productos finales sin tener que saltar entre las herramientas.
 
 **Ver y editar nubes.** Las vistas 2D, perfil y 3D se combinan en la misma ventana. Los puntos se seleccionan con rectángulo, círculo, polígono, lazo o varita mágica, en planta, en perfil o en 3D, y se reclasifican o se borran con deshacer y rehacer. Se colorean por elevación, clase, intensidad, retorno, pasada o árbol, y los rásteres también se ven como superficie en 3D o superpuestos en en la vista de perfil. Para las nubes más densas, la vista lee de una copia COPC solo el detalle que enfoca la cámara. Estas nubes más densas pueden ser visualizadas tambien con un visualizador intergrado con Gaussian Splatting
 
@@ -90,7 +90,7 @@ HIPSO tiene 123 herramientas, y cada una tiene su ventana con sus opciones y su 
 
 **Automatizar.** El **constructor de flujos** dibuja un trabajo como un grafo de herramientas, se guarda como archivo y se ejecuta sin interfaz con `hipso run` sobre otra zona, por teselas y con reanudación. Cada herramienta es también una orden de la línea de comandos, y `hipso mcp` las ofrece a cualquier cliente MCP. Un **asistente de IA** opcional, con la clave del propio usuario, explica el programa y propone flujos validados; nunca ejecuta nada por su cuenta.
 
-**Formatos.** LAS, LAZ, COPC, PLY y E57; GeoTIFF, JPEG 2000 (bandas de Sentinel-2), ENVI, SRTM (HGT) y rejilla ASCII de Esri; GeoPackage, shapefile, GeoJSON, KML y KMZ, GML, GPX, FlatGeobuf, GeoParquet (con o sin compresión) y DXF con lectura y escritura; tablas CSV, TXT y Excel (XLSX y XLS), que se convierten en puntos o se unen a una capa. Las capas de resultados salen en GeoPackage, y al guardar una capa editada solo se escriben las filas que cambian. También se muestran escenas de Gaussian Splatting.
+**Formatos.** LAS, LAZ, COPC, PLY y E57; GeoTIFF, JPEG 2000 (bandas de Sentinel-2), ENVI, SRTM (HGT), rejilla ASCII de Esri y mosaicos virtuales VRT (que además se crean sin copiar los píxeles); GeoPackage, shapefile, GeoJSON, KML y KMZ, GML, GPX, FlatGeobuf, GeoParquet (con o sin compresión) y DXF con lectura y escritura; tablas CSV, TXT y Excel (XLSX y XLS), que se convierten en puntos o se unen a una capa. Las capas de resultados salen en GeoPackage, y al guardar una capa editada solo se escriben las filas que cambian. También se muestran escenas de Gaussian Splatting.
 
 El manual completo explica cada una de las herramientas, y está en [la web del programa](https://juliomsevilla.github.io/HIPSO/) y dentro del software (**Proyecto → Manual** o la tecla **F1**).
 
@@ -139,7 +139,7 @@ hipso run flujo.model.json
 
 
 - **Coordenadas.** Las nubes se dibujan en sus propias coordenadas: para ver todo en otro sistema, la vista reproyecta las nubes a copias nuevas, con aviso previo, y solo a sistemas proyectados (no a grados). Fuera de España, las mallas de datum y los geoides se buscan en las carpetas de PROJ o se descargan si se permite la red (`HIPSO_NETWORK=ON`).
-- **Formatos.** ECW y MrSID no se leen (ECW es propietario) y deben ser ser convertidos  antes con otro programa.
+- **Formatos.** ECW y MrSID no se leen (ECW es propietario) y deben ser convertidos antes con otro programa.
 
 ## Licencia
 
