@@ -1621,7 +1621,7 @@ impl App {
                     if let Some(e) = bm.error_of(&bm.web[k]) {
                         ui.horizontal(|ui| {
                             ui.add_space(INDENT * 2.0 + 24.0);
-                            ui.add(egui::Label::new(egui::RichText::new(e).color(Color32::from_rgb(220, 90, 80)).size(11.0)).wrap());
+                            ui.add(egui::Label::new(egui::RichText::new(e).color(ui.visuals().error_fg_color).size(11.0)).wrap());
                         });
                     }
                 }

@@ -511,7 +511,7 @@ impl App {
                                 table_grid(ui, "explore_grid", &t, 200.0);
                             }
                             Err(e) => {
-                                ui.label(egui::RichText::new(e.to_string()).color(Color32::from_rgb(220, 90, 80)));
+                                ui.label(egui::RichText::new(e.to_string()).color(ui.visuals().error_fg_color));
                             }
                         }
                     }
@@ -523,7 +523,7 @@ impl App {
                             ui.label(egui::RichText::new("El resultado aparece aquí.").color(t.weak));
                         }
                         Some(Err(e)) => {
-                            ui.label(egui::RichText::new(e).color(Color32::from_rgb(220, 90, 80)));
+                            ui.label(egui::RichText::new(e).color(ui.visuals().error_fg_color));
                         }
                         Some(Ok((tab, secs))) => {
                             ui.horizontal(|ui| {

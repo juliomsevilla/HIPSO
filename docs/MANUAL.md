@@ -75,7 +75,7 @@ El campo *Buscar herramienta…* filtra todas las familias a la vez por el nombr
 
 #### Tema claro y Tema oscuro
 
-Es el último icono de la cabecera, tras *Capturar coordenadas*. Alterna entre el tema claro (el predeterminado) y el oscuro, y su icono muestra siempre el tema al que se pasaría.
+Es el último icono de la cabecera, tras *Capturar coordenadas*. Alterna entre el tema claro (el predeterminado) y el oscuro, y su icono muestra siempre el tema al que se pasaría. Los dos usan grises neutros y el naranja de HIPSO como único color de acento (el botón *Proyecto*, las pestañas que aparecen con una capa y los trazos de lo que está activo). Lo seleccionado en la interfaz (una fila de una lista, un botón pulsado) se marca en gris, y el naranja se reserva para los datos seleccionados en el mapa, la tabla y el EDA.
 
 #### Guardar (Ctrl+S)
 

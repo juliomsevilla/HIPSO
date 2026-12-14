@@ -116,7 +116,7 @@ impl App {
                 }
                 if let Some(t) = m.delete.clone() {
                     ui.separator();
-                    ui.label(egui::RichText::new(format!("¿Borrar la tabla «{t}» con todos sus datos? No se puede deshacer.")).color(Color32::from_rgb(200, 60, 40)));
+                    ui.label(egui::RichText::new(format!("¿Borrar la tabla «{t}» con todos sus datos? No se puede deshacer.")).color(ui.visuals().error_fg_color));
                     ui.horizontal(|ui| {
                         if ui.button("Borrar la tabla").clicked() {
                             ask = Some(Ask::Delete(t.clone()));
@@ -127,7 +127,7 @@ impl App {
                     });
                 }
                 if !m.error.is_empty() {
-                    ui.label(egui::RichText::new(&m.error).color(Color32::from_rgb(200, 60, 40)));
+                    ui.label(egui::RichText::new(&m.error).color(ui.visuals().error_fg_color));
                 }
                 ui.separator();
                 if ui.button("Nueva capa en este archivo…").clicked() {

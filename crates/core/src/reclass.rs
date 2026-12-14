@@ -113,7 +113,7 @@ impl Table {
             otherwise: Out::Keep,
             explicit_else: false,
         };
-        for line in crate::text::lines(&text).flat_map(|l| l.split(';')) {
+        for line in crate::text::lines(text).flat_map(|l| l.split(';')) {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
                 continue;

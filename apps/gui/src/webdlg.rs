@@ -380,7 +380,7 @@ impl App {
                                 .size(11.0),
                         );
                         if !d.status.is_empty() {
-                            let color = if d.failed { Color32::from_rgb(220, 90, 80) } else { ui.visuals().weak_text_color() };
+                            let color = if d.failed { ui.visuals().error_fg_color } else { ui.visuals().weak_text_color() };
                             ui.horizontal_wrapped(|ui| {
                                 if busy {
                                     ui.spinner();
@@ -490,7 +490,7 @@ impl App {
                                         }
                                     }
                                     Err(e) => {
-                                        ui.label(egui::RichText::new(e.to_string()).color(Color32::from_rgb(220, 90, 80)).size(12.0));
+                                        ui.label(egui::RichText::new(e.to_string()).color(ui.visuals().error_fg_color).size(12.0));
                                     }
                                 }
                             }
@@ -533,7 +533,7 @@ impl App {
                                 }
                             }
                             Err(e) if !d.xyz_url.trim().is_empty() => {
-                                ui.label(egui::RichText::new(e.to_string()).color(Color32::from_rgb(220, 90, 80)).size(12.0));
+                                ui.label(egui::RichText::new(e.to_string()).color(ui.visuals().error_fg_color).size(12.0));
                             }
                             Err(_) => {}
                         }

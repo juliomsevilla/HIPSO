@@ -129,7 +129,7 @@ impl App {
                     ui.label(egui::RichText::new(system).color(weak).size(11.0));
                 });
                 if let Some(Err(e)) = rows.iter().find(|r| r.is_err()) {
-                    ui.colored_label(Color32::from_rgb(255, 150, 60), e);
+                    ui.colored_label(ui.visuals().warn_fg_color, e);
                 }
                 ui.separator();
                 egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
@@ -212,7 +212,7 @@ impl App {
                         .size(11.0),
                 );
                 if !g.msg.is_empty() {
-                    ui.colored_label(Color32::from_rgb(255, 150, 60), &g.msg);
+                    ui.colored_label(ui.visuals().warn_fg_color, &g.msg);
                 }
                 ui.horizontal(|ui| {
                     let ready = parse_xy(&g.x, &g.y).is_some();
