@@ -491,8 +491,8 @@ impl Table {
             let text = String::from_utf8(bytes.clone())
                 .unwrap_or_else(|_| bytes.iter().map(|&b| char::from(b)).collect());
             let text = text.trim_start_matches('\u{feff}');
-            let d = delimiter(text.lines().next().unwrap_or(""));
-            text.lines()
+            let d = delimiter(crate::text::lines(text).next().unwrap_or(""));
+            crate::text::lines(text)
                 .filter(|l| !l.trim().is_empty())
                 .map(|l| l.split(d).map(clean).collect())
                 .collect()

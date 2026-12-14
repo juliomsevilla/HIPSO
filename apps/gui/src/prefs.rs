@@ -3,8 +3,9 @@
 //! guarda en un pequeño archivo de texto en la carpeta de configuración del usuario; si no se puede
 //! leer o escribir, la aplicación funciona como antes.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{LazyLock, Mutex, RwLock};
 
 /// Cuántos archivos recientes se conservan.
 const RECENT: usize = 10;
@@ -269,6 +270,11 @@ pub fn opened(files: &[PathBuf]) {
         if let Some(d) = files.last().and_then(|f| f.parent()).filter(|d| d.is_dir()) {
             p.dir = Some(d.to_path_buf());
         }
+        if let Ok(mut a) = ALIVE.lock() {
+            for f in files {
+                a.known.insert(f.clone(), true);
+            }
+        }
         for f in files.iter().rev() {
             p.recent.retain(|r| r != f);
             p.recent.insert(0, f.clone());
@@ -278,9 +284,52 @@ pub fn opened(files: &[PathBuf]) {
     });
 }
 
-/// Los archivos abiertos más recientemente que todavía existen, los más nuevos primero.
+/// Qué archivos recientes existen. Comprobarlo toca el disco, y un disco de red caído o un disco
+/// externo dormido tarda segundos en contestar: la lista se pide en cada fotograma, así que la
+/// comprobación corre aparte y, hasta que contesta, el archivo cuenta como existente.
+#[derive(Default)]
+struct Alive {
+    known: HashMap<PathBuf, bool>,
+    pending: HashSet<PathBuf>,
+}
+
+static ALIVE: LazyLock<Mutex<Alive>> = LazyLock::new(Mutex::default);
+
+fn filter_alive(
+    cache: &'static Mutex<Alive>,
+    list: Vec<PathBuf>,
+    probe: fn(&Path) -> bool,
+) -> Vec<PathBuf> {
+    let lock = || cache.lock().unwrap_or_else(|e| e.into_inner());
+    let todo: Vec<PathBuf> = {
+        let mut a = lock();
+        let todo: Vec<PathBuf> = list
+            .iter()
+            .filter(|f| !a.known.contains_key(*f) && !a.pending.contains(*f))
+            .cloned()
+            .collect();
+        a.pending.extend(todo.iter().cloned());
+        todo
+    };
+    if !todo.is_empty() {
+        std::thread::spawn(move || {
+            for f in todo {
+                let ok = probe(&f);
+                let mut a = cache.lock().unwrap_or_else(|e| e.into_inner());
+                a.pending.remove(&f);
+                a.known.insert(f, ok);
+            }
+        });
+    }
+    let a = lock();
+    list.into_iter().filter(|f| a.known.get(f).copied().unwrap_or(true)).collect()
+}
+
+/// Los archivos abiertos más recientemente que todavía existen, los más nuevos primero. No espera
+/// al disco: un archivo recién añadido a la lista se da por existente hasta que se comprueba.
 pub fn recent() -> Vec<PathBuf> {
-    with(|p| p.recent.iter().filter(|f| f.exists()).cloned().collect()).unwrap_or_default()
+    let list = with(|p| p.recent.clone()).unwrap_or_default();
+    filter_alive(&ALIVE, list, |f| f.exists())
 }
 
 /// Olvida los archivos recientes.
@@ -314,5 +363,36 @@ pub fn label(p: &Path) -> String {
     match p.parent().and_then(|d| d.file_name()) {
         Some(d) => format!("{name}  —  {}", d.to_string_lossy()),
         None => name,
+    }
+}
+
+#[cfg(test)]
+mod recent_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    static CACHE: LazyLock<Mutex<Alive>> = LazyLock::new(Mutex::default);
+
+    #[test]
+    fn a_slow_disk_does_not_hold_the_list() {
+        let list = vec![PathBuf::from("/volumen/caido/a.las"), PathBuf::from("/volumen/vivo/b.las")];
+        let probe: fn(&Path) -> bool = |f| {
+            std::thread::sleep(Duration::from_millis(400));
+            f.ends_with("b.las")
+        };
+        let t = Instant::now();
+        let first = filter_alive(&CACHE, list.clone(), probe);
+        assert!(t.elapsed() < Duration::from_millis(200), "esperó al disco");
+        assert_eq!(first.len(), 2);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let now = filter_alive(&CACHE, list.clone(), probe);
+            if now.len() == 1 {
+                assert!(now[0].ends_with("b.las"));
+                break;
+            }
+            assert!(Instant::now() < deadline, "la comprobación no terminó");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }

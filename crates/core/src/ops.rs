@@ -251,10 +251,16 @@ pub fn contour_lines(g: &Grid, interval: f64) -> Vec<(f64, Vec<[f64; 2]>)> {
             used[start] = true;
             let s = segs[start];
             let mut line = vec![[s[0], s[1]], [s[2], s[3]]];
-            // se crece por la cola y luego por la cabeza
+            // se crece por la cola y luego por la cabeza; la cabeza se acumula al revés para no
+            // desplazar toda la línea en cada vértice
+            let mut head_part: Vec<[f64; 2]> = Vec::new();
             for head in [false, true] {
                 loop {
-                    let tip = if head { line[0] } else { line[line.len() - 1] };
+                    let tip = if head {
+                        head_part.last().copied().unwrap_or(line[0])
+                    } else {
+                        line[line.len() - 1]
+                    };
                     let Some(k) = take(&ends, &used, (q(tip[0]), q(tip[1]))) else {
                         break;
                     };
@@ -266,11 +272,16 @@ pub fn contour_lines(g: &Grid, interval: f64) -> Vec<(f64, Vec<[f64; 2]>)> {
                         [t[0], t[1]]
                     };
                     if head {
-                        line.insert(0, next);
+                        head_part.push(next);
                     } else {
                         line.push(next);
                     }
                 }
+            }
+            if !head_part.is_empty() {
+                head_part.reverse();
+                head_part.extend(line);
+                line = head_part;
             }
             // una celda cuyo valor cae a una milésima del nivel deja un anillo de milímetros, un
             // residuo del cálculo y no un rasgo del terreno: se descarta

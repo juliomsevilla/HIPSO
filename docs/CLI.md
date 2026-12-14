@@ -309,14 +309,16 @@ Puntos de una nube que han cambiado frente a una nube de referencia (detección 
 
 ### hipso fit
 
-Lleva una nube sobre una nube de referencia (punto más cercano iterativo) y escribe el resultado
+Lleva una nube sobre una nube de referencia (punto más cercano iterativo) o sobre unos puntos de control, y escribe el resultado
 
 **En la interfaz:** LiDAR → Calidad → Ajustar nubes. El método se explica en el apartado 7.3.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
 | `INPUT` | archivo o carpeta | ninguno | Nube que se mueve para que encaje con la de referencia. **Obligatoria.** |
-| `--reference` | archivo o carpeta | ninguno | Nube(s) de referencia sobre las que se ajusta. **Obligatoria.** Se puede repetir. |
+| `--reference` | archivo o carpeta | ninguno | Nube(s) de referencia sobre las que se ajusta; sin ellas, solo se usan los puntos de control. Se puede repetir. |
+| `--pairs` | archivo o carpeta | ninguno | Tabla (CSV, TXT o XLSX) de puntos de control con las columnas x, y, z (en la nube que se mueve) y x_ref, y_ref, z_ref (donde deben quedar): da el giro y el desplazamiento, y el ajuste a la referencia, si se pide, parte de ahí. |
+| `--scale` | casilla | desactivada | Ajusta también un factor de escala con los puntos de control. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Nube ajustada; por defecto, en la carpeta de resultados. |
 | `--thin` | número | `1` | Adelgazamiento (m) de los puntos usados para hallar el movimiento. |
 | `--max-xy` | número | `5` | Máximo desplazamiento horizontal (m) que se admite entre un punto y su pareja. |

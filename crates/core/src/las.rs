@@ -809,7 +809,14 @@ impl Reader {
         }
         head.truncate(usize::from(header_size));
         let end = u64::from(header.point_offset);
-        let (vlrs, vlr_list) = read_vlrs(&mut r, u64::from(header_size), n_vlrs, end)?;
+        let (mut vlrs, vlr_list) = read_vlrs(&mut r, u64::from(header_size), n_vlrs, end)?;
+        let evlrs = read_evlrs(&mut r, &head, &vlr_list)?;
+        for (h, data) in &evlrs {
+            let (user, record) = (vlr_user(h), u16_at(h, 18).unwrap_or(0));
+            if user == "LASF_Projection" {
+                vlrs.push(Vlr { user, record, data: data.clone() });
+            }
+        }
         let mut meta = parse_meta(&head);
         meta.vlrs = vlr_list;
         meta.file_size = std::fs::metadata(path).map_or(0, |m| m.len());
@@ -833,7 +840,15 @@ impl Reader {
         if header.compressed && laz_vlr.is_none() {
             return Err(bad("un LAZ sin su registro laszip"));
         }
-        let (raw_vlrs, kept) = raw_vlrs(&mut r, u64::from(header_size), n_vlrs, end)?;
+        let (mut raw_vlrs, mut kept) = raw_vlrs(&mut r, u64::from(header_size), n_vlrs, end)?;
+        // los registros extendidos que importan pasan a ser registros normales: un archivo escrito a
+        // partir de este no lleva registros extendidos, y sin esto perdería el sistema de
+        // coordenadas y los atributos adicionales
+        for (h, data) in &evlrs {
+            raw_vlrs.extend_from_slice(h);
+            raw_vlrs.extend_from_slice(data);
+            kept += 1;
+        }
         Ok(Self {
             path: path.to_path_buf(),
             header,
@@ -1166,6 +1181,54 @@ fn warn_trailing(path: &std::path::Path, extra: u64, declared: u64) {
     }
 }
 
+fn vlr_user(h: &[u8]) -> String {
+    String::from_utf8_lossy(h.get(2..18).unwrap_or(&[]))
+        .trim_end_matches('\0')
+        .trim()
+        .to_string()
+}
+
+/// Los registros extendidos de LAS 1.4 que este lector usa (el sistema de coordenadas y los
+/// atributos adicionales), con la cabecera ya en la forma de un registro normal de 54 bytes. Un
+/// registro que el archivo ya trae como normal manda, y los que no caben en 64 KiB se dejan.
+fn read_evlrs<R: Read + Seek>(
+    r: &mut R,
+    head: &[u8],
+    normal: &[VlrInfo],
+) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+    let (Some(start), Some(n)) = (u64_at(head, 235), u32_at(head, 243)) else {
+        return Ok(Vec::new());
+    };
+    let file_len = r.seek(SeekFrom::End(0))?;
+    let mut out: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    let mut pos = start;
+    for _ in 0..n.min(MAX_VLRS) {
+        let mut h = [0u8; 60];
+        if pos == 0 || r.seek(SeekFrom::Start(pos)).is_err() || r.read_exact(&mut h).is_err() {
+            break;
+        }
+        let len = u64_at(&h, 20).unwrap_or(u64::MAX);
+        if pos.saturating_add(60).saturating_add(len) > file_len {
+            break;
+        }
+        let (user, record) = (vlr_user(&h), u16_at(&h, 18).unwrap_or(0));
+        let wanted = (user == "LASF_Projection" && matches!(record, 34735 | 2111 | 2112))
+            || (user == "LASF_Spec" && record == 4);
+        let shadowed = normal.iter().any(|v| v.user == user && v.record == record)
+            || out.iter().any(|(o, _)| vlr_user(o) == user && u16_at(o, 18) == Some(record));
+        if wanted && !shadowed && len <= u64::from(u16::MAX) {
+            let mut data = vec![0u8; len as usize];
+            r.read_exact(&mut data)?;
+            let mut small = h[..54].to_vec();
+            small[20..22].copy_from_slice(&(len as u16).to_le_bytes());
+            small[22..54].copy_from_slice(&h[28..60]);
+            out.push((small, data));
+        }
+        pos += 60 + len;
+    }
+    Ok(out)
+}
+
 /// Los registros de longitud variable en bruto salvo los de LASzip y COPC, y cuántos son.
 fn raw_vlrs<R: Read + Seek>(r: &mut R, at: u64, n: u32, end: u64) -> Result<(Vec<u8>, u32)> {
     let (mut out, mut kept, mut pos) = (Vec::new(), 0u32, at);
@@ -1278,9 +1341,9 @@ fn extra_descriptor(a: &ExtraAttr) -> Vec<u8> {
 
 /// Los registros de longitud variable de un archivo nuevo: los de la plantilla, con `attrs`
 /// añadidos a su registro de Extra Bytes (o uno nuevo), y cuántos registros hay.
-fn merge_extra_vlrs(raw: &[u8], n: u32, attrs: &[ExtraAttr]) -> (Vec<u8>, u32) {
+fn merge_extra_vlrs(raw: &[u8], n: u32, attrs: &[ExtraAttr]) -> Result<(Vec<u8>, u32)> {
     if attrs.is_empty() {
-        return (raw.to_vec(), n);
+        return Ok((raw.to_vec(), n));
     }
     let descriptors: Vec<u8> = attrs.iter().flat_map(extra_descriptor).collect();
     let mut out = Vec::with_capacity(raw.len() + descriptors.len() + 54);
@@ -1291,7 +1354,7 @@ fn merge_extra_vlrs(raw: &[u8], n: u32, attrs: &[ExtraAttr]) -> (Vec<u8>, u32) {
         let is_extra = h.get(2..12) == Some(b"LASF_Spec\0".as_slice()) && u16_at(h, 18) == Some(4);
         if is_extra && !merged {
             let mut head = h.to_vec();
-            let total = u16::try_from(len + descriptors.len()).unwrap_or(u16::MAX);
+            let total = extra_record_len(len + descriptors.len())?;
             put(&mut head, 20, &total.to_le_bytes());
             out.extend_from_slice(&head);
             out.extend_from_slice(data);
@@ -1304,17 +1367,25 @@ fn merge_extra_vlrs(raw: &[u8], n: u32, attrs: &[ExtraAttr]) -> (Vec<u8>, u32) {
         pos += 54 + len;
     }
     if merged {
-        return (out, n);
+        return Ok((out, n));
     }
     let mut head = vec![0u8; 54];
     head[2..11].copy_from_slice(b"LASF_Spec");
     put(&mut head, 18, &4u16.to_le_bytes());
-    let total = u16::try_from(descriptors.len()).unwrap_or(u16::MAX);
+    let total = extra_record_len(descriptors.len())?;
     put(&mut head, 20, &total.to_le_bytes());
     head[22..22 + 11].copy_from_slice(b"Extra bytes");
     out.extend_from_slice(&head);
     out.extend_from_slice(&descriptors);
-    (out, n + 1)
+    Ok((out, n + 1))
+}
+
+/// La longitud de un registro de Extra Bytes. La cabecera de un VLR guarda 16 bits: truncarla
+/// dejaría un archivo cuyos descriptores no se leen, así que más de 341 atributos es un error.
+fn extra_record_len(len: usize) -> Result<u16> {
+    u16::try_from(len).map_err(|_| {
+        Error::Param("demasiados atributos adicionales: un registro de Extra Bytes admite 341".into())
+    })
 }
 
 /// Escribe LAS, o LAZ cuando la ruta termina en `.laz`, con la cabecera, el sistema de coordenadas
@@ -1351,7 +1422,7 @@ impl Writer {
             .ok_or_else(|| bad("formato de punto"))?;
         let extra_len: usize = opts.extra.iter().map(|a| a.kind.size()).sum();
         let out_len = usize::from(h.record_len) + extra_len;
-        let (vlrs, n_vlrs) = merge_extra_vlrs(&template.vlrs, template.n_vlrs, &opts.extra);
+        let (vlrs, n_vlrs) = merge_extra_vlrs(&template.vlrs, template.n_vlrs, &opts.extra)?;
         let mut laz_vlr = Vec::new();
         let vlr = if laz {
             let items = laz::LazItemRecordBuilder::default_for_point_format_id(

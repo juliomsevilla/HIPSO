@@ -272,7 +272,7 @@ pub struct TreeRow {
 pub fn read_trees(path: &std::path::Path) -> Result<Vec<TreeRow>> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| Error::Param(format!("no se lee la tabla de árboles {}: {e}", path.display())))?;
-    let mut lines = text.lines();
+    let mut lines = crate::text::lines(&text);
     let head: Vec<&str> = lines.next().unwrap_or("").split(',').map(str::trim).collect();
     let at = |n: &str| head.iter().position(|h| h.eq_ignore_ascii_case(n));
     let (Some(x), Some(y), Some(h)) = (at("X"), at("Y"), at("H")) else {

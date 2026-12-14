@@ -353,7 +353,7 @@ fn parse_returns(text: &str) -> Result<ReturnSel> {
 /// cualquier número de hojas: `hipso classify hoja.laz --recipe bosque.txt`.
 pub fn recipe_args(text: &str) -> Result<Vec<String>> {
     let mut args = Vec::new();
-    for (n, line) in text.lines().enumerate() {
+    for (n, line) in crate::text::lines(text).enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;

@@ -51,7 +51,7 @@ impl Track {
             ))
         })?;
         let mut rows: Vec<(f64, [f64; 3])> = Vec::new();
-        for line in text.lines() {
+        for line in crate::text::lines(&text) {
             let v: Vec<f64> = line
                 .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
                 .filter(|w| !w.is_empty())

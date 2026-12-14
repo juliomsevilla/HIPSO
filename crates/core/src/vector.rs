@@ -891,7 +891,7 @@ fn read_text_regions(path: &Path, opts: &ReadOptions) -> Result<Vec<Region>> {
     let text = std::fs::read_to_string(path)?;
     let mut out = Vec::new();
     let mut first = true;
-    for (number, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+    for (number, line) in crate::text::lines(text.trim_start_matches('\u{feff}')).enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;

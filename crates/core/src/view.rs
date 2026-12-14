@@ -724,7 +724,7 @@ pub fn load_from(paths: &[PathBuf], read: &[PathBuf], max_points: usize) -> Resu
         );
         let text = std::fs::read_to_string(p)?;
         crate::progress::advance(std::fs::metadata(p).map_or(0, |m| m.len() / 28));
-        for line in text.lines() {
+        for line in crate::text::lines(&text) {
             let f: Vec<f64> = line
                 .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
                 .filter(|t| !t.is_empty())

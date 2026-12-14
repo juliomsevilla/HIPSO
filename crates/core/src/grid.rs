@@ -457,7 +457,7 @@ impl Grid {
         let mut n = 0;
         for (slot, w) in g.data.iter_mut().zip(first_value.into_iter().chain(words)) {
             let v: f32 = w.parse().map_err(|_| bad(w))?;
-            *slot = if Some(v) == nodata { f32::NAN } else { v };
+            *slot = if Some(v) == nodata || !v.is_finite() { f32::NAN } else { v };
             n += 1;
         }
         if n != g.data.len() {

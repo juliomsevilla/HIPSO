@@ -53,6 +53,8 @@ pub struct State {
     pub cmp_dist: f64,
     pub cmp_neigh: f64,
     pub fit_ref: String,
+    pub fit_pairs: String,
+    pub fit_scale: bool,
     pub fit_thin: f64,
     pub fit_xy: f64,
     pub fit_z: f64,
@@ -156,6 +158,8 @@ impl Default for State {
             cmp_dist: 0.5,
             cmp_neigh: 3.0,
             fit_ref: String::new(),
+            fit_pairs: String::new(),
+            fit_scale: false,
             fit_thin: 1.0,
             fit_xy: 5.0,
             fit_z: 2.0,
@@ -781,6 +785,9 @@ impl Tools {
     pub fn fit_form(&mut self, ui: &mut egui::Ui, _t: &Tokens) {
         let s = &mut self.lx;
         Self::reference_row(ui, &mut s.fit_ref);
+        crate::pick::path_row(ui, "Puntos de control (tabla)", &mut s.fit_pairs, crate::procwin::Layers::Vector, ("Tabla", &["csv", "txt", "xlsx"]), crate::pick::NONE_CHOSEN);
+        ui.label(egui::RichText::new("Columnas x, y, z (en la nube que se mueve) y x_ref, y_ref, z_ref (donde deben quedar), al menos 3 puntos no alineados. Con ellos, sin nube de referencia, la nube se georreferencia; con nube de referencia, el ajuste parte de ellos.").size(11.0).weak());
+        ui.checkbox(&mut s.fit_scale, "Ajustar también la escala con los puntos de control");
         num(
             ui,
             "Adelgazar para calcular (m)",
@@ -1468,7 +1475,9 @@ impl Tools {
                 } else {
                     self.lx.fit_ref.trim()
                 });
-                if !reference.is_file() {
+                let pairs = PathBuf::from(self.lx.fit_pairs.trim());
+                let control = tool == ToolId::Fit && pairs.is_file();
+                if !reference.is_file() && !control {
                     _log.push("Elige la nube de referencia.".into());
                     return None;
                 }
@@ -1487,6 +1496,8 @@ impl Tools {
                         shift_only: s.fit_shift,
                         plane: s.fit_plane,
                         trim: (s.fit_trim / 100.0).clamp(0.1, 1.0),
+                        pairs: control.then_some(pairs),
+                        scale: s.fit_scale,
                     },
                 );
                 let is_cmp = tool == ToolId::Compare;
@@ -1498,7 +1509,11 @@ impl Tools {
                         for p in &inputs_v {
                             hipso_core::check_cancel()?;
                             let out = outs.get(p).cloned().unwrap_or_default();
-                            let refs = std::slice::from_ref(&reference);
+                            let refs: &[PathBuf] = if reference.is_file() {
+                                std::slice::from_ref(&reference)
+                            } else {
+                                &[]
+                            };
                             lines.push(if is_cmp {
                                 cloudtools::compare_text(
                                     &cloudtools::compare_clouds(refs, p, &out, &cp)?,

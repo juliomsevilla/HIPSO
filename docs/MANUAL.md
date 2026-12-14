@@ -160,7 +160,7 @@ También se abre con el botón derecho sobre *Mapa* en el panel *Contenido* (*Ca
 
 ##### Recientes
 
-Menú con los diez últimos archivos abiertos o guardados, con los proyectos `.hipso` primero, bajo el rótulo *Proyectos*, y el resto de datos después, bajo *Archivos*. Un proyecto guardado entra en la lista igual que uno abierto. Pulsar uno lo vuelve a abrir, y *Vaciar la lista* los olvida. Está desactivado mientras no se haya abierto ninguno.
+Menú con los diez últimos archivos abiertos o guardados, con los proyectos `.hipso` primero, bajo el rótulo *Proyectos*, y el resto de datos después, bajo *Archivos*. Un proyecto guardado entra en la lista igual que uno abierto. Pulsar uno lo vuelve a abrir, y *Vaciar la lista* los olvida. Está desactivado mientras no se haya abierto ninguno. La lista no espera al disco: un archivo que está en una unidad de red caída o en un disco dormido aparece igual y, en cuanto se comprueba que ya no existe, desaparece de la lista, sin que el programa se detenga mientras tanto.
 
 ##### Cerrar todo
 
@@ -638,7 +638,9 @@ Mueve una nube para que encaje con otra de referencia mediante el punto más cer
 
 | Control | Qué hace |
 |---|---|
-| Nube de referencia | La nube sobre la que se ajusta la cargada. |
+| Nube de referencia | La nube sobre la que se ajusta la cargada. Puede quedar vacía si se dan puntos de control. |
+| Puntos de control (tabla) | Tabla (*CSV*, *TXT* o *XLSX*) con las columnas `x`, `y`, `z` (donde están los puntos en la nube cargada) y `x_ref`, `y_ref`, `z_ref` (donde deben quedar). Hacen falta al menos tres, no alineados. |
+| Ajustar también la escala con los puntos de control | Además del giro y el desplazamiento, calcula un factor de escala único. |
 | Adelgazar para calcular (m) | Separación de los puntos que se usan para hallar el movimiento (1 m por defecto); más grande es más rápido. |
 | Distancia horizontal máxima (m) y vertical máxima (m) | Un punto solo se empareja con otro de la referencia dentro de estas distancias. |
 | Iteraciones máximas | Tope de iteraciones del ajuste. |
@@ -647,7 +649,7 @@ Mueve una nube para que encaje con otra de referencia mediante el punto más cer
 | Punto a plano | Mide la distancia al plano tangente del punto de referencia: mejor en superficies y converge antes. |
 | Pares que se usan, los más cercanos (%) | Descarta los pares más lejanos para que los valores atípicos no desvíen el ajuste. |
 
-Usa los últimos retornos de ambas nubes y escribe una copia (`…_ajustada`). La orden es `hipso fit`.
+Usa los últimos retornos de ambas nubes y escribe una copia (`…_ajustada`). Con puntos de control y sin nube de referencia, solo aplica el movimiento que dan los puntos: sirve para georreferenciar una nube local. La orden es `hipso fit`.
 
 ##### Entre pasadas
 
@@ -3401,6 +3403,8 @@ Escribe los puntos de la nube cargada que están a más de una distancia de todo
 
 Mueve una nube para que encaje con la de referencia mediante el punto más cercano iterativo (ICP; Besl y McKay, 1992), solo desplazando o desplazando y girando, y muestra el desplazamiento y el giro. Resuelve vuelos del mismo sitio con un desfase sistemático. Necesita que ambas nubes se solapen y que tengan estructuras fijas (edificios, terreno), y sobre un bosque que ha cambiado puede ajustar mal. Dos opciones mejoran esos casos. *Punto a plano* (`--plane`) minimiza la distancia al plano tangente del punto de referencia (Chen y Medioni, 1992) en lugar de la distancia al punto: converge en muchas menos iteraciones sobre superficies (terreno, tejados) y no se queda enganchada a la malla de la nube de referencia, aunque en una superficie completamente plana deja sin fijar el deslizamiento a lo largo de ella. *Pares que se usan* (`--trim`, en %) se queda con los pares más cercanos y deja fuera los demás (Chetverikov et al., 2002), de modo que un tramo cambiado (un desprendimiento, una corta, un edificio nuevo) no arrastra el ajuste; con el 100 % se usan todos.
 
+Con *puntos de control* (`--pairs`) el movimiento se calcula antes con unos pares de puntos medidos, por ejemplo las dianas de un escáner terrestre o de un vuelo con dron y su posición verdadera. El método es el de mínimos cuadrados de Umeyama (1991): da el giro, el desplazamiento y, si se pide con `--scale`, un factor de escala único que minimizan el error cuadrático de los pares, y nunca da una reflexión, aunque los puntos la pidieran. Valen tres puntos o más, también todos en un plano, pero no alineados. Se informa del error cuadrático medio y del par que peor queda, porque una diana mal anotada es el fallo habitual. Sin nube de referencia, el resultado es ese movimiento; con ella, el ajuste del punto más cercano parte de él, lo que permite juntar nubes que empiezan a decenas de metros, más lejos de lo que alcanzan los límites horizontal y vertical. El archivo escrito guarda sus coordenadas con el desplazamiento de origen movido, así que una nube local llevada a coordenadas UTM cabe sin perder precisión.
+
 #### Entre pasadas
 
 Produce un ráster con la diferencia de altura entre pasadas de vuelo (ID de fuente) y el porcentaje de celdas por encima de 8 y 16 cm. Es un control de calidad del vuelo que debe hacerse antes de modelar, puesto que las pasadas desajustadas generan escalones en el MDT y en el CHM.
@@ -4656,9 +4660,9 @@ Los resultados van a la misma carpeta que la entrada, con otro nombre, salvo que
 
 ### Formatos que se leen
 
-Las nubes admitidas son LAS/LAZ (incluido COPC, que además se lee solo en la parte que hace falta), PLY (ASCII o binario) y E57, el formato de intercambio de los escáneres terrestres y móviles. En E57 cada escaneo se coloca con su pose, las coordenadas esféricas se pasan a cartesianas, el color y la intensidad se guardan en 16 bits y cada punto lleva el número de su escaneo como ID de fuente. PLY y E57 se convierten a LAZ, con *Abrir* en el programa o con `hipso import`. También se leen ASCII `x y z` y, entre los vectores, GeoPackage, shapefile y GeoJSON. Un PLY con las propiedades de escala, giro, opacidad y color de grado cero (`scale_0`, `rot_0`, `opacity`, `f_dc_0`) no es una nube de puntos, sino una escena de Gaussian Splatting, y se abre en el visor de escenas en lugar de convertirse a LAZ; lo mismo ocurre con el formato `.splat` (32 bytes por gaussiana).
+Las nubes admitidas son LAS/LAZ (incluido COPC, que además se lee solo en la parte que hace falta), PLY (ASCII o binario) y E57, el formato de intercambio de los escáneres terrestres y móviles. En E57 cada escaneo se coloca con su pose, las coordenadas esféricas se pasan a cartesianas, el color y la intensidad se guardan en 16 bits y cada punto lleva el número de su escaneo como ID de fuente. PLY y E57 se convierten a LAZ, con *Abrir* en el programa o con `hipso import`. También se leen ASCII `x y z` y, entre los vectores, GeoPackage, shapefile y GeoJSON. Un PLY con las propiedades de escala, giro, opacidad y color de grado cero (`scale_0`, `rot_0`, `opacity`, `f_dc_0`) no es una nube de puntos, sino una escena de Gaussian Splatting, y se abre en el visor de escenas en lugar de convertirse a LAZ; lo mismo ocurre con el formato `.splat` (32 bytes por gaussiana). De un LAS 1.4 se lee el sistema de coordenadas y los atributos adicionales aunque el archivo los guarde en un registro extendido tras los puntos, y los archivos que se escriben a partir de él los llevan como registros normales. Un registro de atributos adicionales no admite más de 341 atributos: con más, HIPSO lo dice y no escribe el archivo.
 
-Entre los rásteres, el GeoTIFF se lee también en sus variantes Cloud Optimized y BigTIFF, y el ASCII grid. Los mosaicos virtuales de GDAL (`.vrt`) se abren como un ráster más, y solo se leen los archivos de origen que toca la ventana pedida. Se admiten los que unen o apilan rásteres, pero no los VRT deformados, las bandas calculadas o filtradas, las tablas de color aplicadas a una fuente, un VRT dentro de otro, las rutas `/vsi` ni las imágenes giradas o de píxeles no cuadrados. El JPEG 2000 (`.jp2`, `.j2k`, `.j2c`) es la forma en que vienen las bandas de Sentinel-2, y se lee con código propio en Rust, sin librerías externas: se admiten la georreferencia GMLJP2 (la de Sentinel-2) y GeoJP2, las bandas de 8 a 16 bits y el color de las imágenes TCI. Solo se decodifican las teselas de la ventana pedida, y se usan las vistas reducidas que el propio archivo lleva (cada nivel divide el tamaño por dos), de modo que abrir una banda de 10 m es inmediato. Los valores salen tal cual vienen (en Sentinel-2, el número digital; el 0 es 'sin dato' pero no se enmascara).
+Entre los rásteres, el GeoTIFF se lee también en sus variantes Cloud Optimized y BigTIFF, y el ASCII grid. Los mosaicos virtuales de GDAL (`.vrt`) se abren como un ráster más, y solo se leen los archivos de origen que toca la ventana pedida. Se admiten los que unen o apilan rásteres, pero no los VRT deformados, las bandas calculadas o filtradas, las tablas de color aplicadas a una fuente, un VRT dentro de otro, las rutas `/vsi` ni las imágenes giradas o de píxeles no cuadrados. El JPEG 2000 (`.jp2`, `.j2k`, `.j2c`) es la forma en que vienen las bandas de Sentinel-2, y se lee con código propio en Rust, sin librerías externas: se admiten la georreferencia GMLJP2 (la de Sentinel-2) y GeoJP2, las bandas de 8 a 16 bits y el color de las imágenes TCI. Solo se decodifican las teselas de la ventana pedida, y se usan las vistas reducidas que el propio archivo lleva (cada nivel divide el tamaño por dos), de modo que abrir una banda de 10 m es inmediato. Los valores salen tal cual vienen (en Sentinel-2, el número digital; el 0 es 'sin dato' pero no se enmascara). En el ASCII grid, un valor infinito cuenta como celda sin dato, igual que en los GeoTIFF.
 
 El PNG y el JPEG se leen con su archivo de coordenadas (`.pgw`/`.pngw`/`.wld` y `.jgw`/`.jpgw`/`.wld`; el `.prj` da el sistema). ENVI admite `.bil`, `.bsq`, `.bip`, `.img` y `.dat` con su `.hdr`, y los `.flt` de Esri, y las teselas SRTM `.hgt` se reconocen por su nombre (tipo `N37W006`). Estos formatos se leen enteros en la memoria, por lo que son para imágenes de tamaño normal, y una ortofoto enorme conviene en GeoTIFF o JPEG 2000.
 
@@ -4666,7 +4670,7 @@ No se leen ECW (formato propietario: solo se lee con un SDK que no es de código
 
 ### Tablas
 
-Los archivos CSV, TSV y XLSX (la primera hoja) se abren con *Abrir* como una capa **sin geometría**: no se dibuja en el mapa, pero está en el panel *Contenido*, se ve y se edita en la tabla de atributos, se grafica en el EDA y puede usarse en las herramientas que piden una tabla. El separador se detecta solo, y se aceptan la coma decimal y el punto decimal. Cada columna toma el tipo que dicen sus valores (número, fecha, texto…), y un valor que no encaja en él queda vacío.
+Los archivos CSV, TSV y XLSX (la primera hoja) se abren con *Abrir* como una capa **sin geometría**: no se dibuja en el mapa, pero está en el panel *Contenido*, se ve y se edita en la tabla de atributos, se grafica en el EDA y puede usarse en las herramientas que piden una tabla. El separador se detecta solo, y se aceptan la coma decimal y el punto decimal. Cada columna toma el tipo que dicen sus valores (número, fecha, texto…), y un valor que no encaja en él queda vacío. Las tablas de texto se leen con cualquier fin de línea, también el de las exportaciones «CSV (Macintosh)» de las hojas de cálculo, que usan solo el retorno de carro.
 
 ### GeoPackage
 
@@ -5195,6 +5199,7 @@ Referencias de los métodos descritos en este manual.
 - Husch, B., Beers, T. W. y Kershaw, J. A. (2003). *Forest Mensuration* (4.ª ed.). John Wiley & Sons. (Fórmula de Smalian.)
 - Isenburg, M. (2013). LASzip: lossless compression of LiDAR data. *Photogrammetric Engineering & Remote Sensing*, 79(2), 209–217.
 - Liang, X., Kankare, V., Hyyppä, J., Wang, Y., Kukko, A., Haggrén, H., et al. (2016). Terrestrial laser scanning in forest inventories. *ISPRS Journal of Photogrammetry and Remote Sensing*, 115, 63–77.
+- Umeyama, S. (1991). Least-squares estimation of transformation parameters between two point patterns. *IEEE Transactions on Pattern Analysis and Machine Intelligence*, 13(4), 376–380.
 
 ### Índices espectrales
 

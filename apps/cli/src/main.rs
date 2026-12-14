@@ -4005,14 +4005,23 @@ enum Cmd {
         #[arg(long, default_value_t = 3)]
         neighbors: usize,
     },
-    /// Lleva una nube sobre una nube de referencia (punto más cercano iterativo) y escribe el
-    /// resultado
+    /// Lleva una nube sobre una nube de referencia (punto más cercano iterativo) o sobre unos
+    /// puntos de control, y escribe el resultado
     Fit {
         /// Nube que se mueve para que encaje con la de referencia
         input: PathBuf,
-        /// Nube(s) de referencia sobre las que se ajusta
-        #[arg(long, required = true)]
+        /// Nube(s) de referencia sobre las que se ajusta; sin ellas, solo se usan los puntos de
+        /// control
+        #[arg(long, required_unless_present = "pairs")]
         reference: Vec<PathBuf>,
+        /// Tabla (CSV, TXT o XLSX) de puntos de control con las columnas x, y, z (en la nube que
+        /// se mueve) y x_ref, y_ref, z_ref (donde deben quedar): da el giro y el desplazamiento, y
+        /// el ajuste a la referencia, si se pide, parte de ahí
+        #[arg(long)]
+        pairs: Option<PathBuf>,
+        /// Ajusta también un factor de escala con los puntos de control
+        #[arg(long, requires = "pairs")]
+        scale: bool,
         /// Nube ajustada; por defecto, en la carpeta de resultados
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -8543,6 +8552,8 @@ fn run(cmd: Cmd) -> Result<()> {
         Cmd::Fit {
             input,
             reference,
+            pairs,
+            scale,
             output,
             thin,
             max_xy,
@@ -8568,6 +8579,8 @@ fn run(cmd: Cmd) -> Result<()> {
                     shift_only,
                     plane,
                     trim,
+                    pairs,
+                    scale,
                 },
             )?;
             fit_text(&rep, &out)

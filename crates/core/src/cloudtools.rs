@@ -492,6 +492,12 @@ pub struct FitParams {
     /// todos). Por debajo de 1 aparta los pares de suelo cambiado, árboles talados u objetos en
     /// movimiento.
     pub trim: f64,
+    /// Tabla de puntos de control (`x`, `y`, `z` en la nube que se mueve y `x_ref`, `y_ref`, `z_ref`
+    /// donde deben quedar). Da el movimiento de partida del ajuste, o el movimiento entero cuando no
+    /// hay nube de referencia.
+    pub pairs: Option<PathBuf>,
+    /// Ajusta también un factor de escala único con los puntos de control.
+    pub scale: bool,
 }
 
 impl Default for FitParams {
@@ -505,6 +511,8 @@ impl Default for FitParams {
             shift_only: false,
             plane: false,
             trim: 1.0,
+            pairs: None,
+            scale: false,
         }
     }
 }
@@ -518,6 +526,20 @@ pub struct FitReport {
     pub shift: [f64; 3],
     /// Rotación alrededor de x, y y z, en grados.
     pub rotation: [f64; 3],
+    /// Factor de escala del movimiento: 1 salvo con puntos de control y escala.
+    pub scale: f64,
+    pub control: Option<ControlReport>,
+}
+
+/// Lo que dejó el ajuste a los puntos de control.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ControlReport {
+    pub pairs: usize,
+    /// Raíz del error cuadrático medio de los pares tras el movimiento (m).
+    pub rms: f64,
+    /// El par que peor queda (empezando en 1): una diana mal anotada es el fallo habitual.
+    pub worst: usize,
+    pub worst_residual: f64,
 }
 
 /// Resuelve el sistema simétrico `a x = b` (Gauss con pivoteo); `None` cuando es singular.
@@ -678,6 +700,185 @@ fn plane_through(d: &[[f64; 3]]) -> Option<[f64; 3]> {
     Some([vecs[0][k], vecs[1][k], vecs[2][k]])
 }
 
+/// Los puntos de control de una tabla: (en la nube que se mueve, donde deben quedar).
+fn read_control_points(path: &Path) -> Result<(Vec<[f64; 3]>, Vec<[f64; 3]>)> {
+    let t = crate::aba::Table::read(path)?;
+    let mut cols = [0usize; 6];
+    for (k, name) in ["x", "y", "z", "x_ref", "y_ref", "z_ref"].iter().enumerate() {
+        cols[k] = t.index(name).ok_or_else(|| {
+            Error::Param(format!(
+                "{} no tiene la columna «{name}» (las columnas son x, y, z, x_ref, y_ref y z_ref)",
+                path.display()
+            ))
+        })?;
+    }
+    let (mut src, mut dst) = (Vec::new(), Vec::new());
+    for row in 0..t.len() {
+        let mut v = [0.0f64; 6];
+        for k in 0..6 {
+            let text = t.text(row, cols[k]).trim().replace(',', ".");
+            v[k] = text.parse().ok().filter(|x: &f64| x.is_finite()).ok_or_else(|| {
+                Error::Param(format!("{}: fila {}: «{text}» no es un número", path.display(), row + 1))
+            })?;
+        }
+        src.push([v[0], v[1], v[2]]);
+        dst.push([v[3], v[4], v[5]]);
+    }
+    Ok((src, dst))
+}
+
+/// El movimiento (con escala si `scale`) que lleva `src` sobre `dst` con el menor error cuadrático
+/// (Umeyama, 1991). Nunca da una reflexión, y vale con puntos coplanares.
+fn umeyama(src: &[[f64; 3]], dst: &[[f64; 3]], scale: bool) -> Result<(Rigid, ControlReport)> {
+    let n = src.len();
+    if n < 3 {
+        return Err(Error::Param(format!(
+            "hacen falta al menos 3 puntos de control y hay {n}"
+        )));
+    }
+    let nf = n as f64;
+    let mean = |v: &[[f64; 3]]| {
+        let s = v.iter().fold([0.0; 3], |a, q| [a[0] + q[0], a[1] + q[1], a[2] + q[2]]);
+        [s[0] / nf, s[1] / nf, s[2] / nf]
+    };
+    let (mx, my) = (mean(src), mean(dst));
+    // covarianza cruzada (destino por origen) y varianza del origen
+    let mut sigma = [[0.0f64; 3]; 3];
+    let mut var = 0.0;
+    for (a, b) in src.iter().zip(dst) {
+        let x = [a[0] - mx[0], a[1] - mx[1], a[2] - mx[2]];
+        let y = [b[0] - my[0], b[1] - my[1], b[2] - my[2]];
+        var += x[0] * x[0] + x[1] * x[1] + x[2] * x[2];
+        for i in 0..3 {
+            for j in 0..3 {
+                sigma[i][j] += y[i] * x[j] / nf;
+            }
+        }
+    }
+    var /= nf;
+    // la descomposición en valores singulares sale de los autovalores de ΣᵀΣ
+    let mut h = [[0.0f64; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            h[i][j] = (0..3).map(|k| sigma[k][i] * sigma[k][j]).sum();
+        }
+    }
+    let (vals, vecs) = jacobi3(h);
+    let mut order = [0usize, 1, 2];
+    order.sort_by(|&a, &b| vals[b].total_cmp(&vals[a]));
+    let d = order.map(|k| vals[k].max(0.0).sqrt());
+    if d[0] <= 0.0 || d[1] <= 1e-9 * d[0] {
+        return Err(Error::Param(
+            "los puntos de control están alineados o coinciden: no fijan un giro".into(),
+        ));
+    }
+    let col = |k: usize| [vecs[0][order[k]], vecs[1][order[k]], vecs[2][order[k]]];
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    };
+    let mul = |v: [f64; 3]| {
+        let mut o = [0.0; 3];
+        for i in 0..3 {
+            o[i] = (0..3).map(|j| sigma[i][j] * v[j]).sum();
+        }
+        o
+    };
+    let (v1, v2) = (col(0), col(1));
+    let u1 = mul(v1).map(|x| x / d[0]);
+    let u2 = mul(v2).map(|x| x / d[1]);
+    let det = sigma[0][0] * (sigma[1][1] * sigma[2][2] - sigma[1][2] * sigma[2][1])
+        - sigma[0][1] * (sigma[1][0] * sigma[2][2] - sigma[1][2] * sigma[2][0])
+        + sigma[0][2] * (sigma[1][0] * sigma[2][1] - sigma[1][1] * sigma[2][0]);
+    let coplanar = d[2] <= 1e-9 * d[0];
+    // con rango completo, el signo del determinante dice si el ajuste libre sería un espejo; con
+    // rango dos, los terceros ejes se completan para que ambos sistemas sean directos
+    let (u3, v3, sign) = if coplanar {
+        (cross(u1, u2), cross(v1, v2), 1.0)
+    } else {
+        (mul(col(2)).map(|x| x / d[2]), col(2), det.signum())
+    };
+    let (u, v) = ([u1, u2, u3], [v1, v2, v3]);
+    let weights = [1.0, 1.0, sign];
+    let mut r = [[0.0f64; 3]; 3];
+    for k in 0..3 {
+        for i in 0..3 {
+            for j in 0..3 {
+                r[i][j] += weights[k] * u[k][i] * v[k][j];
+            }
+        }
+    }
+    let c = if scale && var > 0.0 {
+        (d[0] + d[1] + sign * d[2]) / var
+    } else {
+        1.0
+    };
+    let mut m = Rigid { r, t: [0.0; 3] };
+    for row in &mut m.r {
+        for x in row {
+            *x *= c;
+        }
+    }
+    let at = m.apply(mx);
+    m.t = [my[0] - at[0], my[1] - at[1], my[2] - at[2]];
+    let mut rep = ControlReport { pairs: n, ..ControlReport::default() };
+    let mut sum = 0.0;
+    for (k, (a, b)) in src.iter().zip(dst).enumerate() {
+        let o = m.apply(*a);
+        let e = ((o[0] - b[0]).powi(2) + (o[1] - b[1]).powi(2) + (o[2] - b[2]).powi(2)).sqrt();
+        sum += e * e;
+        if e > rep.worst_residual || k == 0 {
+            (rep.worst, rep.worst_residual) = (k + 1, e);
+        }
+    }
+    rep.rms = (sum / nf).sqrt();
+    Ok((m, rep))
+}
+
+/// Escribe `source` con todos sus puntos movidos por `m`.
+fn write_moved(r: &Reader, output: &Path, m: &Rigid) -> Result<()> {
+    crate::paths::ensure_parent(output)?;
+    // un movimiento grande (una nube local llevada a coordenadas UTM) se sale del rango que cabe
+    // respecto al desplazamiento de origen: el archivo nuevo guarda los puntos respecto al
+    // desplazamiento movido
+    let offset = m.apply(r.header.offset).map(f64::round);
+    let template = Reader::open(r.path())?.with_offset(offset);
+    let mut w = Writer::create(output, &template)?;
+    let rec_len = usize::from(r.header.record_len);
+    let header = template.header.clone();
+    let mut buf = vec![0u8; rec_len];
+    r.scan_raw(|bytes| {
+        for rec in bytes.chunks_exact(rec_len) {
+            buf.copy_from_slice(rec);
+            if let Some(q) = r.decode(rec) {
+                let o = m.apply([q.x, q.y, q.z]);
+                if !set_xyz(&header, &mut buf, o[0], o[1], o[2]) {
+                    return Err(Error::Param(
+                        "un punto movido no cabe en la escala de coordenadas del archivo".into(),
+                    ));
+                }
+            }
+            w.write(&buf)?;
+        }
+        Ok(())
+    })?;
+    w.finish()?;
+    Ok(())
+}
+
+/// Giro (grados, orden x-y-z) y escala de la parte lineal de un movimiento.
+fn rotation_and_scale(m: &Rigid) -> ([f64; 3], f64) {
+    let c = (m.r[0][0].powi(2) + m.r[1][0].powi(2) + m.r[2][0].powi(2)).sqrt();
+    let rr = m.r.map(|row| row.map(|x| x / c));
+    (
+        [
+            rr[2][1].atan2(rr[2][2]).to_degrees(),
+            (-rr[2][0]).asin().to_degrees(),
+            rr[1][0].atan2(rr[0][0]).to_degrees(),
+        ],
+        c,
+    )
+}
+
 /// Autovalores y autovectores (como columnas) de una matriz simétrica de 3×3, por rotaciones de
 /// Jacobi.
 fn jacobi3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
@@ -731,6 +932,11 @@ pub fn fit_cloud(
             "la nube de referencia y la que se mueve deben ser distintas".into(),
         ));
     }
+    if reference.is_empty() && p.pairs.is_none() {
+        return Err(Error::Param(
+            "hace falta una nube de referencia o una tabla de puntos de control".into(),
+        ));
+    }
     let mut same_system: Vec<PathBuf> = reference.to_vec();
     same_system.push(source.to_path_buf());
     let unified = crate::crs::unify(&same_system, false)?;
@@ -746,6 +952,28 @@ pub fn fit_cloud(
         return Err(Error::Param(
             "el aclarado y los límites deben ser positivos".into(),
         ));
+    }
+    let start = match &p.pairs {
+        Some(table) => {
+            let (src, dst) = read_control_points(table)?;
+            Some(umeyama(&src, &dst, p.scale)?)
+        }
+        None => None,
+    };
+    if reference.is_empty() {
+        let Some((m, control)) = start else {
+            return Err(Error::Param("falta la nube de referencia".into()));
+        };
+        let r = Reader::open(source)?;
+        write_moved(&r, output, &m)?;
+        let (rotation, scale) = rotation_and_scale(&m);
+        return Ok(FitReport {
+            shift: m.apply([0.0; 3]),
+            rotation,
+            scale,
+            control: Some(control),
+            ..FitReport::default()
+        });
     }
     let limit = p.max_xy.max(p.max_z);
     let grid = RefGrid::build(reference, limit, p.thin / 2.0)?;
@@ -795,8 +1023,12 @@ pub fn fit_cloud(
         .iter()
         .fold([0.0; 3], |a, q| [a[0] + q[0], a[1] + q[1], a[2] + q[2]])
         .map(|v| v / sample.len() as f64);
-    let mut m = Rigid::ID;
-    let mut rep = FitReport::default();
+    let mut m = start.as_ref().map_or(Rigid::ID, |(m, _)| *m);
+    let mut rep = FitReport {
+        scale: 1.0,
+        control: start.map(|(_, c)| c),
+        ..FitReport::default()
+    };
     let mut reach = limit;
     for it in 0..p.max_iter.max(1) {
         crate::check_cancel()?;
@@ -950,54 +1182,35 @@ pub fn fit_cloud(
             break;
         }
     }
-    crate::paths::ensure_parent(output)?;
-    let mut w = Writer::create(output, &r)?;
-    let rec_len = usize::from(r.header.record_len);
-    let header = r.header.clone();
-    let mut buf = vec![0u8; rec_len];
-    r.scan_raw(|bytes| {
-        for rec in bytes.chunks_exact(rec_len) {
-            buf.copy_from_slice(rec);
-            if let Some(q) = r.decode(rec) {
-                let o = m.apply([q.x, q.y, q.z]);
-                if !set_xyz(&header, &mut buf, o[0], o[1], o[2]) {
-                    return Err(Error::Param(
-                        "un punto movido no cabe en la escala de coordenadas del archivo".into(),
-                    ));
-                }
-            }
-            w.write(&buf)?;
-        }
-        Ok(())
-    })?;
-    w.finish()?;
+    write_moved(&r, output, &m)?;
     let mid = m.apply(c0);
     rep.shift = [mid[0] - c0[0], mid[1] - c0[1], mid[2] - c0[2]];
-    // ángulos de la rotación final (orden x-y-z)
-    let rr = m.r;
-    rep.rotation = [
-        rr[2][1].atan2(rr[2][2]).to_degrees(),
-        (-rr[2][0]).asin().to_degrees(),
-        rr[1][0].atan2(rr[0][0]).to_degrees(),
-    ];
+    (rep.rotation, rep.scale) = rotation_and_scale(&m);
     Ok(rep)
 }
 
 pub fn fit_text(r: &FitReport, out: &Path) -> String {
-    format!(
-        "{} iteraciones, {} pares; distancia media {:.3} m → {:.3} m; desplazamiento ({:.3}, {:.3}, {:.3}) m, giro ({:.4}°, {:.4}°, {:.4}°): {}",
-        r.iterations,
-        r.pairs,
-        r.before,
-        r.after,
-        r.shift[0],
-        r.shift[1],
-        r.shift[2],
-        r.rotation[0],
-        r.rotation[1],
-        r.rotation[2],
-        out.display()
-    )
+    let mut parts = Vec::new();
+    if let Some(c) = &r.control {
+        parts.push(format!(
+            "{} puntos de control, error cuadrático medio {:.4} m (el peor, el par {}: {:.4} m)",
+            c.pairs, c.rms, c.worst, c.worst_residual
+        ));
+    }
+    if r.pairs > 0 {
+        parts.push(format!(
+            "{} iteraciones, {} pares; distancia media {:.3} m → {:.3} m",
+            r.iterations, r.pairs, r.before, r.after
+        ));
+    }
+    parts.push(format!(
+        "desplazamiento ({:.3}, {:.3}, {:.3}) m, giro ({:.4}°, {:.4}°, {:.4}°)",
+        r.shift[0], r.shift[1], r.shift[2], r.rotation[0], r.rotation[1], r.rotation[2]
+    ));
+    if (r.scale - 1.0).abs() > 1e-9 {
+        parts.push(format!("escala {:.8}", r.scale));
+    }
+    format!("{}: {}", parts.join("; "), out.display())
 }
 
 /// Qué retornos cuentan en la separación entre pasadas.

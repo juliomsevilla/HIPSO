@@ -98,6 +98,7 @@ pub mod ops;
 pub mod overlap;
 pub mod pathfind;
 pub mod paths;
+pub mod text;
 pub mod piles;
 pub mod pipeline;
 pub mod plots;
