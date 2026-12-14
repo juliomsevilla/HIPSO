@@ -56,7 +56,7 @@ pub const LIGHT: Tokens = Tokens {
     header: rgb(0xE6E9EE),
     ribbon: rgb(0xF6F7F9),
     canvas: rgb(0xDDE1E7),
-    pane: rgb(0xF0F2F5),
+    pane: rgb(0xF7F8F8),
     border: rgb(0xCDD3DB),
     text: rgb(0x1F2430),
     weak: rgb(0x6A7280),
