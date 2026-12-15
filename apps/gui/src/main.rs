@@ -242,12 +242,21 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
 
 fn run(renderer: eframe::Renderer) -> eframe::Result {
     let _ = RENDERER.set(renderer_name(renderer));
+    // en macOS la barra de título se funde con la cabecera: los tres botones de la ventana quedan
+    // a la izquierda, en la misma fila que el logotipo (`header` deja el hueco)
+    let viewport = egui::ViewportBuilder::default()
+        .with_inner_size([1360.0, 860.0])
+        .with_min_inner_size([900.0, 560.0])
+        .with_icon(brand::app_icon())
+        .with_title(brand::NAME);
+    #[cfg(target_os = "macos")]
+    let viewport = viewport
+        .with_fullsize_content_view(true)
+        .with_titlebar_shown(false)
+        .with_title_shown(false)
+        .with_titlebar_buttons_shown(true);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1360.0, 860.0])
-            .with_min_inner_size([900.0, 560.0])
-            .with_icon(brand::app_icon())
-            .with_title(brand::NAME),
+        viewport,
         renderer,
         wgpu_options: wgpu_options(),
         ..Default::default()
@@ -4035,8 +4044,21 @@ impl App {
             .exact_size(34.0)
             .frame(egui::Frame::new().fill(t.header))
             .show(ui, |ui| {
+                // sin barra de título propia del sistema, la cabecera sirve para arrastrar la ventana
+                #[cfg(target_os = "macos")]
+                {
+                    let drag = ui.interact(ui.max_rect(), ui.id().with("arrastre"), egui::Sense::click_and_drag());
+                    if drag.drag_started() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
+                    if drag.double_clicked() {
+                        let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+                    }
+                }
                 ui.horizontal_centered(|ui| {
-                    ui.add_space(10.0);
+                    // el hueco de los tres botones de la ventana
+                    ui.add_space(if cfg!(target_os = "macos") { 76.0 } else { 10.0 });
                     brand::paint(ui, brand::Art::Logo, t.dark, 16.0);
                     brand::paint(ui, brand::Art::Wordmark, t.dark, 10.0);
                     ui.add_space(8.0);
@@ -4072,15 +4094,16 @@ impl App {
                     if ribbon::icon_button(ui, &t, icon, tip).clicked() {
                         self.act(ctx, Action::ToggleTheme);
                     }
-                    // el nombre del proyecto y el buscador, centrados en la barra
+                    // el nombre del proyecto centrado en la barra y el buscador de órdenes a la derecha
                     let name = self.project_file.as_ref().and_then(|f| f.file_stem()).map_or_else(|| "Sin título".to_string(), |n| n.to_string_lossy().into_owned());
                     let name_w = ui.painter().layout_no_wrap(name.clone(), FontId::proportional(12.5), t.weak).size().x;
-                    let (box_w, gap) = (240.0, 10.0);
                     let left = ui.cursor().left();
-                    let target = (ui.max_rect().center().x - (name_w + gap + box_w) / 2.0).max(left + 8.0);
+                    let target = (ui.max_rect().center().x - name_w / 2.0).max(left + 12.0);
                     ui.add_space((target - left).max(0.0));
                     ui.label(egui::RichText::new(name).size(12.5).color(t.weak));
-                    ui.add_space(gap);
+                    let box_w = 240.0;
+                    let to_right = (ui.max_rect().right() - 10.0 - box_w - ui.cursor().left()).max(12.0);
+                    ui.add_space(to_right);
                     let (rect, r) = ui.allocate_exact_size(Vec2::new(box_w, 22.0), egui::Sense::click());
                     ui.painter().rect(rect, 2.0, t.field, Stroke::new(1.0, if r.hovered() { t.border_strong } else { t.border }), egui::StrokeKind::Inside);
                     ui.painter().text(rect.left_center() + Vec2::new(8.0, 0.0), egui::Align2::LEFT_CENTER, "Búsqueda de comando (Ctrl+K)", FontId::proportional(11.5), t.weak);
