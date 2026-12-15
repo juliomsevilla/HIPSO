@@ -1,6 +1,9 @@
 //! Puntos preparados para el dibujo 3D en la GPU: posición y tamaño en el mundo, y color ya
 //! resuelto. Se separan para que una edición (selección, clase) solo obligue a recolorear.
 
+use std::borrow::Cow;
+
+use crate::edit::{self, SelOp, Session};
 use crate::view::{PointStore, Style};
 
 /// Los puntos visibles de un almacén, en el formato que lee el renderizador de la GPU.
@@ -37,6 +40,28 @@ pub fn pack(s: &PointStore, st: &Style, spacing: f64) -> PackedPoints {
     out
 }
 
+/// El almacén con las ediciones de la sesión y la selección actual aplicadas. Un nodo leído del
+/// archivo viene sin editar, y la caché lo comparte entre cuadros: solo se copia cuando hay algo
+/// que aplicar.
+pub fn with_edits<'a>(
+    s: &'a PointStore,
+    session: Option<&Session>,
+    ops: &[SelOp],
+) -> Cow<'a, PointStore> {
+    let edited = session.is_some_and(Session::is_dirty);
+    if !edited && ops.is_empty() {
+        return Cow::Borrowed(s);
+    }
+    let mut c = s.clone();
+    if let Some(ses) = session.filter(|_| edited) {
+        ses.apply_to(&mut c);
+    }
+    if !ops.is_empty() {
+        c.selected = edit::selection(&c, ops);
+    }
+    Cow::Owned(c)
+}
+
 /// Los colores de los puntos `index` con el estado actual del almacén.
 pub fn pack_colors(s: &PointStore, st: &Style, index: &[u32]) -> Vec<u32> {
     index
@@ -48,6 +73,7 @@ pub fn pack_colors(s: &PointStore, st: &Style, index: &[u32]) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::edit::{Action, Attr, Edit, Mode, Region};
     use crate::view::{ColorBy, HIGHLIGHT};
 
     fn store(n: usize) -> PointStore {
@@ -106,5 +132,37 @@ mod tests {
         let p = pack(&s, &st, 1.0);
         assert_eq!(p.rgb[0], pack_rgb(st.class_colors[2]));
         assert_ne!(p.rgb[0], 0);
+    }
+
+    fn over_z(lo: f64, hi: f64) -> Vec<SelOp> {
+        vec![SelOp {
+            mode: Mode::New,
+            region: Region::All,
+            attr: Attr { z: Some((lo, hi)), ..Attr::default() },
+        }]
+    }
+
+    #[test]
+    fn edits_survive_node_reload() {
+        let mut s = store(3);
+        s.z = vec![0.0, 5.0, 10.0];
+        let mut ses = Session::new(&s);
+        ses.edits.push(Edit::new(over_z(4.0, 6.0), Action::Delete, "borrar".into()));
+        // el nodo recargado vuelve del archivo sin editar: las ediciones se aplican otra vez
+        for _ in 0..2 {
+            let fresh = s.clone();
+            let e = with_edits(&fresh, Some(&ses), &[]);
+            assert_eq!(pack(&e, &Style::default(), 1.0).index, vec![0, 2]);
+            assert!(fresh.deleted.is_empty(), "la caché compartida no se toca");
+        }
+    }
+
+    #[test]
+    fn with_edits_marks_the_selection_and_borrows_when_nothing_applies() {
+        let mut s = store(3);
+        s.z = vec![0.0, 5.0, 10.0];
+        assert!(matches!(with_edits(&s, None, &[]), Cow::Borrowed(_)));
+        let e = with_edits(&s, None, &over_z(4.0, 6.0));
+        assert_eq!(e.selected, vec![false, true, false]);
     }
 }

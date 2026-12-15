@@ -53,7 +53,12 @@ impl App {
         let ratio = ppp.round().clamp(1.0, 2.0);
         let mut st = self.style.clone();
         st.transparent = false;
-        let tag = hash_of((self.style_key(), Arc::as_ptr(store) as usize));
+        let tag = hash_of((
+            self.style_key(),
+            Arc::as_ptr(store) as usize,
+            self.ed.edit_rev,
+            self.ed.sel_rev,
+        ));
         let g = &mut self.gpu_view;
         let mut ch = points3d::Changes::default();
 
@@ -153,6 +158,9 @@ impl App {
         g.last_key = key;
         let resident: HashMap<u64, u64> = g.resident.clone();
         let (st, c) = (st.clone(), ctx.clone());
+        // un nodo leído del archivo viene sin editar: el hilo le aplica las ediciones y la selección
+        let session = self.ed.session.clone();
+        let ops = crate::editing::with_focus(&self.ed.ops, &self.ed.focus);
         let millones = if self.vdet.budget_m == 0 {
             viewdetail::VIEW_BUDGET_M
         } else {
@@ -183,7 +191,8 @@ impl App {
                     let id = node_id(k);
                     b.ids.push(id);
                     if resident.get(&id) != Some(&tag) {
-                        b.new.push((id, Arc::new(pointbuf::pack(&s, &st, 0.0))));
+                        let edited = pointbuf::with_edits(&s, session.as_ref(), &ops);
+                        b.new.push((id, Arc::new(pointbuf::pack(&edited, &st, 0.0))));
                     }
                 }
                 b
