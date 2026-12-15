@@ -1770,9 +1770,11 @@ fn scaled(st: &Style, size: i64) -> i64 {
 }
 
 /// El tamaño del punto en el 3D: la mitad del que da el cálculo, porque con el de la planta la nube
-/// en perspectiva queda empastada.
-fn scaled3(st: &Style, size: i64) -> i64 {
-    ((size as f64 * f64::from(st.dot_scale) * 0.5).ceil() as i64).clamp(1, (32 * st.pixel_ratio.max(1)) as i64)
+/// en perspectiva queda empastada. Con la nube diezmada no se reduce: los puntos están tan
+/// separados que a la mitad dejarían ver el fondo entre ellos.
+fn scaled3(st: &Style, size: i64, diezmada: bool) -> i64 {
+    let k = if diezmada { 1.0 } else { 0.5 };
+    ((size as f64 * f64::from(st.dot_scale) * k).ceil() as i64).clamp(1, (32 * st.pixel_ratio.max(1)) as i64)
 }
 
 /// Espaciado medio, en píxeles, a partir del cual la vista en planta toma los huecos por huecos de
@@ -2235,11 +2237,22 @@ pub fn render_3d_surface(
                     let sp = s.lvl_spacing0 / f64::from(1u32 << u32::from(s.lvl[i]).min(30));
                     ((sp * f / depth_axis * 0.9).ceil() as i64).clamp((st.point_size.max(1) * ratio) as i64, (24 * ratio) as i64)
                 };
+                // en una nube terrestre por niveles, al acercarse el espaciado de su nivel supera el
+                // tope de «Punto máx.» y la nube se abre en huecos: aquí manda el espaciado, con un tope
+                // de 6 px para que no se vea como baldosas
                 layer.splat(
                     px as i64,
                     py as i64,
                     depth_axis as f32,
-                    scaled3(st, natural.min((st.max_dot3.max(st.point_size).max(1) * ratio * reach) as i64)),
+                    scaled3(
+                        st,
+                        natural.min(if !s.lvl.is_empty() && !airborne {
+                            (6 * ratio) as i64
+                        } else {
+                            (st.max_dot3.max(st.point_size).max(1) * ratio * reach) as i64
+                        }),
+                        st.thin > 1 || s.stride > 1,
+                    ),
                     st.color(s, i),
                     st.round_dots,
                 );
@@ -3660,10 +3673,11 @@ mod scattered_tests {
     #[test]
     fn the_3d_draws_at_100_percent_half_of_the_computed_dot() {
         let mut st = Style::fit(&grid_cloud());
-        assert_eq!(scaled3(&st, 4), 2);
-        assert_eq!(scaled3(&st, 1), 1);
+        assert_eq!(scaled3(&st, 4, false), 2);
+        assert_eq!(scaled3(&st, 1, false), 1);
+        assert_eq!(scaled3(&st, 4, true), 4);
         st.dot_scale = 2.0;
-        assert_eq!(scaled3(&st, 4), 4);
+        assert_eq!(scaled3(&st, 4, false), 4);
     }
 
     #[test]
