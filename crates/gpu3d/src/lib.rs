@@ -32,6 +32,25 @@ impl Camera {
     }
 }
 
+/// Relieve en pantalla. `radius` en píxeles del destino; `strength` 0 lo apaga.
+#[derive(Clone, Copy, Debug)]
+pub struct EdlParams {
+    pub radius: u32,
+    pub strength: f32,
+    pub background: [f32; 3],
+}
+
+impl Default for EdlParams {
+    fn default() -> Self {
+        // 0,4 de fuerza ensuciaba el bosque con una red de contornos
+        Self {
+            radius: 1,
+            strength: 0.15,
+            background: [0.0; 3],
+        }
+    }
+}
+
 /// Tamaño de los puntos y alcance de la profundidad.
 #[derive(Clone, Copy, Debug)]
 pub struct DrawParams {
@@ -68,6 +87,8 @@ struct Targets {
     color: wgpu::Texture,
     lin: wgpu::Texture,
     depth_view: wgpu::TextureView,
+    fin: wgpu::Texture,
+    edl_bind: wgpu::BindGroup,
 }
 
 pub struct Gpu3d {
@@ -75,6 +96,8 @@ pub struct Gpu3d {
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
+    edl_pipeline: wgpu::RenderPipeline,
+    edl_uniform: wgpu::Buffer,
     nodes: HashMap<u64, NodeBuf>,
     targets: Option<Targets>,
     view_color: Option<wgpu::TextureView>,
@@ -120,6 +143,37 @@ impl Gpu3d {
             multiview_mask: None,
             cache: None,
         });
+        let edl_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("gpu3d_edl"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("edl.wgsl").into()),
+        });
+        let edl_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("gpu3d_edl"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &edl_module,
+                entry_point: Some("vs_full"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &edl_module,
+                entry_point: Some("fs_edl"),
+                targets: &[target(COLOR_FORMAT)],
+                compilation_options: Default::default(),
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let edl_uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpu3d_edl_uniform"),
+            size: 32,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("gpu3d_uniform"),
             size: 64,
@@ -131,6 +185,8 @@ impl Gpu3d {
             queue: queue.clone(),
             pipeline,
             uniform,
+            edl_pipeline,
+            edl_uniform,
             nodes: HashMap::new(),
             targets: None,
             view_color: None,
@@ -228,23 +284,71 @@ impl Gpu3d {
         let color = tex(COLOR_FORMAT, ra);
         let lin = tex(DEPTH_LIN_FORMAT, ra);
         let depth = tex(DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
-        self.view_color = Some(color.create_view(&Default::default()));
+        let fin = tex(COLOR_FORMAT, ra);
+        let edl_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("gpu3d_edl"),
+            layout: &self.edl_pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(
+                        &color.create_view(&Default::default()),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(
+                        &lin.create_view(&Default::default()),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.edl_uniform.as_entire_binding(),
+                },
+            ],
+        });
+        self.view_color = Some(fin.create_view(&Default::default()));
         self.targets = Some(Targets {
             size,
             color,
             lin,
+            fin,
+            edl_bind,
             depth_view: depth.create_view(&Default::default()),
         });
     }
 
-    /// Dibuja todos los nodos residentes y devuelve la textura de color.
-    pub fn render(&mut self, cam: &Camera, p: &DrawParams, size: (u32, u32)) -> &wgpu::TextureView {
+    /// Dibuja todos los nodos residentes, aplica el relieve y devuelve la textura final.
+    pub fn render(
+        &mut self,
+        cam: &Camera,
+        p: &DrawParams,
+        edl: Option<EdlParams>,
+        size: (u32, u32),
+    ) -> &wgpu::TextureView {
         self.ensure_targets(size);
         let mut u = [0f32; 16];
         u[..12].copy_from_slice(&cam.u);
         u[12..].copy_from_slice(&[p.cover, p.min_px, p.max_px, p.far]);
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&u));
+        let e = edl.unwrap_or(EdlParams {
+            radius: 1,
+            strength: 0.0,
+            background: [0.0; 3],
+        });
+        let eu = [
+            e.radius as f32,
+            e.strength,
+            0.0,
+            0.0,
+            e.background[0],
+            e.background[1],
+            e.background[2],
+            1.0,
+        ];
+        self.queue
+            .write_buffer(&self.edl_uniform, 0, bytemuck::cast_slice(&eu));
         let t = self.targets.as_ref().expect("destinos creados arriba");
         let vc = t.color.create_view(&Default::default());
         let vz = t.lin.create_view(&Default::default());
@@ -281,6 +385,28 @@ impl Gpu3d {
                 r.set_bind_group(0, &n.bind, &[]);
                 r.draw(0..6, 0..n.count);
             }
+        }
+        {
+            let vf = t.fin.create_view(&Default::default());
+            let mut r = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("gpu3d_edl"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &vf,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            r.set_pipeline(&self.edl_pipeline);
+            r.set_bind_group(0, &t.edl_bind, &[]);
+            r.draw(0..3, 0..1);
         }
         self.queue.submit([enc.finish()]);
         self.view_color.as_ref().expect("destinos creados arriba")
@@ -333,7 +459,7 @@ impl Gpu3d {
     /// El color de la última imagen dibujada.
     pub fn read_image(&self) -> Image {
         let t = self.targets.as_ref().expect("nada dibujado todavía");
-        let rgba = self.read(&t.color, 4);
+        let rgba = self.read(&t.fin, 4);
         Image {
             w: t.size.0 as usize,
             h: t.size.1 as usize,

@@ -58,7 +58,7 @@ fn gpu_projection_matches_projector() {
             exaggeration: 1.0,
         };
         let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
-        g.render(&Camera::from_orbit(&o, w, h, [0.0; 3]), &FIXED, SIZE);
+        g.render(&Camera::from_orbit(&o, w, h, [0.0; 3]), &FIXED, None, SIZE);
         let (cx, cy) = bbox(&g.read_image()).expect("el punto se dibuja");
         let (ex, ey) = o
             .project([3.0, 2.0, 1.0], w, h)
@@ -85,7 +85,7 @@ fn gpu_depth_test_nearest_wins() {
         exaggeration: 1.0,
     };
     let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
-    g.render(&Camera::from_orbit(&o, w, h, [0.0; 3]), &FIXED, SIZE);
+    g.render(&Camera::from_orbit(&o, w, h, [0.0; 3]), &FIXED, None, SIZE);
     let img = g.read_image();
     let c = ((h / 2) * w + w / 2) * 4;
     assert_eq!(
@@ -108,7 +108,7 @@ fn gpu_point_behind_camera_not_drawn() {
         exaggeration: 1.0,
     };
     let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
-    g.render(&Camera::from_orbit(&o, w, h, [0.0; 3]), &FIXED, SIZE);
+    g.render(&Camera::from_orbit(&o, w, h, [0.0; 3]), &FIXED, None, SIZE);
     assert!(bbox(&g.read_image()).is_none());
     assert!(g.read_depth().iter().all(|z| z.is_finite()));
 }
