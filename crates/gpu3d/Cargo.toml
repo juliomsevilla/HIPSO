@@ -1,0 +1,15 @@
+[package]
+name = "hipso-gpu3d"
+description = "Dibujo de nubes de puntos en 3D en la GPU (wgpu), fuera de pantalla"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hipso-core.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+pollster = "0.4"

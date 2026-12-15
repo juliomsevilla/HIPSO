@@ -1746,6 +1746,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hipso-gpu3d"
+version = "0.8.9"
+dependencies = [
+ "bytemuck",
+ "hipso-core",
+ "pollster 0.4.0",
+ "wgpu",
+]
+
+[[package]]
 name = "hipso-gui"
 version = "0.8.9"
 dependencies = [

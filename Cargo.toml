@@ -15,6 +15,8 @@ laz = { version = "0.13", features = ["parallel"] }
 tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw", "jpeg"] }
 clap = { version = "4.6", features = ["derive"] }
 delaunator = "1.1"
+wgpu = "=30.0.1"
+bytemuck = "1"
 eframe = { version = "=0.36.2", features = ["glow"] }
 rfd = "0.17.2"
 shapefile = "0.9"
