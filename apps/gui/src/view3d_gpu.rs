@@ -6,6 +6,10 @@ use hipso_core::pointbuf::{self, PackedPoints};
 use hipso_gpu3d::{Camera, DrawParams, EdlParams};
 use std::collections::HashMap;
 
+/// Puntos que se piden a la vez (en millones): a pantalla completa en una pantalla retina, 6 M
+/// puntos se dibujan en unos 26 ms; los 12 M del dibujo en CPU bajarían de 30 fotogramas por segundo.
+const GPU_BUDGET_M: u64 = 6;
+
 /// Lo que devuelve un hilo de lectura: los nodos que ve la cámara y los empaquetados que faltan.
 struct NodeBatch {
     ids: Vec<u64>,
@@ -163,7 +167,7 @@ impl App {
         let session = self.ed.session.clone();
         let ops = crate::editing::with_focus(&self.ed.ops, &self.ed.focus);
         let millones = if self.vdet.budget_m == 0 {
-            viewdetail::VIEW_BUDGET_M
+            GPU_BUDGET_M
         } else {
             self.vdet.budget_m
         };

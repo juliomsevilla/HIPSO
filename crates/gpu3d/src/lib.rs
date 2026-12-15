@@ -128,7 +128,10 @@ impl Gpu3d {
                 buffers: &[],
                 compilation_options: Default::default(),
             },
-            primitive: wgpu::PrimitiveState::default(),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: Some(true),
@@ -387,7 +390,7 @@ impl Gpu3d {
             r.set_pipeline(&self.pipeline);
             for n in self.nodes.values() {
                 r.set_bind_group(0, &n.bind, &[]);
-                r.draw(0..6, 0..n.count);
+                r.draw(0..4, 0..n.count);
             }
         }
         {

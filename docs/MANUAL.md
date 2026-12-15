@@ -336,7 +336,17 @@ Casilla de la vista 3D que oscurece lo que queda detrás de sus vecinos y da pro
 
 ##### Detalle por vista
 
-Casilla que, en el 3D, lee de la copia COPC de la caché los puntos que ve la cámara: los nodos cercanos con todo su detalle y los lejanos más ralos, hasta un presupuesto de puntos que se da en millones en el campo de al lado (de 2 a 40; por defecto 12). Está pensada para nubes terrestres densas, en las que al entrar en el bosque la muestra uniforme de la nube se queda corta, y se activa cuando la copia COPC está lista. La lectura se hace cuando la cámara se detiene. Con un presupuesto bajo, al entrar en una nube muy densa se ven huecos entre puntos; subirlo los rellena a costa de memoria (con 12 millones, del orden de 1 GB). Las ediciones y las selecciones no se ven en este modo.
+Casilla que, en el 3D, lee de la copia COPC de la caché los puntos que ve la cámara: los nodos cercanos con todo su detalle y los lejanos más ralos, hasta un presupuesto de puntos que se da en millones en el campo de al lado (de 2 a 40; por defecto 12). Está pensada para nubes terrestres densas, en las que al entrar en el bosque la muestra uniforme de la nube se queda corta, y se activa cuando la copia COPC está lista. La lectura se hace cuando la cámara se detiene. Con un presupuesto bajo, al entrar en una nube muy densa se ven huecos entre puntos; subirlo los rellena a costa de memoria (con 12 millones, del orden de 1 GB). Con el dibujo en CPU, las ediciones y las selecciones no se ven en este modo; con el dibujo en GPU, que es el que se usa por defecto cuando hay tarjeta gráfica, sí.
+
+##### Dibujo en GPU
+
+Con *Detalle por vista* activo y una tarjeta gráfica de verdad (no el adaptador por software), la vista 3D se dibuja en la tarjeta en lugar de en el procesador. La diferencia se mide: en un Mac con M4, a pantalla completa de una pantalla retina (3120 × 1600 píxeles), 6 millones de puntos tardan unos 26 ms (39 fotogramas por segundo) y 8 millones, unos 35 ms (29); el dibujo en CPU tardaba cerca de 1,7 s con 17 millones. Como cada fotograma es barato, los nodos se leen también mientras la cámara se mueve, y el presupuesto por defecto baja a 6 millones para no pasar de los 30 fotogramas por segundo. Cada punto se dibuja como un cuadrado cuyo tamaño sigue el espaciado de su nivel del octree, con un mínimo de un píxel lógico y un máximo de seis, de modo que las superficies se cierran sin dejar ver el fondo y sin baldosas. El *Relieve* se aplica en la tarjeta con la intensidad elegida, escalada para que 0,4 equivalga al aspecto de siempre.
+
+La edición no cambia: la selección en 3D se calcula en el procesador con la misma cámara con que se dibuja, y lo seleccionado, borrado o reclasificado se ve en la tarjeta tras cada cambio. Para forzar uno u otro dibujo al arrancar existe `--gpu3d on|off`; sin tarjeta, o con el renderizador OpenGL, el programa dibuja en CPU.
+
+##### Vuelo por dentro de la nube
+
+Con el ratón sobre la vista 3D, la tecla *F* entra y sale del modo de vuelo. En vuelo, la cámara es el ojo: el ratón gira la cabeza, *W*, *A*, *S* y *D* avanzan, retroceden y se desplazan a los lados, *Q* y *E* bajan y suben, la rueda cambia la velocidad (de 0,05 a 500 m/s; 2 m/s al empezar) y *Mayús* la multiplica por cuatro. Al salir, el ojo se queda donde estaba y la cámara vuelve a orbitar a 10 m de él. La herramienta de selección sigue funcionando en vuelo, porque la cámara de vuelo es la misma de siempre con el objetivo a medio metro.
 
 ##### Cuadrados
 

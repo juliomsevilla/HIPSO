@@ -27,13 +27,8 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
   let sx = x1 * f / depth + hw;
   let sy2 = -(y1 * sp + dz * cp) * f / depth + hh;
   let size = clamp(p.w * f / depth * u.d.x, u.d.y, u.d.z);
-  var corner = vec2<f32>(-0.5, -0.5);
-  switch vi {
-    case 1u: { corner = vec2<f32>(0.5, -0.5); }
-    case 2u, 5u: { corner = vec2<f32>(0.5, 0.5); }
-    case 4u: { corner = vec2<f32>(-0.5, 0.5); }
-    default: {}
-  }
+  // tira de triángulos: cuatro vértices por punto en lugar de seis
+  let corner = vec2<f32>(select(-0.5, 0.5, (vi & 1u) == 1u), select(-0.5, 0.5, (vi & 2u) == 2u));
   let px = sx + corner.x * size;
   let py = sy2 + corner.y * size;
   o.p = vec4<f32>(px / hw - 1.0, 1.0 - py / hh, depth / u.d.w, 1.0);

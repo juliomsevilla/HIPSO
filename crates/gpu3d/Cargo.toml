@@ -13,3 +13,7 @@ bytemuck.workspace = true
 
 [dev-dependencies]
 pollster = "0.4"
+
+[[example]]
+name = "bench"
+path = "examples/bench.rs"

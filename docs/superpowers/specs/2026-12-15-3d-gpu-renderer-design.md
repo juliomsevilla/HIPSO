@@ -1,6 +1,6 @@
 # Vista 3D en GPU con vuelo por dentro de la nube
 
-Estado: borrador pendiente de aprobación. Fecha: 2026-12-15.
+Estado: aprobado por el usuario el 2026-12-15; implementado en la rama `gpu3d`. Fecha: 2026-12-15.
 
 ## Intención
 
@@ -123,3 +123,19 @@ tamaños mínimo y máximo, política de caché de nodos en GPU, test numérico 
   Computer Graphics Forum, 2020. doi:10.1111/cgf.14134
 - Schütz, Kerbl, Wimmer. Rendering point clouds with compute shaders and vertex order
   optimization. Computer Graphics Forum, 2021. doi:10.1111/cgf.14345
+
+## Resultados de la implementación (2026-12-16)
+
+Apple M4, 3120×1600 px, `scripts/bench_3d_gpu.sh` (ejemplo `crates/gpu3d/examples/bench.rs`):
+
+| Escena | Puntos | Por fotograma |
+|---|---|---|
+| Kladno, desde dentro | 8,0 M | 34,8 ms (29 fps) |
+| 11684 (bosque), desde dentro | 8,0 M | 34,5 ms (29 fps) |
+| 11684 (bosque), desde dentro | 6,0 M | 25,5 ms (39 fps) |
+
+- Cuadriláteros en tira de triángulos (4 vértices por punto) en lugar de 6: de 48,6 a 34,8 ms con 8 M.
+- El relleno de huecos no añade coste medible (48,6 ms con y sin él, con 6 vértices) y cierra líneas de
+  un píxel entre puntos; sigue desactivado por defecto (`HIPSO_GPU3D_FILL`) hasta compararlo a ojo.
+- El presupuesto por defecto en GPU es de 6 M puntos: ≥ 30 fps con margen.
+- Hallazgo: el dibujo en CPU del detalle por vista no mostraba ediciones ni selección; la GPU sí.
