@@ -1326,8 +1326,11 @@ impl App {
         let mut files = Vec::new();
         let mut startup_actions = Vec::new();
         let mut buttons: Vec<String> = Vec::new();
+        let mut crs_for_all: Option<u16> = None;
         while let Some(a) = it.next() {
             match a.as_str() {
+                // para capturas: da este sistema a lo que no declara ninguno y evita la franja de aviso
+                "--crs" => crs_for_all = it.next().and_then(|v| v.parse().ok()),
                 "--tab" => self.tab = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                 // abre el panel del asistente, o la página de ajustes (para capturas y pruebas)
                 "--assistant" => self.ai.open = true,
@@ -1653,6 +1656,11 @@ impl App {
             [230, 232, 235]
         };
         prefs::opened(&files);
+        if let Some(code) = crs_for_all {
+            for f in &files {
+                self.crs_given.insert(f.clone(), code);
+            }
+        }
         for f in files {
             self.open_path(ctx, f);
         }
