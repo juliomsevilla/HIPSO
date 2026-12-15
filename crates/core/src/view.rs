@@ -2013,6 +2013,51 @@ impl Orbit {
         }
     }
 
+    /// La distancia de la cámara de vuelo a su objetivo: tan corta que el ojo y el objetivo casi
+    /// coinciden, y girar alrededor del objetivo es girar la cabeza.
+    pub const FLY_DIST: f64 = 0.5;
+
+    /// Dónde está el ojo de la cámara, en coordenadas del mapa.
+    pub fn eye(&self) -> [f64; 3] {
+        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = self.pitch.sin_cos();
+        [
+            self.target[0] - self.dist * cp * sy,
+            self.target[1] - self.dist * cp * cy,
+            self.target[2] + self.dist * sp / self.exaggeration.max(1e-6),
+        ]
+    }
+
+    /// La cámara de vuelo: el ojo en `eye`, mirando según `yaw` y `pitch`. Es una `Orbit` con
+    /// distancia corta, de modo que la proyección y la selección en 3D no cambian.
+    pub fn fly_to(eye: [f64; 3], yaw: f64, pitch: f64) -> Self {
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
+        Self {
+            target: [
+                eye[0] + Self::FLY_DIST * cp * sy,
+                eye[1] + Self::FLY_DIST * cp * cy,
+                eye[2] - Self::FLY_DIST * sp,
+            ],
+            yaw,
+            pitch,
+            dist: Self::FLY_DIST,
+            exaggeration: 1.0,
+        }
+    }
+
+    /// Mueve el ojo `forward` metros hacia donde mira, `right` a su derecha y `up` en vertical.
+    pub fn step(&mut self, forward: f64, right: f64, up: f64) {
+        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = self.pitch.sin_cos();
+        let f = [cp * sy, cp * cy, -sp];
+        let r = [cy, -sy, 0.0];
+        for k in 0..3 {
+            self.target[k] += f[k] * forward + r[k] * right;
+        }
+        self.target[2] += up;
+    }
+
     /// Arrastra la escena `(dx, dy)` píxeles en el plano de la pantalla: lo que está a la distancia
     /// del objetivo sigue al cursor exactamente.
     pub fn pan_px(&mut self, dx: f64, dy: f64, w: usize, h: usize) {
@@ -4087,4 +4132,37 @@ mod table_tests {
         assert_eq!(drawn(&st), 10);
     }
 
+    #[test]
+    fn eye_then_fly_to_roundtrip() {
+        let o = Orbit { target: [10.0, 20.0, 30.0], yaw: 0.7, pitch: 0.3, dist: 5.0, exaggeration: 1.0 };
+        let eye = o.eye();
+        let f = Orbit::fly_to(eye, o.yaw, o.pitch);
+        for k in 0..3 {
+            assert!((f.eye()[k] - eye[k]).abs() < 1e-9);
+        }
+        assert_eq!(f.dist, Orbit::FLY_DIST);
+    }
+
+    #[test]
+    fn step_forward_moves_along_view_dir() {
+        let mut o = Orbit::fly_to([0.0, 0.0, 5.0], 0.0, 0.0);
+        o.step(2.0, 0.0, 0.0);
+        let e = o.eye();
+        assert!((e[1] - 2.0).abs() < 1e-9 && e[0].abs() < 1e-9 && (e[2] - 5.0).abs() < 1e-9);
+        o.step(0.0, 1.0, 1.0);
+        let e = o.eye();
+        assert!((e[0] - 1.0).abs() < 1e-9 && (e[2] - 6.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn step_keeps_projector_consistent() {
+        let mut o = Orbit::fly_to([100.0, 200.0, 30.0], 0.9, -0.2);
+        o.step(3.0, -1.0, 0.5);
+        let (sy, cy) = o.yaw.sin_cos();
+        let (sp, cp) = o.pitch.sin_cos();
+        let e = o.eye();
+        let p = [e[0] + 10.0 * cp * sy, e[1] + 10.0 * cp * cy, e[2] - 10.0 * sp];
+        let (x, y) = o.project(p, 400, 300).expect("delante de la cámara");
+        assert!((x - 200.0).abs() < 1e-6 && (y - 150.0).abs() < 1e-6, "{x},{y}");
+    }
 }

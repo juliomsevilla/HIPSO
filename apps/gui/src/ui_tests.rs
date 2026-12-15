@@ -3380,3 +3380,20 @@ fn cpu_3d_is_chosen_when_the_gpu_pref_is_off() {
     app.gpu_view.pref = Some(false);
     assert!(!app.paint_3d_gpu(&ctx, &painter, rect, &store));
 }
+
+#[test]
+fn toggling_the_fly_mode_keeps_the_eye_in_place() {
+    let mut app = App::default();
+    app.orbit = Orbit { target: [10.0, 20.0, 30.0], yaw: 0.4, pitch: 0.2, dist: 8.0, exaggeration: 1.0 };
+    let eye = app.orbit.eye();
+    app.toggle_fly();
+    assert!(app.fly3 && (app.orbit.dist - Orbit::FLY_DIST).abs() < 1e-12);
+    app.orbit.step(5.0, 0.0, 0.0);
+    let moved = app.orbit.eye();
+    app.toggle_fly();
+    assert!(!app.fly3);
+    for k in 0..3 {
+        assert!((app.orbit.eye()[k] - moved[k]).abs() < 1e-9, "salir no mueve el ojo");
+        assert!((moved[k] - eye[k]).abs() <= 5.0 + 1e-9);
+    }
+}

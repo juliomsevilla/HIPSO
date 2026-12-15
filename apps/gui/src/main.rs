@@ -925,6 +925,9 @@ struct App {
     detail3_job: Option<DetailJob>,
     vdet: viewdetail::ViewDetail,
     gpu_view: view3d_gpu::GpuView,
+    /// Vuelo por dentro de la nube: la cámara es el ojo y se mueve con el teclado.
+    fly3: bool,
+    fly_speed: f64,
     detail_id: u64,
     /// La vista «Archivo» está abierta sobre el área de trabajo.
     backstage: bool,
@@ -1135,6 +1138,8 @@ impl Default for App {
             detail3_job: None,
             vdet: viewdetail::ViewDetail::default(),
             gpu_view: view3d_gpu::GpuView::default(),
+            fly3: false,
+            fly_speed: 2.0,
             detail_id: 0,
             backstage: false,
             backstage_page: backstage::Page::Home,
@@ -6213,11 +6218,82 @@ ui.menu_button("⚙", |ui| {
 
     /// Navegación 3D: izquierdo gira (sin tope), derecho y central desplazan en el plano de la
     /// pantalla (el punto sigue al cursor), rueda acerca, doble clic centra, teclas como LDV.
+    /// Entra o sale del vuelo: al entrar, el ojo queda donde estaba la cámara; al salir, el objetivo
+    /// vuelve a una distancia con la que la escena se ve de fuera.
+    fn toggle_fly(&mut self) {
+        let eye = self.orbit.eye();
+        if self.fly3 {
+            let keep = self.orbit.exaggeration;
+            self.orbit = Orbit {
+                dist: 10.0,
+                exaggeration: keep,
+                ..Orbit::fly_to(eye, self.orbit.yaw, self.orbit.pitch)
+            };
+            let (sy, cy) = self.orbit.yaw.sin_cos();
+            let (sp, cp) = self.orbit.pitch.sin_cos();
+            self.orbit.target = [
+                eye[0] + 10.0 * cp * sy,
+                eye[1] + 10.0 * cp * cy,
+                eye[2] - 10.0 * sp,
+            ];
+        } else {
+            self.orbit = Orbit::fly_to(eye, self.orbit.yaw, self.orbit.pitch);
+        }
+        self.fly3 = !self.fly3;
+    }
+
+    /// La navegación en vuelo: el ratón gira la cabeza; W, A, S, D mueven y Q, E bajan y suben; la
+    /// rueda cambia la velocidad y Mayús la cuadruplica.
+    fn fly_3d(&mut self, ui: &egui::Ui, resp: &egui::Response, selecting: bool) {
+        let d = resp.drag_delta();
+        let look = (resp.dragged_by(egui::PointerButton::Primary) && !selecting)
+            || resp.dragged_by(egui::PointerButton::Middle)
+            || resp.dragged_by(egui::PointerButton::Secondary);
+        let o = &mut self.orbit;
+        if look {
+            let eye = o.eye();
+            let yaw = o.yaw - f64::from(d.x) * 0.004;
+            let pitch = (o.pitch + f64::from(d.y) * 0.004).clamp(-1.5533, 1.5533);
+            *o = Orbit::fly_to(eye, yaw, pitch);
+        }
+        if resp.hovered() {
+            let sc = ui.input(|i| i.smooth_scroll_delta.y);
+            if sc.abs() > 0.5 {
+                self.fly_speed = (self.fly_speed * 1.002f64.powf(f64::from(sc))).clamp(0.05, 500.0);
+            }
+            let (fw, rt, up, boost, dt) = ui.input(|i| {
+                let k = |a: Key, b: Key| i.key_down(a) as i8 - i.key_down(b) as i8;
+                (
+                    k(Key::W, Key::S),
+                    k(Key::D, Key::A),
+                    k(Key::E, Key::Q),
+                    i.modifiers.shift,
+                    f64::from(i.stable_dt).min(0.1),
+                )
+            });
+            if fw != 0 || rt != 0 || up != 0 {
+                let v = self.fly_speed * if boost { 4.0 } else { 1.0 } * dt;
+                self.orbit.step(f64::from(fw) * v, f64::from(rt) * v, f64::from(up) * v);
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
     fn nav_3d(&mut self, ui: &egui::Ui, resp: &egui::Response, w: usize, h: usize, b: [f64; 6]) {
         let store = self.store.clone();
         let mut moved = false;
         let (mods, hovered) = (ui.input(|i| i.modifiers), resp.hovered());
         let d = resp.drag_delta();
+        let selecting_now = editing::is_select_3d(self.nav);
+        if hovered && ui.input(|i| i.key_pressed(Key::F) && !i.modifiers.command) {
+            self.toggle_fly();
+            moved = true;
+        }
+        if self.fly3 {
+            self.fly_3d(ui, resp, selecting_now);
+            self.touch();
+            return;
+        }
         let o = &mut self.orbit;
         // con una herramienta de selección el botón izquierdo dibuja; el central gira la escena
         let selecting = editing::is_select_3d(self.nav);
@@ -6457,6 +6533,15 @@ ui.menu_button("⚙", |ui| {
                 st.hole = Some(d.3);
             }
             let gpu_drawn = has_cloud && self.paint_3d_gpu(ctx, &painter, rect, &store);
+            if self.fly3 {
+                painter.text(
+                    rect.left_top() + egui::vec2(10.0, 8.0),
+                    egui::Align2::LEFT_TOP,
+                    "Vuelo · ratón: mirar · W A S D: mover · Q E: bajar y subir · rueda: velocidad · F: salir",
+                    egui::FontId::proportional(12.0),
+                    ui.visuals().weak_text_color(),
+                );
+            }
             let o = &self.orbit;
             // quieta, la vista se dibuja con los píxeles de la pantalla; en movimiento, con uno por
             // punto de pantalla, que cuesta la cuarta parte
