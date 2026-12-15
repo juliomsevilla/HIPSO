@@ -173,7 +173,7 @@ impl Gpu3d {
         self.nodes.insert(
             id,
             NodeBuf {
-                pos,
+                _pos: pos,
                 rgb,
                 count: p.pos.len() as u32,
                 bind,
