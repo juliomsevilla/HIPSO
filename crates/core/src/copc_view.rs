@@ -16,6 +16,7 @@ use crate::view::{Orbit, PointStore};
 use crate::{Error, Result};
 
 /// Un nodo: archivo, nivel y posición.
+pub type NodeKey = Key;
 type Key = (usize, i32, i32, i32, i32);
 
 /// El presupuesto de puntos de la caché: pasado esto se descartan los nodos menos recientes.
@@ -61,6 +62,8 @@ pub struct ViewLoader {
     cache: HashMap<Key, (Arc<PointStore>, u64)>,
     cached_points: u64,
     clock: u64,
+    /// Nodos que hubo que descodificar en la última carga: 0 cuando la caché bastó.
+    last_read: usize,
 }
 
 impl ViewLoader {
@@ -103,6 +106,7 @@ impl ViewLoader {
             cache: HashMap::new(),
             cached_points: 0,
             clock: 0,
+            last_read: 0,
         }))
     }
 
@@ -305,8 +309,21 @@ impl ViewLoader {
         Ok(())
     }
 
-    /// El almacén de los puntos que ve la cámara `o`. Lee los nodos que no estén en la caché.
-    pub fn load(&mut self, o: &Orbit, w: usize, h: usize, budget: u64, min_px: f64) -> Result<PointStore> {
+    /// Cuántos nodos se descodificaron en la última carga.
+    pub fn last_read(&self) -> usize {
+        self.last_read
+    }
+
+    /// Los nodos que ve la cámara `o`, cada uno con su almacén, sin fusionar: el dibujo en la GPU
+    /// los sube uno a uno y solo cambia los que entran o salen. Lee los que no estén en la caché.
+    pub fn load_nodes(
+        &mut self,
+        o: &Orbit,
+        w: usize,
+        h: usize,
+        budget: u64,
+        min_px: f64,
+    ) -> Result<Vec<(NodeKey, Arc<PointStore>)>> {
         self.clock += 1;
         let keys = self.select(o, w, h, budget, min_px);
         let missing: Vec<Key> = keys
@@ -314,6 +331,7 @@ impl ViewLoader {
             .filter(|k| !self.cache.contains_key(*k))
             .copied()
             .collect();
+        self.last_read = missing.len();
         self.fetch(&missing)?;
         for k in &keys {
             if let Some(e) = self.cache.get_mut(k) {
@@ -321,7 +339,7 @@ impl ViewLoader {
             }
         }
         // la caché no pasa de unas veces el presupuesto: se descartan los nodos menos recientes
-        let limit = budget * CACHE_FACTOR;
+        let limit = budget.saturating_mul(CACHE_FACTOR);
         if self.cached_points > limit {
             let mut order: Vec<(u64, Key)> = self.cache.iter().map(|(k, v)| (v.1, *k)).collect();
             order.sort_unstable();
@@ -334,6 +352,15 @@ impl ViewLoader {
                 }
             }
         }
+        Ok(keys
+            .into_iter()
+            .filter_map(|k| self.cache.get(&k).map(|e| (k, e.0.clone())))
+            .collect())
+    }
+
+    /// El almacén de los puntos que ve la cámara `o`. Lee los nodos que no estén en la caché.
+    pub fn load(&mut self, o: &Orbit, w: usize, h: usize, budget: u64, min_px: f64) -> Result<PointStore> {
+        let nodes = self.load_nodes(o, w, h, budget, min_px)?;
         let mut out = PointStore {
             origin: self.origin,
             files: self.files.clone(),
@@ -341,10 +368,7 @@ impl ViewLoader {
             lvl_spacing0: self.spacing0,
             ..PointStore::default()
         };
-        let parts: Vec<&Arc<PointStore>> = keys
-            .iter()
-            .filter_map(|k| self.cache.get(k).map(|e| &e.0))
-            .collect();
+        let parts: Vec<&Arc<PointStore>> = nodes.iter().map(|(_, s)| s).collect();
         let n: usize = parts.iter().map(|p| p.len()).sum();
         out.x.reserve(n);
         out.y.reserve(n);
@@ -377,5 +401,58 @@ impl ViewLoader {
             [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]
         };
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn loader(name: &str) -> ViewLoader {
+        let path = std::env::temp_dir().join(format!("rl_view_{name}_{}.copc.laz", std::process::id()));
+        crate::copc::tests::build(&path).unwrap();
+        ViewLoader::open(&[path], [0.0; 3], &["v".to_string()])
+            .unwrap()
+            .expect("es COPC")
+    }
+
+    fn cam(dx: f64) -> Orbit {
+        Orbit { target: [50.0 + dx, 50.0, 50.0], yaw: 0.0, pitch: 0.5, dist: 200.0, exaggeration: 1.0 }
+    }
+
+    #[test]
+    fn load_nodes_respects_budget() {
+        let mut l = loader("load_nodes_respects_budget");
+        let total: usize = l.load_nodes(&cam(0.0), 400, 400, u64::MAX, 1.0).unwrap().iter().map(|n| n.1.len()).sum();
+        assert_eq!(total, 400);
+        let some: usize = l.load_nodes(&cam(0.0), 400, 400, 120, 1.0).unwrap().iter().map(|n| n.1.len()).sum();
+        // el presupuesto se pasa como mucho en un nodo: la raíz tiene 100 y un octante, unos 40
+        assert!(some < 120 + 100, "{some}");
+    }
+
+    #[test]
+    fn load_nodes_same_camera_same_keys() {
+        let mut l = loader("load_nodes_same_camera_same_keys");
+        let a: Vec<_> = l.load_nodes(&cam(0.0), 400, 400, u64::MAX, 1.0).unwrap().into_iter().map(|n| n.0).collect();
+        let b: Vec<_> = l.load_nodes(&cam(0.0), 400, 400, u64::MAX, 1.0).unwrap().into_iter().map(|n| n.0).collect();
+        assert_eq!(a, b);
+        assert_eq!(l.last_read(), 0);
+    }
+
+    #[test]
+    fn load_nodes_small_move_reuses_cached_nodes() {
+        let mut l = loader("load_nodes_small_move_reuses_cached_nodes");
+        let n = l.load_nodes(&cam(0.0), 400, 400, u64::MAX, 1.0).unwrap().len();
+        assert!(l.last_read() == n && n > 1);
+        l.load_nodes(&cam(1.0), 400, 400, u64::MAX, 1.0).unwrap();
+        assert!(l.last_read() * 5 <= n, "se leyeron {} de {n}", l.last_read());
+    }
+
+    #[test]
+    fn load_merges_the_same_points_as_the_nodes() {
+        let mut l = loader("load_merges_the_same_points_as_the_nodes");
+        let s = l.load(&cam(0.0), 400, 400, u64::MAX, 1.0).unwrap();
+        assert_eq!(s.len(), 400);
+        assert_eq!(s.lvl.len(), 400);
     }
 }
