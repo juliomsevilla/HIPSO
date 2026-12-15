@@ -74,7 +74,9 @@ mod ponds_ui;
 mod theme;
 mod tips;
 mod halo;
+mod view3d_gpu;
 mod viewdetail;
+mod points3d;
 mod style_copy;
 mod prefill;
 mod rename;
@@ -268,6 +270,7 @@ fn run(renderer: eframe::Renderer) -> eframe::Result {
             theme::install_fonts(&cc.egui_ctx);
             if let Some(rs) = &cc.wgpu_render_state {
                 splat_view::install(rs);
+                points3d::install(rs);
             }
             let mut app = App::default();
             std::thread::spawn(hipso_core::copc_cache::drop_abandoned);
@@ -921,6 +924,7 @@ struct App {
     detail3: Option<Detail>,
     detail3_job: Option<DetailJob>,
     vdet: viewdetail::ViewDetail,
+    gpu_view: view3d_gpu::GpuView,
     detail_id: u64,
     /// La vista «Archivo» está abierta sobre el área de trabajo.
     backstage: bool,
@@ -1130,6 +1134,7 @@ impl Default for App {
             detail3: None,
             detail3_job: None,
             vdet: viewdetail::ViewDetail::default(),
+            gpu_view: view3d_gpu::GpuView::default(),
             detail_id: 0,
             backstage: false,
             backstage_page: backstage::Page::Home,
@@ -1438,6 +1443,7 @@ impl App {
                     }
                 }
                 "--vista-detalle" => self.vdet.on = true,
+                "--gpu3d" => self.gpu_view.pref = it.next().map(|v| v == "on"),
                 "--cuadrados" => self.style.round_dots = false,
                 "--dist3d" => self.dist3d = it.next().and_then(|v| v.parse().ok()),
                 "--hide-points" => self.show_points = false,
@@ -6450,6 +6456,7 @@ ui.menu_button("⚙", |ui| {
             if let Some(d) = &over {
                 st.hole = Some(d.3);
             }
+            let gpu_drawn = has_cloud && self.paint_3d_gpu(ctx, &painter, rect, &store);
             let o = &self.orbit;
             // quieta, la vista se dibuja con los píxeles de la pantalla; en movimiento, con uno por
             // punto de pantalla, que cuesta la cuarta parte
@@ -6471,7 +6478,7 @@ ui.menu_button("⚙", |ui| {
                     store.hag.len(),
                 ),
             ));
-            if self.tex_3d.as_ref().is_none_or(|t| t.1 != key) {
+            if !gpu_drawn && self.tex_3d.as_ref().is_none_or(|t| t.1 != key) {
                 // una vista en movimiento dibuja menos cuadriláteros: la superficie sigue siendo
                 // suave al arrastrar
                 let quads = if interactive { 1_000_000 } else { 6_000_000 };
@@ -6532,7 +6539,8 @@ ui.menu_button("⚙", |ui| {
             if interactive {
                 ctx.request_repaint_after(Duration::from_millis(170));
             }
-            if (self.show_points || self.surf3.is_some())
+            if !gpu_drawn
+                && (self.show_points || self.surf3.is_some())
                 && let Some((tex, _)) = &self.tex_3d
             {
                 painter.image(

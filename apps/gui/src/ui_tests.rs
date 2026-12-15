@@ -3355,3 +3355,28 @@ fn point_size_goes_up_and_down_one_percent_at_a_time() {
     app.act(&ctx, Action::PointSize(1));
     assert_eq!(percent(&app), 71);
 }
+
+#[test]
+fn gpu_3d_falls_back_to_cpu_without_adapter() {
+    // en las pruebas no se instaló el renderizador de la tarjeta: `available()` es falso
+    let ctx = egui::Context::default();
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 100.0));
+    let store = std::sync::Arc::new(view::PointStore::default());
+    let mut app = App::default();
+    app.gpu_view.pref = Some(true);
+    assert!(!points3d::available());
+    assert!(!app.paint_3d_gpu(&ctx, &painter, rect, &store));
+}
+
+#[test]
+fn cpu_3d_is_chosen_when_the_gpu_pref_is_off() {
+    let ctx = egui::Context::default();
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 100.0));
+    let store = std::sync::Arc::new(view::PointStore::default());
+    let mut app = App::default();
+    app.vdet.on = true;
+    app.gpu_view.pref = Some(false);
+    assert!(!app.paint_3d_gpu(&ctx, &painter, rect, &store));
+}

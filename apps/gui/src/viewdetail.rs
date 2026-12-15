@@ -4,20 +4,21 @@
 
 use super::*;
 use hipso_core::copc_view::ViewLoader;
+pub use hipso_core::copc_view::NodeKey;
 use std::sync::Mutex;
 
 /// Puntos que puede leer la vista.
 pub const VIEW_BUDGET_M: u64 = 12;
 
 /// El presupuesto, en puntos: el de la casilla (millones) o, para pruebas, `HIPSO_VIEW_BUDGET`.
-fn budget(millones: u64) -> u64 {
+pub(crate) fn budget(millones: u64) -> u64 {
     std::env::var("HIPSO_VIEW_BUDGET")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(millones.max(1) * 1_000_000)
 }
 /// Un nodo se refina mientras se ve más grande que esto, en píxeles.
-const MIN_NODE_PX: f64 = 50.0;
+pub(crate) const MIN_NODE_PX: f64 = 50.0;
 /// Ventana que lo abarca todo: el almacén base no se dibuja mientras manda el detalle por vista.
 pub const EVERYTHING: [f64; 4] = [-1e18, -1e18, 1e18, 1e18];
 
@@ -26,12 +27,20 @@ pub struct ViewDetail {
     pub on: bool,
     /// Presupuesto de puntos, en millones (0: el de por defecto).
     pub budget_m: u64,
+    /// El dibujo en GPU lee los nodos por su cuenta: aquí solo se abre el índice.
+    pub gpu_mode: bool,
     src: Vec<PathBuf>,
     loader: Option<Arc<Mutex<ViewLoader>>>,
     opening: Option<Receiver<Result<Option<ViewLoader>, String>>>,
     job: Option<(Receiver<Result<PointStore, String>>, u64)>,
     pub data: Option<(Arc<PointStore>, u64, u64)>,
     id: u64,
+}
+
+impl ViewDetail {
+    pub(crate) fn loader(&self) -> Option<Arc<Mutex<ViewLoader>>> {
+        self.loader.clone()
+    }
 }
 
 impl App {
@@ -130,6 +139,9 @@ impl App {
                     return;
                 }
             }
+        }
+        if vd.gpu_mode {
+            return;
         }
         let o = self.orbit;
         let key = hash_of((

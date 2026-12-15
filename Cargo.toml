@@ -11,6 +11,7 @@ rust-version = "1.90"
 [workspace.dependencies]
 hipso-core = { path = "crates/core" }
 hipso-crs = { path = "crates/crs" }
+hipso-gpu3d = { path = "crates/gpu3d" }
 laz = { version = "0.13", features = ["parallel"] }
 tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw", "jpeg"] }
 clap = { version = "4.6", features = ["derive"] }

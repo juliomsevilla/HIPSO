@@ -8,6 +8,8 @@ rust-version.workspace = true
 
 [dependencies]
 hipso-core.workspace = true
+hipso-gpu3d.workspace = true
+bytemuck.workspace = true
 eframe.workspace = true
 rfd.workspace = true
 earcutr.workspace = true

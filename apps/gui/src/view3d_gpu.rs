@@ -1,0 +1,196 @@
+//! La vista 3D en GPU dentro del panel: decide cuándo se usa, mantiene los nodos residentes y
+//! lanza la lectura continua de nodos COPC (también mientras se mueve la cámara).
+
+use super::*;
+use hipso_core::pointbuf::{self, PackedPoints};
+use hipso_gpu3d::{Camera, DrawParams, EdlParams};
+use std::collections::HashMap;
+
+/// Lo que devuelve un hilo de lectura: los nodos que ve la cámara y los empaquetados que faltan.
+struct NodeBatch {
+    ids: Vec<u64>,
+    new: Vec<(u64, Arc<PackedPoints>)>,
+    tag: u64,
+}
+
+#[derive(Default)]
+pub struct GpuView {
+    /// `Some(true/false)` fuerza GPU o CPU; `None`: GPU cuando manda el detalle por vista.
+    pub pref: Option<bool>,
+    resident: HashMap<u64, u64>,
+    base_tag: Option<u64>,
+    job: Option<(Receiver<Result<NodeBatch, String>>, u64)>,
+    last_key: u64,
+}
+
+/// El identificador de un nodo en la GPU: nunca 0, que es el almacén base.
+fn node_id(k: viewdetail::NodeKey) -> u64 {
+    hash_of(k) | 1
+}
+
+impl App {
+    /// Dibuja la nube en la GPU. `false` si no se puede (sin tarjeta, o el CPU manda): quien llama
+    /// dibuja entonces en CPU.
+    pub(crate) fn paint_3d_gpu(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        rect: Rect,
+        store: &Arc<PointStore>,
+    ) -> bool {
+        let por_vista = self.vdet.on;
+        if !points3d::available()
+            || !self.gpu_view.pref.unwrap_or(por_vista)
+            || self.surf3.is_some()
+        {
+            return false;
+        }
+        let ppp = ctx.pixels_per_point();
+        let size = (
+            (rect.width() * ppp).round().max(8.0) as u32,
+            (rect.height() * ppp).round().max(8.0) as u32,
+        );
+        let ratio = ppp.round().clamp(1.0, 2.0);
+        let mut st = self.style.clone();
+        st.transparent = false;
+        let tag = hash_of((self.style_key(), Arc::as_ptr(store) as usize));
+        let g = &mut self.gpu_view;
+        let mut ch = points3d::Changes::default();
+
+        if let Some((rx, _)) = &g.job
+            && let Ok(r) = rx.try_recv()
+        {
+            g.job = None;
+            match r {
+                Ok(b) => {
+                    for (id, p) in b.new {
+                        ch.upload.push((id, p));
+                    }
+                    let keep: std::collections::HashSet<u64> = b.ids.iter().copied().collect();
+                    for id in g.resident.keys().copied().collect::<Vec<_>>() {
+                        if id != 0 && !keep.contains(&id) {
+                            ch.remove.push(id);
+                        }
+                    }
+                    g.resident.retain(|id, _| *id == 0 || keep.contains(id));
+                    for id in b.ids {
+                        g.resident.insert(id, b.tag);
+                    }
+                    // con detalle el almacén base sobra: sería el mismo terreno en baja densidad
+                    if !g.resident.keys().all(|id| *id == 0) && g.resident.remove(&0).is_some() {
+                        ch.remove.push(0);
+                        g.base_tag = None;
+                    }
+                }
+                Err(e) => {
+                    self.vdet.on = false;
+                    self.log(format!("No se pudo leer el detalle por vista: {e}"));
+                }
+            }
+        }
+        let g = &mut self.gpu_view;
+        let detail_resident = g.resident.keys().any(|id| *id != 0);
+        if !detail_resident && g.base_tag != Some(tag) {
+            let spacing = st.spacing;
+            ch.upload
+                .push((0, Arc::new(pointbuf::pack(store, &st, spacing))));
+            g.resident.insert(0, tag);
+            g.base_tag = Some(tag);
+        }
+        if por_vista {
+            self.vdet.gpu_mode = true;
+            self.update_view_detail(ctx, rect.width() as usize, rect.height() as usize, true);
+            self.spawn_gpu_nodes(ctx, &st, tag, size);
+        }
+
+        let g = &self.gpu_view;
+        let o = &self.orbit;
+        let cam = Camera::from_orbit(o, size.0 as usize, size.1 as usize, store.origin);
+        let bg = st.background.map(|c| f32::from(c) / 255.0);
+        let frame = points3d::Frame {
+            cam,
+            params: DrawParams {
+                cover: 1.0,
+                min_px: ratio,
+                max_px: 6.0 * ratio,
+                far: (o.dist * 20.0 + 1000.0) as f32,
+            },
+            edl: EdlParams {
+                radius: ratio as u32,
+                strength: st.edl * 0.375,
+                background: bg,
+            },
+            size,
+            changes: std::sync::Mutex::new(Some(ch)),
+        };
+        let _ = g;
+        points3d::add(painter, rect, Arc::new(frame), ppp);
+        if self.gpu_view.job.is_some() {
+            ctx.request_repaint();
+        }
+        true
+    }
+
+    fn spawn_gpu_nodes(&mut self, ctx: &egui::Context, st: &Style, tag: u64, size: (u32, u32)) {
+        let g = &mut self.gpu_view;
+        let o = self.orbit;
+        let key = hash_of((
+            size,
+            o.yaw.to_bits(),
+            o.pitch.to_bits(),
+            o.dist.to_bits(),
+            o.exaggeration.to_bits(),
+            o.target.map(f64::to_bits),
+            self.vdet.budget_m,
+            tag,
+        ));
+        if g.job.is_some() || g.last_key == key {
+            return;
+        }
+        let Some(loader) = self.vdet.loader() else {
+            return;
+        };
+        g.last_key = key;
+        let resident: HashMap<u64, u64> = g.resident.clone();
+        let (st, c) = (st.clone(), ctx.clone());
+        let millones = if self.vdet.budget_m == 0 {
+            viewdetail::VIEW_BUDGET_M
+        } else {
+            self.vdet.budget_m
+        };
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let r = std::panic::catch_unwind(|| match loader.lock() {
+                Ok(mut l) => l
+                    .load_nodes(
+                        &o,
+                        size.0 as usize,
+                        size.1 as usize,
+                        viewdetail::budget(millones),
+                        viewdetail::MIN_NODE_PX,
+                    )
+                    .map_err(|e| e.to_string()),
+                Err(_) => Err("error interno".to_string()),
+            })
+            .unwrap_or_else(|_| Err("error interno".to_string()))
+            .map(|nodes| {
+                let mut b = NodeBatch {
+                    ids: Vec::new(),
+                    new: Vec::new(),
+                    tag,
+                };
+                for (k, s) in nodes {
+                    let id = node_id(k);
+                    b.ids.push(id);
+                    if resident.get(&id) != Some(&tag) {
+                        b.new.push((id, Arc::new(pointbuf::pack(&s, &st, 0.0))));
+                    }
+                }
+                b
+            });
+            let _ = tx.send(r);
+            c.request_repaint();
+        });
+        g.job = Some((rx, key));
+    }
+}

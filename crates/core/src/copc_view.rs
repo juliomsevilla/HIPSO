@@ -230,6 +230,7 @@ impl ViewLoader {
                 let mut results: Vec<(Key, PointStore)> = Vec::new();
                 let origin = self.origin;
                 let (has_rgb, has_tree) = (self.has_rgb, self.has_tree);
+                let spacing0 = self.spacing0;
                 c.read_raw(&group, |bytes| {
                     let mut at = 0usize;
                     for n in &group {
@@ -267,6 +268,7 @@ impl ViewLoader {
                             .collect();
                         let mut s = PointStore {
                             origin,
+                            lvl_spacing0: spacing0,
                             stride: 1,
                             ..PointStore::default()
                         };
