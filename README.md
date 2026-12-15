@@ -21,11 +21,9 @@ HIPSO es un programa gratuito que reúne en un solo software lo que otros hacen 
 
 Tres cosas se han cuidado por encima de las demás, y en este orden.
 
-La **rapidez**. Cada implementación nueva se mide frente a otros programas libres antes de darla por buena. Las tablas de rendimiento de más abajo recogen esas mediciones.
-
-El manejo de **nubes enormes**. Los procesos leen la nube como un flujo y trabajan por teselas en paralelo, de modo que la memoria depende del área y de la celda, no del número de puntos.
-
-La **edición**, especialmente la de nubes LiDAR. Seleccionar, reclasificar y borrar exige pocos clics, se deshace y se rehace, y el resultado se ve al instante en planta, en perfil y en 3D. Son funciones que muchos programas reservan para licencias caras e incluso algunas son novedosas, como la varita mágica.
+- La **rapidez**. Cada implementación nueva se mide frente a otros programas libres antes de darla por buena. Las tablas de rendimiento de más abajo recogen esas mediciones.
+- El manejo de **nubes enormes**. Los procesos leen la nube como un flujo y trabajan por teselas en paralelo, de modo que la memoria depende del área y de la celda, no del número de puntos.
+- La **edición**, especialmente la de nubes LiDAR. Seleccionar, reclasificar y borrar exige pocos clics, se deshace y se rehace, y el resultado se ve al instante en planta, en perfil y en 3D. Son funciones que muchos programas reservan para licencias caras e incluso algunas son novedosas, como la varita mágica.
 
 Y, por supuesto,  un programa que reúna las tres cosas debe estar al alcance de cualquier persona  **sin licencias desorbitadas**.
 
@@ -50,6 +48,10 @@ Y, por supuesto,  un programa que reúna las tres cosas debe estar al alcance de
     <td width="50%"><img src="assets/social/02-estadio-3d.jpg" alt="Un estadio y su entorno en 3D"></td>
     <td width="50%"><img src="assets/social/12-asistente-ia.jpg" alt="Asistente de IA junto a una nube clasificada"></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="assets/social/13-estadisticas-de-zona.jpg" alt="Estadísticas de zona de un ráster de varias bandas"></td>
+    <td width="50%"><img src="assets/social/14-aprendizaje-automatico.jpg" alt="Clasificación con bosque aleatorio sobre una pila de rásteres, con el registro del entrenamiento"></td>
+  </tr>
 </table>
 
 <sub>Datos del PNOA LiDAR (© Instituto Geográfico Nacional, CC BY 4.0), DALES, OpenGF, el estadio de Autzen y datos propios de campo y de escáner terrestre.</sub>
@@ -70,7 +72,7 @@ En la página de **[Releases](https://github.com/juliomsevilla/HIPSO/releases/la
 
 ## Qué se puede hacer
 
-HIPSO tiene 130 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. Las herramientas se agrupan en las pestañas de la cinta, basadas en la tipología del producto sobre el que aplican: LiDAR, Vectorial, Ráster. Finalmente, Flujos permite encadenar las herramientas para crear productos finales sin tener que saltar entre las herramientas.
+HIPSO tiene 130 herramientas, y cada una tiene su ventana con sus opciones y su orden en la línea de comandos. La cinta tiene tres pestañas, *Mapa* (archivos, navegación, información y paneles), *Ver* (cómo se muestran los datos) y *Flujos* (para encadenar las herramientas y crear productos finales sin saltar entre ellas), y las herramientas están en el panel de *Geoprocesamiento*, agrupadas por la tipología del producto sobre el que aplican: LiDAR, Vectorial y Ráster.
 
 **Ver y editar nubes.** Las vistas 2D, perfil y 3D se combinan en la misma ventana. Los puntos se seleccionan con rectángulo, círculo, polígono, lazo o varita mágica, en planta, en perfil o en 3D, y se reclasifican o se borran con deshacer y rehacer. Se colorean por elevación, clase, intensidad, retorno, pasada o árbol, y los rásteres también se ven como superficie en 3D o superpuestos en en la vista de perfil. Para las nubes más densas, la vista lee de una copia COPC solo el detalle que enfoca la cámara. Estas nubes más densas pueden ser visualizadas tambien con un visualizador intergrado con Gaussian Splatting
 
@@ -82,7 +84,7 @@ HIPSO tiene 130 herramientas, y cada una tiene su ventana con sus opciones y su 
 
 
 
-**Terreno y ráster.** Pendiente, orientación, sombreado, curvaturas, posición topográfica, hidrología (acumulación de flujo, cuencas, zonas encharcadas, inundación), cuenca visual, rutas de menor coste, volúmenes de desmonte, terraplén y pilas, radiación solar con las sombras del relieve (también el potencial de cada tejado de una nube) y exposición al viento. Mosaicos, reproyección, calculadora ráster (también sobre pilas de rásteres) e índices espectrales, con salida en Cloud Optimized GeoTIFF. Los rásteres grandes se trabajan por franjas, así que la memoria no depende de su tamaño.
+**Terreno y ráster.** Pendiente, orientación, sombreado, curvaturas, posición topográfica, hidrología (acumulación de flujo, cuencas, zonas encharcadas, inundación), cuenca visual, rutas de menor coste, volúmenes de desmonte, terraplén y pilas, radiación solar con las sombras del relieve (también el potencial de cada tejado de una nube) y exposición al viento. Con *Estadísticas de zona* se arrastra un rectángulo sobre el mapa y salen, por capa y por banda, las estadísticas de sus celdas, con el gráfico espectral de las capas de varias bandas. Mosaicos, reproyección, calculadora ráster (también sobre pilas de rásteres) e índices espectrales, con salida en Cloud Optimized GeoTIFF. Los rásteres grandes se trabajan por franjas, así que la memoria no depende de su tamaño.
 
 **Capas vectoriales y consultas.** Edición de capas con tabla de atributos, geoprocesos (búfer, disolver, unión, diferencia, unir y extraer por localización, casco cóncavo y más), topología, estadística zonal, consultas SQL sobre las capas abiertas y servicios web (WMS, WMTS y WFS).
 

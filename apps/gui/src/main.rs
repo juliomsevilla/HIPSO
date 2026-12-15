@@ -890,6 +890,8 @@ struct App {
     pending_conform: Vec<PathBuf>,
     /// El sistema del trabajo mientras no hay nube: el de la primera capa abierta.
     work_crs: Option<u16>,
+    /// La zona de `--zona`, a medir cuando las capas ya están cargadas (las imágenes grandes tardan).
+    zona_pending: Option<[f64; 4]>,
     /// El sistema que se ha dado a lo que no declara ninguno (ventana «Sistema de coordenadas»).
     crs_given: std::collections::HashMap<PathBuf, u16>,
     /// Lo que se ha dejado sin sistema a propósito, para no volver a preguntarlo.
@@ -1107,6 +1109,7 @@ impl Default for App {
             view_px: (0, 0),
             pending_conform: Vec::new(),
             work_crs: None,
+            zona_pending: None,
             crs_given: std::collections::HashMap::new(),
             crs_skipped: std::collections::HashSet::new(),
             crs_view_skipped: false,
@@ -1327,9 +1330,28 @@ impl App {
         let mut startup_actions = Vec::new();
         let mut buttons: Vec<String> = Vec::new();
         let mut crs_for_all: Option<u16> = None;
+        let mut zona: Option<[f64; 4]> = None;
+        let mut cli_pending: Option<usize> = None;
+        let mut cli_run = false;
         while let Some(a) = it.next() {
             match a.as_str() {
                 // para capturas: da este sistema a lo que no declara ninguno y evita la franja de aviso
+                // para capturas: mide esta zona (x mínima, y mínima, x máxima, y máxima) con «Estadísticas de zona»
+                // para capturas: rellena una opción de la herramienta abierta con `--tool` (`id=valor`, varios valores con «;»)
+                "--tool-arg" => {
+                    if let (Some(k), Some(kv)) = (cli_pending, it.next())
+                        && let Some((id, v)) = kv.split_once('=')
+                    {
+                        self.cli.args[k].insert(id.to_string(), v.split(';').map(str::to_string).collect());
+                    }
+                }
+                "--tool-run" => cli_run = true,
+                "--zona" => {
+                    let v: Vec<f64> = it.next().unwrap_or_default().split(',').filter_map(|t| t.parse().ok()).collect();
+                    if let [x0, y0, x1, y1] = v[..] {
+                        zona = Some([x0, y0, x1, y1]);
+                    }
+                }
                 "--crs" => crs_for_all = it.next().and_then(|v| v.parse().ok()),
                 "--tab" => self.tab = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                 // abre el panel del asistente, o la página de ajustes (para capturas y pruebas)
@@ -1375,6 +1397,7 @@ impl App {
                         Some(other) => {
                             if let Some(k) = cli_tool_ui::TOOLS.iter().position(|t| t.0 == other) {
                                 self.open_cli_tool(k);
+                                cli_pending = Some(k);
                             }
                             None
                         }
@@ -1671,6 +1694,13 @@ impl App {
         }
         for a in startup_actions {
             self.act(ctx, a);
+        }
+        if cli_run && let Some(k) = cli_pending {
+            self.cli_tool_run(ctx, k);
+        }
+        if zona.is_some() {
+            self.nav = Nav::Region;
+            self.zona_pending = zona;
         }
         for name in buttons {
             let groups: Vec<ribbon::Group<Action>> = self.lidar_groups().into_iter().chain(self.vector_groups()).chain(self.raster_groups()).chain(self.flow_groups()).collect();
@@ -7225,6 +7255,14 @@ impl eframe::App for App {
             self.log(msg);
         }
         self.identify_window(&ctx);
+        if let Some(rect) = self.zona_pending
+            && !self.refs.is_empty()
+            && self.loading.is_none()
+            && self.img_jobs.is_empty()
+        {
+            self.zona_pending = None;
+            self.region_start(&ctx, rect);
+        }
         self.region_window(&ctx);
         self.palette_window(&ctx);
         self.new_layer_window(&ctx);

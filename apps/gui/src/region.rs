@@ -320,7 +320,8 @@ impl App {
         let mut export = None;
         egui::Window::new("Estadísticas de zona")
             .open(&mut open)
-            .default_width(660.0)
+            .default_pos(egui::pos2(470.0, 200.0))
+            .default_width(820.0)
             .default_height(420.0)
             .resizable(true)
             .show(ctx, |ui| {

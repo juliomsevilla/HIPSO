@@ -835,7 +835,7 @@ impl App {
         open
     }
 
-    fn cli_tool_run(&mut self, ctx: &egui::Context, k: usize) {
+    pub(crate) fn cli_tool_run(&mut self, ctx: &egui::Context, k: usize) {
         let Some(schema) = self.tool_schema() else { return };
         let Some(exe) = crate::flow_ui::hipso_exe() else {
             self.notice = Some("No se encuentra el ejecutable «hipso» junto al programa.".into());
