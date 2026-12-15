@@ -68,13 +68,13 @@ pub const DARK: Tokens = Tokens {
 };
 
 pub const LIGHT: Tokens = Tokens {
-    header: rgb(0xEFF0F1),
-    ribbon: rgb(0xFFFFFF),
+    header: rgb(0xF8F8F8),
+    ribbon: rgb(0xF8F8F8),
     canvas: rgb(0xEBEBEB),
-    pane: rgb(0xF7F8F8),
+    pane: rgb(0xF8F8F8),
     elevated: rgb(0xFFFFFF),
     field: rgb(0xFFFFFF),
-    border: rgb(0xD4D4D4),
+    border: rgb(0xDEDEDE),
     border_strong: rgb(0xACACAC),
     text: rgb(0x2B2B2B),
     weak: rgb(0x6E6E6E),
@@ -270,7 +270,7 @@ mod tests {
     fn the_light_surfaces_rise_and_the_dark_ones_do_not_sink_below_the_canvas() {
         let l = |c| luminance(c);
         assert!(l(LIGHT.canvas) < l(LIGHT.header));
-        assert!(l(LIGHT.header) < l(LIGHT.pane));
+        assert!(l(LIGHT.header) <= l(LIGHT.pane));
         assert!(l(LIGHT.pane) <= l(LIGHT.elevated));
         assert!(l(DARK.canvas) < l(DARK.pane));
         assert!(l(DARK.pane) < l(DARK.elevated));

@@ -25,19 +25,13 @@ enum Pick {
 }
 
 /// Una orden de la columna izquierda: una fila de todo el ancho que se ilumina bajo el puntero.
-fn command(ui: &mut egui::Ui, t: &theme::Tokens, glyph: &str, label: &str) -> bool {
+fn command(ui: &mut egui::Ui, t: &theme::Tokens, icon: &str, label: &str) -> bool {
     let (rect, r) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
     if r.hovered() {
         ui.painter().rect_filled(rect, 4.0, t.hover);
     }
     let y = rect.center().y;
-    ui.painter().text(
-        egui::pos2(rect.left() + 18.0, y),
-        egui::Align2::CENTER_CENTER,
-        glyph,
-        egui::FontId::proportional(14.0),
-        t.weak,
-    );
+    ribbon::draw_icon(ui.painter(), egui::pos2(rect.left() + 18.0, y), 16.0, icon, t.text);
     ui.painter().text(
         egui::pos2(rect.left() + 38.0, y),
         egui::Align2::LEFT_CENTER,
@@ -70,47 +64,53 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(10, 12)),
             )
             .show(ui, |ui| {
-                if command(ui, &t, "←", "Volver") {
+                if command(ui, &t, "@prev", "Volver") {
                     pick = Some(Pick::Back);
                 }
                 ui.add_space(8.0);
                 ui.separator();
                 ui.add_space(8.0);
-                if command(ui, &t, "🕘", "Recientes") {
+                if command(ui, &t, "@recent", "Recientes") {
                     pick = Some(Pick::Page(Page::Home));
                 }
                 let items: [(&str, &str, Action); 4] = [
-                    ("📂", "Abrir…", Action::Open),
-                    ("📁", "Abrir proyecto…", Action::OpenProject),
-                    ("💾", "Guardar proyecto…", Action::SaveProject),
-                    ("💾", "Guardar proyecto como…", Action::SaveProjectAs),
+                    ("@open", "Abrir…", Action::Open),
+                    ("@layers", "Abrir proyecto…", Action::OpenProject),
+                    ("@save", "Guardar proyecto…", Action::SaveProject),
+                    ("@saveas", "Guardar proyecto como…", Action::SaveProjectAs),
                 ];
-                for (glyph, label, action) in items {
-                    if command(ui, &t, glyph, label) {
+                for (icon, label, action) in items {
+                    if command(ui, &t, icon, label) {
                         pick = Some(Pick::Act(action));
                     }
                 }
                 ui.add_space(8.0);
                 ui.separator();
                 ui.add_space(8.0);
-                if command(ui, &t, "⚙", "Ajustes") {
+                if command(ui, &t, "@settings", "Ajustes") {
                     pick = Some(Pick::Page(Page::Settings));
                 }
-                if command(ui, &t, "?", "Manual") {
+                if command(ui, &t, "@manual", "Manual") {
                     pick = Some(Pick::Page(Page::Manual));
                 }
-                if command(ui, &t, "⌨", "Atajos de teclado") {
+                if command(ui, &t, "@keys", "Atajos de teclado") {
                     pick = Some(Pick::Page(Page::Shortcuts));
                 }
-                if command(ui, &t, "©", &format!("Acerca de {}", brand::NAME)) {
+                if command(ui, &t, "@info", &format!("Acerca de {}", brand::NAME)) {
                     pick = Some(Pick::Page(Page::About));
                 }
             });
+        // el manual se lee sobre el blanco de los campos, no sobre el gris del fondo
+        let page_fill = if self.backstage_page == Page::Manual { t.field } else { t.canvas };
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(t.canvas)
-                    .inner_margin(egui::Margin::symmetric(36, 24)),
+                    .fill(page_fill)
+                    .inner_margin(if self.backstage_page == Page::Manual {
+                        egui::Margin::symmetric(14, 16)
+                    } else {
+                        egui::Margin::symmetric(36, 24)
+                    }),
             )
             .show(ui, |ui| {
                 match self.backstage_page {

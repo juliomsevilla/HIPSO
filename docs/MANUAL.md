@@ -1404,7 +1404,7 @@ Una relación de uno a muchos une cada elemento de una capa, el padre, con las f
 
 | Control | Qué hace |
 |---|---|
-| Lista de relaciones | Nombre, campo del padre y campo de los hijos. *Explorar* muestra las filas hijas de un elemento padre, que se elige por su número; ✕ quita la relación. |
+| Lista de relaciones | Nombre, campo del padre y campo de los hijos. *Explorar* muestra las filas hijas de un elemento padre, que se elige por su número; × quita la relación. |
 | Nueva relación | Capa y campo del padre, capa y campo de los hijos y un nombre. |
 
 Una relación se usa en las expresiones de la calculadora de campos, en la selección por expresión, en las etiquetas y en las consultas, con las funciones `rel_count`, `rel_sum`, `rel_mean`, `rel_min`, `rel_max`, `rel_concat`, `parent` y `lookup` (apartado 9.3).

@@ -1,9 +1,9 @@
 //! Elementos de cinta al estilo de una cinta de opciones: una tira de pestañas, grupos con un
 //! título, botones grandes (icono sobre la etiqueta) y pequeños (icono junto a la etiqueta).
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Response, Sense, Stroke, Ui, Vec2};
 
-use crate::theme::{BRAND, BRAND_HOVER, Tokens};
+use crate::theme::Tokens;
 
 fn fill(t: &Tokens, r: &Response, selected: bool) -> Color32 {
     if selected {
@@ -484,77 +484,58 @@ pub fn group(ui: &mut Ui, t: &Tokens, caption: &str, add: impl FnOnce(&mut Ui)) 
             Pos2::new(x, r.rect.top() + 4.0),
             Pos2::new(x, r.rect.bottom() - 2.0),
         ],
-        Stroke::new(1.0, t.border),
+        Stroke::new(1.0, t.border_strong),
     );
     ui.add_space(8.0);
 }
 
-/// La tira de pestañas: un primer botón del color de la marca y luego las pestañas; devuelve
-/// verdadero cuando se pulsó el botón de la marca.
+/// La tira de pestañas: texto plano, la abierta en negrita con una línea de color debajo. La primera
+/// (la del proyecto) no cambia de vista. Devuelve la pestaña pulsada (0 la del proyecto), también
+/// cuando ya era la activa: así un clic en «Mapa» cierra el menú de proyecto.
 pub fn tab_strip(
     ui: &mut Ui,
     t: &Tokens,
-    brand: &str,
     tabs: &[&str],
     contextual_from: usize,
     active: &mut usize,
-) -> bool {
-    let mut clicked = false;
+    project_open: bool,
+) -> Option<usize> {
+    let mut clicked = None;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        let w = brand.chars().count() as f32 * 7.5 + 26.0;
-        let (rect, r) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
-        ui.painter()
-            .rect_filled(rect, 4.0, if r.hovered() { BRAND_HOVER } else { BRAND });
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            brand,
-            FontId::proportional(12.5),
-            Color32::WHITE,
-        );
-        clicked = r.clicked();
-        ui.add_space(6.0);
+        ui.spacing_mut().item_spacing.x = 0.0;
         for (k, name) in tabs.iter().enumerate() {
-            let w = name.chars().count() as f32 * 7.2 + 24.0;
+            let on = if k == 0 { project_open } else { !project_open && *active == k - 1 };
+            let font = FontId::proportional(13.0);
+            let color = if k > contextual_from { t.accent } else { t.text };
+            let galley = ui.painter().layout_no_wrap(name.to_string(), font.clone(), color);
+            let w = galley.size().x + 24.0;
             let (rect, r) = ui.allocate_exact_size(Vec2::new(w, 30.0), Sense::click());
-            let on = *active == k;
-            if on {
-                ui.painter().rect_filled(
-                    Rect::from_min_max(rect.min, Pos2::new(rect.max.x, rect.max.y + 2.0)),
-                    egui::CornerRadius {
-                        nw: 4,
-                        ne: 4,
-                        sw: 0,
-                        se: 0,
-                    },
-                    t.ribbon,
-                );
-                ui.painter().line_segment(
-                    [
-                        Pos2::new(rect.left() + 4.0, rect.bottom() - 1.0),
-                        Pos2::new(rect.right() - 4.0, rect.bottom() - 1.0),
-                    ],
-                    Stroke::new(2.0, t.accent),
-                );
-            } else if r.hovered() {
-                ui.painter().rect_filled(rect, 4.0, t.hover);
+            let color = if r.hovered() && !on { t.accent } else { color };
+            let text = if on {
+                // un semi-negrita: dos trazos desplazados 0,3 puntos en total
+                for dx in [-0.15, 0.15] {
+                    ui.painter().text(rect.center() + Vec2::new(dx, 0.0), Align2::CENTER_CENTER, *name, font.clone(), color);
+                }
+                None
+            } else {
+                Some(color)
+            };
+            if let Some(c) = text {
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, *name, font, c);
             }
-            ui.painter().text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                *name,
-                FontId::proportional(12.5),
-                if k >= contextual_from {
-                    t.accent
-                } else if on {
-                    t.text
-                } else {
-                    t.weak
-                },
-            );
+            if on {
+                let half = galley.size().x / 2.0;
+                let y = rect.bottom() - 2.0;
+                ui.painter().line_segment(
+                    [Pos2::new(rect.center().x - half, y), Pos2::new(rect.center().x + half, y)],
+                    Stroke::new(3.0, t.accent),
+                );
+            }
             if r.clicked() {
-                *active = k;
+                clicked = Some(k);
+                if k > 0 {
+                    *active = k - 1;
+                }
             }
         }
     });

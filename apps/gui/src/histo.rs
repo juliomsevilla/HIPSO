@@ -443,7 +443,7 @@ impl App {
                 ui.label("Marcas activas (todas deben cumplirse):");
                 for k in &active {
                     if ui
-                        .small_button(format!("{} ✕", k.name()))
+                        .small_button(format!("{} ✖", k.name()))
                         .on_hover_text("Quitar estas marcas")
                         .clicked()
                     {

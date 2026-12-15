@@ -84,7 +84,7 @@ impl App {
             .default_size(430.0)
             .size_range(320.0..=820.0)
             .resizable(true)
-            .frame(egui::Frame::new().fill(t.pane).inner_margin(egui::Margin::same(8)).stroke(Stroke::new(1.0, t.border)))
+            .frame(egui::Frame::new().fill(t.pane).inner_margin(egui::Margin::same(8)).outer_margin(egui::Margin::same(3)).stroke(Stroke::new(1.0, t.border)))
             .show(ui, |ui| self.ai_body(ui, ctx, &t));
     }
 

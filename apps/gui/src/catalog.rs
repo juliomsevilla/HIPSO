@@ -151,8 +151,8 @@ fn elide_middle(name: &str, keep: usize) -> String {
 }
 
 /// Una fila del árbol: flecha (solo las carpetas), icono del tipo y nombre en una sola línea.
-fn entry(ui: &mut egui::Ui, t: &Tokens, path: &Path, depth: usize, arrow: Option<bool>, icon: (&str, Color32), selected: bool, star: bool) -> RowOut {
-    let mut label = if star { format!("★ {}", name_of(path)) } else { name_of(path) };
+fn entry(ui: &mut egui::Ui, t: &Tokens, path: &Path, depth: usize, arrow: Option<bool>, icon: (&str, Color32), selected: bool) -> RowOut {
+    let mut label = name_of(path);
     // lo que ocupan el margen, la flecha y el icono
     let room = ui.available_width() - 46.0 - depth as f32 * 16.0;
     let wide = ui.painter().layout_no_wrap(label.clone(), egui::FontId::proportional(NAME_SIZE), t.text).size().x;
@@ -218,7 +218,21 @@ impl App {
         let mut unpin = None;
         let selected_h = match self.cat.selected.len() {
             0 => 0.0,
-            1 => 96.0,
+            1 => match self.cat.selected.first().filter(|p| p.is_file()) {
+                Some(p) => {
+                    // El nombre y la ruta se parten en varias líneas según el ancho: reservar
+                    // una altura fija dejaba el botón fuera del panel con rutas largas.
+                    let w = ui.available_width();
+                    let wrapped = |text: String, font: egui::FontId| {
+                        ui.painter().layout(text, font, t.text, w).size().y
+                    };
+                    let name = wrapped(name_of(p), egui::FontId::proportional(14.0));
+                    let path = wrapped(p.display().to_string(), egui::FontId::proportional(11.0));
+                    let gap = ui.spacing().item_spacing.y;
+                    name + path + 4.0 * gap + 2.0 * ui.spacing().interact_size.y + 16.0
+                }
+                None => 0.0,
+            },
             _ => 60.0,
         };
         egui::ScrollArea::vertical()
@@ -228,7 +242,11 @@ impl App {
                 ui.label(egui::RichText::new("Carpeta de resultados").strong());
                 match self.results_dir.clone() {
                     Some(d) => {
-                        ui.label(format!("★ {}", name_of(&d))).on_hover_text(d.display().to_string());
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+                            crate::icons::paint(ui.painter(), r.center(), 16.0, "home", t.text);
+                            ui.label(name_of(&d)).on_hover_text(d.display().to_string());
+                        });
                         if ui.small_button("Quitar").on_hover_text("Los resultados vuelven a guardarse junto a las nubes").clicked() {
                             self.cat.results = Some(PathBuf::new());
                         }
@@ -349,8 +367,14 @@ impl App {
     ) {
         let open = self.cat.expanded.contains(dir);
         let marked = self.cat.selected.iter().any(|q| q == dir);
-        let star = self.results_dir.as_deref() == Some(dir);
-        let out = entry(ui, t, dir, depth, Some(open), ("@open", t.text), marked, star);
+        let icon = if self.results_dir.as_deref() == Some(dir) {
+            "@home"
+        } else if unpin.is_some() {
+            "@star"
+        } else {
+            "@open"
+        };
+        let out = entry(ui, t, dir, depth, Some(open), (icon, t.text), marked);
         let Some(r) = out.row else { return };
         let r = r.on_hover_text(dir.display().to_string());
         if r.drag_started() {
@@ -412,7 +436,7 @@ impl App {
                     }
                     let selected = self.cat.selected.contains(&p);
                     let ext = ext_of(&p);
-                    let out = entry(ui, t, &p, depth + 1, None, (icon_of(&ext), t.text), selected, false);
+                    let out = entry(ui, t, &p, depth + 1, None, (icon_of(&ext), t.text), selected);
                     let Some(r) = out.row else { continue };
                     let r = r.on_hover_text(format!("{} · {}", p.display(), crate::backstage::size_text(size)));
                     // arrastrar el archivo al mapa lo abre (ver `catalog_drop`)

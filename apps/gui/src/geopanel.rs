@@ -80,7 +80,7 @@ impl App {
             .default_size(250.0)
             .size_range(200.0..=560.0)
             .resizable(true)
-            .frame(egui::Frame::new().fill(t.pane).inner_margin(egui::Margin::same(8)).stroke(Stroke::new(1.0, t.border)))
+            .frame(egui::Frame::new().fill(t.pane).inner_margin(egui::Margin::same(8)).outer_margin(egui::Margin::same(3)).stroke(Stroke::new(1.0, t.border)))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.strong("Geoprocesamiento");

@@ -1450,6 +1450,8 @@ impl App {
                     }
                 }
                 "--histogram" => self.ed.hist.open = true,
+                "--manual-find" => self.manual.find(it.next().unwrap_or_default()),
+                "--manual-at" => self.manual.go_to(it.next().and_then(|v| v.parse().ok()).unwrap_or(0)),
                 "--charts" => self.ch.open = true,
                 "--window-png" => {
                     if let Some(p) = it.next() {
@@ -3997,8 +3999,8 @@ impl App {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.add_space(10.0);
-                    brand::paint(ui, brand::Art::Logo, t.dark, 24.0);
-                    brand::paint(ui, brand::Art::Wordmark, t.dark, 14.0);
+                    brand::paint(ui, brand::Art::Logo, t.dark, 16.0);
+                    brand::paint(ui, brand::Art::Wordmark, t.dark, 10.0);
                     ui.add_space(8.0);
                     let (can_undo, can_redo) = self.undo_state();
                     for (icon, tip, a, on) in [
@@ -4032,19 +4034,22 @@ impl App {
                     if ribbon::icon_button(ui, &t, icon, tip).clicked() {
                         self.act(ctx, Action::ToggleTheme);
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_space(10.0);
-                        if ui
-                            .add(egui::Button::new(
-                                egui::RichText::new("🔍 Buscar comando  Ctrl+K")
-                                    .size(11.5)
-                                    .color(t.weak),
-                            ))
-                            .clicked()
-                        {
-                            self.palette = Some(String::new());
-                        }
-                    });
+                    // el nombre del proyecto y el buscador, centrados en la barra
+                    let name = self.project_file.as_ref().and_then(|f| f.file_stem()).map_or_else(|| "Sin título".to_string(), |n| n.to_string_lossy().into_owned());
+                    let name_w = ui.painter().layout_no_wrap(name.clone(), FontId::proportional(12.5), t.weak).size().x;
+                    let (box_w, gap) = (240.0, 10.0);
+                    let left = ui.cursor().left();
+                    let target = (ui.max_rect().center().x - (name_w + gap + box_w) / 2.0).max(left + 8.0);
+                    ui.add_space((target - left).max(0.0));
+                    ui.label(egui::RichText::new(name).size(12.5).color(t.weak));
+                    ui.add_space(gap);
+                    let (rect, r) = ui.allocate_exact_size(Vec2::new(box_w, 22.0), egui::Sense::click());
+                    ui.painter().rect(rect, 2.0, t.field, Stroke::new(1.0, if r.hovered() { t.border_strong } else { t.border }), egui::StrokeKind::Inside);
+                    ui.painter().text(rect.left_center() + Vec2::new(8.0, 0.0), egui::Align2::LEFT_CENTER, "Búsqueda de comando (Ctrl+K)", FontId::proportional(11.5), t.weak);
+                    ribbon::draw_icon(ui.painter(), rect.right_center() - Vec2::new(12.0, 0.0), 13.0, "@search", t.weak);
+                    if r.on_hover_text("Buscar una orden por su nombre (Ctrl+K)").clicked() {
+                        self.palette = Some(String::new());
+                    }
                 });
             });
     }
@@ -4055,21 +4060,22 @@ impl App {
             .exact_size(34.0)
             .frame(
                 egui::Frame::new()
-                    .fill(t.header)
+                    .fill(t.ribbon)
                     .inner_margin(egui::Margin::symmetric(8, 2)),
             )
             .show(ui, |ui| {
                 if self.tab >= FIRST_EXTRA {
                     self.tab = 0;
                 }
-                let names = vec!["Mapa", "Ver", "Flujos"];
+                let names = vec!["Proyecto", "Mapa", "Ver", "Flujos"];
                 let mut tab = self.tab;
-                if ribbon::tab_strip(ui, &t, "Proyecto", &names, FIRST_EXTRA, &mut tab) {
-                    self.backstage = !self.backstage;
-                    self.backstage_page = backstage::Page::Home;
-                }
-                if tab != self.tab {
-                    self.backstage = false;
+                match ribbon::tab_strip(ui, &t, &names, FIRST_EXTRA, &mut tab, self.backstage) {
+                    Some(0) => {
+                        self.backstage = !self.backstage;
+                        self.backstage_page = backstage::Page::Home;
+                    }
+                    Some(_) => self.backstage = false,
+                    None => {}
                 }
                 self.tab = tab;
             });
@@ -4082,7 +4088,7 @@ impl App {
                 egui::Frame::new()
                     .fill(t.ribbon)
                     .inner_margin(egui::Margin::symmetric(10, 6))
-                    .stroke(Stroke::new(1.0, t.border)),
+                    .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 3 }),
             )
             .show(ui, |ui| {
                 let busy = self.running.is_some();
@@ -4670,6 +4676,7 @@ ui.menu_button("⚙", |ui| {
                 egui::Frame::new()
                     .fill(t.pane)
                     .inner_margin(egui::Margin::same(8))
+                    .outer_margin(egui::Margin::same(3))
                     .stroke(Stroke::new(1.0, t.border)),
             )
             .show(ui, |ui| {
@@ -4739,9 +4746,8 @@ ui.menu_button("⚙", |ui| {
             .exact_size(24.0)
             .frame(
                 egui::Frame::new()
-                    .fill(t.header)
-                    .inner_margin(egui::Margin::symmetric(10, 3))
-                    .stroke(Stroke::new(1.0, t.border)),
+                    .fill(t.pane)
+                    .inner_margin(egui::Margin::symmetric(10, 3)),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -4960,7 +4966,7 @@ ui.menu_button("⚙", |ui| {
         self.ensure_hag(ctx);
         let t = self.tokens();
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(t.canvas))
+            .frame(egui::Frame::new().fill(t.canvas).inner_margin(egui::Margin { left: 0, right: 3, top: 0, bottom: 3 }))
             .show(ui, |ui| {
                 let whole = ui.available_rect_before_wrap();
                 // la tabla de atributos acoplada ocupa la franja de abajo; las vistas, el resto
@@ -6989,6 +6995,11 @@ impl eframe::App for App {
                 hipso_core::copc_cache::discard_partial(p);
             }
         }
+    }
+
+    /// El fondo de la ventana es el gris de los canales entre cinta, paneles y mapa.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        self.tokens().canvas.to_normalized_gamma_f32()
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

@@ -1389,7 +1389,7 @@ impl App {
                             painter.rect_filled(row_rect, 0.0, fill);
                             let num_rect = Rect::from_min_max(row_rect.min, Pos2::new(xs[1], y + ROW_H));
                             let nr = ui.interact(num_rect, ui.id().with(("tn", i)), Sense::click());
-                            painter.rect_filled(num_rect, 0.0, t.header);
+                            painter.rect_filled(num_rect, 0.0, t.canvas);
                             painter.text(
                                 Pos2::new(xs[1] - 8.0, y + ROW_H / 2.0),
                                 Align2::RIGHT_CENTER,
@@ -1485,7 +1485,7 @@ impl App {
                         // ---- la cabecera se queda arriba en la vista
                         let top = area.top() + view.min.y;
                         let head = Rect::from_min_size(Pos2::new(area.left(), top), Vec2::new(total_w, HEAD_H));
-                        painter.rect_filled(head, 0.0, t.header);
+                        painter.rect_filled(head, 0.0, t.canvas);
                         painter.line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, t.border));
                         for c in 0..nfields {
                             let cell = Rect::from_min_max(Pos2::new(xs[c + 1], top), Pos2::new(xs[c + 2], top + HEAD_H));
