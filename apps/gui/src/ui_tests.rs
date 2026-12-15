@@ -3378,7 +3378,9 @@ fn cpu_3d_is_chosen_when_the_gpu_pref_is_off() {
     let mut app = App::default();
     app.vdet.on = true;
     app.gpu_view.pref = Some(false);
+    app.vdet.gpu_mode = true;
     assert!(!app.paint_3d_gpu(&ctx, &painter, rect, &store));
+    assert!(!app.vdet.gpu_mode, "la CPU lee el detalle por vista por su cuenta");
 }
 
 #[test]

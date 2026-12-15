@@ -73,7 +73,7 @@ impl Default for DrawParams {
             cover: 1.0,
             min_px: 2.0,
             max_px: 12.0,
-            far: 100_000.0,
+            far: 1_000_000.0,
         }
     }
 }

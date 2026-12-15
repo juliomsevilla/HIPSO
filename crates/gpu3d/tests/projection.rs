@@ -112,3 +112,16 @@ fn gpu_point_behind_camera_not_drawn() {
     assert!(bbox(&g.read_image()).is_none());
     assert!(g.read_depth().iter().all(|z| z.is_finite()));
 }
+
+#[test]
+fn gpu_far_points_are_visible_with_default_params() {
+    let Some((d, q)) = device() else { return };
+    let mut g = Gpu3d::new(&d, &q);
+    // un punto a 50 km: una cámara de vuelo sobre una nube aérea ve así de lejos
+    g.set_node(1, &one([0.0, 50_000.0, 0.0], 0x00ff_ffff));
+    let o = Orbit { target: [0.0; 3], yaw: 0.0, pitch: 0.0, dist: 0.5, exaggeration: 1.0 };
+    let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+    let p = DrawParams { min_px: 3.0, max_px: 3.0, ..DrawParams::default() };
+    g.render(&Camera::from_orbit(&o, w, h, [0.0; 3]), &p, None, SIZE);
+    assert!(bbox(&g.read_image()).is_some());
+}

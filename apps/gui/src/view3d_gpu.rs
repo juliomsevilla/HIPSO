@@ -47,6 +47,8 @@ impl App {
             || !self.gpu_view.pref.unwrap_or(por_vista)
             || self.surf3.is_some()
         {
+            // con el dibujo en CPU, el detalle por vista vuelve a leer por su cuenta
+            self.vdet.gpu_mode = false;
             return false;
         }
         let ppp = ctx.pixels_per_point();
@@ -122,7 +124,7 @@ impl App {
                 cover: 1.0,
                 min_px: ratio,
                 max_px: 6.0 * ratio,
-                far: (o.dist * 20.0 + 1000.0) as f32,
+                far: DrawParams::default().far,
             },
             edl: EdlParams {
                 radius: ratio as u32,
