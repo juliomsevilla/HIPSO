@@ -46,6 +46,7 @@ fn render(g: &mut Gpu3d) -> hipso_core::view::Image {
         radius: 1,
         strength: 1.0,
         background: [0.0; 3],
+        fill: false,
     };
     g.render(
         &Camera::from_orbit(&o, w, h, [0.0; 3]),

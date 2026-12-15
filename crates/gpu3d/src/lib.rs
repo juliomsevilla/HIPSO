@@ -38,6 +38,8 @@ pub struct EdlParams {
     pub radius: u32,
     pub strength: f32,
     pub background: [f32; 3],
+    /// Cierra los huecos de un píxel entre puntos con el color del vecino más cercano.
+    pub fill: bool,
 }
 
 impl Default for EdlParams {
@@ -47,6 +49,7 @@ impl Default for EdlParams {
             radius: 1,
             strength: 0.15,
             background: [0.0; 3],
+            fill: false,
         }
     }
 }
@@ -336,11 +339,12 @@ impl Gpu3d {
             radius: 1,
             strength: 0.0,
             background: [0.0; 3],
+            fill: false,
         });
         let eu = [
             e.radius as f32,
             e.strength,
-            0.0,
+            f32::from(u8::from(e.fill)),
             0.0,
             e.background[0],
             e.background[1],

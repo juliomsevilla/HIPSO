@@ -124,6 +124,7 @@ impl App {
                 radius: ratio as u32,
                 strength: st.edl * 0.375,
                 background: bg,
+                fill: std::env::var_os("HIPSO_GPU3D_FILL").is_some(),
             },
             size,
             changes: std::sync::Mutex::new(Some(ch)),
