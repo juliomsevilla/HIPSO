@@ -145,6 +145,7 @@ pub mod pointgen;
 pub mod vecbuild;
 pub mod vecops;
 pub mod vector;
+pub mod pointbuf;
 pub mod view;
 pub mod webservice;
 pub mod viewshed;
