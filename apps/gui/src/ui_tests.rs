@@ -456,19 +456,21 @@ fn classifying_along_a_line_changes_three_bands_and_one_undo_puts_them_back() {
 }
 
 #[test]
-fn picking_a_line_tool_shows_the_profile_and_asks_for_the_box_first() {
+fn a_line_tool_needs_the_profile_to_be_open_and_asks_for_the_box_first() {
     let ctx = egui::Context::default();
-    // sin caja y con solo la planta: se muestra el perfil y se pasa a trazar la caja
+    // con solo la planta la herramienta no se activa y el perfil no se abre solo
     let mut app = App::default();
     app.layout = Layout::Plan;
     app.act(&ctx, Action::Nav(Nav::ClassLine));
-    assert!(app.layout == Layout::PlanProfile);
+    assert!(app.layout == Layout::Plan && app.nav != Nav::ClassLine);
+    // con el perfil abierto y sin caja: se pasa a trazar la caja
+    app.layout = Layout::PlanProfile;
+    app.act(&ctx, Action::Nav(Nav::ClassLine));
     assert!(app.nav == Nav::Profile && app.pending_nav == Some(Nav::ClassLine));
-    // con caja: la herramienta queda elegida y el perfil a la vista
+    // con caja: la herramienta queda elegida
     let mut app = app_with_profile(Nav::Zoom);
-    app.layout = Layout::Plan;
+    app.layout = Layout::PlanProfile;
     app.act(&ctx, Action::Nav(Nav::SelNear));
-    assert!(app.layout == Layout::PlanProfile);
     assert!(app.nav == Nav::SelNear && app.pending_nav.is_none());
 }
 
@@ -3398,4 +3400,44 @@ fn toggling_the_fly_mode_keeps_the_eye_in_place() {
         assert!((app.orbit.eye()[k] - moved[k]).abs() < 1e-9, "salir no mueve el ojo");
         assert!((moved[k] - eye[k]).abs() <= 5.0 + 1e-9);
     }
+}
+
+#[test]
+fn leaving_the_fly_mode_orbits_at_the_scale_of_the_cloud() {
+    let mut app = App::default();
+    let mut s = PointStore::default();
+    s.bounds = [0.0, 0.0, 0.0, 4000.0, 0.0, 100.0];
+    app.store = Some(Arc::new(s));
+    app.toggle_fly();
+    app.toggle_fly();
+    assert!((app.orbit.dist - 200.0).abs() < 1e-9, "{}", app.orbit.dist);
+}
+
+#[test]
+fn selection_tools_follow_the_open_views() {
+    let mut app = App::default();
+    app.layout = Layout::Plan;
+    assert!(app.nav_unavailable(Nav::SelRect).is_none());
+    assert!(app.nav_unavailable(Nav::SelWand).is_none());
+    assert!(app.nav_unavailable(Nav::SelBrush).is_none());
+    assert!(app.nav_unavailable(Nav::SelAbove).is_some(), "sin perfil no hay herramientas de línea");
+    app.layout = Layout::PlanProfile;
+    assert!(app.nav_unavailable(Nav::ClassLine).is_none());
+    app.layout = Layout::View3d;
+    assert!(app.nav_unavailable(Nav::SelRect).is_none(), "la selección básica sirve en 3D");
+    assert!(app.nav_unavailable(Nav::SelWand).is_some());
+    assert!(app.nav_unavailable(Nav::SelPlane).is_some());
+    assert!(app.nav_unavailable(Nav::SelBrush).is_some());
+    assert!(app.nav_unavailable(Nav::SelNear).is_some());
+    app.layout = Layout::All;
+    assert!(app.nav_unavailable(Nav::SelNear).is_none() && app.nav_unavailable(Nav::SelWand).is_none());
+}
+
+#[test]
+fn a_tool_of_a_closed_view_cannot_be_activated() {
+    let mut app = App::default();
+    app.layout = Layout::View3d;
+    let ctx = eframe::egui::Context::default();
+    app.act(&ctx, Action::Nav(Nav::SelWand));
+    assert_ne!(app.nav, Nav::SelWand);
 }

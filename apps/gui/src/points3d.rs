@@ -91,6 +91,7 @@ pub struct Frame {
     pub cam: Camera,
     pub params: DrawParams,
     pub edl: EdlParams,
+    pub round: bool,
     pub size: (u32, u32),
     pub changes: Mutex<Option<Changes>>,
 }
@@ -137,6 +138,7 @@ impl CallbackTrait for Draw {
             }
         }
         let f = &self.frame;
+        r.gpu.set_round(f.round);
         let view = r.gpu.render(&f.cam, &f.params, Some(f.edl), f.size).clone();
         let key = u64::from(f.size.0) << 32 | u64::from(f.size.1);
         if r.bind.as_ref().is_none_or(|b| b.0 != key) {

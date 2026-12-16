@@ -1533,6 +1533,24 @@ impl App {
 
     /// El panel de edición: todas las herramientas de edición de puntos en un solo sitio, junto a
     /// la cinta, de modo que las herramientas de Vista y estas pueden estar a mano juntas.
+    /// Por qué una herramienta de selección no sirve con las vistas abiertas, o `None` si sirve.
+    /// Cada una trabaja en una vista concreta; con ella cerrada el botón se apaga en vez de abrirla
+    /// por su cuenta, para que no haya herramientas que no se pueden usar a la vista.
+    pub fn nav_unavailable(&self, n: Nav) -> Option<&'static str> {
+        let plan = self.layout != Layout::View3d;
+        let profile = matches!(self.layout, Layout::PlanProfile | Layout::All);
+        match n {
+            Nav::SelBrush | Nav::SelBrushSq if !plan && !profile => {
+                Some("Necesita la planta o el perfil.")
+            }
+            Nav::SelAbove | Nav::SelBelow | Nav::SelNear | Nav::ClassLine if !profile => {
+                Some("Necesita la vista de perfil («2D + perfil» en Ver).")
+            }
+            Nav::SelPlane | Nav::SelWand if !plan => Some("Necesita la vista de planta."),
+            _ => None,
+        }
+    }
+
     pub fn edit_side(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let t = self.tokens();
         if self.store.is_none() {
@@ -1567,8 +1585,11 @@ impl App {
                                 ("@planefit", "Seleccionar con plano local", Nav::SelPlane),
                                 ("@wand", "Varita mágica: selecciona los puntos conectados y parecidos al que pulses (planta)", Nav::SelWand),
                             ] {
-                                if ribbon::tool_button(ui, &t, icon, name, self.nav == n).clicked()
-                                {
+                                let why = self.nav_unavailable(n);
+                                let r = ribbon::tool_button_on(ui, &t, icon, name, self.nav == n, why.is_none());
+                                if let Some(why) = why {
+                                    r.on_hover_text(format!("{name}. {why}"));
+                                } else if r.clicked() {
                                     self.act(ctx, Action::Nav(n));
                                 }
                             }
@@ -1783,11 +1804,12 @@ impl App {
                             }
                         });
                         ui.horizontal_wrapped(|ui| {
-                            ui.checkbox(&mut self.ed.slab, "Rebanada en 3D ±").on_hover_text(
+                            let has3d = matches!(self.layout, Layout::View3d | Layout::All);
+                            ui.add_enabled(has3d, egui::Checkbox::new(&mut self.ed.slab, "Rebanada en 3D ±")).on_hover_text(
                                 "En la vista 3D, la selección solo alcanza los puntos a esta distancia del plano del objetivo (el centro de giro): evita coger ramas del otro lado del tronco.",
                             );
                             ui.add_enabled(
-                                self.ed.slab,
+                                self.ed.slab && has3d,
                                 egui::DragValue::new(&mut self.ed.slab_half)
                                     .range(0.01..=1000.0)
                                     .speed(0.05)
@@ -1907,12 +1929,12 @@ impl App {
                         });
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing = Vec2::splat(2.0);
-                            if ribbon::small_button(ui, &t, "📝", "Guardar ediciones…", false)
+                            if ribbon::small_button(ui, &t, "@editsave", "Guardar ediciones…", false)
                                 .clicked()
                             {
                                 self.save_edits_file();
                             }
-                            if ribbon::small_button(ui, &t, "📂", "Cargar ediciones…", false)
+                            if ribbon::small_button(ui, &t, "@editload", "Cargar ediciones…", false)
                                 .clicked()
                             {
                                 self.load_edits_file();

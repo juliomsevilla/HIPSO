@@ -194,6 +194,9 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Zoom a la selección" => {
             "Encuadra los puntos seleccionados o los elementos seleccionados de la capa vectorial activa."
         }
+        "Controles de vuelo" => {
+            "Activa o desactiva el vuelo (tecla F): la cámara pasa a ser el ojo y se maneja con las palancas de la pantalla o con el teclado: W A S D mueven, las flechas miran, la rueda sube y baja y + y − cambian la velocidad."
+        }
         "Encuadrar como la planta" => {
             "Lleva una vez la vista 3D a lo que se ve en la planta. Se usa en «2D + perfil + 3D», con una nube y sin «Enlazar con la planta»."
         }

@@ -74,6 +74,7 @@ mod ponds_ui;
 mod theme;
 mod tips;
 mod halo;
+mod flyhud;
 mod view3d_gpu;
 mod viewdetail;
 mod points3d;
@@ -925,9 +926,10 @@ struct App {
     detail3_job: Option<DetailJob>,
     vdet: viewdetail::ViewDetail,
     gpu_view: view3d_gpu::GpuView,
-    /// Vuelo por dentro de la nube: la cámara es el ojo y se mueve con el teclado.
+    /// Controles de vuelo: la cámara es el ojo y se mueve con el teclado.
     fly3: bool,
     fly_speed: f64,
+    fly_pad: flyhud::Pad,
     detail_id: u64,
     /// La vista «Archivo» está abierta sobre el área de trabajo.
     backstage: bool,
@@ -1140,6 +1142,7 @@ impl Default for App {
             gpu_view: view3d_gpu::GpuView::default(),
             fly3: false,
             fly_speed: 2.0,
+            fly_pad: flyhud::Pad::default(),
             detail_id: 0,
             backstage: false,
             backstage_page: backstage::Page::Home,
@@ -3538,6 +3541,9 @@ impl App {
             Action::OpenProject => self.open_project_dialog(ctx),
             Action::Relink3d => self.relink_3d(),
             Action::Nav(n) => {
+                if self.nav_unavailable(n).is_some() {
+                    return;
+                }
                 if editing::is_select(n) {
                     self.side = Side::Edit;
                 }
@@ -4536,58 +4542,67 @@ ui.menu_button("⚙", |ui| {
                                 });
                                 ribbon::fold_group(ui, &t, "Vista 3D", "@lay3dgear", 2, |ui| {
                                     ribbon::compact(ui);
-                                    ui.vertical(|ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.label("Exageración");
-                                            ui.add(
-                                                egui::DragValue::new(&mut self.orbit.exaggeration)
-                                                    .range(0.1..=100.0)
-                                                    .speed(0.05)
-                                                    .prefix("× ")
-                                                    .max_decimals(1),
-                                            )
-                                            .on_hover_text("Exageración vertical de la vista 3D (nubes y superficies ráster). Arrastra o escribe el valor.");
-                                            ui.checkbox(&mut self.follow_plan, "Enlazar con la planta")
-                                                .on_hover_text("En «2D + perfil + 3D», la vista 3D sigue lo que se ve en la planta.");
-                                            if ribbon::small_button_on(ui, &t, "@relink", "Encuadrar como la planta", false, self.can_frame_3d())
-                                                .clicked()
-                                            {
-                                                self.act(ctx, Action::Relink3d);
-                                            }
-                                        });
-                                        ui.horizontal(|ui| {
-                                            let mut relieve = self.style.edl > 0.0;
-                                            if ui
-                                                .checkbox(&mut relieve, "Relieve")
-                                                .on_hover_text("Oscurece lo que queda detrás de sus vecinos: da profundidad y bordes a la nube en el 3D. Al activarlo, intensidad 0,4.")
-                                                .changed()
-                                            {
-                                                self.style.edl = if relieve { 0.4 } else { 0.0 };
-                                            }
-                                            if self.style.edl > 0.0 {
+                                    ui.horizontal(|ui| {
+                                        ui.vertical(|ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.label("Exageración");
                                                 ui.add(
-                                                    egui::DragValue::new(&mut self.style.edl)
-                                                        .range(0.05..=2.0)
-                                                        .speed(0.01)
-                                                        .max_decimals(2),
+                                                    egui::DragValue::new(&mut self.orbit.exaggeration)
+                                                        .range(0.1..=100.0)
+                                                        .speed(0.05)
+                                                        .prefix("× ")
+                                                        .max_decimals(1),
                                                 )
-                                                .on_hover_text("Intensidad del relieve. 0,4 es el valor habitual: más alto marca más los bordes.");
-                                            }
-                                            let hay_copc = !self.detail_src.is_empty();
-                                            if ui
-                                                .add_enabled(hay_copc || self.vdet.on, egui::Checkbox::new(&mut self.vdet.on, "Detalle por vista"))
-                                                .on_hover_text("En el 3D lee de la copia COPC los puntos que ve la cámara: los cercanos con todo su detalle y los lejanos más ralos, como los visores de nubes terrestres. Pensado para nubes TLS densas; se activa cuando la copia COPC está lista. Las ediciones no se ven en este modo.")
-                                                .changed()
-                                            {
-                                                self.touch();
-                                            }
-                                            if self.vdet.on {
-                                                if self.vdet.budget_m == 0 {
-                                                    self.vdet.budget_m = viewdetail::VIEW_BUDGET_M;
-                                                }
-                                                let mut m = self.vdet.budget_m as f64;
+                                                .on_hover_text("Exageración vertical de la vista 3D (nubes y superficies ráster). Arrastra o escribe el valor.");
+                                            });
+                                            ui.horizontal(|ui| {
+                                                let mut relieve = self.style.edl > 0.0;
                                                 if ui
-                                                    .add(
+                                                    .checkbox(&mut relieve, "Relieve")
+                                                    .on_hover_text("Oscurece lo que queda detrás de sus vecinos: da profundidad y bordes a la nube en el 3D. Al activarlo, intensidad 0,4.")
+                                                    .changed()
+                                                {
+                                                    self.style.edl = if relieve { 0.4 } else { 0.0 };
+                                                }
+                                                if self.style.edl > 0.0 {
+                                                    ui.add(
+                                                        egui::DragValue::new(&mut self.style.edl)
+                                                            .range(0.05..=2.0)
+                                                            .speed(0.01)
+                                                            .max_decimals(2),
+                                                    )
+                                                    .on_hover_text("Intensidad del relieve. 0,4 es el valor habitual: más alto marca más los bordes.");
+                                                }
+                                            });
+                                            ui.horizontal(|ui| {
+                                                let mut cuadrados = !self.style.round_dots;
+                                                if ui
+                                                    .checkbox(&mut cuadrados, "Cuadrados")
+                                                    .on_hover_text("Dibuja los puntos como cuadrados en vez de círculos (los cuadrados se solapan mejor y dan un aspecto más compacto en nubes densas).")
+                                                    .changed()
+                                                {
+                                                    self.style.round_dots = !cuadrados;
+                                                }
+                                            });
+                                        });
+                                        ui.separator();
+                                        ui.vertical(|ui| {
+                                            ui.horizontal(|ui| {
+                                                let hay_copc = !self.detail_src.is_empty();
+                                                if ui
+                                                    .add_enabled(hay_copc || self.vdet.on, egui::Checkbox::new(&mut self.vdet.on, "Detalle por vista"))
+                                                    .on_hover_text("En el 3D lee de la copia COPC los puntos que ve la cámara: los cercanos con todo su detalle y los lejanos más ralos, como los visores de nubes terrestres. Pensado para nubes TLS densas; se activa cuando la copia COPC está lista. Con el dibujo en CPU las ediciones no se ven en este modo.")
+                                                    .changed()
+                                                {
+                                                    self.touch();
+                                                }
+                                                if self.vdet.on {
+                                                    if self.vdet.budget_m == 0 {
+                                                        self.vdet.budget_m = viewdetail::VIEW_BUDGET_M;
+                                                    }
+                                                    let mut m = self.vdet.budget_m as f64;
+                                                    if ui
+                                                        .add(
                                                         egui::DragValue::new(&mut m)
                                                             .range(2.0..=40.0)
                                                             .speed(0.2)
@@ -4595,28 +4610,37 @@ ui.menu_button("⚙", |ui| {
                                                             .suffix(" M"),
                                                     )
                                                     .on_hover_text("Puntos que lee el detalle por vista, en millones. Más puntos rellenan los huecos al entrar en una nube terrestre densa, a costa de memoria y de tiempo de lectura (por defecto 12).")
-                                                    .changed()
-                                                {
-                                                    self.vdet.budget_m = m as u64;
+                                                        .changed()
+                                                    {
+                                                        self.vdet.budget_m = m as u64;
+                                                    }
                                                 }
-                                            }
+                                            });
+                                            ui.horizontal(|ui| {
+                                                ui.label("Punto máx.");
+                                                ui.add(
+                                                    egui::DragValue::new(&mut self.style.max_dot3)
+                                                        .range(1..=24)
+                                                        .speed(0.1),
+                                                )
+                                                .on_hover_text("Tamaño máximo de un punto en el 3D, en píxeles. Al acercarte los puntos cercanos no pasan de aquí y la masa se ve compacta (24: casi sin tope; por defecto 4).");
+                                            });
+                                            ui.checkbox(&mut self.follow_plan, "Enlazar con la planta")
+                                                .on_hover_text("En «2D + perfil + 3D», la vista 3D sigue lo que se ve en la planta.");
                                         });
-                                        ui.horizontal(|ui| {
-                                            let mut cuadrados = !self.style.round_dots;
-                                            if ui
-                                                .checkbox(&mut cuadrados, "Cuadrados")
-                                                .on_hover_text("Dibuja los puntos como cuadrados en vez de círculos (los cuadrados se solapan mejor y dan un aspecto más compacto en nubes densas).")
-                                                .changed()
+                                        ui.separator();
+                                        ui.vertical(|ui| {
+                                            if ribbon::small_button_on(ui, &t, "@relink", "Encuadrar como la planta", false, self.can_frame_3d())
+                                                .clicked()
                                             {
-                                                self.style.round_dots = !cuadrados;
+                                                self.act(ctx, Action::Relink3d);
                                             }
-                                            ui.label("Punto máx.");
-                                            ui.add(
-                                                egui::DragValue::new(&mut self.style.max_dot3)
-                                                    .range(1..=24)
-                                                    .speed(0.1),
-                                            )
-                                            .on_hover_text("Tamaño máximo de un punto en el 3D, en píxeles. Al acercarte los puntos cercanos no pasan de aquí y la masa se ve compacta (24: casi sin tope; por defecto 4).");
+                                            if ribbon::small_button_on(ui, &t, "@fly", "Controles de vuelo", self.fly3, self.store.is_some())
+                                                .clicked()
+                                            {
+                                                self.toggle_fly();
+                                                self.touch();
+                                            }
                                         });
                                     });
                                 });
@@ -6223,59 +6247,94 @@ ui.menu_button("⚙", |ui| {
     fn toggle_fly(&mut self) {
         let eye = self.orbit.eye();
         if self.fly3 {
+            // la distancia de órbita sigue la escala de la nube: con 10 m en una ciudad, la rueda
+            // tardaría decenas de pasos en volver a una vista de conjunto
+            let reach = self.store.as_ref().map_or(0.0, |s| {
+                let b = s.bounds;
+                (b[3] - b[0]).hypot(b[4] - b[1])
+            });
+            let dist = (reach * 0.05).clamp(10.0, 300.0);
             let keep = self.orbit.exaggeration;
             self.orbit = Orbit {
-                dist: 10.0,
+                dist,
                 exaggeration: keep,
                 ..Orbit::fly_to(eye, self.orbit.yaw, self.orbit.pitch)
             };
             let (sy, cy) = self.orbit.yaw.sin_cos();
             let (sp, cp) = self.orbit.pitch.sin_cos();
             self.orbit.target = [
-                eye[0] + 10.0 * cp * sy,
-                eye[1] + 10.0 * cp * cy,
-                eye[2] - 10.0 * sp,
+                eye[0] + dist * cp * sy,
+                eye[1] + dist * cp * cy,
+                eye[2] - dist * sp,
             ];
         } else {
             self.orbit = Orbit::fly_to(eye, self.orbit.yaw, self.orbit.pitch);
         }
         self.fly3 = !self.fly3;
+        self.fly_pad = flyhud::Pad::default();
     }
 
-    /// La navegación en vuelo: el ratón gira la cabeza; W, A, S, D mueven y Q, E bajan y suben; la
-    /// rueda cambia la velocidad y Mayús la cuadruplica.
+    /// La navegación en vuelo, igual con los mandos en pantalla que con el teclado: W, A, S, D
+    /// mueven (palanca izquierda), las flechas miran (palanca derecha), + y − cambian la velocidad y
+    /// la rueda sube y baja. Arrastrar con el ratón también gira la cabeza; Mayús cuadruplica la
+    /// velocidad.
     fn fly_3d(&mut self, ui: &egui::Ui, resp: &egui::Response, selecting: bool) {
         let d = resp.drag_delta();
-        let look = (resp.dragged_by(egui::PointerButton::Primary) && !selecting)
+        let drag_look = (resp.dragged_by(egui::PointerButton::Primary) && !selecting)
             || resp.dragged_by(egui::PointerButton::Middle)
             || resp.dragged_by(egui::PointerButton::Secondary);
-        let o = &mut self.orbit;
-        if look {
-            let eye = o.eye();
-            let yaw = o.yaw - f64::from(d.x) * 0.004;
-            let pitch = (o.pitch + f64::from(d.y) * 0.004).clamp(-1.5533, 1.5533);
-            *o = Orbit::fly_to(eye, yaw, pitch);
-        }
+        let pad = self.fly_pad;
+        let dt = f64::from(ui.input(|i| i.stable_dt)).min(0.1);
+        let (mut fw, mut rt, mut boost) = (-f64::from(pad.mv.y), f64::from(pad.mv.x), false);
+        let (mut look_x, mut look_y) = (f64::from(pad.look.x), f64::from(pad.look.y));
+        let mut rise = f64::from(pad.vert) * self.fly_speed * dt;
         if resp.hovered() {
-            let sc = ui.input(|i| i.smooth_scroll_delta.y);
-            if sc.abs() > 0.5 {
-                self.fly_speed = (self.fly_speed * 1.002f64.powf(f64::from(sc))).clamp(0.05, 500.0);
-            }
-            let (fw, rt, up, boost, dt) = ui.input(|i| {
-                let k = |a: Key, b: Key| i.key_down(a) as i8 - i.key_down(b) as i8;
+            let (kf, kr, kx, ky, faster, slower, scroll, shift) = ui.input(|i| {
+                let k = |a: Key, b: Key| f64::from(i.key_down(a) as i8 - i.key_down(b) as i8);
                 (
                     k(Key::W, Key::S),
                     k(Key::D, Key::A),
-                    k(Key::E, Key::Q),
+                    k(Key::ArrowRight, Key::ArrowLeft),
+                    k(Key::ArrowDown, Key::ArrowUp),
+                    i.key_pressed(Key::Plus) || i.key_pressed(Key::Equals),
+                    i.key_pressed(Key::Minus),
+                    f64::from(i.smooth_scroll_delta.y),
                     i.modifiers.shift,
-                    f64::from(i.stable_dt).min(0.1),
                 )
             });
-            if fw != 0 || rt != 0 || up != 0 {
-                let v = self.fly_speed * if boost { 4.0 } else { 1.0 } * dt;
-                self.orbit.step(f64::from(fw) * v, f64::from(rt) * v, f64::from(up) * v);
-                ui.ctx().request_repaint();
+            fw += kf;
+            rt += kr;
+            look_x += kx;
+            look_y += ky;
+            boost = shift;
+            if faster {
+                self.fly_speed = (self.fly_speed * 1.25).min(500.0);
             }
+            if slower {
+                self.fly_speed = (self.fly_speed / 1.25).max(0.05);
+            }
+            if scroll.abs() > 0.5 {
+                rise += scroll * 0.02 * self.fly_speed;
+            }
+        }
+        let mut turn = (look_x * 1.6 * dt, look_y * 1.6 * dt);
+        if drag_look {
+            turn.0 += f64::from(d.x) * 0.004;
+            turn.1 += f64::from(d.y) * 0.004;
+        }
+        if turn != (0.0, 0.0) {
+            let o = &mut self.orbit;
+            let eye = o.eye();
+            let yaw = o.yaw - turn.0;
+            let pitch = (o.pitch + turn.1).clamp(-1.5533, 1.5533);
+            *o = Orbit::fly_to(eye, yaw, pitch);
+        }
+        let v = self.fly_speed * if boost { 4.0 } else { 1.0 } * dt;
+        if fw != 0.0 || rt != 0.0 || rise != 0.0 {
+            self.orbit.step(fw.clamp(-1.0, 1.0) * v, rt.clamp(-1.0, 1.0) * v, rise);
+        }
+        if fw != 0.0 || rt != 0.0 || rise != 0.0 || look_x != 0.0 || look_y != 0.0 {
+            ui.ctx().request_repaint();
         }
     }
 
@@ -6318,7 +6377,13 @@ ui.menu_button("⚙", |ui| {
         if hovered {
             let sc = ui.input(|i| i.smooth_scroll_delta.y);
             if sc.abs() > 0.5 {
-                o.dist = (o.dist * 0.9985f64.powf(f64::from(sc))).max(0.02);
+                let factor = 0.9985f64.powf(f64::from(sc));
+                let reach = (b[3] - b[0]).hypot(b[4] - b[1]);
+                let floor = (reach * 1e-3).clamp(0.25, 5.0);
+                let (px, py) = resp.hover_pos().map_or((f64::from(w as f32) / 2.0, f64::from(h as f32) / 2.0), |p| {
+                    (f64::from(p.x - resp.rect.min.x), f64::from(p.y - resp.rect.min.y))
+                });
+                o.zoom_at(factor, px, py, w, h, floor);
                 moved = true;
             }
             let step = if mods.shift { 0.15 } else { 0.03 };
@@ -6537,7 +6602,7 @@ ui.menu_button("⚙", |ui| {
                 painter.text(
                     rect.left_top() + egui::vec2(10.0, 8.0),
                     egui::Align2::LEFT_TOP,
-                    "Vuelo · ratón: mirar · W A S D: mover · Q E: bajar y subir · rueda: velocidad · F: salir",
+                    "Vuelo · W A S D: mover · flechas: mirar · rueda: subir y bajar · + y −: velocidad · F: salir",
                     egui::FontId::proportional(12.0),
                     ui.visuals().weak_text_color(),
                 );
@@ -6674,6 +6739,18 @@ ui.menu_button("⚙", |ui| {
                 {
                     let c = rect.min + Vec2::new((x * sx) as f32, (y * sy) as f32);
                     painter.circle_stroke(c, 7.0, Stroke::new(2.0, Color32::WHITE));
+                }
+            }
+            if self.fly3 {
+                let pad = flyhud::show(ui, rect, self.fly_speed);
+                if pad.speed_step != 0 {
+                    self.fly_speed = (self.fly_speed * 1.5f64.powi(i32::from(pad.speed_step))).clamp(0.05, 500.0);
+                }
+                let leave = pad.exit;
+                self.fly_pad = pad;
+                if leave {
+                    self.toggle_fly();
+                    self.touch();
                 }
             }
             let c = compass_centre(rect);
@@ -7165,6 +7242,10 @@ impl eframe::App for App {
                 w.wait_secs = secs;
             }
             w.advance(&ctx);
+        }
+        // al cerrar la vista en que trabaja la herramienta activa, se vuelve al zoom
+        if self.pending_nav.is_none() && self.nav_unavailable(self.nav).is_some() {
+            self.nav = Nav::Zoom;
         }
         // el dibujo de la herramienta de medir desaparece con la herramienta
         if self.nav != Nav::Measure && !self.measure.is_empty() {

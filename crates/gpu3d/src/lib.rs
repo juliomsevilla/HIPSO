@@ -99,6 +99,7 @@ pub struct Gpu3d {
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
+    round: bool,
     edl_pipeline: wgpu::RenderPipeline,
     edl_uniform: wgpu::Buffer,
     nodes: HashMap<u64, NodeBuf>,
@@ -182,7 +183,7 @@ impl Gpu3d {
         });
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("gpu3d_uniform"),
-            size: 64,
+            size: 80,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -191,6 +192,7 @@ impl Gpu3d {
             queue: queue.clone(),
             pipeline,
             uniform,
+            round: false,
             edl_pipeline,
             edl_uniform,
             nodes: HashMap::new(),
@@ -258,6 +260,11 @@ impl Gpu3d {
                     .write_buffer(&n.rgb, 0, bytemuck::cast_slice(rgb));
             }
         }
+    }
+
+    /// Dibuja los puntos de tres píxeles o más como círculos en vez de cuadrados.
+    pub fn set_round(&mut self, round: bool) {
+        self.round = round;
     }
 
     pub fn point_count(&self) -> u64 {
@@ -333,9 +340,10 @@ impl Gpu3d {
         size: (u32, u32),
     ) -> &wgpu::TextureView {
         self.ensure_targets(size);
-        let mut u = [0f32; 16];
+        let mut u = [0f32; 20];
         u[..12].copy_from_slice(&cam.u);
-        u[12..].copy_from_slice(&[p.cover, p.min_px, p.max_px, p.far]);
+        u[12..16].copy_from_slice(&[p.cover, p.min_px, p.max_px, p.far]);
+        u[16] = f32::from(u8::from(self.round));
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&u));
         let e = edl.unwrap_or(EdlParams {

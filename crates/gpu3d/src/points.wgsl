@@ -1,4 +1,4 @@
-struct U { a: vec4<f32>, b: vec4<f32>, c: vec4<f32>, d: vec4<f32> }
+struct U { a: vec4<f32>, b: vec4<f32>, c: vec4<f32>, d: vec4<f32>, e: vec4<f32> }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> pos: array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read> col: array<u32>;
@@ -7,6 +7,8 @@ struct VO {
   @builtin(position) p: vec4<f32>,
   @location(0) c: vec3<f32>,
   @location(1) z: f32,
+  @location(2) uv: vec2<f32>,
+  @location(3) sz: f32,
 }
 
 @vertex
@@ -35,6 +37,8 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
   let c = col[ii];
   o.c = vec3<f32>(f32(c & 255u), f32((c >> 8u) & 255u), f32((c >> 16u) & 255u)) / 255.0;
   o.z = depth;
+  o.uv = corner * 2.0;
+  o.sz = size;
   return o;
 }
 
@@ -43,6 +47,8 @@ struct FO { @location(0) c: vec4<f32>, @location(1) z: f32 }
 @fragment
 fn fs(i: VO) -> FO {
   var o: FO;
+  // por debajo de tres píxeles un círculo es un cuadrado: recortar solo dejaría huecos
+  if (u.e.x > 0.5 && i.sz >= 3.0 && dot(i.uv, i.uv) > 1.0) { discard; }
   o.c = vec4<f32>(i.c, 1.0);
   o.z = i.z;
   return o;

@@ -3,8 +3,10 @@
 
 use super::*;
 use hipso_core::pointbuf::{self, PackedPoints};
+use hipso_core::view::GroundGrid;
 use hipso_gpu3d::{Camera, DrawParams, EdlParams};
 use std::collections::HashMap;
+use std::sync::Mutex;
 
 /// Puntos que se piden a la vez (en millones): a pantalla completa en una pantalla retina, 6 M
 /// puntos se dibujan en unos 26 ms; los 12 M del dibujo en CPU bajarían de 30 fotogramas por segundo.
@@ -25,6 +27,9 @@ pub struct GpuView {
     base_tag: Option<u64>,
     job: Option<(Receiver<Result<NodeBatch, String>>, u64)>,
     last_key: u64,
+    /// El suelo de la nube base con la revisión de ediciones con que se hizo: los nodos del detalle
+    /// miden sus alturas contra él, porque un nodo suelto casi nunca tiene suelo propio.
+    ground: Arc<Mutex<Option<(u64, Option<Arc<GroundGrid>>)>>>,
 }
 
 /// El identificador de un nodo en la GPU: nunca 0, que es el almacén base.
@@ -57,6 +62,13 @@ impl App {
             (rect.height() * ppp).round().max(8.0) as u32,
         );
         let ratio = ppp.round().clamp(1.0, 2.0);
+        // en una nube aérea los puntos están muy separados y un cuadrado grande se lee como una
+        // baldosa: el tope sigue a «Punto máx.»; en una terrestre cerca se necesita masa continua
+        let max_dot = if store.airborne() {
+            (self.style.max_dot3 as f32 + 1.0) * ratio
+        } else {
+            6.0 * ratio
+        };
         let mut st = self.style.clone();
         st.transparent = false;
         let tag = hash_of((
@@ -111,7 +123,7 @@ impl App {
         if por_vista {
             self.vdet.gpu_mode = true;
             self.update_view_detail(ctx, rect.width() as usize, rect.height() as usize, true);
-            self.spawn_gpu_nodes(ctx, &st, tag, size);
+            self.spawn_gpu_nodes(ctx, &st, tag, size, store);
         }
 
         let g = &self.gpu_view;
@@ -122,8 +134,8 @@ impl App {
             cam,
             params: DrawParams {
                 cover: 1.0,
-                min_px: ratio,
-                max_px: 6.0 * ratio,
+                min_px: ratio.min(max_dot),
+                max_px: max_dot,
                 far: DrawParams::default().far,
             },
             edl: EdlParams {
@@ -132,6 +144,7 @@ impl App {
                 background: bg,
                 fill: std::env::var_os("HIPSO_GPU3D_FILL").is_some(),
             },
+            round: st.round_dots,
             size,
             changes: std::sync::Mutex::new(Some(ch)),
         };
@@ -143,7 +156,14 @@ impl App {
         true
     }
 
-    fn spawn_gpu_nodes(&mut self, ctx: &egui::Context, st: &Style, tag: u64, size: (u32, u32)) {
+    fn spawn_gpu_nodes(
+        &mut self,
+        ctx: &egui::Context,
+        st: &Style,
+        tag: u64,
+        size: (u32, u32),
+        base: &Arc<PointStore>,
+    ) {
         let g = &mut self.gpu_view;
         let o = self.orbit;
         let key = hash_of((
@@ -173,6 +193,10 @@ impl App {
         } else {
             self.vdet.budget_m
         };
+        let by_height = st.color_by == ColorBy::HeightAboveGround;
+        let ground = g.ground.clone();
+        let base = base.clone();
+        let ground_key = hash_of((Arc::as_ptr(&base) as usize, self.ed.edit_rev));
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let r = std::panic::catch_unwind(|| match loader.lock() {
@@ -194,11 +218,26 @@ impl App {
                     new: Vec::new(),
                     tag,
                 };
+                let grid = if by_height && nodes.iter().any(|(k, _)| resident.get(&node_id(*k)) != Some(&tag)) {
+                    let mut cache = ground.lock().unwrap_or_else(|e| e.into_inner());
+                    if cache.as_ref().is_none_or(|c| c.0 != ground_key) {
+                        *cache = Some((ground_key, base.ground_grid(1.0).map(Arc::new)));
+                    }
+                    cache.as_ref().and_then(|c| c.1.clone())
+                } else {
+                    None
+                };
                 for (k, s) in nodes {
                     let id = node_id(k);
                     b.ids.push(id);
                     if resident.get(&id) != Some(&tag) {
-                        let edited = pointbuf::with_edits(&s, session.as_ref(), &ops);
+                        let mut edited = pointbuf::with_edits(&s, session.as_ref(), &ops);
+                        if let Some(gr) = &grid {
+                            let e = edited.to_mut();
+                            e.hag = (0..e.len())
+                                .map(|i| gr.height_above_from(e.x[i], e.y[i], e.z[i], e.origin))
+                                .collect();
+                        }
                         b.new.push((id, Arc::new(pointbuf::pack(&edited, &st, 0.0))));
                     }
                 }

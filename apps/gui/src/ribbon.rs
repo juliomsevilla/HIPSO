@@ -411,10 +411,21 @@ pub fn stepper(ui: &mut Ui, less: &str, more: &str, mut step: impl FnMut(i32)) {
 
 /// Un botón de icono cuadrado de 28 px para paneles, iluminado cuando `selected`, con su nombre
 /// como ayuda emergente.
-pub fn tool_button(ui: &mut Ui, t: &Tokens, icon: &str, tip: &str, selected: bool) -> Response {
-    let (rect, r) = ui.allocate_exact_size(Vec2::new(30.0, 28.0), Sense::click());
+/// Un botón de herramienta cuadrado; con `enabled` falso se pinta apagado y no responde. No usa
+/// `add_enabled_ui`, que abre un subárea y rompe el salto de línea de un `horizontal_wrapped`:
+/// la fila dejaría de plegarse y el panel ya no podría hacerse más estrecho.
+pub fn tool_button_on(ui: &mut Ui, t: &Tokens, icon: &str, tip: &str, selected: bool, enabled: bool) -> Response {
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(30.0, 28.0), sense);
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
+        if !enabled {
+            draw_icon(p, rect.center(), 18.0, icon, t.weak);
+            // los iconos de color no cambian con el tinte: se velan con el fondo del panel
+            let v = t.pane;
+            p.rect_filled(rect, 4.0, Color32::from_rgba_unmultiplied(v.r(), v.g(), v.b(), 190));
+            return r;
+        }
         p.rect_filled(rect, 4.0, fill(t, &r, selected));
         if selected {
             p.rect_stroke(

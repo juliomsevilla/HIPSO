@@ -300,11 +300,24 @@ impl PointStore {
     /// calcular nada, si no hay puntos de suelo.
     pub fn compute_hag(&mut self, cell: f64) -> bool {
         self.hag.clear();
+        let Some(grid) = self.ground_grid(cell) else {
+            return false;
+        };
+        self.hag = (0..self.len())
+            .map(|i| grid.height_above(self.x[i], self.y[i], self.z[i]))
+            .collect();
+        true
+    }
+
+    /// La superficie de suelo con que se calcula `hag`, para medir con ella puntos de otros
+    /// almacenes de la misma nube (los nodos del detalle por vista no traen suelo suficiente). Las
+    /// coordenadas son las del propio almacén; `None` si no hay puntos de suelo.
+    pub fn ground_grid(&self, cell: f64) -> Option<GroundGrid> {
         let n = self.len();
         let live = |s: &Self, i: usize| !s.deleted.get(i).copied().unwrap_or(false);
         let ground = |s: &Self, i: usize| s.class[i] == 2 && live(s, i);
         if !(0..n).any(|i| ground(self, i)) {
-            return false;
+            return None;
         }
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for i in 0..n {
@@ -316,16 +329,11 @@ impl PointStore {
         let (w, h) = (f64::from(x1 - x0).max(1e-3), f64::from(y1 - y0).max(1e-3));
         let cell = cell.max((w * h / 4.0e6).sqrt()).max(1e-3);
         let (cols, rows) = ((w / cell) as usize + 2, (h / cell) as usize + 2);
-        let at = |x: f32, y: f32| -> (f64, f64) {
-            (
-                f64::from(x - x0) / cell,
-                f64::from(y - y0) / cell,
-            )
-        };
         let mut g = vec![f32::NAN; cols * rows];
         for i in 0..n {
             if ground(self, i) {
-                let (u, v) = at(self.x[i], self.y[i]);
+                let u = f64::from(self.x[i] - x0) / cell;
+                let v = f64::from(self.y[i] - y0) / cell;
                 let k = (v as usize).min(rows - 1) * cols + (u as usize).min(cols - 1);
                 if g[k].is_nan() || self.z[i] < g[k] {
                     g[k] = self.z[i];
@@ -333,25 +341,15 @@ impl PointStore {
             }
         }
         fill_from_edges(&mut g, cols, rows);
-        let sample = |u: f64, v: f64| -> f32 {
-            // los valores están en el centro de cada celda
-            let (u, v) = (u - 0.5, v - 0.5);
-            let c0 = (u.floor().max(0.0) as usize).min(cols - 1);
-            let r0 = (v.floor().max(0.0) as usize).min(rows - 1);
-            let (c1, r1) = ((c0 + 1).min(cols - 1), (r0 + 1).min(rows - 1));
-            let fu = (u - c0 as f64).clamp(0.0, 1.0) as f32;
-            let fv = (v - r0 as f64).clamp(0.0, 1.0) as f32;
-            let top = g[r0 * cols + c0] * (1.0 - fu) + g[r0 * cols + c1] * fu;
-            let bot = g[r1 * cols + c0] * (1.0 - fu) + g[r1 * cols + c1] * fu;
-            top * (1.0 - fv) + bot * fv
-        };
-        self.hag = (0..n)
-            .map(|i| {
-                let (u, v) = at(self.x[i], self.y[i]);
-                (self.z[i] - sample(u, v)).max(0.0)
-            })
-            .collect();
-        true
+        Some(GroundGrid {
+            origin: self.origin,
+            x0,
+            y0,
+            cell,
+            cols,
+            rows,
+            g,
+        })
     }
 
     /// Las líneas de texto que describen el punto `i`: coordenadas, clase, intensidad, retorno y
@@ -1293,6 +1291,46 @@ fn dim(c: [u8; 3], k: f32) -> [u8; 3] {
     ]
 }
 
+/// El suelo de una nube como rejilla de alturas; véase `PointStore::ground_grid`.
+#[derive(Clone, Debug)]
+pub struct GroundGrid {
+    origin: [f64; 3],
+    x0: f32,
+    y0: f32,
+    cell: f64,
+    cols: usize,
+    rows: usize,
+    g: Vec<f32>,
+}
+
+impl GroundGrid {
+    /// Altura sobre el suelo de un punto dado en coordenadas de su almacén, que puede tener otro
+    /// origen que el de la rejilla (`origin` es el del almacén del punto).
+    pub fn height_above_from(&self, x: f32, y: f32, z: f32, origin: [f64; 3]) -> f32 {
+        let dx = (origin[0] - self.origin[0]) as f32;
+        let dy = (origin[1] - self.origin[1]) as f32;
+        let dz = (origin[2] - self.origin[2]) as f32;
+        self.height_above(x + dx, y + dy, z + dz)
+    }
+
+    /// Altura sobre el suelo de un punto dado en las coordenadas del almacén de la rejilla.
+    pub fn height_above(&self, x: f32, y: f32, z: f32) -> f32 {
+        let (cols, rows) = (self.cols, self.rows);
+        // los valores están en el centro de cada celda
+        let u = f64::from(x - self.x0) / self.cell - 0.5;
+        let v = f64::from(y - self.y0) / self.cell - 0.5;
+        let c0 = (u.floor().max(0.0) as usize).min(cols - 1);
+        let r0 = (v.floor().max(0.0) as usize).min(rows - 1);
+        let (c1, r1) = ((c0 + 1).min(cols - 1), (r0 + 1).min(rows - 1));
+        let fu = (u - c0 as f64).clamp(0.0, 1.0) as f32;
+        let fv = (v - r0 as f64).clamp(0.0, 1.0) as f32;
+        let g = &self.g;
+        let top = g[r0 * cols + c0] * (1.0 - fu) + g[r0 * cols + c1] * fu;
+        let bot = g[r1 * cols + c0] * (1.0 - fu) + g[r1 * cols + c1] * fu;
+        (z - (top * (1.0 - fv) + bot * fv)).max(0.0)
+    }
+}
+
 /// Rellena las celdas vacías (NaN) de una rejilla con la media de sus vecinos ya conocidos, capa a
 /// capa desde las celdas conocidas hacia fuera; cada celda se rellena una vez, así que el coste es
 /// lineal. Si no hay ninguna celda conocida no hace nada.
@@ -2056,6 +2094,38 @@ impl Orbit {
             self.target[k] += f[k] * forward + r[k] * right;
         }
         self.target[2] += up;
+    }
+
+    /// Acerca o aleja (`factor` < 1 acerca) fijando lo que hay bajo el píxel `(px, py)`: el objetivo
+    /// se mueve hacia ese punto, así se llega a cualquier rincón de la escena y no solo al centro.
+    /// Al acercarse, la distancia no baja de `floor`: a partir de ahí la cámara avanza por el rayo
+    /// del cursor, que si no la rueda dejaría de hacer nada cuando el objetivo queda a pocos metros.
+    pub fn zoom_at(&mut self, factor: f64, px: f64, py: f64, w: usize, h: usize, floor: f64) {
+        let (cx, cy) = (px - w as f64 / 2.0, py - h as f64 / 2.0);
+        if factor < 1.0 && self.dist <= floor * (1.0 + 1e-9) {
+            let f = Self::focal(w, h);
+            let (sy, cy_) = self.yaw.sin_cos();
+            let (sp, cp) = self.pitch.sin_cos();
+            // en coordenadas con la exageración aplicada: el rayo por el píxel
+            let fwd = [cp * sy, cp * cy_, -sp];
+            let right = [cy_, -sy, 0.0];
+            let up = [sy * sp, cy_ * sp, cp];
+            let mut d = [0.0; 3];
+            for i in 0..3 {
+                d[i] = fwd[i] + cx / f * right[i] - cy / f * up[i];
+            }
+            let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            let step = floor * 25.0 * (1.0 - factor);
+            let ex = self.exaggeration.max(1e-6);
+            self.target[0] += d[0] / n * step;
+            self.target[1] += d[1] / n * step;
+            self.target[2] += d[2] / n * step / ex;
+            return;
+        }
+        let k = 1.0 - factor;
+        self.pan_px(-cx * k, -cy * k, w, h);
+        let d = self.dist * factor;
+        self.dist = if factor < 1.0 { d.max(floor) } else { d.max(0.02) };
     }
 
     /// Arrastra la escena `(dx, dy)` píxeles en el plano de la pantalla: lo que está a la distancia
@@ -3845,6 +3915,25 @@ mod surface_tests {
     }
 
     #[test]
+    fn ground_grid_measures_points_of_another_store() {
+        let s = flat_ground_with_a_crown();
+        let g = s.ground_grid(1.0).expect("hay suelo");
+        assert!((g.height_above(5.0, 5.0, 25.0) - 15.0).abs() < 1e-3);
+        assert_eq!(g.height_above(5.0, 5.0, 5.0), 0.0);
+        // otro almacén con el origen 100 m más al este: su x = -95 es la x = 5 de la rejilla
+        let o = [s.origin[0] + 100.0, s.origin[1], s.origin[2]];
+        let h = g.height_above_from(-95.0, 5.0, 25.0, o);
+        assert!((h - 15.0).abs() < 1e-3, "{h}");
+    }
+
+    #[test]
+    fn ground_grid_says_none_without_ground() {
+        let mut s = flat_ground_with_a_crown();
+        s.class.iter_mut().for_each(|c| *c = 1);
+        assert!(s.ground_grid(1.0).is_none());
+    }
+
+    #[test]
     fn height_above_ground_fills_the_gaps_in_the_ground() {
         // el suelo solo cubre la mitad de la zona; la copa queda sobre el hueco
         let mut s = flat_ground_with_a_crown();
@@ -4164,5 +4253,50 @@ mod table_tests {
         let p = [e[0] + 10.0 * cp * sy, e[1] + 10.0 * cp * cy, e[2] - 10.0 * sp];
         let (x, y) = o.project(p, 400, 300).expect("delante de la cámara");
         assert!((x - 200.0).abs() < 1e-6 && (y - 150.0).abs() < 1e-6, "{x},{y}");
+    }
+
+    #[test]
+    fn zoom_at_keeps_the_point_under_the_cursor_fixed() {
+        let mut o = Orbit {
+            target: [10.0, 20.0, 5.0],
+            yaw: 0.6,
+            pitch: 0.7,
+            dist: 100.0,
+            exaggeration: 1.0,
+        };
+        let (w, h) = (800, 600);
+        let (px, py) = (600.0, 200.0);
+        // el punto del plano del objetivo que está bajo el cursor
+        let k = o.dist / Orbit::focal(w, h);
+        let (sy, cy) = o.yaw.sin_cos();
+        let (sp, cp) = o.pitch.sin_cos();
+        let (dx, dy) = (px - 400.0, py - 300.0);
+        let p = [
+            o.target[0] + (dx * cy - dy * sy * sp) * k,
+            o.target[1] + (-dx * sy - dy * cy * sp) * k,
+            o.target[2] - dy * cp * k,
+        ];
+        let before = o.project(p, w, h).unwrap();
+        o.zoom_at(0.8, px, py, w, h, 0.5);
+        let after = o.project(p, w, h).unwrap();
+        assert!((before.0 - after.0).abs() < 1e-6 && (before.1 - after.1).abs() < 1e-6, "{before:?} {after:?}");
+        assert!((o.dist - 80.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn zoom_at_keeps_moving_forward_once_the_floor_is_reached() {
+        let mut o = Orbit {
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            dist: 2.0,
+            exaggeration: 1.0,
+        };
+        for _ in 0..10 {
+            o.zoom_at(0.9, 400.0, 300.0, 800, 600, 2.0);
+        }
+        assert!((o.dist - 2.0).abs() < 1e-9);
+        // mirando al norte (+y) con el cursor en el centro, avanza en y
+        assert!(o.target[1] > 1.0 && o.target[0].abs() < 1e-9, "{:?}", o.target);
     }
 }
