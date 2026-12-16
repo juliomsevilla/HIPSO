@@ -137,7 +137,7 @@ impl App {
             .refs
             .iter()
             .filter(|r| matches!(r.kind, RefKind::Raster { .. } | RefKind::Image(_) | RefKind::Vector(_)))
-            .map(|r| (r.name.clone(), r.path.clone()))
+            .map(|r| (r.name.clone(), r.source()))
             .collect();
         let rasters = self.loaded_grids();
         let weak = self.tokens().weak;

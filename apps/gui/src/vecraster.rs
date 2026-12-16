@@ -7,6 +7,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
+use rayon::prelude::*;
 use resvg::tiny_skia::{self, FillRule, Paint, PathBuilder, Pixmap, Transform};
 
 use super::*;
@@ -72,28 +73,20 @@ impl VecLayer {
     }
 }
 
-/// La capa en la vista `plan` de una ventana de `w`×`h`, `ppp` píxeles por punto.
-fn render(
+/// Dibuja los elementos `visible` en la franja de la imagen que empieza en la fila `top`.
+#[allow(clippy::too_many_arguments)]
+fn draw(
     v: &VecLayer,
+    pm: &mut tiny_skia::PixmapMut,
+    visible: impl Iterator<Item = usize>,
     plan: Plan,
-    w: usize,
-    h: usize,
+    (half_w, half_h): (f64, f64),
     ppp: f32,
+    top: f32,
     opacity: f32,
-) -> Option<egui::ColorImage> {
-    let (wp, hp) = (
-        (w as f32 * ppp).ceil() as u32,
-        (h as f32 * ppp).ceil() as u32,
-    );
-    let mut pm = Pixmap::new(wp.max(1), hp.max(1))?;
-    let (lo, hi) = (
-        plan.to_map(0.0, h as f64, w, h),
-        plan.to_map(w as f64, 0.0, w, h),
-    );
-    let pad = 4.0 / plan.scale;
-    let visible = v.in_window([lo.0 - pad, lo.1 - pad, hi.0 + pad, hi.1 + pad]);
+) {
     let k = f64::from(ppp);
-    let (half_w, half_h) = (w as f64 / 2.0, h as f64 / 2.0);
+    let shift = Transform::from_translate(0.0, -top);
     let px = |p: &[f64; 2]| {
         (
             (((p[0] - plan.cx) * plan.scale + half_w) * k) as f32,
@@ -112,7 +105,7 @@ fn render(
     // fuera
     let min_d2 = 0.6 * ppp * ppp;
     let mut dots: HashSet<(i32, i32)> = HashSet::new();
-    for &i in &visible {
+    for i in visible {
         let f = &v.data.features[i];
         let c = v.sym.color_of(&v.data, i, v.color);
         let fc = v.sym.color_of(&v.data, i, v.fill);
@@ -134,7 +127,7 @@ fn render(
             let r = v.sym.size_of(&v.data, i, v.point_size) * ppp;
             if let Some(p) = PathBuilder::from_circle(x, y, r) {
                 paint.set_color_rgba8(c[0], c[1], c[2], a(opacity));
-                pm.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
+                pm.fill_path(&p, &paint, FillRule::Winding, shift, None);
                 paint.set_color_rgba8(0, 0, 0, a(0.6 * opacity));
                 pm.stroke_path(
                     &p,
@@ -143,7 +136,7 @@ fn render(
                         width: ppp,
                         ..Default::default()
                     },
-                    Transform::identity(),
+                    shift,
                     None,
                 );
             }
@@ -157,7 +150,7 @@ fn render(
                 if let Some(r) =
                     tiny_skia::Rect::from_xywh(x - 0.6 * ppp, y - 0.6 * ppp, 1.2 * ppp, 1.2 * ppp)
                 {
-                    pm.fill_rect(r, &paint, Transform::identity(), None);
+                    pm.fill_rect(r, &paint, shift, None);
                 }
             }
             continue;
@@ -188,7 +181,7 @@ fn render(
                 &path,
                 &paint,
                 FillRule::EvenOdd,
-                Transform::identity(),
+                shift,
                 None,
             );
         }
@@ -204,9 +197,56 @@ fn render(
                 line[2],
                 a(opacity.max(if polygons { 0.6 } else { 0.0 })),
             );
-            pm.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+            pm.stroke_path(&path, &paint, &stroke, shift, None);
         }
     }
+}
+
+/// La capa en la vista `plan` de una ventana de `w`×`h`, `ppp` píxeles por punto.
+fn render(
+    v: &VecLayer,
+    plan: Plan,
+    w: usize,
+    h: usize,
+    ppp: f32,
+    opacity: f32,
+) -> Option<egui::ColorImage> {
+    let (wp, hp) = (
+        (w as f32 * ppp).ceil() as u32,
+        (h as f32 * ppp).ceil() as u32,
+    );
+    let mut pm = Pixmap::new(wp.max(1), hp.max(1))?;
+    let (lo, hi) = (
+        plan.to_map(0.0, h as f64, w, h),
+        plan.to_map(w as f64, 0.0, w, h),
+    );
+    let pad = 4.0 / plan.scale;
+    let visible = v.in_window([lo.0 - pad, lo.1 - pad, hi.0 + pad, hi.1 + pad]);
+    let k = f64::from(ppp);
+    let (half_w, half_h) = (w as f64 / 2.0, h as f64 / 2.0);
+    // la imagen se dibuja en franjas horizontales, una por hilo libre, cada una con los elementos
+    // que la tocan en el orden de la capa
+    let width = wp.max(1);
+    let rows = hp.max(1).div_ceil(rayon::current_num_threads() as u32 * 2).max(64);
+    let reach = f64::from(v.point_size.max(v.width).max(16.0)) / plan.scale;
+    pm.data_mut()
+        .par_chunks_mut((rows * width * 4) as usize)
+        .enumerate()
+        .for_each(|(n, chunk)| {
+            let top = n as u32 * rows;
+            let height = (chunk.len() / (width as usize * 4)) as u32;
+            let Some(mut band) = tiny_skia::PixmapMut::from_bytes(chunk, width, height) else {
+                return;
+            };
+            // los límites en el mapa de la franja
+            let north = |y: u32| plan.cy - (f64::from(y) / k - half_h) / plan.scale;
+            let (hi, lo) = (north(top) + reach, north(top + height) - reach);
+            let here = visible.iter().copied().filter(|&i| {
+                let b = &v.geom.bbox[i];
+                b[3] >= lo && b[1] <= hi
+            });
+            draw(v, &mut band, here, plan, (half_w, half_h), ppp, top as f32, opacity);
+        });
     Some(egui::ColorImage::from_rgba_premultiplied(
         [wp.max(1) as usize, hp.max(1) as usize],
         pm.data(),

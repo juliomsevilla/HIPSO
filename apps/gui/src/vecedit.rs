@@ -489,6 +489,11 @@ impl App {
             return;
         };
         if !v.editing {
+            // fuera de un GeoPackage, guardar reescribe el archivo entero
+            if v.filter.is_some() && v.table.is_none() {
+                self.fail("La capa está filtrada y su formato no permite guardar solo lo visible: quita el filtro para editarla".to_string());
+                return;
+            }
             v.start_editing();
             self.active = Some(k);
             self.sel_layer = Some(k);

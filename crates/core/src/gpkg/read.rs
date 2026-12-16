@@ -210,6 +210,15 @@ pub fn epsg_of_table(path: &Path, table: &str) -> Option<u16> {
 /// Una tabla de elementos como capa; la primera cuando `table` es `None`. Las filas sin geometría
 /// o de otro tipo que la primera se cuentan en `skipped` (y guardar la capa no las borra).
 pub(crate) fn read_layer(path: &Path, table: Option<&str>) -> Result<Layer> {
+    read_layer_where(path, table, None)
+}
+
+fn clause(condition: Option<&str>) -> String {
+    // el salto de línea impide que un comentario de la condición se coma el paréntesis
+    condition.map_or_else(String::new, |c| format!(" WHERE ({c}\n)"))
+}
+
+fn read_layer_where(path: &Path, table: Option<&str>, condition: Option<&str>) -> Result<Layer> {
     let con = open_read(path)?;
     let info = info_of(&con, path, table)?;
     let all = columns(&con, &info.table).map_err(|e| sql_err(path, e))?;
@@ -231,7 +240,7 @@ pub(crate) fn read_layer(path: &Path, table: Option<&str>) -> Result<Layer> {
         .map(|n| quote(n))
         .collect::<Vec<_>>()
         .join(", ");
-    let sql = format!("SELECT {list} FROM {}", quote(&info.table));
+    let sql = format!("SELECT {list} FROM {}{}", quote(&info.table), clause(condition));
     let mut st = con.prepare(&sql).map_err(|e| sql_err(path, e))?;
     let mut rows = st.query([]).map_err(|e| sql_err(path, e))?;
     let mut first = true;
@@ -273,9 +282,14 @@ pub(crate) fn read_layer(path: &Path, table: Option<&str>) -> Result<Layer> {
 
 /// Los vértices de una tabla de elementos con sus alturas; la primera cuando `table` es `None`.
 pub(crate) fn drawing(path: &Path, table: Option<&str>) -> Result<crate::vector::Drawing> {
+    drawing_where(path, table, None)
+}
+
+/// Como [`drawing`], solo con las filas que cumplen la condición.
+pub fn drawing_where(path: &Path, table: Option<&str>, condition: Option<&str>) -> Result<crate::vector::Drawing> {
     let con = open_read(path)?;
     let info = info_of(&con, path, table)?;
-    let sql = format!("SELECT {} FROM {}", quote(&info.geometry_column), quote(&info.table));
+    let sql = format!("SELECT {} FROM {}{}", quote(&info.geometry_column), quote(&info.table), clause(condition));
     let mut st = con.prepare(&sql).map_err(|e| sql_err(path, e))?;
     let mut rows = st.query([]).map_err(|e| sql_err(path, e))?;
     let mut d = crate::vector::Drawing::default();
@@ -313,4 +327,9 @@ fn declared_kind(name: &str) -> GeomKind {
 /// Una tabla de elementos como los datos que dibuja el visor; la primera cuando `table` es `None`.
 pub fn read_vector(path: &Path, table: Option<&str>) -> Result<crate::view::VectorData> {
     read_layer(path, table).map(|l| crate::geojson::vector_of(l).0)
+}
+
+/// Como [`read_vector`], solo con las filas que cumplen la condición: las demás no se leen.
+pub fn read_vector_where(path: &Path, table: Option<&str>, condition: &str) -> Result<crate::view::VectorData> {
+    read_layer_where(path, table, Some(condition)).map(|l| crate::geojson::vector_of(l).0)
 }

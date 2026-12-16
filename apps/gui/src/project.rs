@@ -51,6 +51,10 @@ impl App {
             .enumerate()
             .map(|(k, r)| {
                 // una tabla de GeoPackage se distingue por el « · tabla» que lleva su nombre
+                let filter = match &r.kind {
+                    RefKind::Vector(v) => v.filter.as_deref().map_or(String::new(), |c| format!(",\"filter\":{}", quote(c))),
+                    _ => String::new(),
+                };
                 let table = match (&r.kind, r.name.split_once(" · ")) {
                     (RefKind::Vector(_), Some((_, t))) => quote(t),
                     _ => "null".to_string(),
@@ -66,7 +70,7 @@ impl App {
                     .style_json(k)
                     .map_or(String::new(), |s| format!(",\"style\":{s}"));
                 format!(
-                    "{{\"path\":{},\"table\":{},\"visible\":{},\"opacity\":{:?}{splat}{style}}}",
+                    "{{\"path\":{},\"table\":{},\"visible\":{},\"opacity\":{:?}{filter}{splat}{style}}}",
                     text(&r.path),
                     table,
                     r.visible,
@@ -436,9 +440,10 @@ impl App {
                 continue;
             }
             let before = self.img_jobs.len();
-            match l.get("table").and_then(Json::as_str) {
-                Some(t) => self.add_vector_table(&p, Some(t)),
-                None => self.open_path(ctx, p.clone()),
+            match (l.get("table").and_then(Json::as_str), l.get("filter").and_then(Json::as_str)) {
+                (table, Some(f)) => self.add_vector_filtered(&p, table, Some(f)),
+                (Some(t), None) => self.add_vector_table(&p, Some(t)),
+                (None, None) => self.open_path(ctx, p.clone()),
             }
             // una imagen se abre en segundo plano: lo suyo se le da cuando llegue
             if self.img_jobs.len() > before {

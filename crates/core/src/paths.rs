@@ -31,6 +31,9 @@ pub fn results_dir(input: &Path) -> PathBuf {
 /// La carpeta adonde van los productos de `input` cuando el usuario no ha elegido: la carpeta de la
 /// propia entrada, de modo que no se crea ninguna carpeta a espaldas del usuario.
 pub fn default_results_dir(input: &Path) -> PathBuf {
+    if let Some(d) = crate::attrfilter::origin_of(input) {
+        return d;
+    }
     match input.parent() {
         Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
         _ => PathBuf::from("."),

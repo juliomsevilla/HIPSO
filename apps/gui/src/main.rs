@@ -46,6 +46,7 @@ mod icons;
 mod layer_tabs;
 mod layers;
 mod gpkg_ui;
+mod layer_filter;
 mod identify;
 mod region;
 mod manual;
@@ -797,6 +798,9 @@ struct App {
     new_layer: Option<layers::NewLayerDlg>,
     gpkg_pick: Vec<(PathBuf, Vec<(String, bool)>)>,
     gpkg_manage: Option<gpkg_ui::Manage>,
+    /// Los polígonos de las capas visibles y de qué estado de las capas salieron.
+    aoi_cache: (u64, std::sync::Arc<Vec<Aoi>>),
+    filter_dlg: Option<layer_filter::Dialog>,
     /// Escenas de Gaussian Splatting que se están leyendo, cada una en su hilo.
     splat_loading: Vec<layers::SplatJob>,
     /// La escena cuya ventana está abierta, por su ruta.
@@ -1052,6 +1056,8 @@ impl Default for App {
             new_layer: None,
             gpkg_pick: Vec::new(),
             gpkg_manage: None,
+            aoi_cache: Default::default(),
+            filter_dlg: None,
             splat_loading: Vec::new(),
             splat_win: None,
             splat_bench: None,
@@ -7348,7 +7354,12 @@ impl eframe::App for App {
         self.histogram_window(&ctx);
         self.rename_window(&ctx);
         self.group_rename_window(&ctx);
-        let aois = self.polygon_aois();
+        // copiar millones de anillos en cada fotograma deja el mapa sin respuesta: solo los usan
+        // dos herramientas
+        let aois = match self.tools.open {
+            Some(ToolId::Clip | ToolId::Volume) => self.polygon_aois_cached(),
+            _ => std::sync::Arc::default(),
+        };
         let busy = self.running.is_some();
         let t = self.tokens();
         let mut log = Vec::new();
@@ -7467,6 +7478,7 @@ impl eframe::App for App {
         self.vecmore_windows(&ctx);
         self.gpkg_window(&ctx);
         self.gpkg_manage_window(&ctx);
+        self.filter_window(&ctx);
         if let Some(k) = ctx.data_mut(|d| d.remove_temp::<usize>(egui::Id::new("open_palettes"))) {
             self.palette_editor = Some(palettes::Editor::new(k));
         }

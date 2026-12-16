@@ -2238,7 +2238,7 @@ Un clic selecciona la fila y un doble clic hace zoom a ella. Con el ratón encim
 
 | Fila | Opciones del botón derecho |
 |---|---|
-| Capa vectorial | *Zoom a la capa*, *Tabla de atributos*, *Tablas del GeoPackage…* (en una capa de GeoPackage), *Editar* o *Parar edición*, *Guardar cambios*, *Guardar como…*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
+| Capa vectorial | *Zoom a la capa*, *Tabla de atributos*, *Filtrar…* (apartado 9.1), *Tablas del GeoPackage…* (en una capa de GeoPackage), *Editar* o *Parar edición*, *Guardar cambios*, *Guardar como…*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Imagen | *Zoom a la capa*, *Bandas e índices…*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Ráster de una banda | *Zoom a la capa*, *Copiar simbología*, las dos formas de *Pegar simbología*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
 | Escena de Gaussian Splatting | *Abrir el visor*, *Cambiar el nombre…*, *Subir en el orden de dibujo*, *Bajar en el orden de dibujo* y *Quitar*. |
@@ -4315,9 +4315,19 @@ Un GeoPackage puede guardar muchas capas. Al abrir uno con varias, el programa p
 | Guardar simbología | Guarda en el archivo el aspecto actual de la capa abierta. |
 | Nueva capa en este archivo… | Abre *Nueva capa* con este GeoPackage ya elegido. |
 
+#### Filtrar una capa
+
+*Filtrar…* (botón derecho sobre una capa vectorial en *Contenido*) deja en la capa solo los registros que cumplen una condición, sin tocar el archivo. La condición es la cláusula `WHERE` de SQL, con la sintaxis de SQLite, y es la misma en todos los formatos, por ejemplo `provincia = 27 AND uso_sigpac IN ('FO', 'PA')`. Cada botón con el nombre de un campo lo añade a la condición entre comillas dobles. Los campos de sí o no valen 1 o 0, y las fechas se comparan como texto `AAAA-MM-DD`. *Aplicar* filtra la capa y *Quitar el filtro* la devuelve entera. Si la condición no es válida, la ventana lo dice y la capa queda como estaba.
+
+Lo filtrado manda en todo el programa: el mapa, la tabla de atributos, la selección, las estadísticas y las herramientas solo ven esos registros. Las herramientas reciben una copia temporal de la capa que contiene únicamente los registros filtrados, con el mismo nombre que el original, y sus resultados van a la carpeta del original. Escribir esa copia lleva un tiempo que crece con el número de registros que pasan el filtro.
+
+La primera vez que se abre un archivo la capa se carga entera. El filtro se guarda en el proyecto y, al reabrirlo, en un GeoPackage solo se leen las filas que lo cumplen, de modo que la apertura es más rápida y ocupa menos memoria; en los demás formatos se lee todo y se descarta lo que sobra.
+
+Una capa de un GeoPackage filtrada se puede editar, porque al guardarla solo se insertan, cambian o borran filas de las que se habían leído, y las ocultas quedan como estaban. En los demás formatos guardar reescribe el archivo entero, y por ello hay que quitar el filtro antes de editar. Por el mismo motivo, el programa no deja guardar una capa filtrada sobre su propio archivo ni sustituir con ella su propia tabla. *Guardar como…* con otro nombre escribe solo los registros filtrados, y la capa pasa a ser ese archivo nuevo, ya sin filtro. Con cambios sin guardar o en edición no se puede cambiar el filtro.
+
 #### Capas grandes
 
-Una capa con muchos objetos (más de 4 000, o más de 150 000 vértices) se dibuja como una sola imagen en lugar de un dibujo por objeto, y por ello el coste depende del tamaño de la pantalla y no del número de vértices. Mientras se mueve la vista se desplaza y escala la última imagen, y se redibuja cuando la vista lleva un instante quieta. Un shapefile de 41 mil objetos pasó de 4,5 GB de memoria a 233 MB y dejó de colgar el equipo. Para seleccionar y consultar, las capas usan un índice espacial R-tree en memoria.
+Una capa con muchos objetos (más de 4 000, o más de 150 000 vértices) se dibuja como una sola imagen en lugar de un dibujo por objeto, y por ello el coste depende del tamaño de la pantalla y no del número de vértices. Mientras se mueve la vista se desplaza y escala la última imagen, y se redibuja cuando la vista lleva un instante quieta, repartiendo el trabajo en franjas horizontales entre los núcleos del procesador. Un shapefile de 41 mil objetos pasó de 4,5 GB de memoria a 233 MB y dejó de colgar el equipo. Para seleccionar y consultar, las capas usan un índice espacial R-tree en memoria.
 
 #### Servicio web
 

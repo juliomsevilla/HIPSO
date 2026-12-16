@@ -3441,3 +3441,46 @@ fn a_tool_of_a_closed_view_cannot_be_activated() {
     app.act(&ctx, Action::Nav(Nav::SelWand));
     assert_ne!(app.nav, Nav::SelWand);
 }
+
+#[test]
+fn a_filtered_layer_shows_and_hands_over_only_its_rows() {
+    let dir = std::env::temp_dir().join(format!("hipso_gui_filtro_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let gpkg = dir.join("montes.gpkg");
+    let geojson = dir.join("parcelas.geojson");
+    let json = r#"{"type":"FeatureCollection","features":[
+        {"type":"Feature","properties":{"provincia":15},"geometry":{"type":"Point","coordinates":[500000,4700000]}},
+        {"type":"Feature","properties":{"provincia":27},"geometry":{"type":"Point","coordinates":[500010,4700010]}}]}"#;
+    assert!(std::fs::write(&geojson, json).is_ok());
+    let data = hipso_core::view::read_vector(&geojson).unwrap_or_default();
+    let table = hipso_core::gpkg::Table { name: "montes", data: &data, kind: view::GeomKind::Point, epsg: Some(25829) };
+    assert!(hipso_core::gpkg::write(&gpkg, &[table]).is_ok());
+
+    for path in [&gpkg, &geojson] {
+        let mut app = App::default();
+        app.add_vector_table(path, None);
+        assert!(app.set_filter(0, Some("provincia = 27".into())).is_ok());
+        let count = |app: &App| app.active_vec().map_or(0, |v| v.data.features.len());
+        assert_eq!(count(&app), 1, "{}", path.display());
+        let source = app.refs[0].source();
+        assert_ne!(&source, path);
+        assert_eq!(hipso_core::view::read_vector(&source).map(|d| d.features.len()).ok(), Some(1));
+        // los productos siguen yendo junto al original
+        assert_eq!(hipso_core::paths::default_results_dir(&source), dir);
+        assert_eq!(hipso_core::paths::stem(&source), hipso_core::paths::stem(path));
+        assert!(app.set_filter(0, Some("no_existe = 1".into())).is_err());
+        assert_eq!(count(&app), 1);
+        assert!(app.set_filter(0, None).is_ok());
+        assert_eq!((count(&app), app.refs[0].source()), (2, path.clone()));
+    }
+
+    // editar y guardar sobre la tabla filtrada no toca los registros ocultos
+    let mut app = App::default();
+    app.add_vector_filtered(&gpkg, None, Some("provincia = 27"));
+    assert!(app.active_vec().is_some_and(|v| v.data.features.len() == 1 && v.filter.is_some()));
+    app.partial_save(0);
+    app.write_gpkg_table(0, gpkg.clone(), "montes", hipso_core::gpkg::Put::Replace);
+    assert_eq!(hipso_core::gpkg::read_vector(&gpkg, Some("montes")).map(|d| d.features.len()).ok(), Some(2));
+    let _ = std::fs::remove_dir_all(&dir);
+}

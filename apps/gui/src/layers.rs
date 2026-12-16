@@ -62,6 +62,10 @@ pub struct VecLayer {
     /// El sistema en que estaba el archivo antes de llevar la capa al del trabajo, que es en el que
     /// se vuelve a escribir cuando se guarda sobre su propia tabla.
     pub file_epsg: Option<u16>,
+    /// La condición que cumplen los registros cargados, si la capa está filtrada.
+    pub filter: Option<String>,
+    /// La copia con solo esos registros, que es la que leen las herramientas.
+    pub filtered: Option<PathBuf>,
     pub geom: Geom,
     /// Las alturas de los vértices cuando el archivo es 3D: se devuelven al guardar.
     pub heights: Option<std::sync::Arc<crate::heights::HeightIndex>>,
@@ -76,6 +80,7 @@ impl RefLayer {
     /// varias capas, `archivo.gpkg:tabla`.
     pub fn source(&self) -> PathBuf {
         match &self.kind {
+            RefKind::Vector(v) if v.filtered.is_some() => v.filtered.clone().unwrap_or_else(|| self.path.clone()),
             RefKind::Vector(v) if v.gpkg_shared => match &v.table {
                 Some(t) => {
                     let mut s = self.path.clone().into_os_string();
@@ -224,6 +229,8 @@ impl VecLayer {
             gpkg_fids: HashSet::new(),
             gpkg_shared: false,
             file_epsg: None,
+            filter: None,
+            filtered: None,
             geom: Geom::default(),
             heights: None,
             rev: 0,
@@ -955,9 +962,18 @@ impl App {
     }
 
     pub fn add_vector_table(&mut self, p: &Path, table: Option<&str>) {
-        let read = match (table, p.extension()) {
-            (Some(t), _) => hipso_core::gpkg::read_vector(p, Some(t)),
-            _ => view::read_vector(p),
+        self.add_vector_filtered(p, table, None);
+    }
+
+    /// Como [`Self::add_vector_table`], con la capa ya filtrada: en un GeoPackage, los registros que
+    /// no cumplen la condición ni siquiera se leen.
+    pub fn add_vector_filtered(&mut self, p: &Path, table: Option<&str>, filter: Option<&str>) {
+        let in_gpkg = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gpkg"));
+        let pushed = filter.filter(|_| in_gpkg);
+        let read = match (pushed, table) {
+            (Some(c), _) => hipso_core::gpkg::read_vector_where(p, table, c),
+            (None, Some(t)) => hipso_core::gpkg::read_vector(p, Some(t)),
+            (None, None) => view::read_vector(p),
         };
         match read {
             Ok(mut data) => {
@@ -1037,9 +1053,21 @@ impl App {
                                 Some(t) => PathBuf::from(format!("{}:{t}", p.display())),
                                 None => p.to_path_buf(),
                             };
-                            let z_capable = gpkg_path || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp"));
+                            // la tabla de un GeoPackage dice si lleva alturas: si no, no hay que volver a leerla
+                            let z_capable = if gpkg_path {
+                                hipso_core::gpkg::layers(p).is_ok_and(|l| {
+                                    l.iter()
+                                        .find(|l| table.is_none_or(|t| l.table.eq_ignore_ascii_case(t)))
+                                        .is_some_and(|l| l.z != 0)
+                                })
+                            } else {
+                                p.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp"))
+                            };
                             if z_capable
-                                && let Ok(dr) = hipso_core::vector::read_drawing(&source)
+                                && let Ok(dr) = match pushed {
+                                    Some(c) => hipso_core::gpkg::drawing_where(p, table, Some(c)),
+                                    None => hipso_core::vector::read_drawing(&source),
+                                }
                                 && dr.has_z
                             {
                                 let zs: Vec<f64> = if kind == view::GeomKind::Point {
@@ -1071,6 +1099,11 @@ impl App {
                 self.sel_layer = Some(k);
                 self.active = Some(k);
                 self.log(format!("Capa cargada: {} ({n} elementos)", p.display()));
+                if let Some(c) = filter
+                    && let Err(e) = self.set_filter(k, Some(c.to_string()))
+                {
+                    self.fail(format!("No se pudo aplicar el filtro a {}: {e}", p.display()));
+                }
                 for note in style_notes {
                     self.log(format!("Simbología de «{}»: {note}", p.display()));
                 }
@@ -1778,6 +1811,24 @@ impl App {
         out
     }
 
+    pub fn polygon_aois_cached(&mut self) -> std::sync::Arc<Vec<Aoi>> {
+        let key = hash_of(
+            self.refs
+                .iter()
+                .filter_map(|r| match &r.kind {
+                    RefKind::Vector(v) if r.visible && v.kind == view::GeomKind::Polygon => {
+                        Some((&r.name, v.rev, v.color, v.sym.field, &v.sym.hidden, v.sym.rest_hidden))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+        );
+        if self.aoi_cache.0 != key || self.aoi_cache.1.is_empty() {
+            self.aoi_cache = (key, std::sync::Arc::new(self.polygon_aois()));
+        }
+        self.aoi_cache.1.clone()
+    }
+
     /// El orden de dibujo, desde abajo: las capas bajo las nubes de puntos, las nubes como un solo
     /// elemento y las capas encima.
     pub fn order_items(&self) -> Vec<Item> {
@@ -2035,6 +2086,7 @@ impl App {
             }
             LayerCmd::Save => self.partial_save(k),
             LayerCmd::SaveAs => self.save_layer(k, true),
+            LayerCmd::Filter => self.ask_filter(k),
             LayerCmd::Bands => {
                 self.rs.open = true;
                 self.rs.layer = k;
@@ -2240,7 +2292,7 @@ impl App {
     }
 
     /// La proyección de la nube o, si no, la de una imagen del mapa.
-    fn work_prj(&self) -> Option<String> {
+    pub(crate) fn work_prj(&self) -> Option<String> {
         self.store.as_ref().and_then(|s| s.prj.clone()).or_else(|| {
             self.refs.iter().find_map(|r| match &r.kind {
                 RefKind::Image(il) => il.pyr.epsg.and_then(hipso_core::vector::prj_for_epsg),
@@ -2304,6 +2356,7 @@ impl App {
             }
         };
         self.log(msg);
+        self.refresh_filtered_copy(k);
     }
 
     /// Guarda una capa vectorial con la proyección de la nube: sobre su archivo (o su tabla) si
@@ -2379,6 +2432,15 @@ impl App {
         let epsg = prj.as_deref().and_then(hipso_core::vector::epsg_from_prj);
         let Some(r) = self.refs.get_mut(k) else { return };
         let RefKind::Vector(v) = &mut r.kind else { return };
+        if v.filter.is_some()
+            && mode == hipso_core::gpkg::Put::Replace
+            && path == r.path
+            && v.table.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(table))
+        {
+            v.stop_pending = false;
+            self.fail("La capa está filtrada: sustituir su tabla borraría los registros ocultos".to_string());
+            return;
+        }
         let fids = hipso_core::gpkg::new_fids(&v.data);
         let res = hipso_core::gpkg::put_table(&path, &hipso_core::gpkg::Table { name: table, data: &v.data, kind: v.kind, epsg }, mode);
         let msg = match res {
@@ -2386,6 +2448,8 @@ impl App {
                 set_fids(&mut v.data, "fid", &fids);
                 v.gpkg_fids = fids.into_iter().collect();
                 v.table = Some(table.to_string());
+                v.filter = None;
+                v.filtered = None;
                 v.gpkg_shared = hipso_core::gpkg::layers(&path).is_ok_and(|l| l.len() > 1);
                 v.file_epsg = epsg;
                 v.saved();
@@ -2432,6 +2496,11 @@ impl App {
         let RefKind::Vector(v) = &mut r.kind else {
             return;
         };
+        if v.filter.is_some() && path == r.path {
+            v.stop_pending = false;
+            self.fail("La capa está filtrada: guardarla sobre su archivo borraría los registros ocultos. Guárdala con otro nombre o quita el filtro".to_string());
+            return;
+        }
         let keeps_z = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp")) || hipso_core::paths::is_gpkg(&path);
         let res = match (&v.heights, keeps_z) {
             (Some(h), true) => {
@@ -2449,6 +2518,8 @@ impl App {
                 v.saved();
                 v.rewrite_ok = true;
                 v.table = None;
+                v.filter = None;
+                v.filtered = None;
                 v.gpkg_fids.clear();
                 v.file_epsg = prj.as_deref().and_then(hipso_core::vector::epsg_from_prj);
                 // un campo de más de 10 caracteres no cabe en un .dbf: se avisa de cómo ha quedado
@@ -2554,6 +2625,7 @@ pub enum LayerCmd {
     Table,
     /// La ventana de las tablas de su GeoPackage.
     GpkgTables,
+    Filter,
     Edit,
     Save,
     SaveAs,

@@ -4,6 +4,7 @@
 pub mod dbfenc;
 pub mod aba;
 pub mod alpha3d;
+pub mod attrfilter;
 pub mod axelsson;
 pub mod breaklines;
 pub mod buildings;

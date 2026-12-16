@@ -28,5 +28,5 @@ pub use edit::{SaveReport, fids, save_layer};
 pub(crate) use read::read_layer;
 pub use style::{set_style, style};
 pub(crate) use read::drawing;
-pub use read::{LayerInfo, epsg_hint, epsg_of_table, layers, primary_key, read_vector, table_names};
+pub use read::{LayerInfo, epsg_hint, epsg_of_table, layers, primary_key, drawing_where, read_vector, read_vector_where, table_names};
 pub use write::{Put, Stream, Table, drop_table, new_fids, put_table, rename_table, safe_name, target, write};

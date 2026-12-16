@@ -30,8 +30,10 @@ impl App {
         }
         let raster = bands.is_some().then(|| path.clone());
         let grid = (bands == Some(1)).then(|| path.clone());
-        let vector = geometry.is_some().then(|| path.clone());
-        let polygons = (geometry == Some(GeomKind::Polygon)).then(|| path.clone());
+        // una capa filtrada se da por su copia, y una de un GeoPackage con varias, con su tabla
+        let source = r.source();
+        let vector = geometry.is_some().then(|| source.clone());
+        let polygons = (geometry == Some(GeomKind::Polygon)).then(|| source.clone());
         let set = |slot: &mut Option<PathBuf>, value: &Option<PathBuf>| {
             if value.is_some() {
                 slot.clone_from(value);
