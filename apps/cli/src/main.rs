@@ -2174,6 +2174,50 @@ enum Cmd {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
+    /// Cubica los árboles de una nube terrestre con `treeID`: mide el esqueleto, el radio de cada
+    /// tramo y el volumen del tronco y de las ramas, y separa los troncos bifurcados bajo 1,3 m
+    /// (una capa o CSV de árboles, un CSV de trozas y, opcionalmente, ejes, cilindros y nubes)
+    TlsVolume {
+        /// Nubes LAS o LAZ con el atributo treeID (las que numera `tls-trees`)
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Tabla de árboles (.gpkg, .shp o .csv); por defecto: <resultados>/<entrada>_volumen.gpkg
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Escribe una tabla de texto además de la capa
+        #[arg(long)]
+        csv: bool,
+        /// Altura sobre el suelo (m) donde empieza la primera troza
+        #[arg(long, default_value_t = 0.10)]
+        base_height: f64,
+        /// Diámetro (m) en el que termina el fuste comercial
+        #[arg(long, default_value_t = 0.07)]
+        top_diameter: f64,
+        /// Longitud (m) de una troza
+        #[arg(long, default_value_t = 0.5)]
+        log_length: f64,
+        /// Diámetro (m) desde el que la madera cuenta como gruesa
+        #[arg(long, default_value_t = 0.07)]
+        thick_diameter: f64,
+        /// Altura (m) que separa brotes de una cepa de ramas de un tronco bifurcado
+        #[arg(long, default_value_t = 1.3)]
+        fork_height: f64,
+        /// Distancia (m) máxima entre los troncos de una misma cepa
+        #[arg(long, default_value_t = 0.6)]
+        stool_distance: f64,
+        /// Toda la nube es un solo árbol: no exige treeID
+        #[arg(long)]
+        single: bool,
+        /// Escribe los ejes (líneas 3D) y los cilindros del modelo
+        #[arg(long)]
+        axes: bool,
+        /// Escribe una nube con puntos cada 2 cm sobre los cilindros del modelo
+        #[arg(long)]
+        model_cloud: bool,
+        /// Escribe la nube de entrada con el tronco en la clase 64 y las ramas en la 65
+        #[arg(long)]
+        stem_classes: bool,
+    },
     /// Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima el volumen de
     /// cada individuo con la fórmula de Smalian (una capa o CSV de árboles, un CSV de trozas y,
     /// opcionalmente, nubes por árbol)
@@ -8613,6 +8657,47 @@ fn run(cmd: Cmd) -> Result<()> {
             };
             let rep = swath_separation_by(&inputs, &out, cell, returns, by)?;
             swath_text(&rep, &out)
+        }
+        Cmd::TlsVolume {
+            inputs,
+            output,
+            csv,
+            base_height,
+            top_diameter,
+            log_length,
+            thick_diameter,
+            fork_height,
+            stool_distance,
+            single,
+            axes,
+            model_cloud,
+            stem_classes,
+        } => {
+            use hipso_core::tls::volume::{VolumeJob, VolumeParams, run};
+            let output = single_output(output, inputs.len())?;
+            let mut lines = Vec::new();
+            for input in &inputs {
+                let job = VolumeJob {
+                    input: input.clone(),
+                    output: out_path(output.clone(), input, "volumen", hipso_core::paths::vector_ext()),
+                    params: VolumeParams {
+                        base_height,
+                        top_diameter,
+                        log_length,
+                        thick_diameter,
+                        fork_height,
+                        stool_distance,
+                        ..VolumeParams::default()
+                    },
+                    formats: paths::Formats { vector: true, csv },
+                    axes,
+                    model_cloud,
+                    stem_classes,
+                    single,
+                };
+                lines.push(run(&job)?);
+            }
+            lines.join("\n")
         }
         Cmd::StemVolume {
             inputs,

@@ -198,8 +198,10 @@ pub fn radii(
                         let closest = trunk_nodes.iter().min_by(|a, b| {
                             dist(sk.nodes[a.0].p, node.p).total_cmp(&dist(sk.nodes[b.0].p, node.p))
                         });
-                        if let Some(&(q, rq, axis_q)) = closest {
-                            if dist(sk.nodes[q].p, node.p) < 4.0 * rq + 0.2 {
+                        if let Some(&(q, rq, axis_q)) = closest
+                            && dist(sk.nodes[q].p, node.p) < 4.0 * rq + 0.2
+                        {
+                            {
                                 let c = sk.nodes[q].p;
                                 near.retain(|pt| {
                                     let d = sub([f64::from(pt[0]), f64::from(pt[1]), f64::from(pt[2])], c);
