@@ -84,6 +84,14 @@ impl Chain {
     }
 }
 
+/// Radio mediano de los círculos de una cadena: un círculo mucho mayor o menor que él no es ese
+/// tronco, sino la unión con otros o un trozo de matorral.
+fn median_radius(c: &Chain) -> f32 {
+    let mut r: Vec<f32> = c.rings.iter().map(|(_, r)| r.r).collect();
+    r.sort_by(f32::total_cmp);
+    r[r.len() / 2]
+}
+
 fn dist2(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
@@ -137,9 +145,32 @@ fn circles_at(flat: &[[f32; 2]], arc: f32) -> Vec<(Ring, f32)> {
             break;
         }
     }
+    // un círculo que rodea a dos o más círculos buenos y separados es la unión de varios troncos
+    // (una cepa): no es un tronco y se descarta
+    let all: Vec<(Ring, f32)> = out.clone();
+    let separate_inside = |o: &Ring| -> bool {
+        let inside: Vec<&Ring> = all
+            .iter()
+            .map(|(r, _)| r)
+            .filter(|r| {
+                r.r < 0.6 * o.r && r.grade != Grade::Poor && dist2(o.center, r.center) < o.r
+            })
+            .collect();
+        inside.iter().enumerate().any(|(i, a)| {
+            inside[i + 1..]
+                .iter()
+                .any(|b| dist2(a.center, b.center) > 0.5 * (a.r + b.r))
+        })
+    };
+    let unions: Vec<bool> = all.iter().map(|(r, _)| separate_inside(r)).collect();
+    let mut k = 0;
+    out.retain(|_| {
+        k += 1;
+        !unions[k - 1]
+    });
+    let all: Vec<(Ring, f32)> = out.clone();
     // un círculo dentro de otro, o casi concéntrico con él, es la unión de dos troncos o la misma
     // sección ajustada dos veces: no es otro tronco
-    let all: Vec<(Ring, f32)> = out.clone();
     let mut k = 0;
     out.retain(|(r, _)| {
         let me = k;
@@ -265,6 +296,7 @@ fn chains_in(
                 let d = dist2(last.center, ring.center);
                 if d <= 0.5 * last.r + MAX_LEAN * 0.1 + 0.05 * (gap - 1.0)
                     && (ring.r - last.r).abs() <= 0.35 * last.r + 0.01
+                    && (ring.r - median_radius(chain)).abs() <= 0.5 * median_radius(chain) + 0.02
                     && best.is_none_or(|b| d < b.1)
                 {
                     best = Some((a, d));
@@ -363,6 +395,34 @@ fn join_stacked(mut chains: Vec<Chain>) -> Vec<Chain> {
 /// Cadenas cuyos ejes coinciden en tres niveles o más (o en niveles contiguos: dos cadenas pueden
 /// repartirse los niveles de un mismo tronco) son una sola: se queda la más larga.
 fn drop_duplicates(mut chains: Vec<Chain>) -> Vec<Chain> {
+    // una cadena de círculos grandes que rodean los círculos de otra, en tres niveles o más, es la
+    // unión de varios troncos (una cepa) y no un tronco
+    let swallowed: Vec<bool> = chains
+        .iter()
+        .enumerate()
+        .map(|(i, big)| {
+            chains.iter().enumerate().any(|(j, small)| {
+                j != i
+                    && big
+                        .rings
+                        .iter()
+                        .filter(|(lv, r)| {
+                            small.rings.iter().any(|(sl, sr)| {
+                                sl.abs_diff(*lv) <= 1
+                                    && sr.r < 0.6 * r.r
+                                    && dist2(sr.center, r.center) < r.r
+                            })
+                        })
+                        .count()
+                        >= 3
+            })
+        })
+        .collect();
+    let mut k = 0;
+    chains.retain(|_| {
+        k += 1;
+        !swallowed[k - 1]
+    });
     chains.sort_by_key(|c| std::cmp::Reverse(c.rings.len()));
     let mut kept: Vec<Chain> = Vec::new();
     'next: for c in chains {
