@@ -21,14 +21,22 @@ impl Drop for TempDir {
 /// Bytes retenidos entre todas las teselas antes de añadirse a sus archivos.
 const BUDGET: usize = 64 << 20;
 
-/// Puntos de longitud fija repartidos en teselas.
+/// Bytes que preceden a cada punto en el archivo de su tesela: sus coordenadas.
+const COORDS: usize = 16;
+
+/// Puntos de longitud fija repartidos en teselas; la carga útil empieza con su índice de punto
+/// (`u32`). Cada punto se guarda una sola vez, en el archivo
+/// de su tesela; el margen se arma al cargar, leyendo las vecinas, para que el disco ocupe lo de la
+/// nube y no varias veces eso.
 pub struct Spool {
     pub layout: Layout,
-    /// Bytes de cada punto, sin la marca de propio.
+    /// Bytes de cada punto, sin las coordenadas.
     rec: usize,
     counts: Vec<u64>,
     bufs: Vec<Vec<u8>>,
     flush_at: usize,
+    /// Teselas que aún tienen que cargarse y necesitan el archivo de cada tesela.
+    pending: Vec<std::sync::atomic::AtomicUsize>,
     dir: TempDir,
 }
 
@@ -89,6 +97,7 @@ impl Spool {
             counts: vec![0; n],
             bufs: vec![Vec::new(); n],
             flush_at: (BUDGET / n.max(1)).clamp(64 << 10, 8 << 20),
+            pending: Vec::new(),
             dir: TempDir(dir),
         })
     }
@@ -107,23 +116,43 @@ impl Spool {
         Ok(())
     }
 
-    /// Añade un punto a su tesela y a las vecinas en cuyo margen cae.
+    /// Añade un punto al archivo de su tesela.
     pub fn push(&mut self, x: f64, y: f64, payload: &[u8]) -> Result<()> {
         debug_assert_eq!(payload.len(), self.rec);
-        let mut full: Vec<usize> = Vec::new();
-        let (bufs, counts, flush_at) = (&mut self.bufs, &mut self.counts, self.flush_at);
-        self.layout.visit(x, y, |t, home| {
-            bufs[t].push(u8::from(home));
-            bufs[t].extend_from_slice(payload);
-            counts[t] += 1;
-            if bufs[t].len() >= flush_at {
-                full.push(t);
+        let mut home = None;
+        self.layout.visit(x, y, |t, is_home| {
+            if is_home {
+                home = Some(t);
             }
         });
-        for t in full {
+        let Some(t) = home else {
+            return Ok(());
+        };
+        let b = &mut self.bufs[t];
+        b.extend_from_slice(&x.to_le_bytes());
+        b.extend_from_slice(&y.to_le_bytes());
+        b.extend_from_slice(payload);
+        self.counts[t] += 1;
+        if self.bufs[t].len() >= self.flush_at {
             self.flush(t)?;
         }
         Ok(())
+    }
+
+    /// Las teselas vecinas de `t` (ella incluida) que tienen puntos, en orden.
+    fn around(&self, t: usize) -> Vec<usize> {
+        let (cols, rows) = (self.layout.cols, self.layout.rows);
+        let (c, r) = (t % cols, t / cols);
+        let mut out = Vec::with_capacity(9);
+        for rr in r.saturating_sub(1)..=(r + 1).min(rows - 1) {
+            for cc in c.saturating_sub(1)..=(c + 1).min(cols - 1) {
+                let n = rr * cols + cc;
+                if self.counts[n] > 0 {
+                    out.push(n);
+                }
+            }
+        }
+        out
     }
 
     /// Vuelca lo que queda retenido; después solo se carga.
@@ -133,30 +162,88 @@ impl Spool {
                 self.flush(t)?;
             }
         }
+        self.bufs = Vec::new();
+        self.pending = (0..self.counts.len())
+            .map(|t| {
+                let users = if self.counts[t] > 0 {
+                    self.around(t).len()
+                } else {
+                    0
+                };
+                std::sync::atomic::AtomicUsize::new(users)
+            })
+            .collect();
         Ok(())
     }
 
-    /// Las teselas con algún punto propio o ajeno, en orden.
+    /// Las teselas con algún punto propio, en orden.
     pub fn tiles(&self) -> Vec<usize> {
         (0..self.counts.len())
             .filter(|&t| self.counts[t] > 0)
             .collect()
     }
 
-    /// Carga una tesela y borra su archivo.
+    /// Carga una tesela con su margen. El archivo de cada tesela se borra cuando la han cargado
+    /// todas las que lo necesitan.
     pub fn load(&self, t: usize) -> Result<Loaded> {
-        let n = self.counts.get(t).copied().unwrap_or(0) as usize;
-        let mut bytes = vec![0u8; n * (self.rec + 1)];
-        BufReader::new(File::open(self.path(t))?)
-            .read_exact(&mut bytes)
-            .map_err(|e| Error::Format(format!("tesela temporal: {e}")))?;
-        let _ = std::fs::remove_file(self.path(t));
+        use std::sync::atomic::Ordering;
+        let e = self.layout.core(t);
+        let b = self.layout.buffer;
+        let want = (e[0] - b, e[1] - b, e[2] + b, e[3] + b);
+        let step = COORDS + self.rec;
+        let mut bytes = Vec::new();
+        let mut one = vec![0u8; step];
+        let near = self.around(t);
+        for &n in &near {
+            let mut r = BufReader::with_capacity(1 << 20, File::open(self.path(n))?);
+            for _ in 0..self.counts[n] {
+                r.read_exact(&mut one)
+                    .map_err(|e| Error::Format(format!("tesela temporal: {e}")))?;
+                let own = n == t;
+                if !own {
+                    let (mut x, mut y) = ([0u8; 8], [0u8; 8]);
+                    x.copy_from_slice(&one[..8]);
+                    y.copy_from_slice(&one[8..16]);
+                    let (x, y) = (f64::from_le_bytes(x), f64::from_le_bytes(y));
+                    if !(x >= want.0 && x < want.2 && y >= want.1 && y < want.3) {
+                        continue;
+                    }
+                }
+                bytes.push(u8::from(own));
+                bytes.extend_from_slice(&one[COORDS..]);
+            }
+        }
+        if near.len() > 1 {
+            bytes = in_file_order(&bytes, self.rec + 1);
+        }
+        for &n in &near {
+            if self.pending[n].fetch_sub(1, Ordering::AcqRel) == 1 {
+                let _ = std::fs::remove_file(self.path(n));
+            }
+        }
         Ok(Loaded {
             index: t,
             bytes,
             rec: self.rec,
         })
     }
+}
+
+/// Los registros ordenados por el índice de punto con que empieza cada carga útil, que es el orden
+/// en que vinieron del archivo: así el resultado no depende de en qué tesela cayó cada vecino.
+fn in_file_order(bytes: &[u8], step: usize) -> Vec<u8> {
+    let key = |i: usize| {
+        let mut k = [0u8; 4];
+        k.copy_from_slice(&bytes[i * step + 1..i * step + 5]);
+        u32::from_le_bytes(k)
+    };
+    let mut order: Vec<usize> = (0..bytes.len() / step).collect();
+    order.sort_unstable_by_key(|&i| key(i));
+    let mut out = Vec::with_capacity(bytes.len());
+    for i in order {
+        out.extend_from_slice(&bytes[i * step..(i + 1) * step]);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -178,10 +265,11 @@ mod tests {
         let mut s = Spool::new(layout, 4)?;
         s.push(49.0, 10.0, &[1, 0, 0, 0])?;
         s.push(10.0, 10.0, &[2, 0, 0, 0])?;
+        s.push(70.0, 10.0, &[3, 0, 0, 0])?;
         s.seal()?;
         let a = s.load(0)?;
         let b = s.load(1)?;
-        assert_eq!((a.len(), b.len()), (2, 1));
+        assert_eq!((a.len(), b.len()), (2, 2));
         assert!(a.get(0).0 && !b.get(0).0);
         Ok(())
     }
