@@ -56,7 +56,14 @@ fn two_trees(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
         .map(|p| (p.xyz, p.tree))
         .collect();
     let xyz: Vec<[f64; 3]> = pts.iter().map(|p| p.0).collect();
-    let plain = common::write_las("tlsvol_plain", &xyz)?;
+    let plain = common::write_las(
+        &format!(
+            "tlsvol_plain_{}",
+            dir.file_name()
+                .map_or(String::new(), |n| n.to_string_lossy().into_owned())
+        ),
+        &xyz,
+    )?;
     let out = dir.join("con_ids.las");
     let reader = Reader::open(&plain)?;
     let opts = WriterOptions {
