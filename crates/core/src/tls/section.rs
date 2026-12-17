@@ -194,9 +194,14 @@ fn ransac_circle(
         }
         // cuenta la cobertura de la circunferencia antes que el número de puntos: un círculo ancho
         // que roza varios troncos junta tantos puntos como uno verdadero, pero solo en tramos
-        let score = sectors.iter().filter(|s| **s).count() * 100_000 + inliers;
+        let covered = sectors.iter().filter(|s| **s).count();
+        let score = covered * 100_000 + inliers;
         if score > best_score {
             (best, best_score) = (Some((c, r)), score);
+        }
+        // un círculo que ya cubre la circunferencia entera con casi todos los puntos no mejora
+        if covered == 36 && inliers * 10 >= n * 9 {
+            break;
         }
     }
     best

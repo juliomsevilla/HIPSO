@@ -195,7 +195,11 @@ pub fn skeleton(wood: &[[f32; 3]], base: &[u32], p: &SkeletonParams) -> Option<S
         if q == NONE {
             continue;
         }
-        let up = index[comp_of[q as usize] as usize];
+        let mut up = index[comp_of[q as usize] as usize];
+        // un anillo suelto de la capa 0 llegó al suelo por el mismo camino que la raíz: cuelga de ella
+        if up == NONE && layer(q as usize) == 0 {
+            up = 0;
+        }
         if up != NONE && up != me {
             *votes[me as usize].entry(up).or_default() += 1;
         }

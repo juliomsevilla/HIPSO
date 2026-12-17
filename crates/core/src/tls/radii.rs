@@ -1,6 +1,8 @@
 //! Radio de cada nodo del esqueleto: se mide donde hay puntos, se alisa para que no engorde hacia
 //! la punta y se deduce donde no hay medida.
 
+use rayon::prelude::*;
+
 use crate::geom3::frame;
 use crate::knn::KdTree;
 use crate::pointgraph::NONE;
@@ -147,69 +149,121 @@ pub fn radii(
     };
 
     let mut measured: Vec<Option<(f64, Grade)>> = vec![None; n];
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by_key(|&i| (sk.nodes[i].axis != 1, sk.nodes[i].order, i));
-    let mut last_on_axis: std::collections::HashMap<u32, f64> = Default::default();
-    for &i in &order {
-        let node = &sk.nodes[i];
-        if node.bridged {
-            continue;
-        }
-        let parent_r = (node.parent != NONE)
-            .then(|| measured[node.parent as usize].map(|m| m.0))
-            .flatten();
-        let expect = last_on_axis.get(&node.axis).copied();
-        // una rama arranca a lo sumo con el radio de su padre: sin radio esperado, ese es el tope
-        let cap = if expect.is_none() && node.axis != 1 {
-            parent_r.map(|r| 0.9 * r)
-        } else {
-            None
-        };
-        let dir = direction(i);
-        let search = expect.or(cap).map_or(1.0, |e| e * 1.6 + p.window + 0.05);
-        let mut hits = Vec::new();
-        tree.within(
-            [node.p[0] as f32, node.p[1] as f32, node.p[2] as f32],
-            search as f32,
-            &mut hits,
-        );
-        let mut near: Vec<[f32; 3]> = hits.iter().map(|h| wood[h.1 as usize]).collect();
-        if node.axis != 1 {
-            // junto al tronco, su corteza llena la rebanada de la rama: se quitan los puntos que
-            // caen dentro del cilindro del tronco más cercano
-            let closest = (0..n)
-                .filter(|&q| sk.nodes[q].axis == 1 && measured[q].is_some())
-                .min_by(|&a, &b| {
-                    dist(sk.nodes[a].p, node.p).total_cmp(&dist(sk.nodes[b].p, node.p))
-                });
-            if let Some(q) = closest {
-                let rq = measured[q].map_or(0.0, |m| m.0);
-                if dist(sk.nodes[q].p, node.p) < 4.0 * rq + 0.2 {
-                    let axis = direction(q);
-                    let c = sk.nodes[q].p;
-                    near.retain(|pt| {
-                        let d = sub([f64::from(pt[0]), f64::from(pt[1]), f64::from(pt[2])], c);
-                        let along = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
-                        let off = [
-                            d[0] - along * axis[0],
-                            d[1] - along * axis[1],
-                            d[2] - along * axis[2],
-                        ];
-                        (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt() > 1.15 * rq
+    // los ejes se miden por orden: dentro de un orden son independientes y van en paralelo, cada
+    // uno de abajo arriba porque el radio esperado sale del nodo anterior
+    let mut axis_nodes: std::collections::BTreeMap<u32, Vec<usize>> = Default::default();
+    for (i, nd) in sk.nodes.iter().enumerate() {
+        axis_nodes.entry(nd.axis).or_default().push(i);
+    }
+    let mut levels: std::collections::BTreeMap<u8, Vec<u32>> = Default::default();
+    for (&axis, nodes) in &axis_nodes {
+        levels.entry(sk.nodes[nodes[0]].order).or_default().push(axis);
+    }
+    // nodos del tronco medidos y su dirección, para quitar su corteza al medir las ramas
+    let mut trunk_nodes: Vec<(usize, f64, [f64; 3])> = Vec::new();
+    for (level, axes_here) in &levels {
+        let results: Vec<Vec<(usize, f64, Grade)>> = axes_here
+            .par_iter()
+            .map(|axis| {
+                let mut out = Vec::new();
+                let mut last: Option<f64> = None;
+                let mut misses = 0usize;
+                for &i in &axis_nodes[axis] {
+                    let node = &sk.nodes[i];
+                    if node.bridged {
+                        continue;
+                    }
+                    let parent_r = (node.parent != NONE)
+                        .then(|| measured[node.parent as usize].map(|m| m.0))
+                        .flatten();
+                    let expect = last;
+                    // una rama arranca a lo sumo con el radio de su padre: sin radio esperado, ese es el tope
+                    let cap = if expect.is_none() && node.axis != 1 {
+                        parent_r.map(|r| 0.9 * r)
+                    } else {
+                        None
+                    };
+                    let dir = direction(i);
+                    let search = expect.or(cap).map_or(1.0, |e| e * 1.6 + p.window + 0.05);
+                    let mut hits = Vec::new();
+                    tree.within(
+                        [node.p[0] as f32, node.p[1] as f32, node.p[2] as f32],
+                        search as f32,
+                        &mut hits,
+                    );
+                    let mut near: Vec<[f32; 3]> = hits.iter().map(|h| wood[h.1 as usize]).collect();
+                    if node.axis != 1 {
+                        // junto al tronco, su corteza llena la rebanada de la rama: se quitan los
+                        // puntos que caen dentro del cilindro del tronco más cercano
+                        let closest = trunk_nodes.iter().min_by(|a, b| {
+                            dist(sk.nodes[a.0].p, node.p).total_cmp(&dist(sk.nodes[b.0].p, node.p))
+                        });
+                        if let Some(&(q, rq, axis_q)) = closest {
+                            if dist(sk.nodes[q].p, node.p) < 4.0 * rq + 0.2 {
+                                let c = sk.nodes[q].p;
+                                near.retain(|pt| {
+                                    let d = sub([f64::from(pt[0]), f64::from(pt[1]), f64::from(pt[2])], c);
+                                    let along = d[0] * axis_q[0] + d[1] * axis_q[1] + d[2] * axis_q[2];
+                                    let off = [
+                                        d[0] - along * axis_q[0],
+                                        d[1] - along * axis_q[1],
+                                        d[2] - along * axis_q[2],
+                                    ];
+                                    (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt() > 1.15 * rq
+                                });
+                            }
+                        }
+                    }
+                    let f = frame(node.p, dir);
+                    let flat = project(&near, &f, p.window);
+                    let params = SectionParams {
+                        r_max: cap.unwrap_or(section_params.r_max),
+                        ..section_params.clone()
+                    };
+                    let Some(fit) = fit_section(&flat, expect, &params) else {
+                        misses += 1;
+                        if misses >= 5 {
+                            last = None;
+                        }
+                        continue;
+                    };
+                    misses = 0;
+                    // en una rama solo vale un círculo bueno: con arcos a medias se ajustan hojas y
+                    // ramillas vecinas
+                    let weak = if node.axis == 1 { fit.grade == Grade::Poor } else { fit.grade != Grade::Good };
+                    if weak || fit.r < p.r_min_fit {
+                        continue;
+                    }
+                    out.push((i, fit.r, fit.grade));
+                    // un círculo a medias fijaría un radio esperado equivocado y cerraría la búsqueda
+                    if fit.grade == Grade::Good {
+                        last = Some(fit.r);
+                    }
+                }
+                // la base de un tronco nunca es más delgada que lo que tiene encima: un círculo a
+                // medias en el arranque, antes del primer bueno, es un arco suelto
+                if let Some(k) = out.iter().position(|o| o.2 == Grade::Good) {
+                    let good = out[k].1;
+                    let mut j = 0;
+                    out.retain(|o| {
+                        j += 1;
+                        j > k || o.1 >= 0.85 * good
                     });
                 }
-            }
+                out
+            })
+            .collect();
+        for (i, r, g) in results.into_iter().flatten() {
+            measured[i] = Some((r, g));
         }
-        let f = frame(node.p, dir);
-        let flat = project(&near, &f, p.window);
-        let Some(fit) = fit_section(&flat, expect, &section_params) else {
-            continue;
-        };
-        if fit.grade == Grade::Poor || fit.r < p.r_min_fit {
-            continue;
+        if *level == 1 {
+            trunk_nodes = axis_nodes
+                .get(&1)
+                .into_iter()
+                .flatten()
+                .filter_map(|&q| measured[q].map(|m| (q, m.0, direction(q))))
+                .collect();
         }
-        measured[i] = Some((fit.r, fit.grade));
-        last_on_axis.insert(node.axis, fit.r);
     }
     if measured.iter().all(Option::is_none) {
         return vec![
@@ -314,9 +368,19 @@ pub fn radii(
         if reliable(&out[i]) {
             continue;
         }
-        let mut anchor = None;
+        // el vecino fiable más cercano del propio eje, por debajo o por encima, manda sobre un
+        // ancestro de otro eje: un brote cuyo primer nodo no se midió no es más fino que los que
+        // se midieron justo después
+        let own = &axis_nodes[&sk.nodes[i].axis];
+        let at = own.partition_point(|&j| j < i);
+        let same_axis = (1..own.len())
+            .flat_map(|d| [at.checked_sub(d), Some(at + d)])
+            .flatten()
+            .filter_map(|k| own.get(k).copied())
+            .find(|&j| j != i && reliable(&out[j]));
+        let mut anchor = same_axis;
         let mut q = sk.nodes[i].parent;
-        while q != NONE {
+        while anchor.is_none() && q != NONE {
             if reliable(&out[q as usize]) {
                 anchor = Some(q as usize);
                 break;
@@ -344,7 +408,8 @@ pub fn radii(
     // ningún hijo es más grueso que su padre y ninguno baja del radio de la punta
     for i in 1..n {
         let par = sk.nodes[i].parent as usize;
-        if out[i].r > out[par].r {
+        // una medida no se recorta por un padre que solo es una deducción: la medida es más fiable
+        if out[i].r > out[par].r && (!reliable(&out[i]) || reliable(&out[par])) {
             out[i].r = out[par].r;
         }
     }

@@ -5,6 +5,7 @@ use std::f64::consts::PI;
 
 use crate::pointgraph::NONE;
 use crate::tls::radii::{NodeRadius, RadiusSource};
+use crate::tls::section::Grade;
 use crate::tls::skeleton::Skeleton;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,9 +217,25 @@ impl TreeModel {
         } else {
             own.max(0.0)
         };
-        self.diameter_at(s)
-            .filter(|d| *d > 0.0)
-            .map(|d| (d, self.root_offset + s))
+        let d = self.diameter_at(s).filter(|d| *d > 0.0)?;
+        // una horquilla que arranca justo por debajo de 1,3 m estrecha la sección medida: el
+        // forestal mide en el último tramo limpio de debajo, antes de que el tronco se parta
+        let t = self.trunk();
+        let mut arc = 0.0;
+        let mut below = None;
+        for (k, &i) in t.iter().enumerate() {
+            if k > 0 {
+                arc += dist(self.skeleton.nodes[t[k - 1]].p, self.skeleton.nodes[i].p);
+            }
+            if arc > s {
+                break;
+            }
+            let r = &self.radius[i];
+            if arc >= s - 0.5 && r.grade == Some(Grade::Good) && 2.0 * f64::from(r.r) > 1.15 * d {
+                below = Some((2.0 * f64::from(r.r), arc));
+            }
+        }
+        Some(below.map_or((d, self.root_offset + s), |(w, a)| (w, self.root_offset + a)))
     }
 
     pub fn volumes(&self, thick_d: f64) -> Volumes {

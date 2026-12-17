@@ -5,7 +5,7 @@
 //! medida cuentan como fallo en una columna propia: nunca se descartan en silencio.
 //!
 //! Uso: `cargo run --release --example tls_validate -- --data <carpeta> --set demol|gonzalez|cepas|todos
-//! [--csv salida.csv] [--reuse]`. Con `--reuse` se toman las columnas de HIPSO de la línea base en
+//! [--csv salida.csv] [--reuse] [--old]`. Sin `--old` se ejecuta el motor nuevo. Con `--reuse` se toman las columnas de HIPSO de la línea base en
 //! vez de ejecutar el motor.
 
 use std::collections::HashMap;
@@ -13,6 +13,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use hipso_core::ml::metrics::regression;
+use hipso_core::tls::volume;
 use hipso_core::tls_old::{self, TlsParams, TreeResult};
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
@@ -154,6 +155,44 @@ fn biggest(trees: &[TreeResult]) -> Option<&TreeResult> {
         .max_by(|a, b| a.cubing.volume.total_cmp(&b.cubing.volume))
 }
 
+/// Motor nuevo: diámetro del tronco mayor y volúmenes de todos los troncos de la nube, con la parte
+/// que les toca de la base común.
+fn run_new(rows: &mut [Row], clouds: &Path) -> Res<()> {
+    let params = volume::VolumeParams::default();
+    use rayon::prelude::*;
+    Ok(rows.par_iter_mut().try_for_each(|row| -> hipso_core::Result<()> {
+        let path = clouds.join(format!("{}.laz", row.id));
+        row.hipso = [NAN; 3];
+        if !path.exists() {
+            return Ok(());
+        }
+        let t0 = std::time::Instant::now();
+        let (pts, _) = volume::read_points(&path, &[])?;
+        let models = volume::measure(1, &pts, &params);
+        let vols: Vec<_> = models.iter().map(|m| m.volumes(params.thick_diameter)).collect();
+        let shared = |m: &hipso_core::tls::model::TreeModel| m.stool.as_ref().map_or(0.0, |s| s.shared_volume);
+        let total: f64 = models.iter().zip(&vols).map(|(m, v)| v.total + shared(m)).sum();
+        let stem: f64 = models.iter().zip(&vols).map(|(m, v)| v.stem + shared(m)).sum();
+        let big = models.iter().zip(&vols).max_by(|a, b| a.1.total.total_cmp(&b.1.total));
+        if let Some((m, v)) = big {
+            let d = m.dbh().map_or(NAN, |d| d.0 * 100.0);
+            if total > 0.0 {
+                row.hipso = [d, stem, total];
+            }
+            eprintln!(
+                "{}: DAP {d:.1} tronco {stem:.3} ramas {:.3} medido {:.0} % avisos {:?} nodos {} {:.1} s",
+                row.id,
+                v.branches,
+                100.0 * v.measured_share,
+                m.flags,
+                m.skeleton.nodes.len(),
+                t0.elapsed().as_secs_f64()
+            );
+        }
+        Ok(())
+    })?)
+}
+
 fn run_hipso(rows: &mut [Row], clouds: &Path, p: &TlsParams) -> Res<()> {
     for row in rows.iter_mut() {
         let path = clouds.join(format!("{}.laz", row.id));
@@ -246,18 +285,19 @@ fn report(title: &str, rows: &[Row]) -> String {
 
 fn per_tree_csv(rows: &[Row]) -> String {
     let mut s = String::from(
-        "id,ref_dbh,ref_tronco,ref_total,hipso_dbh,hipso_vol,treeqsm_dbh,treeqsm_tronco,treeqsm_total,arbor_dbh,arbor_tronco,arbor_total\n",
+        "id,ref_dbh,ref_tronco,ref_total,hipso_dbh,hipso_tronco,hipso_total,treeqsm_dbh,treeqsm_tronco,treeqsm_total,arbor_dbh,arbor_tronco,arbor_total\n",
     );
     for r in rows {
         let _ = writeln!(
             s,
-            "{},{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{}",
             r.id,
             r.reference[0],
             r.reference[1],
             r.reference[2],
             r.hipso[0],
             r.hipso[1],
+            r.hipso[2],
             r.treeqsm[0],
             r.treeqsm[1],
             r.treeqsm[2],
@@ -269,7 +309,7 @@ fn per_tree_csv(rows: &[Row]) -> String {
     s
 }
 
-fn run_set(name: &str, data: &Path, reuse: bool) -> Res<(String, String)> {
+fn run_set(name: &str, data: &Path, reuse: bool, old: bool) -> Res<(String, String)> {
     let base = data.join("linea_base_0.8.9");
     let (programs, reference, clouds) = match name {
         "demol" => (
@@ -286,8 +326,16 @@ fn run_set(name: &str, data: &Path, reuse: bool) -> Res<(String, String)> {
         ),
     };
     let mut rows = rows_from_programs(&programs, reference.as_ref())?;
+    if let Ok(only) = std::env::var("TLS_ONLY") {
+        let keep: Vec<&str> = only.split(',').collect();
+        rows.retain(|r| keep.contains(&r.id.as_str()));
+    }
     if !reuse {
-        run_hipso(&mut rows, &clouds, &params(name))?;
+        if old {
+            run_hipso(&mut rows, &clouds, &params(name))?;
+        } else {
+            run_new(&mut rows, &clouds)?;
+        }
     }
     Ok((report(name, &rows), per_tree_csv(&rows)))
 }
@@ -398,6 +446,7 @@ fn main() -> Res<()> {
     let data = PathBuf::from(get("--data").ok_or("falta --data <carpeta>")?);
     let set = get("--set").unwrap_or_else(|| "todos".into());
     let reuse = args.iter().any(|a| a == "--reuse");
+    let old = args.iter().any(|a| a == "--old");
     let wanted: Vec<&str> = match set.as_str() {
         "todos" => vec!["demol", "gonzalez", "cepas"],
         "demol" | "gonzalez" | "cepas" => vec![set.as_str()],
@@ -408,7 +457,7 @@ fn main() -> Res<()> {
         if w == "cepas" {
             text += &run_stools(&data)?;
         } else {
-            let (t, c) = run_set(w, &data, reuse)?;
+            let (t, c) = run_set(w, &data, reuse, old)?;
             text += &t;
             csv += &format!("# {w}\n{c}");
         }
