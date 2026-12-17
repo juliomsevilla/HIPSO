@@ -9,6 +9,7 @@ pub mod model;
 pub mod stools;
 pub mod classify;
 pub mod seeds;
+pub mod split;
 pub mod terrain;
 pub mod volume;
 pub mod wood;
