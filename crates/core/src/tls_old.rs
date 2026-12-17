@@ -1730,7 +1730,7 @@ fn build_tree(
 }
 
 impl TlsResult {
-    fn abs(&self, t: &TreeResult) -> (f64, f64, f64) {
+    pub fn abs(&self, t: &TreeResult) -> (f64, f64, f64) {
         (
             t.x + self.origin[0],
             t.y + self.origin[1],
