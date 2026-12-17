@@ -321,11 +321,6 @@ pub fn gate(tool: &str, id: &str) -> Option<Gate> {
                 return Some(Gate::Is("view", &["plan"], None));
             }
         }
-        "stem-volume" => {
-            if matches!(id, "crown_voxel" | "crown_reach") {
-                return Some(Gate::Flag("crowns"));
-            }
-        }
         _ => {}
     }
     None
@@ -528,7 +523,6 @@ pub const CATALOG: &[Entry] = &[
     e("model", "Inventario", "Modelo lineal por área", A, &[T, R], "csv"),
     e("change", "Inventario", "Cambio forestal", R, &[R, V, T], "tif"),
     e("corridor", "Inventario", "Corredor eléctrico", C, &[V, T], "gpkg"),
-    e("stem-volume", "Inventario", "Medición de troncos", C, &[V, T], "gpkg"),
     e("tls-classify", "TLS", "Suelo y madera", C, &[C], "laz"),
     e("tls-trees", "TLS", "Separar árboles", C, &[C, V], "laz"),
     e("tls-volume", "TLS", "Cubicar árboles", C, &[V, T], "gpkg"),

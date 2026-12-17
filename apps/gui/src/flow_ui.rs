@@ -169,7 +169,7 @@ pub fn place(tool: &str) -> (&'static str, &'static str) {
         | "voronoi-density" | "dtm-validate" => (L, "Calidad"),
         "dtm" | "chm" | "dsm" | "change" | "raster" | "contour" => (L, "Superficies"),
         "trees" | "obia" | "metrics" | "model" | "canopy-gaps" | "voxel-metrics" | "trees3d" | "tree-metrics" => (L, "ALS"),
-        "stem-volume" | "tls-classify" | "tls-trees" | "tls-volume" => (L, "TLS"),
+        "tls-classify" | "tls-trees" | "tls-volume" => (L, "TLS"),
         "corridor" => (L, "Infraestructuras"),
         "make-valid" | "is-valid" | "simplify" | "fix-topology" | "topology" | "smooth" | "parallel" | "remove-holes"
         | "split-polygons" | "clip-vector" | "drape" | "shape-metrics" | "bounding" | "concave-hull" | "grid"

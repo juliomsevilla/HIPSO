@@ -11,7 +11,6 @@ use hipso_core::cloudtools::{self, DupFields};
 use hipso_core::hag::{self, HagParams};
 use hipso_core::merge::DupAction;
 use hipso_core::thin::{self, ThinMethod, ThinParams};
-use hipso_core::tls_old::{self, TlsJob, TlsParams};
 use hipso_core::volume::{self, ReferenceSource, VolumeJob};
 
 pub struct State {
@@ -23,10 +22,6 @@ pub struct State {
     pub thin_fraction: f64,
     pub thin_density: f64,
     pub thin_seed: f64,
-    pub tls: TlsParams,
-    pub tls_clouds: bool,
-    pub tls_ids: bool,
-    pub tls_stems: bool,
     pub dup: DupFields,
     pub dup_all: bool,
     /// Qué hacer con los duplicados al unir: 0 mantener, 1 marcar, 2 eliminar.
@@ -130,10 +125,6 @@ impl Default for State {
             thin_fraction: 0.5,
             thin_density: 1.0,
             thin_seed: 1.0,
-            tls: TlsParams::default(),
-            tls_clouds: false,
-            tls_ids: false,
-            tls_stems: false,
             dup: DupFields::default(),
             dup_all: false,
             merge_dups: 0,
@@ -313,201 +304,6 @@ impl Tools {
                 num(ui, "Semilla", &mut s.thin_seed, 0.0..=1e9, 1.0);
             }
         }
-    }
-
-    pub fn tls_form(&mut self, ui: &mut egui::Ui, t: &Tokens) {
-        let weak = |s: &str| egui::RichText::new(s.to_string()).color(t.weak).size(11.0);
-        let s = &mut self.lx.tls;
-        ui.horizontal(|ui| {
-            ui.label("Equipo:");
-            if ui
-                .selectable_label(s.voxel < 0.04, "Terrestre estático (vóxel 3 cm)")
-                .on_hover_text("Escáner sobre trípode: nubes densas y de poco ruido")
-                .clicked()
-            {
-                s.voxel = 0.03;
-            }
-            if ui
-                .selectable_label(s.voxel >= 0.04, "Móvil o SLAM (vóxel 5 cm)")
-                .on_hover_text("Escáner de mano o de mochila (GeoSLAM…): el ruido es de varios centímetros y con vóxeles más finos los troncos se pierden a pocos metros")
-                .clicked()
-            {
-                s.voxel = 0.05;
-            }
-        });
-        ui.label(egui::RichText::new("Estimación de volumen").strong());
-        let (mut base_cm, mut top_cm) = (s.base_height * 100.0, s.top_diam * 100.0);
-        num(
-            ui,
-            "Altura de la base sobre el suelo (cm)",
-            &mut base_cm,
-            0.0..=300.0,
-            1.0,
-        );
-        num(
-            ui,
-            "Diámetro en punta delgada (cm)",
-            &mut top_cm,
-            1.0..=100.0,
-            0.5,
-        );
-        num(
-            ui,
-            "Longitud de la troza (m): distancia entre diámetros",
-            &mut s.log_len,
-            0.1..=10.0,
-            0.05,
-        );
-        (s.base_height, s.top_diam) = (base_cm / 100.0, top_cm / 100.0);
-        ui.separator();
-        ui.checkbox(
-            &mut s.normalized,
-            "La nube ya tiene alturas sobre el suelo (no hay que calcular el terreno)",
-        );
-        crate::collapsing("Búsqueda de troncos").show(ui, |ui| {
-            num(
-                ui,
-                "Franja: desde (m sobre el suelo)",
-                &mut s.stripe.0,
-                0.0..=10.0,
-                0.1,
-            );
-            num(ui, "hasta (m)", &mut s.stripe.1, 0.5..=20.0, 0.1);
-            num(
-                ui,
-                "Hueco máximo sin medir (m): tras él se da el tronco por perdido",
-                &mut s.max_gap,
-                0.25..=5.0,
-                0.25,
-            );
-            let mut share = s.lost_top_share * 100.0;
-            num(
-                ui,
-                "Altura libre de ramas esperada (% de la total) de los troncos perdidos estando gruesos; 0: no estimar",
-                &mut share,
-                0.0..=95.0,
-                1.0,
-            );
-            s.lost_top_share = share / 100.0;
-            let mut v = s.voxel * 100.0;
-            num(
-                ui,
-                "Vóxel (cm): la nube se reduce a un punto por vóxel",
-                &mut v,
-                0.5..=10.0,
-                0.1,
-            );
-            s.voxel = v / 100.0;
-            num(
-                ui,
-                "Diámetro máximo esperado (m)",
-                &mut s.max_diam,
-                0.2..=3.0,
-                0.05,
-            );
-            let mut peel = s.peel as f64;
-            num(ui, "Pasadas de poda de ramas", &mut peel, 1.0..=5.0, 1.0);
-            s.peel = peel as usize;
-            num(
-                ui,
-                "Verticalidad mínima (0–1)",
-                &mut s.vert_min,
-                0.3..=0.99,
-                0.01,
-            );
-            let mut np = s.min_stem_points as f64;
-            num(
-                ui,
-                "Vóxeles mínimos de un tronco en la franja",
-                &mut np,
-                20.0..=100000.0,
-                10.0,
-            );
-            s.min_stem_points = np as usize;
-        });
-        crate::collapsing("Secciones y suelo").show(ui, |ui| {
-            let mut sl = s.slice * 100.0;
-            num(
-                ui,
-                "Semigrosor de la sección (cm)",
-                &mut sl,
-                1.0..=20.0,
-                0.5,
-            );
-            s.slice = sl / 100.0;
-            let mut a = [s.min_section_points as f64, s.min_sectors as f64];
-            num(
-                ui,
-                "Puntos mínimos por sección",
-                &mut a[0],
-                8.0..=2000.0,
-                1.0,
-            );
-            num(ui, "Sectores ocupados (de 16)", &mut a[1], 3.0..=16.0, 1.0);
-            (s.min_section_points, s.min_sectors) = (a[0] as usize, a[1] as usize);
-            num(
-                ui,
-                "Malla del terreno simulado (m)",
-                &mut s.cloth,
-                0.2..=5.0,
-                0.05,
-            );
-            num(
-                ui,
-                "Altura máxima medida (m)",
-                &mut s.max_height,
-                5.0..=80.0,
-                1.0,
-            );
-        });
-        crate::collapsing("Cepas y bifurcaciones (rebrotes)").show(ui, |ui| {
-            ui.label(weak("Varios troncos de un mismo individuo. Si están separados a la altura del diámetro, son brotes de una cepa y cada uno es un árbol (columnas CEPA y BROTES). Si son un solo tronco a esa altura y se bifurcan por encima, es un árbol bifurcado: se mide el diámetro del tronco y se cubica el tronco y cada rama (H_BIF, RAMA)."));
-            num(
-                ui,
-                "Altura del diámetro (m): separa brotes de bifurcación",
-                &mut s.fork_height,
-                0.5..=3.0,
-                0.05,
-            );
-            num(
-                ui,
-                "Distancia entre las bases de una cepa (m)",
-                &mut s.stool_dist,
-                0.0..=3.0,
-                0.05,
-            );
-        });
-        ui.separator();
-        ui.checkbox(
-            &mut self.lx.tls_stems,
-            "Guardar la nube con troncos (clase 64), ramas (clase 65) y treeID",
-        )
-        .on_hover_text("Para editar: los puntos dentro del círculo medido del tronco pasan a la clase 64 y el resto de los que están junto a un tronco a la 65. Se usa la distancia máxima al eje de abajo.");
-        ui.checkbox(
-            &mut self.lx.tls_clouds,
-            "Guardar también la nube de puntos de cada individuo",
-        );
-        ui.checkbox(
-            &mut self.lx.tls_ids,
-            "Guardar una nube con el treeID de cada punto",
-        )
-        .on_hover_text("Una sola nube con todos los puntos y el atributo treeID: el número del árbol al que pertenece cada uno (0 si no es de ninguno). Usa la distancia máxima al eje de abajo y sirve para colorear por árbol y para «Métricas por árbol».");
-        if self.lx.tls_clouds || self.lx.tls_stems || self.lx.tls_ids {
-            ui.checkbox(
-                &mut self.lx.tls.crowns,
-                "Asignar la copa por el camino más corto desde el tronco",
-            )
-            .on_hover_text("Cada punto va al árbol al que lo une, por los vóxeles ocupados (follaje y ramas), el camino más corto desde el tronco, en vez de al eje más cercano en planta. Separa mejor las copas que se tocan; tarda algo más y gasta memoria (un vóxel ocupado por cada 10 cm de la nube).");
-            num(
-                ui,
-                "Distancia máxima al eje (m)",
-                &mut self.lx.tls.assign_dist,
-                1.0..=50.0,
-                0.5,
-            );
-        }
-        self.formats_row(ui);
-        ui.label(weak("Resultado: puntos en la base de cada tronco con diámetro a 1,30 m, alturas, volumen, nº de trozas, inclinación y calidad (.gpkg y/o .csv) y <nombre>_trozas.csv con el detalle de cada troza."));
     }
 
     fn reference_row(ui: &mut egui::Ui, text: &mut String) {
@@ -1718,85 +1514,6 @@ impl Tools {
                         let parts: Vec<PathBuf> = sheets.iter().map(|s| s.0.clone()).collect();
                         hipso_core::sheets::mosaic_image(&parts, m)?;
                         lines.push(format!("mosaico: {}", m.display()));
-                    }
-                    Ok(lines.join("\n"))
-                });
-                return Some(Launch {
-                    label,
-                    task,
-                    show,
-                    outputs,
-                });
-            }
-            ToolId::Tls => {
-                let formats = self.formats();
-                let params = self.lx.tls.clone();
-                let clouds = self.lx.tls_clouds;
-                let stems = self.lx.tls_stems;
-                let ids = self.lx.tls_ids;
-                let outs = names_ext("volumen", hipso_core::paths::vector_ext());
-                let mut outputs: Vec<PathBuf> = Vec::new();
-                let mut show = Vec::new();
-                for o in outs.values() {
-                    outputs.extend(super::related(o));
-                    outputs.push(o.with_file_name(format!("{}_trozas.csv", paths::stem(o))));
-                    if clouds {
-                        outputs.push(o.with_file_name(format!("{}_arboles", paths::stem(o))));
-                    }
-                    if ids {
-                        for i in &inputs_v {
-                            if outs.get(i) == Some(o) {
-                                outputs.push(
-                                    TlsJob {
-                                        input: i.clone(),
-                                        output: o.clone(),
-                                        params: params.clone(),
-                                        formats,
-                                        tree_clouds: false,
-                                        stem_classes: false,
-                                        tree_ids: true,
-                                    }
-                                    .tree_ids_path(),
-                                );
-                            }
-                        }
-                    }
-                    if stems {
-                        for i in &inputs_v {
-                            if outs.get(i) == Some(o) {
-                                outputs.push(
-                                    TlsJob {
-                                        input: i.clone(),
-                                        output: o.clone(),
-                                        params: params.clone(),
-                                        formats,
-                                        tree_clouds: false,
-                                        stem_classes: true,
-                                        tree_ids: false,
-                                    }
-                                    .stems_path(),
-                                );
-                            }
-                        }
-                    }
-                    if formats.vector {
-                        show.push(o.clone());
-                    }
-                }
-                let task: Task = Box::new(move || {
-                    let mut lines = Vec::new();
-                    for p in &inputs_v {
-                        hipso_core::check_cancel()?;
-                        let job = TlsJob {
-                            input: p.clone(),
-                            output: outs.get(p).cloned().unwrap_or_default(),
-                            params: params.clone(),
-                            formats,
-                            tree_clouds: clouds,
-                            stem_classes: stems,
-                            tree_ids: ids,
-                        };
-                        lines.push(tls_old::run(&job)?);
                     }
                     Ok(lines.join("\n"))
                 });

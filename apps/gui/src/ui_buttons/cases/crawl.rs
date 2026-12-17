@@ -247,7 +247,6 @@ fn crawl_process_windows() {
         Export,
         Crs,
         Thin,
-        Tls,
         Dups,
         Merge,
         Compare,

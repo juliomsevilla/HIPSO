@@ -5,7 +5,7 @@
 //! medida cuentan como fallo en una columna propia: nunca se descartan en silencio.
 //!
 //! Uso: `cargo run --release --example tls_validate -- --data <carpeta> --set demol|gonzalez|cepas|todos
-//! [--csv salida.csv] [--reuse] [--old]`. Sin `--old` se ejecuta el motor nuevo. Con `--reuse` se toman las columnas de HIPSO de la línea base en
+//! [--csv salida.csv] [--reuse]`. Con `--reuse` se toman las columnas de HIPSO de la línea base en
 //! vez de ejecutar el motor.
 
 use std::collections::HashMap;
@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 
 use hipso_core::ml::metrics::regression;
 use hipso_core::tls::volume;
-use hipso_core::tls_old::{self, TlsParams, TreeResult};
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -132,29 +131,6 @@ fn rows_from_programs(t: &Table, demol: Option<&HashMap<String, [f64; 3]>>) -> R
     Ok(rows)
 }
 
-fn params(set: &str) -> TlsParams {
-    match set {
-        "gonzalez" => TlsParams {
-            normalized: true,
-            max_diam: 2.0,
-            ..TlsParams::default()
-        },
-        "demol" => TlsParams {
-            normalized: true,
-            max_diam: 1.0,
-            ..TlsParams::default()
-        },
-        _ => TlsParams::default(),
-    }
-}
-
-/// El motor antiguo devuelve varios troncos si hay ramas altas: se queda con el de mayor volumen.
-fn biggest(trees: &[TreeResult]) -> Option<&TreeResult> {
-    trees
-        .iter()
-        .max_by(|a, b| a.cubing.volume.total_cmp(&b.cubing.volume))
-}
-
 /// Motor nuevo: diámetro del tronco mayor y volúmenes de todos los troncos de la nube, con la parte
 /// que les toca de la base común.
 fn run_new(rows: &mut [Row], clouds: &Path) -> Res<()> {
@@ -201,22 +177,6 @@ fn run_new(rows: &mut [Row], clouds: &Path) -> Res<()> {
         }
         Ok(())
     })?)
-}
-
-fn run_hipso(rows: &mut [Row], clouds: &Path, p: &TlsParams) -> Res<()> {
-    for row in rows.iter_mut() {
-        let path = clouds.join(format!("{}.laz", row.id));
-        row.hipso = [NAN; 3];
-        if !path.exists() {
-            continue;
-        }
-        let res = tls_old::analyse(&path, p)?;
-        if let Some(t) = biggest(&res.trees) {
-            let d = t.dbh.map_or(NAN, |d| d * 100.0);
-            row.hipso = [d, t.cubing.volume, t.cubing.volume];
-        }
-    }
-    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -319,7 +279,7 @@ fn per_tree_csv(rows: &[Row]) -> String {
     s
 }
 
-fn run_set(name: &str, data: &Path, reuse: bool, old: bool) -> Res<(String, String)> {
+fn run_set(name: &str, data: &Path, reuse: bool) -> Res<(String, String)> {
     let base = data.join("linea_base_0.8.9");
     let (programs, reference, clouds) = match name {
         "demol" => (
@@ -341,11 +301,7 @@ fn run_set(name: &str, data: &Path, reuse: bool, old: bool) -> Res<(String, Stri
         rows.retain(|r| keep.contains(&r.id.as_str()));
     }
     if !reuse {
-        if old {
-            run_hipso(&mut rows, &clouds, &params(name))?;
-        } else {
-            run_new(&mut rows, &clouds)?;
-        }
+        run_new(&mut rows, &clouds)?;
     }
     Ok((report(name, &rows), per_tree_csv(&rows)))
 }
@@ -410,21 +366,70 @@ fn match_stools(truth: &[Truth], axes: &[([f64; 2], bool)]) -> StoolScore {
     s
 }
 
+/// Las cepas pasan por las tres herramientas: la posición de cada tronco sale de la capa de
+/// `tls-trees` y si tiene diámetro, de la tabla de `tls-volume`.
 fn run_stools(data: &Path) -> Res<String> {
+    use hipso_core::tls::{classify, trees};
     let dir = data.join("cepas_eucalipto");
     let truth = read_truth(&dir.join("verdad_14_troncos.csv"))?;
-    let res = tls_old::analyse(&dir.join("ventana_16x16.laz"), &TlsParams::default())?;
-    let axes: Vec<([f64; 2], bool)> = res
-        .trees
+    let tmp = std::env::temp_dir().join(format!("tlsval_cepas_{}", std::process::id()));
+    std::fs::create_dir_all(&tmp)?;
+    let (classed, numbered, layer, table) = (
+        tmp.join("clases.laz"),
+        tmp.join("arboles.laz"),
+        tmp.join("arboles.gpkg"),
+        tmp.join("volumen.gpkg"),
+    );
+    classify::run(&classify::TlsClassifyJob {
+        input: dir.join("ventana_16x16.laz"),
+        output: classed.clone(),
+        voxel: 0.02,
+        ground_only: false,
+        keep_ground: false,
+        tile_points: classify::TILE_POINTS,
+    })?;
+    trees::run(&trees::TlsTreesJob {
+        input: classed,
+        output: numbered.clone(),
+        layer: layer.clone(),
+        params: trees::TreesParams::default(),
+    })?;
+    volume::run(&volume::VolumeJob {
+        input: numbered,
+        output: table.clone(),
+        params: volume::VolumeParams::default(),
+        formats: hipso_core::paths::Formats { vector: false, csv: true },
+        axes: false,
+        model_cloud: false,
+        stem_classes: false,
+        single: false,
+    })?;
+    let volumes = Table::read(&table.with_extension("csv"))?;
+    let measured: std::collections::HashSet<String> = (0..volumes.rows.len())
+        .filter(|&r| volumes.num(r, "DN_CM").is_ok_and(|d| d.is_finite()))
+        .filter_map(|r| volumes.text(r, "TreeID").ok().map(str::to_string))
+        .collect();
+    let regions = hipso_core::vector::read_regions(
+        &layer,
+        &hipso_core::vector::ReadOptions {
+            radius: Some(0.1),
+            ..Default::default()
+        },
+    )?;
+    let attr = |r: &hipso_core::vector::Region, k: &str| {
+        r.attrs.iter().find(|a| a.0 == k).map(|a| a.1.clone())
+    };
+    let axes: Vec<([f64; 2], bool)> = regions
         .iter()
-        .map(|t| {
-            let (x, y, _) = res.abs(t);
-            (
-                [x + t.slope[0] * 1.3, y + t.slope[1] * 1.3],
-                t.dbh.is_some(),
-            )
+        .filter_map(|r| match &r.shape {
+            hipso_core::vector::Shape2::Circle { cx, cy, .. } => Some((
+                [*cx, *cy],
+                attr(r, "TreeID").is_some_and(|id| measured.contains(id.trim())),
+            )),
+            _ => None,
         })
         .collect();
+    let _ = std::fs::remove_dir_all(&tmp);
     let s = match_stools(&truth, &axes);
     let stools: std::collections::BTreeSet<&str> = truth.iter().map(|t| t.stool.as_str()).collect();
     let names = truth
@@ -456,7 +461,6 @@ fn main() -> Res<()> {
     let data = PathBuf::from(get("--data").ok_or("falta --data <carpeta>")?);
     let set = get("--set").unwrap_or_else(|| "todos".into());
     let reuse = args.iter().any(|a| a == "--reuse");
-    let old = args.iter().any(|a| a == "--old");
     let wanted: Vec<&str> = match set.as_str() {
         "todos" => vec!["demol", "gonzalez", "cepas"],
         "demol" | "gonzalez" | "cepas" => vec![set.as_str()],
@@ -467,7 +471,7 @@ fn main() -> Res<()> {
         if w == "cepas" {
             text += &run_stools(&data)?;
         } else {
-            let (t, c) = run_set(w, &data, reuse, old)?;
+            let (t, c) = run_set(w, &data, reuse)?;
             text += &t;
             csv += &format!("# {w}\n{c}");
         }

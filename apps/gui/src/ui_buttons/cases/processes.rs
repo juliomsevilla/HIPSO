@@ -247,7 +247,6 @@ fn windows(s: &Scene) -> Vec<Process> {
         vec![Click("Código EPSG"), Type("EPSG", "25830".into())],
     );
     add("Adelgazar", tool(ToolId::Thin), vec![]);
-    add("Medición de troncos", tool(ToolId::Tls), vec![]);
     add("Quitar duplicados", tool(ToolId::Dups), vec![]);
     add(
         "Comparar nubes",

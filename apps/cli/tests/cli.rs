@@ -399,14 +399,6 @@ fn damaged_files_are_reported_in_spanish_with_their_path() -> Result<()> {
 }
 
 #[test]
-fn the_old_name_of_the_volume_command_still_works() -> Result<()> {
-    let new = run(&["stem-volume", "--help"])?;
-    let old = run(&["cubicar", "--help"])?;
-    assert_eq!(new.lines().nth(1), old.lines().nth(1));
-    Ok(())
-}
-
-#[test]
 fn every_option_that_names_a_field_exists_and_points_at_a_file_option() -> Result<()> {
     // las ventanas dibujan estas opciones como listas con los campos de la tabla del archivo que
     // dice la tabla del modelo: si una orden cambia de nombre una opción, esta prueba lo dice
