@@ -19,6 +19,9 @@ pub struct SynthTree {
     pub leaves: usize,
     /// Altura desde la que existe el tronco (el pie de un brote de bifurcación no empieza en el suelo).
     pub from: f64,
+    /// Altura hasta la que existe el tronco: menos que `height` si se corta ahí (un tronco que se
+    /// bifurca sin afinarse hasta una punta).
+    pub to: f64,
 }
 
 impl SynthTree {
@@ -33,6 +36,7 @@ impl SynthTree {
             branches: 0,
             leaves: 0,
             from: 0.0,
+            to: height,
         }
     }
     pub fn lean(mut self, deg: f64, azimuth: f64) -> Self {
@@ -72,7 +76,7 @@ impl SynthTree {
     /// Volumen del tronco por integración: el área perpendicular al eje por el largo del eje.
     pub fn stem_volume(&self) -> f64 {
         let n = 4000;
-        let (h0, h1) = (self.from, self.height);
+        let (h0, h1) = (self.from, self.to);
         let dh = (h1 - h0) / n as f64;
         let k = self.ellipse / self.tilt().cos();
         (0..n)
@@ -162,7 +166,7 @@ pub fn ground_z(x: f64, y: f64, slope: f64) -> f64 {
 
 /// Dentro de la sección horizontal de `t` a la altura `h` (aproximación válida con poca inclinación).
 fn inside(t: &SynthTree, x: f64, y: f64, h: f64) -> bool {
-    if h < t.from || h > t.height {
+    if h < t.from || h > t.to {
         return false;
     }
     let c = t.axis_at(h);
@@ -221,7 +225,7 @@ pub fn scene(trees: &[SynthTree], scan: &ScanParams) -> SynthScene {
             ax[2] * u[0] - ax[0] * u[2],
             ax[0] * u[1] - ax[1] * u[0],
         ];
-        let s_len = (t.height - t.from) / cos_t;
+        let s_len = (t.to - t.from) / cos_t;
         let steps = (s_len / scan.spacing) as usize;
         for k in 0..=steps {
             let h = t.from + k as f64 * scan.spacing * cos_t;
@@ -525,18 +529,20 @@ pub fn fork_low() -> SynthScene {
 }
 /// Dos troncos que se separan hacia 1,25 m.
 pub fn fork_breast() -> SynthScene {
-    let mut b = SynthTree::new(0.0, 0.0, 0.25, 16.0).lean(10.0, 0.0);
-    let mut c = SynthTree::new(0.0, 0.0, 0.25, 16.0).lean(10.0, 180.0);
+    // a 5,7° los ejes se separan 2 · 1,25 · tan 5,7° = 25 cm, el diámetro, a 1,25 m
+    let mut b = SynthTree::new(0.0, 0.0, 0.25, 16.0).lean(5.7, 0.0);
+    let mut c = SynthTree::new(0.0, 0.0, 0.25, 16.0).lean(5.7, 180.0);
     (b.base, c.base) = ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]);
     scene(&[b, c], &ScanParams::default())
 }
 /// Un tronco de 35 cm que se bifurca a 3 m en dos ramas de 20 cm.
 pub fn fork_high() -> SynthScene {
-    let mut a = SynthTree::new(0.0, 0.0, 0.35, 3.0);
+    let mut a = SynthTree::new(0.0, 0.0, 0.35, 15.0);
     let mut b = SynthTree::new(0.0, 0.0, 0.20, 15.0).lean(12.0, 0.0);
     let mut c = SynthTree::new(0.0, 0.0, 0.20, 15.0).lean(12.0, 180.0);
-    a.height = 3.0;
-    (b.from, c.from) = (3.0, 3.0);
+    // los troncos se solapan 30 cm en la horquilla para que su superficie sea continua
+    a.to = 3.2;
+    (b.from, c.from) = (2.9, 2.9);
     let at = a.axis_at(3.0);
     (b.base, c.base) = (
         [at[0] - 3.0 * 12f64.to_radians().tan(), at[1], 0.0],

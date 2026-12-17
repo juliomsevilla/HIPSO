@@ -34,6 +34,8 @@ pub struct Stool {
     pub id: u32,
     pub sprouts: u32,
     pub fork_height: Option<f64>,
+    /// Altura (m) hasta la que la base es común: el esqueleto de cada brote empieza ahí.
+    pub base_height: f64,
     /// Parte (m³) de la base común que se le asigna a este brote.
     pub shared_volume: f64,
 }
@@ -48,6 +50,12 @@ pub struct TreeModel {
     pub points: usize,
     pub flags: Vec<Flag>,
     pub stool: Option<Stool>,
+    /// Altura (m) sobre el suelo a la que empieza el esqueleto: no es cero en un brote que se
+    /// separa de una base común.
+    pub root_offset: f64,
+    /// Altura sobre el suelo a la que se toma el diámetro normal: 1,3 m salvo que la unión con otro
+    /// tronco hinche la sección.
+    pub dbh_at: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -105,6 +113,8 @@ impl TreeModel {
             points,
             flags: Vec::new(),
             stool: None,
+            root_offset: 0.0,
+            dbh_at: BREAST,
         };
         t.assess();
         t
@@ -157,7 +167,7 @@ impl TreeModel {
     }
 
     /// Nodos del tronco (eje 1) de la base a la cima.
-    fn trunk(&self) -> Vec<usize> {
+    pub(crate) fn trunk(&self) -> Vec<usize> {
         let nodes = &self.skeleton.nodes;
         let mut t = vec![0usize];
         while let Some(next) = (t[t.len() - 1] + 1..nodes.len())
@@ -182,7 +192,7 @@ impl TreeModel {
         out
     }
 
-    fn diameter_at(&self, s: f64) -> Option<f64> {
+    pub(crate) fn diameter_at(&self, s: f64) -> Option<f64> {
         let prof = self.stem_profile();
         let k = prof.partition_point(|q| q.0 < s);
         match k {
@@ -196,11 +206,19 @@ impl TreeModel {
         }
     }
 
-    /// Diámetro normal, a 1,3 m a lo largo del eje, y la altura a la que se tomó.
+    /// Diámetro normal, a 1,3 m a lo largo del eje (o donde `dbh_at` lo desplace), y la altura a la
+    /// que se tomó. Un esqueleto que empieza por encima de esa altura se mide en su primer tramo
+    /// limpio, 30 cm sobre la raíz.
     pub fn dbh(&self) -> Option<(f64, f64)> {
-        self.diameter_at(BREAST)
+        let own = self.dbh_at - self.root_offset;
+        let s = if self.root_offset > 0.0 {
+            own.max(0.3)
+        } else {
+            own.max(0.0)
+        };
+        self.diameter_at(s)
             .filter(|d| *d > 0.0)
-            .map(|d| (d, BREAST))
+            .map(|d| (d, self.root_offset + s))
     }
 
     pub fn volumes(&self, thick_d: f64) -> Volumes {
