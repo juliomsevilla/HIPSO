@@ -293,6 +293,7 @@ fn chains_in(
         active = still;
     }
     done.extend(active);
+    let done = join_stacked(done);
     // la red de seguridad se conforma con tres niveles seguidos
     let span = if min_rings >= p.min_rings {
         p.min_span
@@ -314,7 +315,53 @@ fn chains_in(
         .collect()
 }
 
-/// Cadenas cuyos ejes coinciden en tres niveles o más son una sola: se queda la más larga.
+/// Salto vertical (m) máximo entre el final de una cadena y el principio de otra para que sean el
+/// mismo tronco: las cepas y los troncos con matorral pegado dejan huecos de más de 0,3 m.
+const MAX_STACK_GAP: f32 = 1.0;
+
+/// Une las cadenas que son tramos del mismo tronco: una acaba donde empieza la otra, con el eje en
+/// el mismo sitio y un radio parecido.
+fn join_stacked(mut chains: Vec<Chain>) -> Vec<Chain> {
+    loop {
+        let mut best: Option<(usize, usize, f32)> = None;
+        for (a, upper) in chains.iter().enumerate() {
+            let Some(top_of_upper) = upper.rings.last() else {
+                continue;
+            };
+            for (b, lower) in chains.iter().enumerate() {
+                let Some(base_of_lower) = lower.rings.first() else {
+                    continue;
+                };
+                if a == b {
+                    continue;
+                }
+                // `rings` va de arriba abajo: la primera es la más alta de la cadena
+                let (low_end, high_end) = (&top_of_upper.1, &base_of_lower.1);
+                let gap = low_end.h - high_end.h;
+                if !(-0.3..=MAX_STACK_GAP).contains(&gap) {
+                    continue;
+                }
+                let d = dist2(low_end.center, high_end.center);
+                let (r_min, r_max) = (low_end.r.min(high_end.r), low_end.r.max(high_end.r));
+                if d <= 0.5 * r_max + 0.1 + 0.2 * gap.max(0.0)
+                    && r_max <= 2.5 * r_min
+                    && best.is_none_or(|x| d < x.2)
+                {
+                    best = Some((a, b, d));
+                }
+            }
+        }
+        let Some((a, b, _)) = best else {
+            return chains;
+        };
+        let lower = chains.remove(b);
+        let a = if b < a { a - 1 } else { a };
+        chains[a].rings.extend(lower.rings);
+    }
+}
+
+/// Cadenas cuyos ejes coinciden en tres niveles o más (o en niveles contiguos: dos cadenas pueden
+/// repartirse los niveles de un mismo tronco) son una sola: se queda la más larga.
 fn drop_duplicates(mut chains: Vec<Chain>) -> Vec<Chain> {
     chains.sort_by_key(|c| std::cmp::Reverse(c.rings.len()));
     let mut kept: Vec<Chain> = Vec::new();
@@ -325,11 +372,11 @@ fn drop_duplicates(mut chains: Vec<Chain>) -> Vec<Chain> {
                 .iter()
                 .filter(|(lv, r)| {
                     k.rings.iter().any(|(kl, kr)| {
-                        kl == lv && dist2(kr.center, r.center) < 0.4 * 2.0 * kr.r.max(r.r)
+                        kl.abs_diff(*lv) <= 1 && dist2(kr.center, r.center) < 0.4 * 2.0 * kr.r.max(r.r)
                     })
                 })
                 .count();
-            if shared >= 3 {
+            if shared >= 3 || (shared >= 2 && shared * 2 >= c.rings.len()) {
                 continue 'next;
             }
         }
