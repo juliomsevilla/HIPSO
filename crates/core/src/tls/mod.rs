@@ -2,3 +2,4 @@
 //! cubicación. Las piezas se añaden por tareas; hasta entonces el motor vigente está en `tls_old`.
 pub mod reduce;
 pub mod section;
+pub mod taper;

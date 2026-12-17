@@ -99,3 +99,33 @@ fn a_wall_is_not_a_stem() {
     let pts: Vec<[f32; 2]> = (0..200).map(|k| [k as f32 * 0.01, 0.0]).collect();
     assert!(fit_section(&pts, None, &SectionParams::default()).is_none());
 }
+
+#[test]
+fn a_cut_profile_still_gives_the_volume() -> Out {
+    use hipso_core::tls::taper::{TaperPoint, fit_taper};
+    let t = forest::SynthTree::new(0.0, 0.0, 0.35, 20.0);
+    let truth = t.stem_volume();
+    // solo se midió el 40 % inferior del tronco
+    let pts: Vec<TaperPoint> = (0..24)
+        .map(|k| 1.5 + 0.28 * k as f64)
+        .filter(|h| *h < 8.0)
+        .map(|h| TaperPoint {
+            h,
+            d: t.diameter(h),
+            weight: 1.0,
+        })
+        .collect();
+    let fit = fit_taper(&pts, 20.0).ok_or("sin ajuste")?;
+    let n = 4000;
+    let vol: f64 = (0..n)
+        .map(|i| {
+            std::f64::consts::PI * (fit.d((i as f64 + 0.5) * 20.0 / n as f64) / 2.0).powi(2) * 20.0
+                / n as f64
+        })
+        .sum();
+    assert!(
+        ((vol - truth) / truth).abs() <= 0.08,
+        "{vol} frente a {truth}"
+    );
+    Ok(())
+}
