@@ -8,6 +8,7 @@ pub mod radii;
 pub mod model;
 pub mod stools;
 pub mod classify;
+pub mod seeds;
 pub mod terrain;
 pub mod volume;
 pub mod wood;

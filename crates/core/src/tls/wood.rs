@@ -70,7 +70,7 @@ fn find(uf: &mut [u32], mut a: u32) -> u32 {
 }
 
 /// Etiqueta de componente (raíz) de los puntos `keep` unidos a menos de `LINK`, y su tamaño.
-fn components(pts: &[[f32; 3]], keep: &[bool], tree: &KdTree) -> (Vec<u32>, Vec<usize>) {
+pub(crate) fn components(pts: &[[f32; 3]], keep: &[bool], tree: &KdTree) -> (Vec<u32>, Vec<usize>) {
     let n = pts.len();
     let mut uf: Vec<u32> = (0..n as u32).collect();
     // por lotes: todos los pares de una nube densa a la vez ocuparían más que la propia nube
