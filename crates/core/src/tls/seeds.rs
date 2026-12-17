@@ -2,6 +2,7 @@
 //! pequeños que no llegan a esa franja.
 
 use crate::knn::KdTree;
+use rayon::prelude::*;
 use crate::tls::section::{Grade, SectionParams, Shape, fit_section};
 use crate::tls::wood::components;
 
@@ -152,6 +153,64 @@ fn circles_at(flat: &[[f32; 2]], arc: f32) -> Vec<(Ring, f32)> {
     out
 }
 
+/// Lado (m) de las celdas en que se parte un nivel ancho y margen (m) con que se leen.
+const CELL: f32 = 4.0;
+const CELL_MARGIN: f32 = 1.5;
+
+/// Círculos de un nivel. Si la nube es ancha se ajustan por celdas con margen y cada celda se queda
+/// los círculos con el centro en ella: así cada árbol cuenta una vez y el ajuste no se pierde entre
+/// los puntos de decenas de troncos.
+fn circles_by_cell(flat: &[[f32; 2]], arc: f32) -> Vec<(Ring, f32)> {
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for q in flat {
+        for d in 0..2 {
+            lo[d] = lo[d].min(q[d]);
+            hi[d] = hi[d].max(q[d]);
+        }
+    }
+    if flat.is_empty() || (hi[0] - lo[0]).max(hi[1] - lo[1]) <= 2.0 * CELL {
+        return circles_at(flat, arc);
+    }
+    let cell_of = |q: &[f32; 2]| {
+        (
+            ((q[0] - lo[0]) / CELL).floor() as i32,
+            ((q[1] - lo[1]) / CELL).floor() as i32,
+        )
+    };
+    let mut grid: std::collections::BTreeMap<(i32, i32), Vec<[f32; 2]>> = Default::default();
+    for q in flat {
+        grid.entry(cell_of(q)).or_default().push(*q);
+    }
+    let mut out = Vec::new();
+    for (&(cx, cy), own) in &grid {
+        if own.len() < 30 {
+            continue;
+        }
+        let (x0, y0) = (lo[0] + cx as f32 * CELL, lo[1] + cy as f32 * CELL);
+        let mut local: Vec<[f32; 2]> = Vec::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for q in grid.get(&(cx + dx, cy + dy)).into_iter().flatten() {
+                    if q[0] >= x0 - CELL_MARGIN
+                        && q[0] < x0 + CELL + CELL_MARGIN
+                        && q[1] >= y0 - CELL_MARGIN
+                        && q[1] < y0 + CELL + CELL_MARGIN
+                    {
+                        local.push(*q);
+                    }
+                }
+            }
+        }
+        out.extend(circles_at(&local, arc).into_iter().filter(|(r, _)| {
+            r.center[0] >= x0
+                && r.center[0] < x0 + CELL
+                && r.center[1] >= y0
+                && r.center[1] < y0 + CELL
+        }));
+    }
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 fn chains_in(
     pts: &[[f32; 3]],
@@ -174,9 +233,10 @@ fn chains_in(
         slices[k].push([pts[i as usize][0], pts[i as usize][1]]);
     }
     let rings: Vec<Vec<Ring>> = (0..levels)
+        .into_par_iter()
         .map(|k| {
             let h = from + k as f32 * p.step;
-            circles_at(&slices[k], arc)
+            circles_by_cell(&slices[k], arc)
                 .into_iter()
                 .map(|(mut r, _)| {
                     r.h = h;

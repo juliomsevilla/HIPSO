@@ -2193,6 +2193,37 @@ enum Cmd {
         #[arg(long)]
         keep_ground: bool,
     },
+    /// Numera los árboles de una nube terrestre clasificada con `tls-classify`: escribe la nube con el
+    /// atributo `treeID` y una capa de puntos con un árbol por fila (base, diámetro, altura y copa)
+    TlsTrees {
+        /// Nubes LAS o LAZ clasificadas por `tls-classify`
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Nube de salida (solo una entrada); por defecto: <resultados>/<entrada>_arboles.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Capa de árboles (solo una entrada); por defecto: <resultados>/<entrada>_arboles.gpkg
+        #[arg(long)]
+        layer: Option<PathBuf>,
+        /// Detalle (m) de trabajo
+        #[arg(long, default_value_t = 0.03)]
+        voxel: f64,
+        /// Altura (m) donde empieza la franja en la que se buscan troncos
+        #[arg(long, default_value_t = 0.7)]
+        stripe_low: f32,
+        /// Altura (m) donde acaba esa franja
+        #[arg(long, default_value_t = 3.5)]
+        stripe_high: f32,
+        /// No numera los árboles pequeños sin tronco en la franja
+        #[arg(long)]
+        no_small: bool,
+        /// Lado (m) de las teselas con que se trocean las nubes grandes
+        #[arg(long, default_value_t = 30.0)]
+        tile: f64,
+        /// Margen (m) que se lee alrededor de cada tesela
+        #[arg(long, default_value_t = 12.0)]
+        buffer: f64,
+    },
     /// Cubica los árboles de una nube terrestre con `treeID`: mide el esqueleto, el radio de cada
     /// tramo y el volumen del tronco y de las ramas, y separa los troncos bifurcados bajo 1,3 m
     /// (una capa o CSV de árboles, un CSV de trozas y, opcionalmente, ejes, cilindros y nubes)
@@ -8697,6 +8728,43 @@ fn run(cmd: Cmd) -> Result<()> {
                     voxel,
                     ground_only,
                     keep_ground,
+                };
+                lines.push(run(&job)?);
+            }
+            lines.join("\n")
+        }
+        Cmd::TlsTrees {
+            inputs,
+            output,
+            layer,
+            voxel,
+            stripe_low,
+            stripe_high,
+            no_small,
+            tile,
+            buffer,
+        } => {
+            use hipso_core::tls::trees::{TlsTreesJob, TreesParams, run};
+            let output = single_output(output, inputs.len())?;
+            let layer = single_output(layer, inputs.len())?;
+            let mut lines = Vec::new();
+            for input in &inputs {
+                let ext = input
+                    .extension()
+                    .map_or("laz".to_string(), |e| e.to_string_lossy().into_owned());
+                let job = TlsTreesJob {
+                    input: input.clone(),
+                    output: out_path(output.clone(), input, "arboles", &ext),
+                    layer: out_path(layer.clone(), input, "arboles", hipso_core::paths::vector_ext()),
+                    params: TreesParams {
+                        voxel,
+                        stripe_low,
+                        stripe_high,
+                        no_small,
+                        tile,
+                        buffer,
+                        ..TreesParams::default()
+                    },
                 };
                 lines.push(run(&job)?);
             }

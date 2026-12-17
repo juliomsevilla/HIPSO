@@ -11,5 +11,6 @@ pub mod classify;
 pub mod seeds;
 pub mod split;
 pub mod terrain;
+pub mod trees;
 pub mod volume;
 pub mod wood;
