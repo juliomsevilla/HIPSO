@@ -27,6 +27,7 @@ pub mod copc_cache;
 pub mod editops;
 pub mod geom3;
 pub mod geoproc;
+pub mod knn;
 pub mod chartstats;
 pub mod geomedit;
 pub mod topofix;
