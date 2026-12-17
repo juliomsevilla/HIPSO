@@ -171,7 +171,7 @@ fn ransac_circle(
         (state % n as u64) as usize
     };
     let (mut best, mut best_score) = (None, 0usize);
-    for _ in 0..300 {
+    for _ in 0..1500 {
         let (i, j, k) = (next(), next(), next());
         if i == j || j == k || i == k {
             continue;
