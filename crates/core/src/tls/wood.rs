@@ -31,7 +31,7 @@ pub struct WoodParams {
 impl Default for WoodParams {
     fn default() -> Self {
         Self {
-            k_shape: 60,
+            k_shape: 30,
             node_voxel: 0.05,
             k_graph: 10,
             max_edge: 1.0,
@@ -72,23 +72,27 @@ fn find(uf: &mut [u32], mut a: u32) -> u32 {
 /// Etiqueta de componente (raíz) de los puntos `keep` unidos a menos de `LINK`, y su tamaño.
 fn components(pts: &[[f32; 3]], keep: &[bool], tree: &KdTree) -> (Vec<u32>, Vec<usize>) {
     let n = pts.len();
-    let pairs: Vec<(u32, u32)> = (0..n as u32)
-        .into_par_iter()
-        .filter(|&i| keep[i as usize])
-        .flat_map_iter(|i| {
-            let mut hits = Vec::new();
-            tree.within(pts[i as usize], LINK, &mut hits);
-            hits.into_iter()
-                .filter(|h| h.1 > i && keep[h.1 as usize])
-                .map(|h| (i, h.1))
-                .collect::<Vec<_>>()
-        })
-        .collect();
     let mut uf: Vec<u32> = (0..n as u32).collect();
-    for (a, b) in pairs {
-        let (ra, rb) = (find(&mut uf, a), find(&mut uf, b));
-        if ra != rb {
-            uf[ra.max(rb) as usize] = ra.min(rb);
+    // por lotes: todos los pares de una nube densa a la vez ocuparían más que la propia nube
+    const BATCH: usize = 1 << 20;
+    for start in (0..n).step_by(BATCH) {
+        let pairs: Vec<(u32, u32)> = (start as u32..(start + BATCH).min(n) as u32)
+            .into_par_iter()
+            .filter(|&i| keep[i as usize])
+            .flat_map_iter(|i| {
+                let mut hits = Vec::new();
+                tree.within(pts[i as usize], LINK, &mut hits);
+                hits.into_iter()
+                    .filter(|h| h.1 > i && keep[h.1 as usize])
+                    .map(|h| (i, h.1))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for (a, b) in pairs {
+            let (ra, rb) = (find(&mut uf, a), find(&mut uf, b));
+            if ra != rb {
+                uf[ra.max(rb) as usize] = ra.min(rb);
+            }
         }
     }
     let mut size = vec![0usize; n];
@@ -103,12 +107,11 @@ fn components(pts: &[[f32; 3]], keep: &[bool], tree: &KdTree) -> (Vec<u32>, Vec<
     (label, size)
 }
 
-/// Forma local: `(λ1 − λ3) / λ1`.
-fn shape(pts: &[[f32; 3]], tree: &KdTree, k: usize) -> Vec<f32> {
-    (0..pts.len())
-        .into_par_iter()
-        .map_init(Vec::new, |hits, i| {
-            tree.nearest(pts[i], k, f32::MAX, hits);
+/// Forma local `(λ1 − λ3) / λ1` de los puntos `at`, con los `k` vecinos de cada uno en `tree`.
+fn shape(pts: &[[f32; 3]], at: &[u32], tree: &KdTree, k: usize) -> Vec<f32> {
+    at.par_iter()
+        .map_init(Vec::new, |hits, &i| {
+            tree.nearest(pts[i as usize], k, f32::MAX, hits);
             let (_, c, n) = covariance(hits.iter().map(|h| {
                 let q = pts[h.1 as usize];
                 [f64::from(q[0]), f64::from(q[1]), f64::from(q[2])]
@@ -158,7 +161,6 @@ pub fn wood(pts: &[[f32; 3]], height: &[f32], tree: &KdTree, p: &WoodParams) -> 
             flow: Vec::new(),
         };
     }
-    let s = shape(pts, tree, p.k_shape);
 
     // un nodo por vóxel: el primer punto que lo ocupa
     let key = |q: [f32; 3], side: f32| {
@@ -181,6 +183,17 @@ pub fn wood(pts: &[[f32; 3]], height: &[f32], tree: &KdTree, p: &WoodParams) -> 
         });
         node_of[i] = id;
     }
+    // la forma se mide una vez por vóxel de nodo: el vecindario de 60 puntos apenas cambia dentro de
+    // él, y así el coste sigue a los nodos y no a todos los puntos
+    let rep: Vec<u32> = {
+        let mut first = vec![0u32; nodes.len()];
+        for i in (0..n).rev() {
+            first[node_of[i] as usize] = i as u32;
+        }
+        first
+    };
+    let node_shape = shape(pts, &rep, tree, p.k_shape);
+    let s: Vec<f32> = node_of.iter().map(|&k| node_shape[k as usize]).collect();
     let node_tree = KdTree::new(&nodes);
     let graph: Graph = knn_graph(&nodes, &node_tree, p.k_graph, p.max_edge);
     let sources: Vec<Source> = (0..nodes.len() as u32)

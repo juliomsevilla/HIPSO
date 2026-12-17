@@ -52,6 +52,8 @@ pub struct Ground {
     pub source: GroundSource,
     /// Cota del plano de reserva.
     pub floor: f64,
+    /// Qué puntos de la entrada son ruido bajo.
+    pub noise: Vec<bool>,
 }
 
 impl Ground {
@@ -74,18 +76,32 @@ fn cell_key(x: f64, y: f64, side: f64) -> (i64, i64) {
 /// Marca los puntos que quedan más de `noise_drop` por debajo del suelo de su entorno: el percentil
 /// 1 de cada celda, comparado con la mediana de las 5 × 5 celdas vecinas con datos.
 pub fn low_noise(pts: &[[f64; 3]], p: &GroundParams) -> Vec<bool> {
-    let mut cells: HashMap<(i64, i64), Vec<f64>> = HashMap::new();
-    for q in pts.iter().filter(|q| q[2].is_finite()) {
-        cells
-            .entry(cell_key(q[0], q[1], p.noise_cell))
-            .or_default()
-            .push(q[2]);
+    low_noise_by(pts.len(), &|i| pts[i], p)
+}
+
+/// [`low_noise`] sobre `n` puntos que da `at`, sin exigir que estén en memoria como `f64`.
+pub fn low_noise_by(
+    n: usize,
+    at: &(dyn Fn(usize) -> [f64; 3] + Sync),
+    p: &GroundParams,
+) -> Vec<bool> {
+    // las cotas en `f32` bastan para un umbral de decímetros y reparten la memoria por la mitad
+    let base = at(0)[2];
+    let mut cells: HashMap<(i64, i64), Vec<f32>> = HashMap::new();
+    for i in 0..n {
+        let q = at(i);
+        if q[2].is_finite() {
+            cells
+                .entry(cell_key(q[0], q[1], p.noise_cell))
+                .or_default()
+                .push((q[2] - base) as f32);
+        }
     }
     let low: HashMap<(i64, i64), f64> = cells
         .into_iter()
         .map(|(k, mut z)| {
-            z.sort_by(f64::total_cmp);
-            (k, z[(z.len() as f64 * 0.01) as usize])
+            z.sort_by(f32::total_cmp);
+            (k, f64::from(z[(z.len() as f64 * 0.01) as usize]) + base)
         })
         .collect();
     let reference: HashMap<(i64, i64), f64> = low
@@ -99,8 +115,9 @@ pub fn low_noise(pts: &[[f64; 3]], p: &GroundParams) -> Vec<bool> {
             ((cx, cy), near[near.len() / 2])
         })
         .collect();
-    pts.iter()
-        .map(|q| {
+    (0..n)
+        .map(|i| {
+            let q = at(i);
             reference
                 .get(&cell_key(q[0], q[1], p.noise_cell))
                 .is_some_and(|r| q[2] < r - p.noise_drop)
@@ -130,35 +147,24 @@ const MIN_COVER: f64 = 0.10;
 /// es un suelo.
 const MIN_CELLS: usize = 4;
 
+/// Celdas de 1 m con puntos.
+type Cells = std::collections::HashSet<(i64, i64)>;
+
 /// Proporción de las celdas de 1 m con puntos que tienen suelo, o 0 si son menos de `MIN_CELLS`.
-fn cover(ground: &[[f64; 3]], all: &[[f64; 3]]) -> f64 {
-    let mut seen: HashMap<(i64, i64), bool> = HashMap::new();
-    for q in all {
-        seen.entry(cell_key(q[0], q[1], 1.0)).or_insert(false);
-    }
-    for q in ground {
-        if let Some(v) = seen.get_mut(&cell_key(q[0], q[1], 1.0)) {
-            *v = true;
-        }
-    }
-    let with = seen.values().filter(|v| **v).count();
-    if with < MIN_CELLS {
+fn cover(ground: &[[f64; 3]], cells: &Cells) -> f64 {
+    let with: Cells = ground
+        .iter()
+        .map(|q| cell_key(q[0], q[1], 1.0))
+        .filter(|k| cells.contains(k))
+        .collect();
+    if with.len() < MIN_CELLS {
         return 0.0;
     }
-    with as f64 / seen.len().max(1) as f64
+    with.len() as f64 / cells.len().max(1) as f64
 }
 
-fn surface(ground: &[[f64; 3]], all: &[[f64; 3]], side: f64) -> Result<Grid> {
-    let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-    for q in all {
-        b = [
-            b[0].min(q[0]),
-            b[1].min(q[1]),
-            b[2].max(q[0]),
-            b[3].max(q[1]),
-        ];
-    }
-    let mut grid = Grid::covering(b, side)?;
+fn surface(ground: &[[f64; 3]], bounds: [f64; 4], side: f64) -> Result<Grid> {
+    let mut grid = Grid::covering(bounds, side)?;
     tin::rasterize(ground, &mut grid);
     grid.fill_holes();
     Ok(grid)
@@ -167,69 +173,73 @@ fn surface(ground: &[[f64; 3]], all: &[[f64; 3]], side: f64) -> Result<Grid> {
 /// Suelo de la nube. `class` trae las clases de la nube, o nada si no se quiere conservar el suelo
 /// que ya tenía.
 pub fn ground(pts: &[[f64; 3]], class: &[u8], p: &GroundParams) -> Result<Ground> {
-    if pts.is_empty() {
+    ground_by(pts.len(), &|i| pts[i], class, p)
+}
+
+/// [`ground`] sobre `n` puntos que da `at`: una nube de decenas de millones no necesita una copia
+/// en `f64`.
+pub fn ground_by(
+    n: usize,
+    at: &(dyn Fn(usize) -> [f64; 3] + Sync),
+    class: &[u8],
+    p: &GroundParams,
+) -> Result<Ground> {
+    if n == 0 {
         return Err(Error::Param("la nube no tiene puntos".into()));
     }
-    let mut noise = low_noise(pts, p);
+    let mut noise = low_noise_by(n, at, p);
     // el ruido bajo es raro: si parece más del 5 %, no hay suelo con que compararlo (un árbol solo,
     // cuyas celdas vecinas son copa) y se deja todo
-    if noise.iter().filter(|n| **n).count() as f64 > 0.05 * pts.len() as f64 {
+    if noise.iter().filter(|x| **x).count() as f64 > 0.05 * n as f64 {
         noise.fill(false);
     }
-    let clean: Vec<[f64; 3]> = pts
-        .iter()
-        .zip(&noise)
-        .filter(|(_, n)| !**n)
-        .map(|(q, _)| *q)
-        .collect();
-    let floor = clean.iter().map(|q| q[2]).fold(f64::MAX, f64::min);
-    let assumed = |all: &[[f64; 3]]| -> Result<Ground> {
-        let mut grid = Grid::covering(
-            all.iter()
-                .fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, q| {
-                    [
-                        b[0].min(q[0]),
-                        b[1].min(q[1]),
-                        b[2].max(q[0]),
-                        b[3].max(q[1]),
-                    ]
-                }),
-            p.grid,
-        )?;
+    let mut cells = Cells::new();
+    let mut bounds = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    let mut floor = f64::MAX;
+    // el más bajo de cada celda fina: sin él, un tronco y su follaje cuentan como suelo
+    let mut lowest: HashMap<(i64, i64), [f64; 3]> = HashMap::new();
+    for i in (0..n).filter(|&i| !noise[i]) {
+        let q = at(i);
+        cells.insert(cell_key(q[0], q[1], 1.0));
+        bounds = [
+            bounds[0].min(q[0]),
+            bounds[1].min(q[1]),
+            bounds[2].max(q[0]),
+            bounds[3].max(q[1]),
+        ];
+        floor = floor.min(q[2]);
+        lowest
+            .entry(cell_key(q[0], q[1], p.thin_cell))
+            .and_modify(|c| {
+                if q[2] < c[2] {
+                    *c = q;
+                }
+            })
+            .or_insert(q);
+    }
+    let assumed = |noise: Vec<bool>| -> Result<Ground> {
+        let mut grid = Grid::covering(bounds, p.grid)?;
         grid.data.fill(floor as f32);
         Ok(Ground {
             grid,
             source: GroundSource::Assumed,
             floor,
+            noise,
         })
     };
-    if class.len() == pts.len() {
-        let known: Vec<[f64; 3]> = pts
-            .iter()
-            .zip(class)
-            .zip(&noise)
-            .filter(|((_, c), n)| **c == 2 && !**n)
-            .map(|((q, _), _)| *q)
+    if class.len() == n {
+        let known: Vec<[f64; 3]> = (0..n)
+            .filter(|&i| class[i] == 2 && !noise[i])
+            .map(at)
             .collect();
-        if cover(&known, &clean) >= MIN_COVER {
+        if cover(&known, &cells) >= MIN_COVER {
             return Ok(Ground {
-                grid: surface(&known, &clean, p.grid)?,
+                grid: surface(&known, bounds, p.grid)?,
                 source: GroundSource::Classified,
                 floor,
+                noise,
             });
         }
-    }
-    // el más bajo de cada celda fina: sin él, un tronco y su follaje cuentan como suelo
-    let mut lowest: HashMap<(i64, i64), [f64; 3]> = HashMap::new();
-    for q in &clean {
-        lowest
-            .entry(cell_key(q[0], q[1], p.thin_cell))
-            .and_modify(|c| {
-                if q[2] < c[2] {
-                    *c = *q;
-                }
-            })
-            .or_insert(*q);
     }
     let mut cand: Vec<[f64; 3]> = lowest.into_values().collect();
     cand.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
@@ -251,12 +261,13 @@ pub fn ground(pts: &[[f64; 3]], class: &[u8], p: &GroundParams) -> Result<Ground
         .filter(|(_, g)| **g)
         .map(|(q, _)| *q)
         .collect();
-    if cover(&found, &clean) < MIN_COVER {
-        return assumed(&clean);
+    if cover(&found, &cells) < MIN_COVER {
+        return assumed(noise);
     }
     Ok(Ground {
-        grid: surface(&found, &clean, p.grid)?,
+        grid: surface(&found, bounds, p.grid)?,
         source: GroundSource::Filtered,
         floor,
+        noise,
     })
 }

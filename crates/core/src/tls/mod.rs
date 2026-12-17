@@ -7,6 +7,7 @@ pub mod skeleton;
 pub mod radii;
 pub mod model;
 pub mod stools;
+pub mod classify;
 pub mod terrain;
 pub mod volume;
 pub mod wood;

@@ -623,7 +623,7 @@ fn axes_layer(all: &[Measured]) -> (Vec<Vec<[f64; 3]>>, Table) {
 }
 
 /// Escribe en un archivo vecino y lo renombra al terminar: cancelar o fallar no deja uno a medias.
-fn atomic_cloud(path: &Path, build: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+pub(crate) fn atomic_cloud(path: &Path, build: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     crate::paths::ensure_parent(path)?;
     let ext = path
         .extension()

@@ -2174,6 +2174,25 @@ enum Cmd {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
+    /// Clasifica una nube terrestre: suelo (2), ruido bajo (7), madera (65) y hoja o matorral (5), y
+    /// añade la altura de cada punto sobre el suelo como atributo `altura`, sin tocar la Z
+    TlsClassify {
+        /// Nubes LAS o LAZ de escáner terrestre o móvil
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Nube de salida (solo una entrada); por defecto: <resultados>/<entrada>_clases.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Detalle (m) de trabajo: 0,03 para escáner móvil
+        #[arg(long, default_value_t = 0.02)]
+        voxel: f64,
+        /// Solo suelo, ruido y altura: no separa madera de hoja
+        #[arg(long)]
+        ground_only: bool,
+        /// Respeta la clase 2 que ya trae la nube
+        #[arg(long)]
+        keep_ground: bool,
+    },
     /// Cubica los árboles de una nube terrestre con `treeID`: mide el esqueleto, el radio de cada
     /// tramo y el volumen del tronco y de las ramas, y separa los troncos bifurcados bajo 1,3 m
     /// (una capa o CSV de árboles, un CSV de trozas y, opcionalmente, ejes, cilindros y nubes)
@@ -8657,6 +8676,31 @@ fn run(cmd: Cmd) -> Result<()> {
             };
             let rep = swath_separation_by(&inputs, &out, cell, returns, by)?;
             swath_text(&rep, &out)
+        }
+        Cmd::TlsClassify {
+            inputs,
+            output,
+            voxel,
+            ground_only,
+            keep_ground,
+        } => {
+            use hipso_core::tls::classify::{TlsClassifyJob, run};
+            let output = single_output(output, inputs.len())?;
+            let mut lines = Vec::new();
+            for input in &inputs {
+                let ext = input
+                    .extension()
+                    .map_or("laz".to_string(), |e| e.to_string_lossy().into_owned());
+                let job = TlsClassifyJob {
+                    input: input.clone(),
+                    output: out_path(output.clone(), input, "clases", &ext),
+                    voxel,
+                    ground_only,
+                    keep_ground,
+                };
+                lines.push(run(&job)?);
+            }
+            lines.join("\n")
         }
         Cmd::TlsVolume {
             inputs,
