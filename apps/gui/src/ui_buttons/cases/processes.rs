@@ -538,6 +538,9 @@ fn cli_args(s: &Scene, name: &str) -> Vec<(&'static str, Vec<String>)> {
             ("cell", t("5")),
         ],
         "trees3d" => vec![("inputs", p(s.cloud())), ("dtm", p(s.dtm()))],
+        "tls-classify" => vec![("inputs", p(s.cloud()))],
+        "tls-trees" => vec![("inputs", p(s.dir.join("clases.laz")))],
+        "tls-volume" => vec![("inputs", p(s.cloud())), ("single", t("true"))],
         "tree-metrics" => vec![
             ("input", p(s.dir.join("segmentada.laz"))),
             ("dtm", p(s.dtm())),
@@ -614,6 +617,25 @@ fn process_cli_tools() {
                     .arg(s.dtm())
                     .arg("-o")
                     .arg(s.dir.join("segmentada.laz"))
+                    .output()
+                    .map_err(|e| e.to_string())?;
+                if !ok.status.success() {
+                    return Err(String::from_utf8_lossy(&ok.stderr).into_owned());
+                }
+            }
+            // cada paso de TLS parte de la salida del anterior
+            let before: &[(&str, &str, &str)] = match name {
+                "tls-trees" => &[("tls-classify", "", "clases.laz")],
+                _ => &[],
+            };
+            for (step, from, to) in before {
+                let exe = crate::flow_ui::hipso_exe().ok_or("falta hipso")?;
+                let input = if from.is_empty() { s.cloud() } else { s.dir.join(from) };
+                let ok = std::process::Command::new(exe)
+                    .arg(step)
+                    .arg(input)
+                    .arg("-o")
+                    .arg(s.dir.join(to))
                     .output()
                     .map_err(|e| e.to_string())?;
                 if !ok.status.success() {

@@ -529,6 +529,9 @@ pub const CATALOG: &[Entry] = &[
     e("change", "Inventario", "Cambio forestal", R, &[R, V, T], "tif"),
     e("corridor", "Inventario", "Corredor eléctrico", C, &[V, T], "gpkg"),
     e("stem-volume", "Inventario", "Medición de troncos", C, &[V, T], "gpkg"),
+    e("tls-classify", "TLS", "Suelo y madera", C, &[C], "laz"),
+    e("tls-trees", "TLS", "Separar árboles", C, &[C, V], "laz"),
+    e("tls-volume", "TLS", "Cubicar árboles", C, &[V, T], "gpkg"),
     e("flightlines", "Inventario", "Líneas de vuelo", C, &[T, C], "csv"),
     e("swath", "Inventario", "Diferencia entre pasadas", C, &[R], "tif"),
     e("compare", "Inventario", "Comparar nubes", C, &[C], "laz"),
@@ -696,7 +699,7 @@ pub fn named_args() -> impl Iterator<Item = (&'static str, &'static str)> {
 }
 
 /// Las opciones que llevan una ruta pero la escriben.
-const OUTPUT_ARGS: &[(&str, &str)] = &[("clip", "layout"), ("clip", "metrics"), ("split", "dir"), ("ml-cluster", "model")];
+const OUTPUT_ARGS: &[(&str, &str)] = &[("clip", "layout"), ("clip", "metrics"), ("split", "dir"), ("ml-cluster", "model"), ("tls-trees", "layer")];
 
 /// Las opciones que nombran un campo de una capa (o una columna de una tabla): la herramienta, la
 /// opción, la opción de archivo cuya tabla ofrece los campos y si solo valen los numéricos. Las

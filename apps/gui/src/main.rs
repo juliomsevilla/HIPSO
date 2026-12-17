@@ -1978,7 +1978,12 @@ impl App {
             Group {
                 caption: "TLS",
                 icon: "@tree",
-                big: vec![tool("@tree", "Medición\nde troncos", ToolId::Tls)],
+                big: vec![
+                    other(cli_tool_ui::TOOLS[46].1, cli_tool_ui::TOOLS[46].2, self.cli_tool_open(46), Action::CliTool(46)),
+                    other(cli_tool_ui::TOOLS[47].1, cli_tool_ui::TOOLS[47].2, self.cli_tool_open(47), Action::CliTool(47)),
+                    other(cli_tool_ui::TOOLS[48].1, cli_tool_ui::TOOLS[48].2, self.cli_tool_open(48), Action::CliTool(48)),
+                    tool("@tree", "Medición\nde troncos", ToolId::Tls),
+                ],
                 menus: vec![],
                 columns: vec![],
             },
