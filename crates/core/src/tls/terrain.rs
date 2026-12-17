@@ -147,6 +147,11 @@ const MIN_COVER: f64 = 0.10;
 /// es un suelo.
 const MIN_CELLS: usize = 4;
 
+/// Lado (m) de la celda con que se compara la altura de un candidato a suelo con su entorno.
+const RELIEF_CELL: f64 = 5.0;
+/// Mayor subida (m) del suelo dentro de ese entorno.
+const MAX_RISE: f64 = 4.0;
+
 /// Celdas de 1 m con puntos.
 type Cells = std::collections::HashSet<(i64, i64)>;
 
@@ -242,6 +247,23 @@ pub fn ground_by(
         }
     }
     let mut cand: Vec<[f64; 3]> = lowest.into_values().collect();
+    // un suelo no se eleva más de `MAX_RISE` en 5 m: lo que queda más alto que el punto más bajo de
+    // su vecindad es copa o tronco de un árbol sin suelo debajo
+    let mut floor_of: HashMap<(i64, i64), f64> = HashMap::new();
+    for q in &cand {
+        let e = floor_of
+            .entry(cell_key(q[0], q[1], RELIEF_CELL))
+            .or_insert(q[2]);
+        *e = e.min(q[2]);
+    }
+    cand.retain(|q| {
+        let (cx, cy) = cell_key(q[0], q[1], RELIEF_CELL);
+        let low = (-1..=1)
+            .flat_map(|dx| (-1..=1).map(move |dy| (cx + dx, cy + dy)))
+            .filter_map(|k| floor_of.get(&k))
+            .fold(f64::MAX, |a, b| a.min(*b));
+        q[2] <= low + MAX_RISE
+    });
     cand.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
     let cloud: Vec<Point> = cand.iter().map(|q| point(*q)).collect();
     let flags = axelsson::ground(

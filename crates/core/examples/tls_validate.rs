@@ -167,7 +167,17 @@ fn run_new(rows: &mut [Row], clouds: &Path) -> Res<()> {
             return Ok(());
         }
         let t0 = std::time::Instant::now();
-        let (pts, _) = volume::read_points(&path, &[])?;
+        let (pts, _) = if std::env::var_os("TLS_CLASSIFY").is_some() {
+            use hipso_core::tls::classify::{TlsClassifyJob, run};
+            let tmp = std::env::temp_dir().join(format!("tlsval_{}_{}.laz", std::process::id(), row.id));
+            let _ = std::fs::remove_file(&tmp);
+            run(&TlsClassifyJob { input: path.clone(), output: tmp.clone(), voxel: 0.02, ground_only: false, keep_ground: false })?;
+            let r = volume::read_points(&tmp, &[65]);
+            let _ = std::fs::remove_file(&tmp);
+            r?
+        } else {
+            volume::read_points(&path, &[])?
+        };
         let models = volume::measure(1, &pts, &params);
         let vols: Vec<_> = models.iter().map(|m| m.volumes(params.thick_diameter)).collect();
         let shared = |m: &hipso_core::tls::model::TreeModel| m.stool.as_ref().map_or(0.0, |s| s.shared_volume);

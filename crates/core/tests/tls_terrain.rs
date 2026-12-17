@@ -64,3 +64,24 @@ fn an_isolated_tree_without_ground_assumes_a_plane() -> Out {
     assert!((level - low).abs() < 1e-3, "{level} frente a {low}");
     Ok(())
 }
+
+#[test]
+fn the_crown_of_a_tree_without_ground_is_not_ground() -> Out {
+    let s = forest::clean();
+    let pts: Vec<[f64; 3]> = s
+        .points
+        .iter()
+        .filter(|p| p.tree == 5)
+        .map(|p| p.xyz)
+        .collect();
+    let g = ground(&pts, &[], &GroundParams::default())?;
+    let top = pts.iter().map(|p| p[2]).fold(f64::MIN, f64::max);
+    let low = pts.iter().map(|p| p[2]).fold(f64::MAX, f64::min);
+    let crown = pts.iter().find(|p| p[2] > top - 2.0).ok_or("sin copa")?;
+    assert!(
+        g.level(crown[0], crown[1]) < low + 1.0,
+        "el suelo sube a {} bajo la copa",
+        g.level(crown[0], crown[1])
+    );
+    Ok(())
+}
