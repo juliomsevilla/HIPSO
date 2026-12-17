@@ -254,7 +254,7 @@ fn compact(nodes: Vec<Node>, keep: &[bool]) -> Skeleton {
     Skeleton { nodes: out }
 }
 
-fn children(nodes: &[Node]) -> Vec<Vec<u32>> {
+pub(crate) fn children(nodes: &[Node]) -> Vec<Vec<u32>> {
     let mut c = vec![Vec::new(); nodes.len()];
     for (i, n) in nodes.iter().enumerate() {
         if n.parent != NONE {
@@ -265,7 +265,7 @@ fn children(nodes: &[Node]) -> Vec<Vec<u32>> {
 }
 
 /// Largo (m) del camino más largo que sigue hacia arriba desde cada nodo.
-fn upstream(nodes: &[Node]) -> Vec<f64> {
+pub(crate) fn upstream(nodes: &[Node]) -> Vec<f64> {
     let mut up = vec![0.0f64; nodes.len()];
     for i in (1..nodes.len()).rev() {
         let par = nodes[i].parent as usize;

@@ -328,7 +328,11 @@ pub fn fit_section(pts: &[[f32; 2]], expected: Option<f64>, p: &SectionParams) -
     if lo >= hi {
         return None;
     }
-    let (c0, r0) = ransac_circle(pts, lo, hi, p)?;
+    // los tripletes se puntúan sobre una muestra regular: con miles de puntos en la rebanada el
+    // coste de 1.500 candidatos domina y el círculo sale igual
+    let stride = pts.len() / 600 + 1;
+    let sample: Vec<[f32; 2]> = pts.iter().step_by(stride).copied().collect();
+    let (c0, r0) = ransac_circle(&sample, lo, hi, p)?;
     let tol0 = tolerance(r0, p);
     let near: Vec<[f32; 2]> = pts
         .iter()
