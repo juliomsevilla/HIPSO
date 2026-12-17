@@ -100,6 +100,7 @@ pub mod merge;
 pub mod ops;
 pub mod overlap;
 pub mod pathfind;
+pub mod pointgraph;
 pub mod paths;
 pub mod text;
 pub mod piles;
