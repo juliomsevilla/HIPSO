@@ -33,6 +33,7 @@ use crate::csf::{self, CsfParams};
 use crate::grid::Grid;
 use crate::las::{ExtraAttr, ExtraKind, Point, Reader, Writer, WriterOptions};
 use crate::vector::{ColKind, Table, Val};
+use crate::geom3::{covariance, eigen};
 use crate::{Error, Result};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -196,80 +197,6 @@ fn pack(ix: i64, iy: i64, iz: i64) -> u64 {
 /// Autovector del mayor autovalor de una matriz simétrica de 3×3.
 fn principal(m: [[f64; 3]; 3]) -> [f64; 3] {
     eigen(m).1
-}
-
-/// Autovalores (el mayor primero) y autovector del mayor, por rotaciones de Jacobi.
-pub(crate) fn eigen(m: [[f64; 3]; 3]) -> ([f64; 3], [f64; 3]) {
-    let mut a = m;
-    let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    for _ in 0..12 {
-        let (mut p, mut q, mut big) = (0, 1, a[0][1].abs());
-        for (i, j) in [(0, 2), (1, 2)] {
-            if a[i][j].abs() > big {
-                (p, q, big) = (i, j, a[i][j].abs());
-            }
-        }
-        if big < 1e-14 {
-            break;
-        }
-        let theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
-        let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
-        let (c, s) = (1.0 / (t * t + 1.0).sqrt(), t / (t * t + 1.0).sqrt());
-        for k in 0..3 {
-            let (akp, akq) = (a[k][p], a[k][q]);
-            a[k][p] = c * akp - s * akq;
-            a[k][q] = s * akp + c * akq;
-        }
-        for k in 0..3 {
-            let (apk, aqk) = (a[p][k], a[q][k]);
-            a[p][k] = c * apk - s * aqk;
-            a[q][k] = s * apk + c * aqk;
-        }
-        for row in &mut v {
-            let (vp, vq) = (row[p], row[q]);
-            row[p] = c * vp - s * vq;
-            row[q] = s * vp + c * vq;
-        }
-    }
-    let mut vals = [a[0][0], a[1][1], a[2][2]];
-    let k = (0..3)
-        .max_by(|&i, &j| a[i][i].total_cmp(&a[j][j]))
-        .unwrap_or(0);
-    vals.sort_by(|x, y| y.total_cmp(x));
-    (vals, [v[0][k], v[1][k], v[2][k]])
-}
-
-pub(crate) fn covariance(
-    pts: impl Iterator<Item = [f64; 3]> + Clone,
-) -> ([f64; 3], [[f64; 3]; 3], usize) {
-    let (mut n, mut m) = (0usize, [0.0; 3]);
-    for p in pts.clone() {
-        n += 1;
-        for k in 0..3 {
-            m[k] += p[k];
-        }
-    }
-    if n == 0 {
-        return (m, [[0.0; 3]; 3], 0);
-    }
-    for v in &mut m {
-        *v /= n as f64;
-    }
-    let mut c = [[0.0; 3]; 3];
-    for p in pts {
-        let d = [p[0] - m[0], p[1] - m[1], p[2] - m[2]];
-        for i in 0..3 {
-            for j in 0..3 {
-                c[i][j] += d[i] * d[j];
-            }
-        }
-    }
-    for row in &mut c {
-        for v in row {
-            *v /= n as f64;
-        }
-    }
-    (m, c, n)
 }
 
 struct Cloud {
@@ -1631,7 +1558,7 @@ pub fn analyse(input: &Path, p: &TlsParams) -> Result<TlsResult> {
         })
         .collect();
     crate::check_cancel()?;
-    let mut trees = crate::stools::resolve(measured.into_iter().flatten().collect(), p);
+    let mut trees = crate::stools_old::resolve(measured.into_iter().flatten().collect(), p);
     if p.lost_top_share > 0.0 {
         estimate_lost_tops(&mut trees, p);
     }

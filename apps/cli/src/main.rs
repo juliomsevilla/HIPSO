@@ -8638,7 +8638,7 @@ fn run(cmd: Cmd) -> Result<()> {
             max_gap,
             lost_top_share,
         } => {
-            use hipso_core::tls::{TlsJob, TlsParams, run};
+            use hipso_core::tls_old::{TlsJob, TlsParams, run};
             let output = single_output(output, inputs.len())?;
             let mut lines = Vec::new();
             for input in &inputs {

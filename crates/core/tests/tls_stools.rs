@@ -2,7 +2,7 @@
 //! árbol que se bifurca por encima de la altura del diámetro.
 
 use hipso_core::Result;
-use hipso_core::tls::{TlsParams, analyse};
+use hipso_core::tls_old::{TlsParams, analyse};
 
 /// Puntos sobre la superficie de un cilindro vertical (o inclinado), cada ~1,5 cm.
 fn cylinder(out: &mut Vec<[f64; 3]>, c: (f64, f64), r: f64, z0: f64, z1: f64, lean: (f64, f64)) {
@@ -103,7 +103,7 @@ fn a_stem_a_stool_and_a_fork() -> Result<()> {
             .map(|t| (t.x, t.dbh, t.flags.clone()))
             .collect::<Vec<_>>()
     );
-    let near = |x: f64| -> Vec<&hipso_core::tls::TreeResult> {
+    let near = |x: f64| -> Vec<&hipso_core::tls_old::TreeResult> {
         trees
             .iter()
             .filter(|(rx, _)| (rx - x).abs() <= 1.0)
@@ -161,7 +161,7 @@ fn a_stem_a_stool_and_a_fork() -> Result<()> {
 }
 
 /// La x del árbol más a la izquierda, donde está el árbol solo.
-fn near_origin(r: &hipso_core::tls::TlsResult) -> f64 {
+fn near_origin(r: &hipso_core::tls_old::TlsResult) -> f64 {
     r.trees
         .iter()
         .map(|t| t.x.round())
@@ -185,7 +185,7 @@ fn a_stem_with_an_unmeasured_stretch_is_followed_through_it() -> Result<()> {
     );
     let _ = std::fs::remove_file(&input);
     let (followed, lost) = (followed?, lost?);
-    let top = |r: &hipso_core::tls::TlsResult| {
+    let top = |r: &hipso_core::tls_old::TlsResult| {
         r.trees
             .iter()
             .flat_map(|t| t.sections.iter().filter(|s| s.ok).map(|s| s.h))
@@ -200,7 +200,7 @@ fn a_stem_with_an_unmeasured_stretch_is_followed_through_it() -> Result<()> {
 #[test]
 fn the_treeid_cloud_numbers_each_point_with_its_tree_and_leaves_the_rest_at_zero() -> Result<()> {
     use hipso_core::las::Reader;
-    use hipso_core::tls::write_tree_ids;
+    use hipso_core::tls_old::write_tree_ids;
     let mut pts = Vec::new();
     cylinder(&mut pts, (0.0, 0.0), 0.12, 0.0, 6.0, (0.0, 0.0));
     cylinder(&mut pts, (6.0, 0.0), 0.15, 0.0, 6.0, (0.0, 0.0));
@@ -245,7 +245,7 @@ fn the_treeid_cloud_numbers_each_point_with_its_tree_and_leaves_the_rest_at_zero
 #[test]
 fn classes_and_treeid_go_in_one_cloud_and_the_ground_stays_ground() -> Result<()> {
     use hipso_core::las::Reader;
-    use hipso_core::tls::classify_stems;
+    use hipso_core::tls_old::classify_stems;
     let mut pts = Vec::new();
     cylinder(&mut pts, (0.0, 0.0), 0.12, 0.0, 6.0, (0.0, 0.0));
     // suelo junto al tronco a 1 m de altura (una ladera): clase 2 en el archivo
@@ -286,7 +286,7 @@ fn classes_and_treeid_go_in_one_cloud_and_the_ground_stays_ground() -> Result<()
 #[test]
 fn a_long_branch_goes_to_its_own_tree_by_the_shortest_path_not_to_the_nearest_trunk() -> Result<()> {
     use hipso_core::las::Reader;
-    use hipso_core::tls::write_tree_ids;
+    use hipso_core::tls_old::write_tree_ids;
     let mut pts = Vec::new();
     cylinder(&mut pts, (0.0, 0.0), 0.15, 0.0, 8.0, (0.0, 0.0));
     cylinder(&mut pts, (6.0, 0.0), 0.15, 0.0, 8.0, (0.0, 0.0));

@@ -11,7 +11,7 @@ use hipso_core::cloudtools::{self, DupFields};
 use hipso_core::hag::{self, HagParams};
 use hipso_core::merge::DupAction;
 use hipso_core::thin::{self, ThinMethod, ThinParams};
-use hipso_core::tls::{self, TlsJob, TlsParams};
+use hipso_core::tls_old::{self, TlsJob, TlsParams};
 use hipso_core::volume::{self, ReferenceSource, VolumeJob};
 
 pub struct State {
@@ -1796,7 +1796,7 @@ impl Tools {
                             stem_classes: stems,
                             tree_ids: ids,
                         };
-                        lines.push(tls::run(&job)?);
+                        lines.push(tls_old::run(&job)?);
                     }
                     Ok(lines.join("\n"))
                 });

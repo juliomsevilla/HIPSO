@@ -26,7 +26,7 @@ use rayon::prelude::*;
 
 use crate::grid::Grid;
 use crate::solar::{SolarParams, SolarProduct, SunTable};
-use crate::tls::{covariance, eigen};
+use crate::geom3::{covariance, eigen};
 use crate::{Error, Result};
 
 /// Pendiente a partir de la cual un plano es una pared y no un tejado.

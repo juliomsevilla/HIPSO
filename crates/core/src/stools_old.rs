@@ -8,7 +8,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::cluster::Dsu;
-use crate::tls::{Cubing, Log, Section, TlsParams, TreeResult, smalian};
+use crate::tls_old::{Cubing, Log, Section, TlsParams, TreeResult, smalian};
 
 /// Dos secciones son el mismo círculo: centros más cercanos que el 40 % del diámetro mayor y
 /// diámetros dentro del 35 % de él.
@@ -275,7 +275,7 @@ pub fn resolve(trees: Vec<TreeResult>, p: &TlsParams) -> Vec<TreeResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tls::diam_at;
+    use crate::tls_old::diam_at;
 
     /// Un árbol a partir de secciones `(altura, x, y, diámetro)`, todas válidas.
     fn tree(x: f64, y: f64, secs: &[(f64, f64, f64, f64)]) -> TreeResult {
