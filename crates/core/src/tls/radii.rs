@@ -5,7 +5,7 @@ use crate::geom3::frame;
 use crate::knn::KdTree;
 use crate::pointgraph::NONE;
 use crate::tls::section::{Grade, SectionParams, fit_section, project};
-use crate::tls::skeleton::{Skeleton, children, upstream};
+use crate::tls::skeleton::{Skeleton, children};
 use crate::tls::taper::{TaperPoint, fit_taper};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +96,17 @@ fn pava_decreasing(y: &[f64], w: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// Largo total (m) de madera que cuelga de cada nodo, no solo el camino más largo: el modelo de
+/// tuberías relaciona la sección con todo lo que sostiene.
+fn supported_length(sk: &Skeleton) -> Vec<f64> {
+    let mut up = vec![0.0f64; sk.nodes.len()];
+    for i in (1..sk.nodes.len()).rev() {
+        let par = sk.nodes[i].parent as usize;
+        up[par] += up[i] + dist(sk.nodes[i].p, sk.nodes[par].p);
+    }
+    up
+}
+
 /// Radios de todos los nodos. `height` es la cota z de la cima. Si ningún nodo tiene una medida
 /// válida, todos salen con radio cero: no se inventa un volumen.
 pub fn radii(
@@ -107,7 +118,7 @@ pub fn radii(
 ) -> Vec<NodeRadius> {
     let n = sk.nodes.len();
     let kids = children(&sk.nodes);
-    let up = upstream(&sk.nodes);
+    let up = supported_length(sk);
     let base_z = sk.nodes[0].p[2];
     let section_params = SectionParams {
         min_points: p.min_points,
@@ -147,21 +158,48 @@ pub fn radii(
         let parent_r = (node.parent != NONE)
             .then(|| measured[node.parent as usize].map(|m| m.0))
             .flatten();
-        let expect = match last_on_axis.get(&node.axis) {
-            Some(&r) => Some(r),
-            // una rama arranca a lo sumo con el radio de su padre
-            None if node.axis != 1 => parent_r.map(|r| 0.6 * r),
-            None => None,
+        let expect = last_on_axis.get(&node.axis).copied();
+        // una rama arranca a lo sumo con el radio de su padre: sin radio esperado, ese es el tope
+        let cap = if expect.is_none() && node.axis != 1 {
+            parent_r.map(|r| 0.9 * r)
+        } else {
+            None
         };
         let dir = direction(i);
-        let search = expect.map_or(1.0, |e| e * 1.6 + p.window + 0.05);
+        let search = expect.or(cap).map_or(1.0, |e| e * 1.6 + p.window + 0.05);
         let mut hits = Vec::new();
         tree.within(
             [node.p[0] as f32, node.p[1] as f32, node.p[2] as f32],
             search as f32,
             &mut hits,
         );
-        let near: Vec<[f32; 3]> = hits.iter().map(|h| wood[h.1 as usize]).collect();
+        let mut near: Vec<[f32; 3]> = hits.iter().map(|h| wood[h.1 as usize]).collect();
+        if node.axis != 1 {
+            // junto al tronco, su corteza llena la rebanada de la rama: se quitan los puntos que
+            // caen dentro del cilindro del tronco más cercano
+            let closest = (0..n)
+                .filter(|&q| sk.nodes[q].axis == 1 && measured[q].is_some())
+                .min_by(|&a, &b| {
+                    dist(sk.nodes[a].p, node.p).total_cmp(&dist(sk.nodes[b].p, node.p))
+                });
+            if let Some(q) = closest {
+                let rq = measured[q].map_or(0.0, |m| m.0);
+                if dist(sk.nodes[q].p, node.p) < 4.0 * rq + 0.2 {
+                    let axis = direction(q);
+                    let c = sk.nodes[q].p;
+                    near.retain(|pt| {
+                        let d = sub([f64::from(pt[0]), f64::from(pt[1]), f64::from(pt[2])], c);
+                        let along = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+                        let off = [
+                            d[0] - along * axis[0],
+                            d[1] - along * axis[1],
+                            d[2] - along * axis[2],
+                        ];
+                        (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt() > 1.15 * rq
+                    });
+                }
+            }
+        }
         let f = frame(node.p, dir);
         let flat = project(&near, &f, p.window);
         let Some(fit) = fit_section(&flat, expect, &section_params) else {
@@ -289,7 +327,12 @@ pub fn radii(
             .or_else(|| (0..n).find(|&j| reliable(&out[j]) && up[j] > 0.0 && is_below(sk, i, j)));
         if let Some(a) = anchor {
             let (r0, l0) = (f64::from(out[a].r), up[a].max(1e-6));
-            let r = r_tip + (r0 - r_tip) * (up[i] / l0).clamp(0.0, 1.0).sqrt();
+            let mut r = r_tip + (r0 - r_tip) * (up[i] / l0).clamp(0.0, 1.0).sqrt();
+            // una rama sin una sola medida propia es más fina que el umbral de medida: si fuera
+            // más gruesa, la sección habría salido
+            if sk.nodes[i].axis != 1 && sk.nodes[a].axis != sk.nodes[i].axis {
+                r = r.min(p.r_min_fit);
+            }
             out[i] = NodeRadius {
                 r: r as f32,
                 source: RadiusSource::Inferred,

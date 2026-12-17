@@ -5,3 +5,4 @@ pub mod section;
 pub mod taper;
 pub mod skeleton;
 pub mod radii;
+pub mod model;
