@@ -2,7 +2,7 @@ mod common;
 
 use common::forest;
 use hipso_core::las::Reader;
-use hipso_core::tls::classify::{TlsClassifyJob, run as classify};
+use hipso_core::tls::classify::{TILE_POINTS, TlsClassifyJob, run as classify};
 use hipso_core::tls::trees::{TlsTreesJob, TreesParams, run};
 
 type Out = Result<(), Box<dyn std::error::Error>>;
@@ -24,6 +24,7 @@ fn classified(
         voxel: 0.02,
         ground_only: false,
         keep_ground: false,
+        tile_points: TILE_POINTS,
     })?;
     Ok(out)
 }

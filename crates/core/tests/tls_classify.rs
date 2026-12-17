@@ -14,6 +14,7 @@ fn job(input: &std::path::Path, name: &str) -> TlsClassifyJob {
         voxel: 0.02,
         ground_only: false,
         keep_ground: false,
+        tile_points: hipso_core::tls::classify::TILE_POINTS,
     }
 }
 
@@ -75,5 +76,29 @@ fn ground_and_wood_get_their_classes() -> Out {
     let wood = share(&|i| s.points[i].wood, 65);
     assert!(ground >= 0.95, "suelo {ground}");
     assert!(wood >= 0.85, "madera {wood}");
+    Ok(())
+}
+
+#[test]
+fn tiles_give_the_same_classes_as_one_piece() -> Out {
+    let s = forest::clean();
+    let xyz: Vec<[f64; 3]> = s.points.iter().map(|p| p.xyz).collect();
+    let input = common::write_las("tlscls_teselas", &xyz)?;
+    let whole = job(&input, "entera");
+    run(&whole)?;
+    let mut split = job(&input, "teselas");
+    split.tile_points = (xyz.len() / 4) as u64;
+    run(&split)?;
+    let (a, b) = (read(&whole.output)?, read(&split.output)?);
+    assert_eq!(a.len(), b.len());
+    let differ = a.iter().zip(&b).filter(|(x, y)| x.1 != y.1).count();
+    assert!(
+        differ as f64 <= 0.01 * a.len() as f64,
+        "{differ} de {} puntos cambian de clase",
+        a.len()
+    );
+    for (x, y) in a.iter().zip(&b) {
+        assert_eq!(x.0, y.0, "el orden o la posición cambian");
+    }
     Ok(())
 }

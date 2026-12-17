@@ -1,6 +1,6 @@
 //! `tls-trees`: numera los árboles de una nube clasificada con `tls-classify`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::knn::KdTree;
@@ -68,18 +68,43 @@ const SMALL_HEIGHT: f32 = 4.0;
 /// Puntos del contorno de la copa que se usan para su casco.
 const HULL_SAMPLE: usize = 20_000;
 
-struct Cloud {
+/// Bytes de cada punto en el volcado: posición en el archivo, x, y, z, madera y altura.
+const SPOOLED: usize = 21;
+
+/// Los puntos de una tesela: los que no son suelo ni ruido.
+struct TileCloud {
+    /// Relativos al mínimo del archivo.
     pts: Vec<[f32; 3]>,
     height: Vec<f32>,
     wood: Vec<bool>,
+    /// Posición en el archivo.
     at: Vec<u32>,
-    min: [f64; 3],
-    total: usize,
+    own: Vec<bool>,
+}
+
+fn load_tile(t: &crate::tls::spool::Loaded) -> TileCloud {
+    let n = t.len();
+    let mut c = TileCloud {
+        pts: Vec::with_capacity(n),
+        height: Vec::with_capacity(n),
+        wood: Vec::with_capacity(n),
+        at: Vec::with_capacity(n),
+        own: Vec::with_capacity(n),
+    };
+    let f = |b: &[u8], o: usize| f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+    for i in 0..n {
+        let (own, b) = t.get(i);
+        c.at.push(u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        c.pts.push([f(b, 4), f(b, 8), f(b, 12)]);
+        c.wood.push(b[16] == 1);
+        c.height.push(f(b, 17));
+        c.own.push(own);
+    }
+    c
 }
 
 /// Lo que una tesela sabe de un tronco que ha sembrado.
 struct SeedInfo {
-    local: u32,
     base: [f32; 2],
     owned: bool,
     /// Diámetro (m) a 1,3 m, si lo tiene.
@@ -89,7 +114,7 @@ struct SeedInfo {
 
 struct TileOut {
     seeds: Vec<SeedInfo>,
-    /// Punto de la nube y semilla local que se lo queda.
+    /// Índice del punto en la tesela y semilla local que se lo queda.
     labels: Vec<(u32, u32)>,
 }
 
@@ -99,47 +124,49 @@ fn missing(what: &str) -> Error {
     ))
 }
 
-fn read_cloud(reader: &Reader) -> Result<Cloud> {
+/// Reparte en teselas los puntos que no son suelo ni ruido. Devuelve el reparto y cuántos puntos
+/// hay en el archivo.
+fn spool_cloud(reader: &Reader, p: &TreesParams) -> Result<(crate::tls::spool::Spool, usize, bool)> {
     let height_field = reader
         .extra_field(HEIGHT_FIELD)
         .ok_or_else(|| missing("el atributo altura"))?;
     let b = reader.header.bounds;
     let min = [b[0], b[1], b[2]];
-    let rec_len = usize::from(reader.header.record_len);
-    let cap = usize::try_from(reader.header.count).unwrap_or(0);
-    let mut c = Cloud {
-        pts: Vec::with_capacity(cap),
-        height: Vec::with_capacity(cap),
-        wood: Vec::with_capacity(cap),
-        at: Vec::with_capacity(cap),
-        min,
-        total: 0,
+    let whole = reader.header.count <= p.whole_points as u64;
+    let layout = if whole {
+        crate::tls::spool::layout_for([0.0, 0.0, b[3] - b[0], b[4] - b[1]], 0, 1, 0.0)?
+    } else {
+        crate::tile::Layout::new([0.0, 0.0, b[3] - b[0], b[4] - b[1]], p.tile, p.buffer, 1.0)?
     };
+    let mut spool = crate::tls::spool::Spool::new(layout, SPOOLED)?;
+    let rec_len = usize::from(reader.header.record_len);
+    crate::progress::begin(2 * reader.header.count);
     let mut k = 0u32;
     reader.scan_raw(|bytes| {
         crate::check_cancel()?;
-        for rec in bytes.chunks_exact(rec_len) {
-            if let Some(p) = reader.decode(rec)
-                && !p.is_noise()
-                && p.class != GROUND
-                && let Some(h) = height_field.get(rec)
+        crate::progress::advance((bytes.len() / rec_len.max(1)) as u64);
+        let mut rec = [0u8; SPOOLED];
+        for r in bytes.chunks_exact(rec_len) {
+            if let Some(q) = reader.decode(r)
+                && !q.is_noise()
+                && q.class != GROUND
+                && let Some(h) = height_field.get(r)
                 && h.is_finite()
             {
-                c.pts.push([
-                    (p.x - min[0]) as f32,
-                    (p.y - min[1]) as f32,
-                    (p.z - min[2]) as f32,
-                ]);
-                c.height.push(h as f32);
-                c.wood.push(p.class == WOOD);
-                c.at.push(k);
+                rec[..4].copy_from_slice(&k.to_le_bytes());
+                for (d, v) in [q.x - min[0], q.y - min[1], q.z - min[2]].iter().enumerate() {
+                    rec[4 + 4 * d..8 + 4 * d].copy_from_slice(&(*v as f32).to_le_bytes());
+                }
+                rec[16] = u8::from(q.class == WOOD);
+                rec[17..21].copy_from_slice(&(h as f32).to_le_bytes());
+                spool.push(q.x - min[0], q.y - min[1], &rec)?;
             }
             k += 1;
         }
         Ok(())
     })?;
-    c.total = k as usize;
-    Ok(c)
+    spool.seal()?;
+    Ok((spool, k as usize, whole))
 }
 
 /// Cuánto cuelga de cada punto: los caminos más baratos desde el suelo, con un peso por celda de
@@ -170,18 +197,19 @@ fn flow_of(pts: &[[f32; 3]], height: &[f32], g: &crate::pointgraph::Graph) -> Ve
 }
 
 fn process_tile(
-    cloud: &Cloud,
-    list: &[(u32, bool)],
+    cloud: &TileCloud,
     core: [f64; 4],
+    min: [f64; 2],
     whole: bool,
     p: &TreesParams,
 ) -> TileOut {
-    let local: Vec<[f32; 3]> = list.iter().map(|(i, _)| cloud.pts[*i as usize]).collect();
+    let local: &[[f32; 3]] = &cloud.pts;
+    let n = local.len();
     // la hoja solo sirve para conectar y cuesta mucho: se aclara más que la madera
     let mut kept: Vec<u32> = Vec::new();
     for want in [true, false] {
-        let idx: Vec<u32> = (0..list.len() as u32)
-            .filter(|&k| cloud.wood[list[k as usize].0 as usize] == want)
+        let idx: Vec<u32> = (0..n as u32)
+            .filter(|&k| cloud.wood[k as usize] == want)
             .collect();
         let sub: Vec<[f32; 3]> = idx.iter().map(|&k| local[k as usize]).collect();
         let voxel = if want { p.voxel } else { p.leaf_voxel } as f32;
@@ -193,14 +221,8 @@ fn process_tile(
     }
     kept.sort_unstable();
     let rp: Vec<[f32; 3]> = kept.iter().map(|&k| local[k as usize]).collect();
-    let rh: Vec<f32> = kept
-        .iter()
-        .map(|&k| cloud.height[list[k as usize].0 as usize])
-        .collect();
-    let rw: Vec<bool> = kept
-        .iter()
-        .map(|&k| cloud.wood[list[k as usize].0 as usize])
-        .collect();
+    let rh: Vec<f32> = kept.iter().map(|&k| cloud.height[k as usize]).collect();
+    let rw: Vec<bool> = kept.iter().map(|&k| cloud.wood[k as usize]).collect();
     let tree = KdTree::new(&rp);
     let g = knn_graph(&rp, &tree, 16, 0.25);
     let fl = flow_of(&rp, &rh, &g);
@@ -222,10 +244,9 @@ fn process_tile(
                 .iter()
                 .min_by(|a, b| (a.h - 1.3).abs().total_cmp(&(b.h - 1.3).abs()));
             let base = r.map_or([0.0; 2], |r| r.center);
-            let (x, y) = (f64::from(base[0]) + 0.0, f64::from(base[1]) + 0.0);
+            let (x, y) = (f64::from(base[0]) + min[0], f64::from(base[1]) + min[1]);
             let owned = whole || (x >= core[0] && x < core[2] && y >= core[1] && y < core[3]);
             SeedInfo {
-                local: s.id,
                 base,
                 owned,
                 diameter: r
@@ -235,19 +256,15 @@ fn process_tile(
             }
         })
         .collect();
-    let labels: Vec<(u32, u32)> = list
-        .par_iter()
-        .filter(|(_, own)| *own)
-        .filter_map(|(i, _)| {
+    let labels: Vec<(u32, u32)> = (0..n)
+        .into_par_iter()
+        .filter(|&i| cloud.own[i])
+        .filter_map(|i| {
             let mut hit = Vec::new();
-            let reach = if cloud.wood[*i as usize] {
-                p.voxel
-            } else {
-                p.leaf_voxel
-            };
-            tree.nearest(cloud.pts[*i as usize], 1, 2.0 * reach as f32, &mut hit);
+            let reach = if cloud.wood[i] { p.voxel } else { p.leaf_voxel };
+            tree.nearest(cloud.pts[i], 1, 2.0 * reach as f32, &mut hit);
             let t = res.tree[hit.first()?.1 as usize];
-            (t != 0).then_some((*i, t))
+            (t != 0).then_some((i as u32, t))
         })
         .collect();
     TileOut {
@@ -285,100 +302,127 @@ pub fn run(job: &TlsTreesJob) -> Result<String> {
             "la nube ya tiene un atributo «{TREE_FIELD}» que no es un entero de 32 bits sin signo: renómbralo o bórralo antes"
         )));
     }
-    let cloud = read_cloud(&reader)?;
-    let m = cloud.pts.len();
+    let b = reader.header.bounds;
+    let min = [b[0], b[1], b[2]];
+    let total = usize::try_from(reader.header.count).unwrap_or(usize::MAX);
+    if total >= u32::MAX as usize {
+        return Err(Error::Unsupported(
+            "la nube tiene más de 4.000 millones de puntos: divídela antes".into(),
+        ));
+    }
+    let (spool, total, whole) = spool_cloud(&reader, p)?;
 
-    // teselas: una sola si cabe
-    let whole = m <= p.whole_points;
-    let mut buckets: BTreeMap<(i32, i32), Vec<(u32, bool)>> = BTreeMap::new();
-    if whole {
-        buckets.insert((0, 0), (0..m as u32).map(|i| (i, true)).collect());
-    } else {
-        for (i, q) in cloud.pts.iter().enumerate() {
-            let (x, y) = (f64::from(q[0]), f64::from(q[1]));
-            let (hx, hy) = ((x / p.tile).floor() as i32, (y / p.tile).floor() as i32);
-            let reach = (p.buffer / p.tile).ceil() as i32;
-            for dx in -reach..=reach {
-                for dy in -reach..=reach {
-                    let (tx, ty) = (hx + dx, hy + dy);
-                    let (x0, y0) = (f64::from(tx) * p.tile, f64::from(ty) * p.tile);
-                    let home = dx == 0 && dy == 0;
-                    if home
-                        || (x >= x0 - p.buffer
-                            && x < x0 + p.tile + p.buffer
-                            && y >= y0 - p.buffer
-                            && y < y0 + p.tile + p.buffer)
-                    {
-                        buckets.entry((tx, ty)).or_default().push((i as u32, home));
+    // el árbol de cada punto del archivo, con un número provisional por semilla de cada tesela
+    let mut tree_of = vec![0u32; total];
+    struct Seen {
+        base: [f32; 2],
+        owned: bool,
+        diameter: Option<f32>,
+        small: bool,
+    }
+    #[derive(Clone, Default)]
+    struct Acc {
+        points: usize,
+        top: f32,
+        ground: (f64, usize),
+    }
+    let mut seen: Vec<Seen> = vec![Seen {
+        base: [0.0; 2],
+        owned: false,
+        diameter: None,
+        small: false,
+    }];
+    let mut acc: Vec<Acc> = vec![Acc::default()];
+    // muestra de puntos propios con su semilla provisional (0: ninguna), para los bordes y las copas
+    let stride = (total / 4_000_000).max(1);
+    let mut sample: Vec<([f32; 2], u32)> = Vec::new();
+    let tiles = spool.tiles();
+    for group in tiles.chunks(TILES_AT_ONCE) {
+        crate::check_cancel()?;
+        let loaded: Vec<TileCloud> = group
+            .iter()
+            .map(|&t| spool.load(t).map(|l| load_tile(&l)))
+            .collect::<Result<_>>()?;
+        let outs: Vec<TileOut> = group
+            .par_iter()
+            .zip(&loaded)
+            .map(|(&t, cloud)| {
+                let core = if whole {
+                    [f64::MIN, f64::MIN, f64::MAX, f64::MAX]
+                } else {
+                    spool.layout.core(t)
+                };
+                process_tile(cloud, core, [0.0, 0.0], whole, p)
+            })
+            .collect();
+        for (cloud, out) in loaded.iter().zip(&outs) {
+            let offset = seen.len() as u32 - 1;
+            for sd in &out.seeds {
+                seen.push(Seen {
+                    base: sd.base,
+                    owned: sd.owned,
+                    diameter: sd.diameter,
+                    small: sd.small,
+                });
+                acc.push(Acc::default());
+            }
+            let mut label = vec![0u32; cloud.pts.len()];
+            for &(i, local) in &out.labels {
+                label[i as usize] = offset + local;
+            }
+            for i in 0..cloud.pts.len() {
+                if !cloud.own[i] {
+                    continue;
+                }
+                let prov = label[i];
+                tree_of[cloud.at[i] as usize] = prov;
+                if (cloud.at[i] as usize).is_multiple_of(stride) {
+                    sample.push(([cloud.pts[i][0], cloud.pts[i][1]], prov));
+                }
+                if prov != 0 {
+                    let a = &mut acc[prov as usize];
+                    a.points += 1;
+                    a.top = a.top.max(cloud.height[i]);
+                    if cloud.height[i] < 0.3 {
+                        a.ground.0 +=
+                            f64::from(cloud.pts[i][2]) + min[2] - f64::from(cloud.height[i]);
+                        a.ground.1 += 1;
                     }
                 }
             }
         }
+        crate::progress::advance(
+            loaded.iter().map(|c| c.pts.len() as u64).sum::<u64>() / 2,
+        );
     }
-    crate::progress::begin(buckets.len() as u64);
-    let jobs: Vec<([f64; 4], &Vec<(u32, bool)>)> = buckets
-        .iter()
-        .filter(|(_, list)| list.iter().any(|(_, own)| *own))
-        .map(|(&(tx, ty), list)| {
-            let core = if whole {
-                [f64::MIN, f64::MIN, f64::MAX, f64::MAX]
-            } else {
-                [
-                    f64::from(tx) * p.tile,
-                    f64::from(ty) * p.tile,
-                    f64::from(tx) * p.tile + p.tile,
-                    f64::from(ty) * p.tile + p.tile,
-                ]
-            };
-            (core, list)
-        })
-        .collect();
-    let mut outs: Vec<TileOut> = Vec::new();
-    for group in jobs.chunks(TILES_AT_ONCE) {
-        crate::check_cancel()?;
-        let done: Vec<TileOut> = group
-            .par_iter()
-            .map(|(core, list)| process_tile(&cloud, list, *core, whole, p))
-            .collect();
-        crate::progress::advance(group.len() as u64);
-        outs.extend(done);
-    }
+    drop(spool);
 
     // identificadores finales por X y después por Y, desde 1
-    struct Global {
-        base: [f32; 2],
-        diameter: Option<f32>,
-        small: bool,
-    }
-    let mut owned: Vec<Global> = Vec::new();
-    for o in &outs {
-        for s in o.seeds.iter().filter(|s| s.owned) {
-            owned.push(Global {
-                base: s.base,
-                diameter: s.diameter,
-                small: s.small,
-            });
-        }
-    }
-    owned.sort_by(|a, b| {
+    let mut order: Vec<u32> = (1..seen.len() as u32)
+        .filter(|&k| seen[k as usize].owned)
+        .collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (&seen[a as usize], &seen[b as usize]);
         a.base[0]
             .total_cmp(&b.base[0])
             .then(a.base[1].total_cmp(&b.base[1]))
     });
-    let n_trees = owned.len();
+    let n_trees = order.len();
     let mut grid: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
-    for (k, g) in owned.iter().enumerate() {
+    for (k, &prov) in order.iter().enumerate() {
+        let g = &seen[prov as usize];
         grid.entry((g.base[0].floor() as i64, g.base[1].floor() as i64))
             .or_default()
             .push(k as u32);
     }
-    let global_of = |base: [f32; 2]| -> Option<u32> {
+    // una semilla de otra tesela que no es propia se une al árbol propio que tiene a menos de 1 m
+    let final_of = |base: [f32; 2]| -> u32 {
         let (cx, cy) = (base[0].floor() as i64, base[1].floor() as i64);
         let mut best: Option<(f32, u32)> = None;
         for dx in -1..=1 {
             for dy in -1..=1 {
                 for &k in grid.get(&(cx + dx, cy + dy)).into_iter().flatten() {
-                    let g = &owned[k as usize];
+                    let g = &seen[order[k as usize] as usize];
                     let d = (g.base[0] - base[0]).hypot(g.base[1] - base[1]);
                     if d <= 1.0 && best.is_none_or(|b| d < b.0) {
                         best = Some((d, k + 1));
@@ -386,21 +430,12 @@ pub fn run(job: &TlsTreesJob) -> Result<String> {
                 }
             }
         }
-        best.map(|b| b.1)
+        best.map_or(0, |b| b.1)
     };
-    let mut tree_of = vec![0u32; m];
-    for o in &outs {
-        let map: HashMap<u32, u32> = o
-            .seeds
-            .iter()
-            .filter_map(|s| global_of(s.base).map(|g| (s.local, g)))
-            .collect();
-        for &(i, local) in &o.labels {
-            if let Some(&g) = map.get(&local) {
-                tree_of[i as usize] = g;
-            }
-        }
-    }
+    let map: Vec<u32> = (0..seen.len() as u32)
+        .map(|k| if k == 0 { 0 } else { final_of(seen[k as usize].base) })
+        .collect();
+    tree_of.par_iter_mut().for_each(|v| *v = map[*v as usize]);
 
     // estadísticas por árbol
     struct Stat {
@@ -417,34 +452,31 @@ pub fn run(job: &TlsTreesJob) -> Result<String> {
             xy: Vec::new(),
         })
         .collect();
-    let labelled = tree_of.iter().filter(|t| **t != 0).count();
-    let stride = (labelled / (HULL_SAMPLE * n_trees.max(1)) + 1).max(1);
-    for i in 0..m {
-        let t = tree_of[i];
-        if t == 0 {
+    for (prov, a) in acc.iter().enumerate().skip(1) {
+        let f = map[prov] as usize;
+        if f == 0 {
             continue;
         }
-        let s = &mut stats[t as usize - 1];
-        s.points += 1;
-        s.top = s.top.max(cloud.height[i]);
-        if cloud.height[i] < 0.3 {
-            s.ground.0 += f64::from(cloud.pts[i][2]) + cloud.min[2] - f64::from(cloud.height[i]);
-            s.ground.1 += 1;
-        }
-        if s.points.is_multiple_of(stride) {
-            s.xy.push([
-                f64::from(cloud.pts[i][0]) + cloud.min[0],
-                f64::from(cloud.pts[i][1]) + cloud.min[1],
-            ]);
-        }
+        let s = &mut stats[f - 1];
+        s.points += a.points;
+        s.top = s.top.max(a.top);
+        s.ground.0 += a.ground.0;
+        s.ground.1 += a.ground.1;
     }
-    let step = (labelled / 4_000_000).max(1);
-    let (mut exy, mut etree) = (Vec::new(), Vec::new());
-    for i in (0..m).step_by(step) {
-        exy.push([cloud.pts[i][0], cloud.pts[i][1]]);
-        etree.push(tree_of[i]);
+    let labelled = tree_of.iter().filter(|t| **t != 0).count();
+    let (mut exy, mut etree) = (Vec::with_capacity(sample.len()), Vec::with_capacity(sample.len()));
+    for (xy, prov) in &sample {
+        exy.push(*xy);
+        etree.push(map[*prov as usize]);
+        if let Some(f) = map[*prov as usize].checked_sub(1).filter(|_| map[*prov as usize] != 0) {
+            let s = &mut stats[f as usize];
+            if s.xy.len() < HULL_SAMPLE {
+                s.xy.push([f64::from(xy[0]) + min[0], f64::from(xy[1]) + min[1]]);
+            }
+        }
     }
     let edges = edge_trees(&exy, &etree, n_trees);
+    let owned: Vec<&Seen> = order.iter().map(|&k| &seen[k as usize]).collect();
 
     // salidas: la nube y la capa
     let opts = WriterOptions {
@@ -463,7 +495,7 @@ pub fn run(job: &TlsTreesJob) -> Result<String> {
     atomic_cloud(&job.output, |tmp| {
         let mut w = Writer::create_with(tmp, &template, &opts)?;
         let mut rec_out: Vec<u8> = Vec::new();
-        let (mut k, mut cursor) = (0u32, 0usize);
+        let mut k = 0usize;
         reader.scan_raw(|bytes| {
             crate::check_cancel()?;
             for rec in bytes.chunks_exact(rec_len) {
@@ -478,12 +510,7 @@ pub fn run(job: &TlsTreesJob) -> Result<String> {
                     rec_out.clear();
                     rec_out.extend_from_slice(rec);
                 }
-                let id = if cursor < m && cloud.at[cursor] == k {
-                    cursor += 1;
-                    tree_of[cursor - 1]
-                } else {
-                    0
-                };
+                let id = tree_of[k];
                 k += 1;
                 match &tree_field {
                     Some(f) => {
@@ -519,10 +546,7 @@ pub fn run(job: &TlsTreesJob) -> Result<String> {
     let (mut n_edge, mut n_small) = (0usize, 0usize);
     for (k, g) in owned.iter().enumerate() {
         let s = &stats[k];
-        let (x, y) = (
-            f64::from(g.base[0]) + cloud.min[0],
-            f64::from(g.base[1]) + cloud.min[1],
-        );
+        let (x, y) = (f64::from(g.base[0]) + min[0], f64::from(g.base[1]) + min[1]);
         let z = if s.ground.1 > 0 {
             s.ground.0 / s.ground.1 as f64
         } else {
@@ -571,7 +595,7 @@ pub fn run(job: &TlsTreesJob) -> Result<String> {
     }
     Ok(format!(
         "{n_trees} árboles ({n_edge} de borde, {n_small} pequeños), {labelled} de {} puntos con árbol: {} y {}",
-        cloud.total,
+        total,
         job.output.display(),
         layer.display()
     ))

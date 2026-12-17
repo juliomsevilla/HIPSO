@@ -8728,6 +8728,7 @@ fn run(cmd: Cmd) -> Result<()> {
                     voxel,
                     ground_only,
                     keep_ground,
+                    tile_points: hipso_core::tls::classify::TILE_POINTS,
                 };
                 lines.push(run(&job)?);
             }

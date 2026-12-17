@@ -42,8 +42,19 @@ pub struct TlsClassifyJob {
     pub ground_only: bool,
     /// Respeta la clase 2 que ya trae la nube.
     pub keep_ground: bool,
+    /// Puntos, con el margen, que se tienen a la vez en memoria; una nube mayor se reparte en teselas.
+    pub tile_points: u64,
 }
 
+/// Puntos (con el margen incluido) que caben en una tesela de memoria.
+pub const TILE_POINTS: u64 = 80_000_000;
+/// Margen (m) con que se lee cada tesela grande: el filtro de suelo y la altura necesitan ver más
+/// allá de su borde.
+const OUTER_MARGIN: f64 = 6.0;
+/// Bytes de cada punto en el volcado: posición en el archivo, x, y, z y clase.
+const SPOOLED: usize = 17;
+
+/// Los puntos de una tesela.
 struct Cloud {
     /// Posición de cada punto analizado, relativa al mínimo del archivo.
     pts: Vec<[f32; 3]>,
@@ -51,46 +62,29 @@ struct Cloud {
     class: Vec<u8>,
     /// Su posición en el archivo.
     at: Vec<u32>,
+    /// Si es de la tesela y no de su margen.
+    own: Vec<bool>,
     min: [f64; 3],
-    total: usize,
 }
 
-fn read_cloud(reader: &Reader) -> Result<Cloud> {
-    let b = reader.header.bounds;
-    let min = [b[0], b[1], b[2]];
-    let rec_len = usize::from(reader.header.record_len);
-    let cap = usize::try_from(reader.header.count).unwrap_or(0);
+fn load_cloud(t: &crate::tls::spool::Loaded, min: [f64; 3]) -> Cloud {
+    let n = t.len();
     let mut c = Cloud {
-        pts: Vec::with_capacity(cap),
-        class: Vec::with_capacity(cap),
-        at: Vec::with_capacity(cap),
+        pts: Vec::with_capacity(n),
+        class: Vec::with_capacity(n),
+        at: Vec::with_capacity(n),
+        own: Vec::with_capacity(n),
         min,
-        total: 0,
     };
-    let mut k = 0u32;
-    reader.scan_raw(|bytes| {
-        crate::check_cancel()?;
-        for rec in bytes.chunks_exact(rec_len) {
-            if let Some(p) = reader.decode(rec)
-                && !p.is_noise()
-                && p.x.is_finite()
-                && p.y.is_finite()
-                && p.z.is_finite()
-            {
-                c.pts.push([
-                    (p.x - min[0]) as f32,
-                    (p.y - min[1]) as f32,
-                    (p.z - min[2]) as f32,
-                ]);
-                c.class.push(p.class);
-                c.at.push(k);
-            }
-            k += 1;
-        }
-        Ok(())
-    })?;
-    c.total = k as usize;
-    Ok(c)
+    let f = |b: &[u8], o: usize| f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+    for i in 0..n {
+        let (own, b) = t.get(i);
+        c.at.push(u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        c.pts.push([f(b, 4), f(b, 8), f(b, 12)]);
+        c.class.push(b[16]);
+        c.own.push(own);
+    }
+    c
 }
 
 /// Puntos candidatos a madera repartidos en teselas con margen: índices y si son propios.
@@ -119,39 +113,11 @@ fn tiles(pts: &[[f32; 3]], cand: &[u32]) -> BTreeMap<(i32, i32), Vec<(u32, bool)
     map
 }
 
-pub fn run(job: &TlsClassifyJob) -> Result<String> {
-    if !(job.voxel > 0.0) {
-        return Err(Error::Param("el vóxel debe ser positivo".into()));
-    }
-    let reader = Reader::open(&job.input)?;
-    crate::paths::guard_output(&[&job.input], &job.output)?;
-    let old_format = reader.header.format;
-    // las clases por encima de 31 necesitan un byte de clase completo
-    let template = if old_format < 6 {
-        let n = crate::las::upgraded_format(old_format).ok_or_else(|| {
-            Error::Unsupported(format!(
-                "el formato de punto {old_format} no admite clases por encima de 31: convierte antes la nube"
-            ))
-        })?;
-        Reader::open(&job.input)?.upgraded(n)
-    } else {
-        Reader::open(&job.input)?
-    };
-    let height_field = reader.extra_field(HEIGHT_FIELD);
-    if let Some(f) = &height_field
-        && f.code != 9
-    {
-        return Err(Error::Param(format!(
-            "la nube ya tiene un atributo «{HEIGHT_FIELD}» que no es de coma flotante de 32 bits: renómbralo o bórralo antes"
-        )));
-    }
-    let cloud = read_cloud(&reader)?;
-    if cloud.pts.is_empty() {
-        return Err(Error::Param(format!(
-            "{} no tiene puntos que clasificar",
-            job.input.display()
-        )));
-    }
+/// Clasifica los puntos de una tesela y calcula su altura sobre el suelo.
+fn classify_cloud(
+    cloud: &Cloud,
+    job: &TlsClassifyJob,
+) -> Result<(Vec<u8>, Vec<f32>, GroundSource)> {
     let m = cloud.pts.len();
 
     let classes: &[u8] = if job.keep_ground { &cloud.class } else { &[] };
@@ -194,10 +160,12 @@ pub fn run(job: &TlsClassifyJob) -> Result<String> {
 
     if !job.ground_only {
         let map = tiles(&cloud.pts, &candidates);
-        crate::progress::begin(map.len() as u64);
         let voxel = job.voxel as f32;
-        let tiles: Vec<&Vec<(u32, bool)>> = map.values().collect();
-        let one = |n: usize, list: &Vec<(u32, bool)>| -> Vec<(u32, u8)> {
+        let tiles: Vec<(&(i32, i32), &Vec<(u32, bool)>)> = map.iter().collect();
+        // la semilla sale de la posición de la tesela y no de su orden, para que una misma tesela dé
+        // lo mismo dentro de cualquier tesela mayor
+        let one = |key: &(i32, i32), list: &Vec<(u32, bool)>| -> Vec<(u32, u8)> {
+            let n = (i64::from(key.0) << 32) ^ i64::from(key.1);
             let local: Vec<[f32; 3]> = list.iter().map(|(i, _)| cloud.pts[*i as usize]).collect();
             let kept = reduce(&local, voxel, 0.10, n as u64);
             let reduced: Vec<[f32; 3]> = kept.iter().map(|&k| local[k as usize]).collect();
@@ -225,18 +193,116 @@ pub fn run(job: &TlsClassifyJob) -> Result<String> {
         };
         // el camino más corto es secuencial: varias teselas a la vez ocupan los demás núcleos, con la
         // memoria acotada a unas pocas teselas
-        for (g, group) in tiles.chunks(TILES_AT_ONCE).enumerate() {
+        for group in tiles.chunks(TILES_AT_ONCE) {
             crate::check_cancel()?;
-            let done: Vec<Vec<(u32, u8)>> = group
-                .par_iter()
-                .enumerate()
-                .map(|(k, list)| one(g * TILES_AT_ONCE + k, list))
-                .collect();
+            let done: Vec<Vec<(u32, u8)>> =
+                group.par_iter().map(|(key, list)| one(key, list)).collect();
             for (i, c) in done.into_iter().flatten() {
                 class[i as usize] = c;
             }
-            crate::progress::advance(group.len() as u64);
         }
+    }
+
+    Ok((class, height, ground_result.source))
+}
+
+pub fn run(job: &TlsClassifyJob) -> Result<String> {
+    if !(job.voxel > 0.0) {
+        return Err(Error::Param("el vóxel debe ser positivo".into()));
+    }
+    let reader = Reader::open(&job.input)?;
+    crate::paths::guard_output(&[&job.input], &job.output)?;
+    let old_format = reader.header.format;
+    // las clases por encima de 31 necesitan un byte de clase completo
+    let template = if old_format < 6 {
+        let n = crate::las::upgraded_format(old_format).ok_or_else(|| {
+            Error::Unsupported(format!(
+                "el formato de punto {old_format} no admite clases por encima de 31: convierte antes la nube"
+            ))
+        })?;
+        Reader::open(&job.input)?.upgraded(n)
+    } else {
+        Reader::open(&job.input)?
+    };
+    let height_field = reader.extra_field(HEIGHT_FIELD);
+    if let Some(f) = &height_field
+        && f.code != 9
+    {
+        return Err(Error::Param(format!(
+            "la nube ya tiene un atributo «{HEIGHT_FIELD}» que no es de coma flotante de 32 bits: renómbralo o bórralo antes"
+        )));
+    }
+    let b = reader.header.bounds;
+    let min = [b[0], b[1], b[2]];
+    let total = usize::try_from(reader.header.count).unwrap_or(usize::MAX);
+    if total >= u32::MAX as usize {
+        return Err(Error::Unsupported(
+            "la nube tiene más de 4.000 millones de puntos: divídela antes".into(),
+        ));
+    }
+    let layout = crate::tls::spool::layout_for(
+        [b[0], b[1], b[3], b[4]],
+        reader.header.count,
+        job.tile_points,
+        OUTER_MARGIN,
+    )?;
+    let mut spool = crate::tls::spool::Spool::new(layout, SPOOLED)?;
+    let rec_len = usize::from(reader.header.record_len);
+    let mut k = 0u32;
+    let mut analysed = 0usize;
+    crate::progress::begin(2 * reader.header.count);
+    reader.scan_raw(|bytes| {
+        crate::check_cancel()?;
+        crate::progress::advance((bytes.len() / rec_len.max(1)) as u64);
+        let mut rec = [0u8; SPOOLED];
+        for r in bytes.chunks_exact(rec_len) {
+            if let Some(p) = reader.decode(r)
+                && !p.is_noise()
+                && p.x.is_finite()
+                && p.y.is_finite()
+                && p.z.is_finite()
+            {
+                rec[..4].copy_from_slice(&k.to_le_bytes());
+                for (d, v) in [p.x - min[0], p.y - min[1], p.z - min[2]].iter().enumerate() {
+                    rec[4 + 4 * d..8 + 4 * d].copy_from_slice(&(*v as f32).to_le_bytes());
+                }
+                rec[16] = p.class;
+                spool.push(p.x, p.y, &rec)?;
+                analysed += 1;
+            }
+            k += 1;
+        }
+        Ok(())
+    })?;
+    spool.seal()?;
+    if analysed == 0 {
+        return Err(Error::Param(format!(
+            "{} no tiene puntos que clasificar",
+            job.input.display()
+        )));
+    }
+    let mut class = vec![0u8; total];
+    let mut height = vec![f32::NAN; total];
+    let mut source = GroundSource::Classified;
+    for t in spool.tiles() {
+        crate::check_cancel()?;
+        let loaded = spool.load(t)?;
+        let cloud = load_cloud(&loaded, min);
+        drop(loaded);
+        let (c, h, src) = classify_cloud(&cloud, job)?;
+        source = match (source, src) {
+            (GroundSource::Assumed, _) | (_, GroundSource::Assumed) => GroundSource::Assumed,
+            (GroundSource::Filtered, _) | (_, GroundSource::Filtered) => GroundSource::Filtered,
+            _ => GroundSource::Classified,
+        };
+        for (i, own) in cloud.own.iter().enumerate() {
+            if *own {
+                let at = cloud.at[i] as usize;
+                class[at] = c[i];
+                height[at] = h[i];
+            }
+        }
+        crate::progress::advance(cloud.pts.len() as u64);
     }
 
     // escribe todos los puntos, en su orden, con la clase y la altura de los analizados
@@ -256,7 +322,7 @@ pub fn run(job: &TlsClassifyJob) -> Result<String> {
     atomic_cloud(&job.output, |tmp| {
         let mut w = Writer::create_with(tmp, &template, &opts)?;
         let mut rec_out: Vec<u8> = Vec::new();
-        let (mut k, mut next) = (0usize, 0usize);
+        let mut k = 0usize;
         reader.scan_raw(|bytes| {
             crate::check_cancel()?;
             for rec in bytes.chunks_exact(rec_len) {
@@ -271,12 +337,7 @@ pub fn run(job: &TlsClassifyJob) -> Result<String> {
                     rec_out.clear();
                     rec_out.extend_from_slice(rec);
                 }
-                let (c, h) = if next < cloud.at.len() && cloud.at[next] as usize == k {
-                    next += 1;
-                    (class[next - 1], height[next - 1])
-                } else {
-                    (0, f32::NAN)
-                };
+                let (c, h) = (class[k], height[k]);
                 k += 1;
                 if c != 0 {
                     crate::las::set_class(template.header.format, &mut rec_out, c);
@@ -298,14 +359,14 @@ pub fn run(job: &TlsClassifyJob) -> Result<String> {
     })?;
 
     let count = |c: u8| class.iter().filter(|x| **x == c).count();
-    let source = match ground_result.source {
+    let source = match source {
         GroundSource::Classified => "el suelo ya clasificado de la nube",
         GroundSource::Filtered => "suelo hallado con el filtro",
         GroundSource::Assumed => "No hay suelo suficiente: se ha tomado la cota más baja",
     };
     let mut text = format!(
         "{} puntos: {} de suelo ({source}), {} de ruido bajo",
-        cloud.total,
+        total,
         count(GROUND),
         count(NOISE)
     );

@@ -171,7 +171,7 @@ fn run_new(rows: &mut [Row], clouds: &Path) -> Res<()> {
             use hipso_core::tls::classify::{TlsClassifyJob, run};
             let tmp = std::env::temp_dir().join(format!("tlsval_{}_{}.laz", std::process::id(), row.id));
             let _ = std::fs::remove_file(&tmp);
-            run(&TlsClassifyJob { input: path.clone(), output: tmp.clone(), voxel: 0.02, ground_only: false, keep_ground: false })?;
+            run(&TlsClassifyJob { input: path.clone(), output: tmp.clone(), voxel: 0.02, ground_only: false, keep_ground: false, tile_points: hipso_core::tls::classify::TILE_POINTS })?;
             let r = volume::read_points(&tmp, &[65]);
             let _ = std::fs::remove_file(&tmp);
             r?
