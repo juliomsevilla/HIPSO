@@ -1135,7 +1135,7 @@ impl Default for Style {
             spacing: 0.0,
             fill: true,
             edl: 0.0,
-            max_dot3: 2,
+            max_dot3: 1,
             pixel_ratio: 1,
             round_dots: true,
         }
@@ -3757,6 +3757,8 @@ mod scattered_tests {
         // planta, que taparían la diferencia
         let mut st = Style::fit(&s);
         st.fill = false;
+        // el tope de «Punto máx.» no debe esconder el cambio de tamaño
+        st.max_dot3 = 24;
         for (what, spacing) in [("planta", 0.4), ("3D", 0.6)] {
             st.spacing = spacing;
             let mut last = 0;

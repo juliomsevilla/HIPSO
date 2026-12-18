@@ -63,11 +63,12 @@ impl App {
         );
         let ratio = ppp.round().clamp(1.0, 2.0);
         // en una nube aérea los puntos están muy separados y un cuadrado grande se lee como una
-        // baldosa: el tope sigue a «Punto máx.»; en una terrestre cerca se necesita masa continua
+        // baldosa: el tope sigue a «Punto máx.»; en una terrestre cerca se necesita masa continua,
+        // así que el control la mueve en pasos de 3 px (1: 3 px, 2: 6 px)
         let max_dot = if store.airborne() {
             (self.style.max_dot3 as f32 + 1.0) * ratio
         } else {
-            6.0 * ratio
+            3.0 * self.style.max_dot3.max(1) as f32 * ratio
         };
         let mut st = self.style.clone();
         st.transparent = false;

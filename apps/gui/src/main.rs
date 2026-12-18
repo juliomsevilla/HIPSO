@@ -1285,7 +1285,7 @@ impl App {
             self.style.edl = 0.4;
         }
         self.style.round_dots = false;
-        self.style.max_dot3 = 2;
+        self.style.max_dot3 = 1;
         self.vdet.on = true;
         self.vdet.budget_m = viewdetail::VIEW_BUDGET_M;
         self.touch();
@@ -2412,6 +2412,17 @@ impl App {
 
     fn reload(&mut self, ctx: &egui::Context) {
         let files = self.clouds.clone();
+        // mientras se lee la lista nueva el mapa sigue dibujando la nube cargada; si esa nube ya
+        // no está en la lista (se cerró o se cambió por otra), sería una nube que no es de nadie
+        let names: Vec<String> = files
+            .iter()
+            .map(|p| p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()))
+            .collect();
+        if self.store.as_ref().is_some_and(|s| s.files.iter().any(|f| !names.contains(f))) {
+            self.store = None;
+            self.ed.session = None;
+            self.rev += 1;
+        }
         hipso_core::progress::reset();
         self.last_progress_log = Instant::now();
         let max = (self.max_points_m * 1e6) as usize;
@@ -4631,7 +4642,7 @@ ui.menu_button("⚙", |ui| {
                                                         .range(1..=24)
                                                         .speed(0.1),
                                                 )
-                                                .on_hover_text("Tamaño máximo de un punto en el 3D, en píxeles. Al acercarte los puntos cercanos no pasan de aquí y la masa se ve compacta (24: casi sin tope; por defecto 4).");
+                                                .on_hover_text("Tamaño máximo de un punto en el 3D, en píxeles. Al acercarte los puntos cercanos no pasan de aquí y la masa se ve compacta (24: casi sin tope; por defecto 1). En una nube terrestre cada paso suma 3 px.");
                                             });
                                             ui.checkbox(&mut self.follow_plan, "Enlazar con la planta")
                                                 .on_hover_text("En «2D + perfil + 3D», la vista 3D sigue lo que se ve en la planta.");
@@ -7555,7 +7566,7 @@ mod view3d_defaults_tests {
         a.style.max_dot3 = 4;
         a.act(&egui::Context::default(), Action::Layout(2));
         assert!(a.layout == Layout::View3d);
-        assert!(a.style.edl > 0.0 && !a.style.round_dots && a.style.max_dot3 == 2);
+        assert!(a.style.edl > 0.0 && !a.style.round_dots && a.style.max_dot3 == 1);
         assert!(a.vdet.on && a.vdet.budget_m == 12);
         // el usuario los quita y vuelve a elegir el 3D: se respeta lo suyo
         a.style.edl = 0.0;
