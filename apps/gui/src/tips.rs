@@ -282,7 +282,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Recortar con polígonos" => {
             "Recorta las nubes con los polígonos de una capa: una nube por polígono o una sola ajustada al perímetro de todos, con búfer opcional."
         }
-        "Suelo y madera" => {
+        "Clasificar árboles y suelo" => {
             "Primer paso con una nube de escáner terrestre: separa suelo, ruido, madera y hoja y añade la altura de cada punto sobre el suelo."
         }
         "Separar árboles" => {

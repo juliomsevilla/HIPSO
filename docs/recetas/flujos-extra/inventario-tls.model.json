@@ -3,7 +3,7 @@
  "results": "",
  "nodes": [
   {"id": "n1", "label": "Nube terrestre", "keep": false, "x": 0, "y": 0, "type": "input", "path": ""},
-  {"id": "n2", "label": "Suelo y madera", "keep": false, "x": 0, "y": 0, "type": "tool", "tool": "tls-classify", "args": {}},
+  {"id": "n2", "label": "Clasificar árboles y suelo", "keep": false, "x": 0, "y": 0, "type": "tool", "tool": "tls-classify", "args": {}},
   {"id": "n3", "label": "Separar árboles", "keep": true, "x": 0, "y": 0, "type": "tool", "tool": "tls-trees", "args": {}},
   {"id": "n4", "label": "Cubicar árboles", "keep": true, "x": 0, "y": 0, "type": "tool", "tool": "tls-volume", "args": {}}
  ],

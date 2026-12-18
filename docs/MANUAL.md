@@ -1034,9 +1034,9 @@ La orden es `hipso voxel-metrics`.
 
 #### LiDAR → TLS
 
-##### Clasificar TLS
+##### Clasificar árboles y suelo
 
-Separa en una nube de escáner terrestre o móvil el suelo, el ruido bajo el suelo, la madera y la hoja, y añade a cada punto su altura sobre el suelo como atributo `altura`, sin tocar la Z. Método: apartado 7.6, *Clasificar TLS*.
+Separa en una nube de escáner terrestre o móvil el suelo, el ruido bajo el suelo, la madera y la hoja, y añade a cada punto su altura sobre el suelo como atributo `altura`, sin tocar la Z. Método: apartado 7.6, *Clasificar árboles y suelo*.
 
 | Control | Qué hace |
 |---|---|
@@ -1046,9 +1046,9 @@ Separa en una nube de escáner terrestre o móvil el suelo, el ruido bajo el sue
 
 El resultado es `<nombre>_clases.laz`. La orden es `hipso tls-classify`.
 
-##### Numerar árboles TLS
+##### Separar árboles
 
-Da a cada punto el número de su árbol (atributo `treeID`) y escribe una capa con un punto en la base de cada árbol. Método: apartado 7.6, *Numerar árboles TLS*.
+Da a cada punto el número de su árbol (atributo `treeID`) y escribe una capa con un punto en la base de cada árbol. Método: apartado 7.6, *Separar árboles*.
 
 | Control | Qué hace |
 |---|---|
@@ -1059,9 +1059,9 @@ Da a cada punto el número de su árbol (atributo `treeID`) y escribe una capa c
 
 El resultado es `<nombre>_arboles.laz` y la capa `<nombre>_arboles.gpkg`, con el diámetro a 1,30 m, la altura, el diámetro de copa y los avisos de cada árbol. La orden es `hipso tls-trees`.
 
-##### Cubicar árboles TLS
+##### Cubicar árboles
 
-Mide el esqueleto de cada árbol, el radio de cada tramo y el volumen del tronco y de las ramas. Método: apartado 7.6, *Cubicar árboles TLS*.
+Mide el esqueleto de cada árbol, el radio de cada tramo y el volumen del tronco y de las ramas. Método: apartado 7.6, *Cubicar árboles*.
 
 | Control | Qué hace |
 |---|---|
@@ -2972,7 +2972,7 @@ La selección es geométrica, no depende de lo que se ve, y por eso vale igual p
 
 Una escena completa se muestra decimada (en esa nube, un punto de cada doce), y a esa densidad una rama fina apenas existe. El botón *Aislar selección* (panel *Edición*) fija un **foco**: la ventana que rodea a la selección se lee del archivo a toda su densidad y se dibuja solo lo seleccionado; lo demás queda oculto. No se crea ningún archivo ni se cambia de nube: las ediciones hechas con el foco puesto entran en el mismo historial de la nube de origen, se deshacen y rehacen igual, y *Guardar nube editada…* escribe la nube entera, con lo editado dentro del foco y todo lo demás intacto. Con el foco puesto, una selección y lo que se haga con ella (*Eliminar*, *Cambiar clase*, *Exportar puntos…*) solo alcanzan lo que cae dentro del foco, esté a la vista o no: un lazo sobre un árbol no toca los vecinos ocultos. *Volver a la nube* quita el foco y se ve toda la nube otra vez, con las ediciones hechas. Podar un árbol de escáner terrestre es corto: un círculo en la planta alrededor del árbol, *Aislar selección*, giro hasta ver las ramas de perfil, lazo en 3D (con rebanada si hace falta), *Eliminar*, *Volver a la nube* y guardar. Aislar de nuevo con un foco puesto lo acota más: queda lo que está en los dos.
 
-El foco usa la **forma** de la selección (el rectángulo, el lazo, la rebanada…) y no sus filtros de atributos: si se aísla con un filtro de clase, entra todo lo que cae en esa forma, y los puntos que se reclasifican dentro del foco no salen de él. La lectura a toda densidad necesita la copia COPC de la caché, que se crea sola al abrir una nube LAS o LAZ grande; una nube pequeña, que ya se muestra entera, se dibuja tal cual y el foco solo oculta lo de fuera. Si la ventana del foco tiene más puntos que el presupuesto de las ventanas de detalle (unos tres millones), se dibujan los que caben. Cuando la nube viene de la herramienta *Cubicar árboles TLS*, con los puntos del tronco y de las ramas en clases distintas (apartado 7.6), el filtro de clase evita incluso el trazo: se seleccionan las ramas por su clase.
+El foco usa la **forma** de la selección (el rectángulo, el lazo, la rebanada…) y no sus filtros de atributos: si se aísla con un filtro de clase, entra todo lo que cae en esa forma, y los puntos que se reclasifican dentro del foco no salen de él. La lectura a toda densidad necesita la copia COPC de la caché, que se crea sola al abrir una nube LAS o LAZ grande; una nube pequeña, que ya se muestra entera, se dibuja tal cual y el foco solo oculta lo de fuera. Si la ventana del foco tiene más puntos que el presupuesto de las ventanas de detalle (unos tres millones), se dibujan los que caben. Cuando la nube viene de la herramienta *Cubicar árboles*, con los puntos del tronco y de las ramas en clases distintas (apartado 7.6), el filtro de clase evita incluso el trazo: se seleccionan las ramas por su clase.
 
 ### Guardar las ediciones y aplicarlas a otra nube
 
@@ -3011,7 +3011,7 @@ La edición, en resumen, nunca toca el original y siempre es reversible hasta el
 
 ## 7. LiDAR
 
-La familia *LiDAR* del panel de herramientas reúne las herramientas que parten de una nube de puntos, en seis grupos ordenados como suelen usarse en un trabajo real: *Preparar* (*Clasificar*, *Asignar proyección*, *Exportar puntos*, *Recortar con polígonos*, *Adelgazar nube*, *Alturas sobre suelo*, *Quitar duplicados*, *Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*), *Calidad* (*Comparar nubes*, *Ajustar nubes*, *Entre pasadas*, *Líneas de vuelo*, *Densidad de Voronoi*, *Unir nubes* y *Validar MDT*), *Superficies* (*MDT*, *MDS / CHM* y *Cambio de la cubierta vegetal*), *ALS* (nubes aéreas: *Extraer muestras*, *Métricas por celda*, *Modelos de transición*, *Segmentar con CHM*, *Segmentar con puntos*, *Métricas por árbol*, *Análisis por objetos*, *Huecos del dosel* y *Métricas de vóxeles*), *TLS* (escáner terrestre: *Clasificar TLS*, *Numerar árboles TLS* y *Cubicar árboles TLS*) e *Infraestructuras* (*Corredores eléctricos*). La información de las nubes y de las demás capas está en la pestaña *Información* del panel lateral. El relieve, la hidrología, las rutas y los volúmenes están en la familia *Ráster*, grupo *Análisis del terreno*, porque trabajan sobre cualquier MDT y no solo sobre una nube, y se describen en el apartado 8.3. El apartado 4.5 explica cada botón de la pestaña, y este capítulo, el método que hay detrás, con un apartado por grupo de la cinta y un título por herramienta. La única excepción es *Clasificar*, que por su extensión tiene apartado propio (7.2).
+La familia *LiDAR* del panel de herramientas reúne las herramientas que parten de una nube de puntos, en seis grupos ordenados como suelen usarse en un trabajo real: *Preparar* (*Clasificar*, *Asignar proyección*, *Exportar puntos*, *Recortar con polígonos*, *Adelgazar nube*, *Alturas sobre suelo*, *Quitar duplicados*, *Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*), *Calidad* (*Comparar nubes*, *Ajustar nubes*, *Entre pasadas*, *Líneas de vuelo*, *Densidad de Voronoi*, *Unir nubes* y *Validar MDT*), *Superficies* (*MDT*, *MDS / CHM* y *Cambio de la cubierta vegetal*), *ALS* (nubes aéreas: *Extraer muestras*, *Métricas por celda*, *Modelos de transición*, *Segmentar con CHM*, *Segmentar con puntos*, *Métricas por árbol*, *Análisis por objetos*, *Huecos del dosel* y *Métricas de vóxeles*), *TLS* (escáner terrestre: *Clasificar árboles y suelo*, *Separar árboles* y *Cubicar árboles*) e *Infraestructuras* (*Corredores eléctricos*). La información de las nubes y de las demás capas está en la pestaña *Información* del panel lateral. El relieve, la hidrología, las rutas y los volúmenes están en la familia *Ráster*, grupo *Análisis del terreno*, porque trabajan sobre cualquier MDT y no solo sobre una nube, y se describen en el apartado 8.3. El apartado 4.5 explica cada botón de la pestaña, y este capítulo, el método que hay detrás, con un apartado por grupo de la cinta y un título por herramienta. La única excepción es *Clasificar*, que por su extensión tiene apartado propio (7.2).
 
 La cinta se adapta al ancho de la ventana. Si no caben todos los grupos, los de la derecha se pliegan en un botón grande con su nombre y una flecha (▾) que despliega sus herramientas, así que todas quedan siempre a un clic.
 
@@ -3818,7 +3818,7 @@ Los puntos se cuentan por teselas de 250 m, y la memoria es la de una tesela (co
 
 Las nubes de escáner terrestre describen cada tronco desde el suelo, de modo que lo que se mide es el individuo y no la masa.
 
-#### Clasificar TLS
+#### Clasificar árboles y suelo
 
 Una nube de escáner terrestre mezcla el suelo, los troncos, las ramas y un mar de hojas y matorral. Esta herramienta los separa en cuatro clases (suelo 2, ruido bajo el suelo 7, hoja o matorral 5 y madera 65) y deja en el atributo `altura` la altura de cada punto sobre el suelo, calculada contra una malla de suelo y sin modificar la Z.
 
@@ -3828,7 +3828,7 @@ Las nubes que no caben en memoria se reparten en teselas de 30 m con un margen d
 
 Con *Solo suelo* se omite la madera: sale el suelo, el ruido y la altura, y es la parte rápida del proceso. Si la nube ya trae una clase 2 fiable, *Respetar la clase 2* la conserva. En la línea de comandos: `hipso tls-classify nube.laz --voxel 0.02`.
 
-#### Numerar árboles TLS
+#### Separar árboles
 
 Parte de la nube clasificada y da a cada punto el número de su árbol en el atributo `treeID`, con 0 para lo que no es de ningún árbol. Para cada árbol escribe una capa con un punto en la base (`TreeID`, `X`, `Y`, `Z_SUELO`) y la tabla `DN_CM` (diámetro a 1,30 m), `ALTURA_M`, `DIAM_COPA` (diámetro de copa, por el casco cóncavo de los puntos del árbol), `PUNTOS` y `AVISOS`.
 
@@ -3838,7 +3838,7 @@ Dos troncos que son el mismo visto desde caras distintas se reúnen cuando, junt
 
 Las nubes grandes se parten en teselas de 30 m con 12 m de margen, y las semillas de los márgenes se unen a las propias cuando distan menos de 1 m. Los números finales se dan por la X y luego por la Y de la semilla, y no dependen del orden de las teselas. En la línea de comandos: `hipso tls-trees nube_clases.laz`.
 
-#### Cubicar árboles TLS
+#### Cubicar árboles
 
 Mide cada árbol de una nube con `treeID`. Del grupo de madera de cada árbol saca un esqueleto: un nodo por anillo de puntos a igual distancia de la base, unidos por los caminos más cortos, con el tronco como eje 1 y cada rama como un eje de orden superior. A cada nodo le da un radio, medido donde hay puntos, alisado para que no engorde hacia la punta y deducido donde no hay medida. El volumen es la suma de los cilindros del modelo. Para el tronco se calcula también por trozas con la fórmula de Smalian, V = (A₁ + A₂)/2 · L, desde la altura de la base (10 cm) hasta el diámetro en punta delgada (7 cm). Un tronco que se midió solo en su parte baja se completa hasta la cima con la curva de perfil de Kozak, Munro y Smith (1969), que vale cero en la punta.
 
@@ -5074,7 +5074,7 @@ Los problemas más frecuentes tienen causas identificables, y cada uno se descri
 
 Si el volumen de las copas sale absurdo (cientos de miles de m³) o las alturas son enormes, se ha usado como superficie el ráster de copas, que guarda números de árbol, en vez del CHM. En *Volumen sobre MDT* hay que elegir el CHM (el programa ya no confunde ambos al buscarlos solo). Si un MDT o un CHM antiguo es un rectángulo con valores inventados fuera de la nube, se calculó con una versión anterior; los rásteres nuevos siguen el contorno de la nube, y basta regenerarlos. El mensaje 'No hay MDT de esta nube' se resuelve generando antes el MDT con la herramienta MDT.
 
-Si *Cubicar árboles TLS* avisa de muchos árboles `SIN_MEDIDA` o `ESTIMADO`, el tronco se vio poco: conviene comprobar que la nube se clasificó con *Clasificar TLS* y que la franja de búsqueda de *Numerar árboles TLS* queda dentro de la altura de los troncos (apartado 7.6). Si la nube no se ve completa, se sube *Máx.* en *Ver → Visualización* y se pulsa Intro. Si el mosaico de imágenes dice que los sistemas son distintos, se pasan los rásteres al mismo sistema con `hipso reproject` antes de unirlos. Un resultado a medias tras detener un proceso se borra solo, y si queda algún archivo, se borra a mano.
+Si *Cubicar árboles* avisa de muchos árboles `SIN_MEDIDA` o `ESTIMADO`, el tronco se vio poco: conviene comprobar que la nube se clasificó con *Clasificar árboles y suelo* y que la franja de búsqueda de *Separar árboles* queda dentro de la altura de los troncos (apartado 7.6). Si la nube no se ve completa, se sube *Máx.* en *Ver → Visualización* y se pulsa Intro. Si el mosaico de imágenes dice que los sistemas son distintos, se pasan los rásteres al mismo sistema con `hipso reproject` antes de unirlos. Un resultado a medias tras detener un proceso se borra solo, y si queda algún archivo, se borra a mano.
 
 Cuando la interfaz va lenta o a saltos, lo primero es saber qué usa para dibujar. Con una tarjeta gráfica moderna usa wgpu (DirectX 12, Vulkan o Metal). Con un controlador antiguo (por ejemplo una Intel HD de 2015, que no llega a DirectX 12), wgpu solo ofrece un adaptador por programa, que dibuja con el procesador y va muy lento, y el programa elige entonces OpenGL. Para ver lo que detecta se ejecuta `hipso-gui --gpu-info`. Para medir los fotogramas por segundo con una nube, `hipso-gui nube.laz --bench` (cuenta 8 s y sale). Con una escena de Gaussian Splatting, `hipso-gui escena.splat --splat-bench` gira la cámara del visor y hace lo mismo. Para forzar uno, se usa la variable de entorno `HIPSO_RENDERER` con `glow` (OpenGL) o `wgpu`.
 

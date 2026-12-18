@@ -917,7 +917,7 @@ Métricas de vóxeles: la estructura vertical del dosel en columnas de celdas y 
 
 Clasifica una nube terrestre: suelo (2), ruido bajo (7), madera (65) y hoja o matorral (5), y añade la altura de cada punto sobre el suelo como atributo `altura`, sin tocar la Z
 
-**En la interfaz:** LiDAR → TLS → Suelo y madera. El método se explica en el apartado 7.6.
+**En la interfaz:** LiDAR → TLS → Clasificar árboles y suelo. El método se explica en el apartado 7.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|

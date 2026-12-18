@@ -523,7 +523,7 @@ pub const CATALOG: &[Entry] = &[
     e("model", "Inventario", "Modelo lineal por área", A, &[T, R], "csv"),
     e("change", "Inventario", "Cambio forestal", R, &[R, V, T], "tif"),
     e("corridor", "Inventario", "Corredor eléctrico", C, &[V, T], "gpkg"),
-    e("tls-classify", "TLS", "Suelo y madera", C, &[C], "laz"),
+    e("tls-classify", "TLS", "Clasificar árboles y suelo", C, &[C], "laz"),
     e("tls-trees", "TLS", "Separar árboles", C, &[C, V], "laz"),
     e("tls-volume", "TLS", "Cubicar árboles", C, &[V, T], "gpkg"),
     e("flightlines", "Inventario", "Líneas de vuelo", C, &[T, C], "csv"),

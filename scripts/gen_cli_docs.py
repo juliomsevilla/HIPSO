@@ -63,7 +63,7 @@ DONDE = {
     "metrics": ("LiDAR → ALS → Métricas por celda", "7.5"),
     "trees": ("LiDAR → ALS → Segmentar con CHM", "7.5"),
     "obia": ("LiDAR → ALS → Análisis por objetos", "7.5"),
-    "tls-classify": ("LiDAR → TLS → Suelo y madera", "7.6"),
+    "tls-classify": ("LiDAR → TLS → Clasificar árboles y suelo", "7.6"),
     "tls-trees": ("LiDAR → TLS → Separar árboles", "7.6"),
     "tls-volume": ("LiDAR → TLS → Cubicar árboles", "7.6"),
     "model": ("LiDAR → ALS → Modelos de transición", "7.5"),
