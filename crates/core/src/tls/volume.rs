@@ -250,7 +250,18 @@ fn segments(m: &TreeModel, min: [f64; 3]) -> Vec<Segment> {
 }
 
 /// Reparte los puntos por `treeID`. Con `single`, todo es el árbol 1.
-fn load_trees(job: &VolumeJob) -> Result<Vec<(u32, Vec<([f64; 3], u8)>)>> {
+/// Los puntos de un árbol que se miden, en metros desde el mínimo de la nube.
+struct TreePoints {
+    id: u32,
+    pts: Vec<[f32; 3]>,
+    /// No tiene puntos de tronco ni de rama: se miden todos los suyos.
+    fallback: bool,
+}
+
+/// Lee los árboles de la nube. Solo guarda la madera (clases 64 y 65), en `f32` desde el mínimo de
+/// la nube, que es lo que cabe en memoria con cientos de millones de puntos; los árboles sin madera
+/// piden una segunda pasada que recoge todos sus puntos.
+fn load_trees(job: &VolumeJob) -> Result<([f64; 3], Vec<TreePoints>)> {
     let reader = Reader::open(&job.input)?;
     let field = reader.extra_field("treeID");
     if field.is_none() && !job.single {
@@ -259,8 +270,23 @@ fn load_trees(job: &VolumeJob) -> Result<Vec<(u32, Vec<([f64; 3], u8)>)>> {
             job.input.display()
         )));
     }
+    let b = reader.header.bounds;
+    let origin = [b[0], b[1], b[2]];
     let rec_len = usize::from(reader.header.record_len);
-    let mut by: BTreeMap<u32, Vec<([f64; 3], u8)>> = BTreeMap::new();
+    let id_of = |rec: &[u8]| match (&field, job.single) {
+        (_, true) => 1,
+        (Some(f), false) => f.id(rec),
+        (None, false) => 0,
+    };
+    let rel = |p: &crate::las::Point| {
+        [
+            (p.x - origin[0]) as f32,
+            (p.y - origin[1]) as f32,
+            (p.z - origin[2]) as f32,
+        ]
+    };
+    let mut wood: BTreeMap<u32, Vec<[f32; 3]>> = BTreeMap::new();
+    let mut seen: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
     reader.scan_raw(|bytes| {
         crate::check_cancel()?;
         for rec in bytes.chunks_exact(rec_len) {
@@ -270,69 +296,93 @@ fn load_trees(job: &VolumeJob) -> Result<Vec<(u32, Vec<([f64; 3], u8)>)>> {
             if p.is_noise() || p.class == 2 {
                 continue;
             }
-            let id = match (&field, job.single) {
-                (_, true) => 1,
-                (Some(f), false) => f.id(rec),
-                (None, false) => 0,
-            };
-            if id != 0 {
-                by.entry(id).or_default().push(([p.x, p.y, p.z], p.class));
+            let id = id_of(rec);
+            if id == 0 {
+                continue;
+            }
+            seen.insert(id);
+            if p.class == crate::classes::STEM || p.class == crate::classes::BRANCH {
+                wood.entry(id).or_default().push(rel(&p));
             }
         }
         Ok(())
     })?;
-    if by.is_empty() {
+    if seen.is_empty() {
         return Err(Error::Param(format!(
             "{} no tiene ningún punto con treeID distinto de cero",
             job.input.display()
         )));
     }
-    Ok(by.into_iter().collect())
+    let bare: std::collections::HashSet<u32> =
+        seen.iter().copied().filter(|id| !wood.contains_key(id)).collect();
+    let mut all_points: BTreeMap<u32, Vec<[f32; 3]>> = BTreeMap::new();
+    if !bare.is_empty() {
+        reader.scan_raw(|bytes| {
+            crate::check_cancel()?;
+            for rec in bytes.chunks_exact(rec_len) {
+                let Some(p) = reader.decode(rec) else {
+                    continue;
+                };
+                if p.is_noise() || p.class == 2 {
+                    continue;
+                }
+                let id = id_of(rec);
+                if bare.contains(&id) {
+                    all_points.entry(id).or_default().push(rel(&p));
+                }
+            }
+            Ok(())
+        })?;
+    }
+    let trees = seen
+        .into_iter()
+        .map(|id| match wood.remove(&id) {
+            Some(pts) => TreePoints {
+                id,
+                pts,
+                fallback: false,
+            },
+            None => TreePoints {
+                id,
+                pts: all_points.remove(&id).unwrap_or_default(),
+                fallback: true,
+            },
+        })
+        .collect();
+    Ok((origin, trees))
 }
 
-fn measure_all(job: &VolumeJob, trees: Vec<(u32, Vec<([f64; 3], u8)>)>) -> Result<Vec<Measured>> {
+fn measure_all(job: &VolumeJob, origin: [f64; 3], trees: Vec<TreePoints>) -> Result<Vec<Measured>> {
     let mut trees = trees;
     // los mayores primero: el último en acabar no es el mayor
-    trees.sort_by_key(|t| std::cmp::Reverse(t.1.len()));
+    trees.sort_by_key(|t| std::cmp::Reverse(t.pts.len()));
     crate::progress::begin(trees.len() as u64);
     let out: Vec<Result<Measured>> = trees
         .par_iter()
-        .map(|(id, pts)| {
+        .map(|t| {
             crate::check_cancel()?;
-            let wood: Vec<[f64; 3]> = pts
-                .iter()
-                .filter(|p| p.1 == crate::classes::STEM || p.1 == crate::classes::BRANCH)
-                .map(|p| p.0)
-                .collect();
-            let wood_fallback = wood.is_empty();
-            let used: Vec<[f64; 3]> = if wood_fallback {
-                pts.iter().map(|p| p.0).collect()
-            } else {
-                wood
-            };
-            let mut min = [f64::MAX; 3];
-            for p in &used {
+            let mut low = [f32::MAX; 3];
+            for p in &t.pts {
                 for d in 0..3 {
-                    min[d] = min[d].min(p[d]);
+                    low[d] = low[d].min(p[d]);
                 }
             }
-            let rel: Vec<[f32; 3]> = used
+            let rel: Vec<[f32; 3]> = t
+                .pts
                 .iter()
-                .map(|p| {
-                    [
-                        (p[0] - min[0]) as f32,
-                        (p[1] - min[1]) as f32,
-                        (p[2] - min[2]) as f32,
-                    ]
-                })
+                .map(|p| [p[0] - low[0], p[1] - low[1], p[2] - low[2]])
                 .collect();
-            let models = measure(*id, &rel, &job.params);
+            let models = measure(t.id, &rel, &job.params);
             crate::progress::advance(1);
             Ok(Measured {
-                id: *id,
-                min,
+                id: t.id,
+                min: [
+                    origin[0] + f64::from(low[0]),
+                    origin[1] + f64::from(low[1]),
+                    origin[2] + f64::from(low[2]),
+                ],
                 models,
-                wood_fallback,
+                wood_fallback: t.fallback,
             })
         })
         .collect();
@@ -899,9 +949,9 @@ pub fn run(job: &VolumeJob) -> Result<String> {
         ));
     }
     crate::paths::guard_output(&[&job.input], &job.output)?;
-    let trees = load_trees(job)?;
+    let (origin, trees) = load_trees(job)?;
     let n_ids = trees.len();
-    let all = measure_all(job, trees)?;
+    let all = measure_all(job, origin, trees)?;
     crate::check_cancel()?;
     let epsg = Reader::open(&job.input)?.header.epsg;
     crate::paths::ensure_parent(&job.output)?;
