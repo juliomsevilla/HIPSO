@@ -2182,7 +2182,7 @@ Guarda el flujo en su archivo, o pide uno si aún no lo tiene.
 
 ##### Ejemplos
 
-Botón con menú. Carga uno de los diecisiete flujos que trae el programa. Los seis primeros son *MDT, CHM y árboles*, *MDT y derivados del terreno*, *Volumen de acopios*, *Inventario por área*, *Cambio entre dos fechas* y *Estadística por rodales*; los once siguientes, *Clasificar y modelos de superficie*, *Entrega de la nube*, *Control de calidad del MDT*, *Estructura del dosel*, *Huecos del dosel*, *Árboles en 3D*, *Rodalización por objetos*, *Afección sobre rodales*, *Aptitud por pendientes*, *Hidrología* y *Desmonte y terraplén*. Son el mejor punto de partida porque se ven funcionar enseguida; los de los dos primeros grupos están en `docs/recetas/flujos` y `docs/recetas/flujos-extra`.
+Botón con menú. Carga uno de los dieciocho flujos que trae el programa. Los seis primeros son *MDT, CHM y árboles*, *MDT y derivados del terreno*, *Volumen de acopios*, *Inventario por área*, *Cambio entre dos fechas* y *Estadística por rodales*; los doce siguientes, *Clasificar y modelos de superficie*, *Entrega de la nube*, *Control de calidad del MDT*, *Estructura del dosel*, *Huecos del dosel*, *Árboles en 3D*, *Rodalización por objetos*, *Afección sobre rodales*, *Aptitud por pendientes*, *Hidrología*, *Inventario TLS* y *Desmonte y terraplén*. Son el mejor punto de partida porque se ven funcionar enseguida; los de los dos primeros grupos están en `docs/recetas/flujos` y `docs/recetas/flujos-extra`.
 
 ##### Guardar flujo como…
 
