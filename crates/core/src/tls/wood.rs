@@ -52,7 +52,7 @@ impl Default for WoodParams {
             grow: 0.03,
             stem_grow: 0.06,
             stem_axis: 0.85,
-            stem_span: 2.0,
+            stem_span: 1.0,
         }
     }
 }
