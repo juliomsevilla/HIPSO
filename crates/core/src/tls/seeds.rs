@@ -132,15 +132,19 @@ fn circles_at(flat: &[[f32; 2]], arc: f32) -> Vec<(Ring, f32)> {
         };
         let before = rest.len();
         rest.retain(|q| off(q) > EXPLAINED);
-        out.push((
-            Ring {
-                h: 0.0,
-                center: c,
-                r,
-                grade: fit.grade,
-            },
-            fit.arc_deg,
-        ));
+        // un círculo que llega al radio máximo es un ajuste a una nube sin forma de tronco (copa,
+        // matorral denso): se quitan sus puntos pero no se guarda
+        if r < 0.95 * params.r_max as f32 {
+            out.push((
+                Ring {
+                    h: 0.0,
+                    center: c,
+                    r,
+                    grade: fit.grade,
+                },
+                fit.arc_deg,
+            ));
+        }
         if rest.len() == before {
             break;
         }
@@ -611,4 +615,24 @@ pub fn seeds(
         s.id = k as u32 + 1;
     }
     seeds
+}
+
+#[cfg(test)]
+mod radius_limit_tests {
+    use super::circles_at;
+
+    fn ring(r: f32) -> Vec<[f32; 2]> {
+        (0..720)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 720.0;
+                [r * a.cos(), r * a.sin()]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_circle_as_big_as_the_limit_is_not_a_trunk() {
+        assert!(circles_at(&ring(1.18), 90.0).is_empty());
+        assert_eq!(circles_at(&ring(0.20), 90.0).len(), 1);
+    }
 }

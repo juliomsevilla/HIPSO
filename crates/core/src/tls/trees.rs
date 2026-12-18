@@ -249,8 +249,12 @@ fn process_tile(
             SeedInfo {
                 base,
                 owned,
+                // más de un metro con un ajuste que no es bueno suele ser una cepa de varios brotes
+                // o un matorral denso, no un tronco: es mejor dejar el diámetro vacío que dar uno
+                // inventado (la cubicación mide cada brote por separado)
                 diameter: r
                     .filter(|r| r.r > 0.0 && s.kind == SeedKind::Stem)
+                    .filter(|r| r.r <= 0.5 || r.grade == crate::tls::section::Grade::Good)
                     .map(|r| 2.0 * r.r),
                 small: s.kind == SeedKind::Small,
             }
