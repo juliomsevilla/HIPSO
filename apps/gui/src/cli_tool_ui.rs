@@ -440,6 +440,9 @@ pub struct CliTool {
     pub(crate) messages: Vec<String>,
     /// La última comprobación de variables y rejilla de cada herramienta de aprendizaje automático.
     previews: BTreeMap<usize, crate::ml_ui::Checked>,
+    /// Lo que se rellenó solo en cada ventana (nubes o capa seleccionada): mientras siga igual, no lo
+    /// ha tocado nadie y se actualiza cuando cambian las nubes abiertas o la selección.
+    auto_inputs: BTreeMap<usize, Vec<String>>,
 }
 
 impl CliTool {
@@ -557,27 +560,43 @@ impl App {
     /// herramienta, la ventana se abre ya con ella: lo habitual es trabajar sobre la capa que se
     /// tiene delante, y así se ven enseguida sus campos en las listas.
     fn prefill_with_active_layer(&mut self, k: usize) {
+        if let Some((id, v)) = self.auto_input(k) {
+            self.cli.auto_inputs.insert(k, v.clone());
+            self.cli.args[k].insert(id, v);
+        }
+    }
+
+    /// La primera opción de archivo que exige la herramienta `k` y lo que le toca por defecto: todas
+    /// las nubes del mapa si admite una lista de nubes («Aplicar a: todas las nubes abiertas»; sin
+    /// ellas la herramienta no dejaba ejecutar) o, si admite un solo archivo, la capa seleccionada.
+    fn auto_input(&mut self, k: usize) -> Option<(String, Vec<String>)> {
         let name = TOOLS[k].0;
-        let Some(schema) = self.tool_schema() else { return };
-        let Some(spec) = schema.tool(name) else { return };
-        let Some(a) = spec.args.iter().find(|a| a.required && model::wirable(name, a)) else { return };
+        let schema = self.tool_schema()?;
+        let spec = schema.tool(name)?;
+        let a = spec.args.iter().find(|a| a.required && model::wirable(name, a))?;
         let kind = model::arg_kind(name, &a.id);
-        // una lista de nubes se abre con todas las del mapa, que es lo que dice «Aplicar a: todas
-        // las nubes abiertas»; sin ellas la herramienta no dejaba ejecutar
-        if a.multiple && matches!(kind, Kind::Cloud) {
-            let clouds: Vec<String> = self.clouds.iter().filter(|p| kind.accepts(p)).map(|p| p.display().to_string()).collect();
-            if !clouds.is_empty() {
-                self.cli.args[k].insert(a.id.clone(), clouds);
+        let v: Vec<String> = if a.multiple {
+            if !matches!(kind, Kind::Cloud) {
+                return None;
             }
+            self.clouds.iter().filter(|p| kind.accepts(p)).map(|p| p.display().to_string()).collect()
+        } else {
+            let p = self.sel_layer.and_then(|i| self.refs.get(i)).map(|r| r.source()).filter(|p| kind.accepts(p))?;
+            vec![p.display().to_string()]
+        };
+        (!v.is_empty()).then(|| (a.id.clone(), v))
+    }
+
+    /// Una ventana que sigue abierta mientras se cargan nubes o se elige otra capa no debe quedarse
+    /// con lo de antes: si su entrada es la que se rellenó sola, se vuelve a rellenar.
+    fn refresh_auto_inputs(&mut self, k: usize) {
+        let Some(old) = self.cli.auto_inputs.get(&k).cloned() else { return };
+        let Some((id, now)) = self.auto_input(k) else { return };
+        if now == old || self.cli.args[k].get(&id) != Some(&old) {
             return;
         }
-        if a.multiple {
-            return;
-        }
-        let path = self.sel_layer.and_then(|i| self.refs.get(i)).map(|r| r.source()).filter(|p| kind.accepts(p));
-        if let Some(p) = path {
-            self.cli.args[k].insert(a.id.clone(), vec![p.display().to_string()]);
-        }
+        self.cli.args[k].insert(id, now.clone());
+        self.cli.auto_inputs.insert(k, now);
     }
 
     /// Si la herramienta `k` tiene su ventana abierta (para iluminar su botón).
@@ -753,6 +772,7 @@ impl App {
         }
         // una ventana por herramienta abierta: abrir otra no cierra las demás ni detiene lo que corre
         for k in self.cli.open.clone() {
+            self.refresh_auto_inputs(k);
             if !self.cli_tool_one(ctx, k) {
                 self.cli.open.retain(|x| *x != k);
             }
@@ -958,4 +978,23 @@ mod tests {
         assert!(app.notice.as_deref().is_some_and(|n| n.contains("sin memoria")));
         assert_eq!(app.cli.running.len(), 1);
     }
+    #[test]
+    fn open_window_follows_clouds_until_the_user_edits_the_list() {
+        let mut app = App::default();
+        let Some(k) = TOOLS.iter().position(|t| t.0 == "tls-classify") else { return };
+        if app.tool_schema().is_none() {
+            return;
+        }
+        app.clouds = vec![PathBuf::from("/x/a.laz")];
+        app.open_cli_tool(k);
+        assert_eq!(app.cli.args[k]["inputs"], vec!["/x/a.laz".to_string()]);
+        app.clouds = vec![PathBuf::from("/x/b.laz"), PathBuf::from("/x/c.laz")];
+        app.refresh_auto_inputs(k);
+        assert_eq!(app.cli.args[k]["inputs"], vec!["/x/b.laz".to_string(), "/x/c.laz".to_string()]);
+        app.cli.args[k].insert("inputs".into(), vec!["/y/mano.laz".into()]);
+        app.clouds = vec![PathBuf::from("/x/d.laz")];
+        app.refresh_auto_inputs(k);
+        assert_eq!(app.cli.args[k]["inputs"], vec!["/y/mano.laz".to_string()]);
+    }
+
 }
