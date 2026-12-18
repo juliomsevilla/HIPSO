@@ -435,8 +435,8 @@ fn line_features(pts: &[Point], set: &[usize], radius: f64) -> Vec<Option<(f64, 
             if nb.len() < 4 {
                 return None;
             }
-            let (_, cov, _) = crate::tls::covariance(nb.iter().copied());
-            let (vals, vec) = crate::tls::eigen(cov);
+            let (_, cov, _) = crate::geom3::covariance(nb.iter().copied());
+            let (vals, vec) = crate::geom3::eigen(cov);
             if vals[0] <= 1e-12 {
                 return None;
             }
@@ -738,8 +738,8 @@ fn straight_chains(
     let straight: HashMap<usize, bool> = members
         .iter()
         .map(|(g, m)| {
-            let (_, cov, n) = crate::tls::covariance(m.iter().copied());
-            let (vals, _) = crate::tls::eigen(cov);
+            let (_, cov, n) = crate::geom3::covariance(m.iter().copied());
+            let (vals, _) = crate::geom3::eigen(cov);
             let ok = n >= 4 && vals[1].max(1e-9).sqrt() * straightness <= vals[0].max(0.0).sqrt();
             (*g, ok)
         })
@@ -835,8 +835,8 @@ fn linked_wires(pts: &[Point], set: &[usize], w: &WireParams, link: f64) -> Vec<
     // (grupo, centro) de los trozos que son finos y están solos
     let mut pieces: Vec<(usize, [f64; 3])> = Vec::new();
     for (g, m) in &members {
-        let (c, cov, _) = crate::tls::covariance(m.iter().copied());
-        let (vals, _) = crate::tls::eigen(cov);
+        let (c, cov, _) = crate::geom3::covariance(m.iter().copied());
+        let (vals, _) = crate::geom3::eigen(cov);
         if vals[1].max(0.0).sqrt() <= 0.3 && alone(*g, &c) {
             pieces.push((*g, c));
         }
@@ -958,8 +958,8 @@ fn thin_pieces(pts: &[Point], set: &[usize], w: &WireParams) -> Vec<bool> {
         .iter()
         .map(|(g, m)| {
             let ok = m.len() >= w.piece_min_points && {
-                let (_, cov, _) = crate::tls::covariance(m.iter().copied());
-                let (vals, vec) = crate::tls::eigen(cov);
+                let (_, cov, _) = crate::geom3::covariance(m.iter().copied());
+                let (vals, vec) = crate::geom3::eigen(cov);
                 let length = (12.0 * vals[0].max(0.0)).sqrt();
                 length >= w.piece_min_length
                     && vals[1].max(0.0).sqrt() <= w.piece_max_width

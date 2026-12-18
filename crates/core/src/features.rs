@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use rayon::prelude::*;
 
 use crate::las::Point;
-use crate::tls::eigen;
+use crate::geom3::eigen;
 
 /// Menor número de puntos en un entorno (el punto incluido) para describir su forma.
 pub const MIN_NEIGHBOURS: usize = 4;

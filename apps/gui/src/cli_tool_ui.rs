@@ -12,7 +12,7 @@ use hipso_core::model::{self, Kind};
 use super::*;
 
 /// Las herramientas de esta ventana: orden, icono, rótulo de botón grande y de botón pequeño.
-pub const TOOLS: [(&str, &str, &str, &str); 46] = [
+pub const TOOLS: [(&str, &str, &str, &str); 49] = [
     ("extract", "@extract", "Extraer\nvalores", "Extraer valores"),
     ("join-table", "@jointable", "Unir\ntabla", "Unir tabla"),
     ("merge", "@merge", "Combinar\ncapas", "Combinar capas"),
@@ -59,7 +59,24 @@ pub const TOOLS: [(&str, &str, &str, &str); 46] = [
     ("ml-apply", "@mlapply", "Aplicar\nmodelos", "Aplicar modelos"),
     ("kernel-density", "@kde", "Densidad de\nnúcleo", "Densidad de núcleo"),
     ("dbscan", "@dbscan", "Grupos por\ndensidad", "Grupos por densidad"),
+    ("tls-classify", "@tlsclassify", "Clasificar\nárboles y suelo", "Clasificar árboles y suelo"),
+    ("tls-trees", "@tlstrees", "Separar\nárboles", "Separar árboles"),
+    ("tls-volume", "@tlsvolume", "Cubicar\nárboles", "Cubicar árboles"),
 ];
+
+/// Las opciones de las herramientas TLS que casi nunca hay que tocar y van en «Ajustes avanzados».
+fn tls_advanced(tool: &str, id: &str) -> bool {
+    match tool {
+        "tls-classify" => matches!(id, "voxel" | "keep_ground"),
+        "tls-trees" => matches!(id, "voxel" | "stripe_low" | "stripe_high" | "tile" | "buffer"),
+        "tls-volume" => matches!(
+            id,
+            "base_height" | "top_diameter" | "log_length" | "thick_diameter" | "fork_height" | "stool_distance"
+                | "axes" | "model_cloud" | "stem_classes"
+        ),
+        _ => false,
+    }
+}
 
 /// El párrafo de ayuda de la ventana de cada herramienta: qué hace, qué espera y qué escribe.
 pub(crate) fn help_for(name: &str) -> &'static str {
@@ -82,6 +99,9 @@ pub(crate) fn help_for(name: &str) -> &'static str {
         "dtm-validate" => "Mide la exactitud vertical de un MDT con puntos de control del suelo: los de suelo de una nube (clase 2), una capa de puntos con un campo de cota o una tabla con X, Y y Z. El error de cada punto es MDT − referencia; se dan el sesgo, el error absoluto medio (MAE), el error cuadrático medio (RMSE) y la desviación, y los estadísticos robustos NMAD y LE95 (el percentil 95 del error absoluto), que no se dejan arrastrar por unos pocos puntos malos. Escribe la tabla de errores punto a punto, un resumen y, si se pide, los errores como capa de puntos.",
         "canopy-gaps" => "Encuentra los huecos del dosel: las manchas conectadas de un modelo de altura de copas (CHM) por debajo de una altura. De cada hueco da la superficie, el perímetro, un índice de forma (1 para un círculo), las alturas del CHM dentro y el centro, y resume qué fracción del dosel es hueco. Un hueco cortado por el borde del ráster o por celdas sin dato no se conoce entero y se deja fuera, salvo que se marque. Escribe los polígonos, una tabla y, si se pide, el ráster de huecos.",
         "voxel-metrics" => "Describe la estructura vertical del dosel: la nube se reparte en columnas de celdas y en capas de altura sobre el suelo, y de los puntos de cada vóxel salen un ráster por métrica (puntos, vóxeles ocupados, volumen, relleno, altura máxima y media, entropía de las alturas, fracción de huecos y LAI de MacArthur y Horn). Con un MDT se normalizan las alturas; sin él, la nube ya debe traerlas sobre el suelo.",
+        "tls-classify" => "Primer paso con una nube de escáner terrestre o móvil: separa el suelo (clase 2), el ruido bajo el suelo (7), la madera (65) y la hoja o el matorral (5), y añade a cada punto su altura sobre el suelo como atributo `altura`. La Z de la nube no cambia. La madera se reconoce por la forma local de los puntos y por si se llega a ellos desde el suelo siguiendo un tronco o una rama. Escribe una nube nueva con los mismos puntos y el mismo orden.",
+        "tls-trees" => "Segundo paso: numera los árboles de una nube que ya pasó por «Clasificar árboles y suelo». Busca los troncos entre 0,7 y 3,5 m de altura, también los de una cepa o los bifurcados bajo 1,3 m, y reparte cada punto de madera y de hoja entre ellos. Escribe la nube con el atributo treeID y una capa de puntos con un árbol por fila (base, diámetro, altura, copa y avisos: BORDE si toca el límite de la parcela, PEQUENO si no llega a 4 m). Las nubes grandes se procesan por teselas con margen, sin cambiar el resultado.",
+        "tls-volume" => "Tercer paso: cubica los árboles de una nube con treeID (los que numera «Separar árboles»). Mide el esqueleto, el radio de cada tramo y el volumen del tronco y de las ramas, y reparte la base común de los troncos bifurcados o en cepa entre sus brotes. Escribe una capa o tabla de árboles con el diámetro normal, la altura, los volúmenes y los avisos, y un CSV de trozas; si se piden, también los ejes, los cilindros y las nubes del modelo.",
         "trees3d" => "Segmenta los árboles directamente sobre los puntos, sin ráster, de arriba abajo en la línea de Li et al. (2012): los puntos más altos son cimas y cada punto más bajo se une al árbol que tiene cerca. Sirve donde el CHM esconde árboles bajo otros. Escribe la nube con el atributo treeID, las cimas y una tabla. Con una nube densa, adelgázala antes.",
         "tree-metrics" => "Mide cada árbol de una nube con el atributo treeID (la que escriben «Segmentar con CHM» o «Segmentar con puntos»): altura, base de la copa, longitud y proporción de copa, superficie y radio de la copa, y el volumen de la copa como envolvente convexa y como forma alfa tridimensional, que sigue el contorno real de la copa. Escribe una tabla y la capa de cimas con las métricas.",
         "hypsometry" => "Calcula la curva hipsométrica de un MDT: qué fracción del área queda por encima de cada altura, y la integral hipsométrica (la media menos la mínima entre el rango de alturas: cerca de 1 si casi toda la superficie está alta, cerca de 0 si está baja). Sin polígonos da una curva de todo el ráster; con una capa de polígonos (rodales, cuencas, fincas), una por polígono, con el nombre que dé el campo elegido. Se cuentan las celdas cuyo centro cae en el polígono. Escribe una tabla CSV con una fila por zona y punto de la curva, y en el registro la integral de cada zona.",
@@ -177,6 +197,28 @@ pub(crate) fn short_label(tool: &str, id: &str) -> Option<String> {
         ("canopy-gaps", "include_edge") => Some("Conservar los cortados por el borde"),
         ("canopy-gaps", "raster") => Some("Escribir el ráster de huecos"),
         ("canopy-gaps", "gpkg") => Some("Escribir GeoPackage"),
+        ("tls-classify" | "tls-trees" | "tls-volume", "inputs") => Some("Nubes terrestres"),
+        ("tls-classify", "voxel") => Some("Detalle de trabajo (m)"),
+        ("tls-classify", "ground_only") => Some("Solo suelo, ruido y altura"),
+        ("tls-classify", "keep_ground") => Some("Respetar la clase 2 que ya trae"),
+        ("tls-trees", "layer") => Some("Capa de árboles"),
+        ("tls-trees", "voxel") => Some("Detalle de trabajo (m)"),
+        ("tls-trees", "stripe_low") => Some("Altura donde empieza la búsqueda de troncos (m)"),
+        ("tls-trees", "stripe_high") => Some("Altura donde acaba (m)"),
+        ("tls-trees", "no_small") => Some("No numerar árboles pequeños sin tronco"),
+        ("tls-trees", "tile") => Some("Lado de las teselas (m)"),
+        ("tls-trees", "buffer") => Some("Margen de las teselas (m)"),
+        ("tls-volume", "csv") => Some("Escribir también un CSV"),
+        ("tls-volume", "base_height") => Some("Altura de la primera troza (m)"),
+        ("tls-volume", "top_diameter") => Some("Diámetro del fin del fuste (m)"),
+        ("tls-volume", "log_length") => Some("Longitud de la troza (m)"),
+        ("tls-volume", "thick_diameter") => Some("Diámetro de la madera gruesa (m)"),
+        ("tls-volume", "fork_height") => Some("Altura que separa brotes de ramas (m)"),
+        ("tls-volume", "stool_distance") => Some("Distancia máxima entre brotes de una cepa (m)"),
+        ("tls-volume", "single") => Some("Toda la nube es un solo árbol"),
+        ("tls-volume", "axes") => Some("Escribir ejes y cilindros"),
+        ("tls-volume", "model_cloud") => Some("Escribir la nube del modelo"),
+        ("tls-volume", "stem_classes") => Some("Escribir la nube con tronco y ramas clasificados"),
         ("voxel-metrics", "inputs") | ("trees3d", "inputs") => Some("Nubes"),
         ("voxel-metrics", "dtm") | ("trees3d", "dtm") | ("tree-metrics", "dtm") => Some("MDT"),
         ("voxel-metrics", "cell") => Some("Lado de la columna (m)"),
@@ -788,7 +830,7 @@ impl App {
                     }
                 };
                 let (later, now): (Vec<&model::ArgSpec>, Vec<&model::ArgSpec>) =
-                    visible.iter().copied().partition(|a| crate::ml_ui::advanced(name, &a.id));
+                    visible.iter().copied().partition(|a| crate::ml_ui::advanced(name, &a.id) || tls_advanced(name, &a.id));
                 for a in now {
                     row(ui, a, &mut args);
                 }

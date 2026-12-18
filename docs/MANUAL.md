@@ -1034,38 +1034,50 @@ La orden es `hipso voxel-metrics`.
 
 #### LiDAR → TLS
 
-##### Medición de troncos
+##### Clasificar árboles y suelo
 
-Mide los troncos en nubes de escáner terrestre, móvil o fotogramétrico, estima su volumen y clasifica troncos y ramas. Método: apartado 7.6, *Medición de troncos*.
+Separa en una nube de escáner terrestre o móvil el suelo, el ruido bajo el suelo, la madera y la hoja, y añade a cada punto su altura sobre el suelo como atributo `altura`, sin tocar la Z. Método: apartado 7.6, *Clasificar árboles y suelo*.
 
 | Control | Qué hace |
 |---|---|
-| Secciones plegables | Los parámetros avanzados están en tres secciones que se despliegan con su flecha: *Búsqueda de troncos*, *Secciones y suelo* y *Cepas y bifurcaciones (rebrotes)*. La tabla siguiente indica a qué sección pertenece cada control por el orden en que aparecen. |
+| Detalle (m) | Tamaño con que se trabaja: 0,02 m para escáner estático y 0,03 m para escáner móvil, que trae más ruido. |
+| Solo suelo | Deja el suelo, el ruido y la altura, y no separa madera de hoja. Es mucho más rápido. |
+| Respetar la clase 2 | Conserva el suelo que ya trae la nube en vez de recalcularlo. |
+
+El resultado es `<nombre>_clases.laz`. La orden es `hipso tls-classify`.
+
+##### Separar árboles
+
+Da a cada punto el número de su árbol (atributo `treeID`) y escribe una capa con un punto en la base de cada árbol. Método: apartado 7.6, *Separar árboles*.
+
+| Control | Qué hace |
+|---|---|
+| Detalle (m) | Tamaño del vóxel de la madera (0,03 m). La hoja se aclara más, a 0,08 m. |
+| Franja: desde, hasta (m sobre el suelo) | Franja donde se buscan los troncos (0,7 a 3,5 m). |
+| No numerar los árboles pequeños | Deja sin número lo que no tiene tronco en la franja (matorral, regenerado). |
+| Lado de la tesela (m) y margen (m) | Cómo se trocean las nubes que no caben en memoria (30 m y 12 m). No cambian el resultado. |
+
+El resultado es `<nombre>_arboles.laz` y la capa `<nombre>_arboles.gpkg`, con el diámetro a 1,30 m, la altura, el diámetro de copa y los avisos de cada árbol. La orden es `hipso tls-trees`.
+
+##### Cubicar árboles
+
+Mide el esqueleto de cada árbol, el radio de cada tramo y el volumen del tronco y de las ramas. Método: apartado 7.6, *Cubicar árboles*.
+
+| Control | Qué hace |
+|---|---|
 | Formato de salida | *Vectorial (GeoPackage)* y/o *CSV*. |
-| Equipo | *Terrestre estático (vóxel 3 cm)*: escáner sobre trípode, nubes densas y de poco ruido. *Móvil o SLAM (vóxel 5 cm)*: escáner de mano o de mochila, con ruido de varios centímetros. |
 | Altura de la base sobre el suelo (cm) | Donde empieza la primera troza (10 cm). |
 | Diámetro en punta delgada (cm) | Donde termina el fuste comercial (7 cm). |
-| Longitud de la troza (m) | Distancia entre los diámetros medidos (0,5 m). |
-| La nube ya tiene alturas sobre el suelo | No hay que calcular el terreno. |
-| Franja: desde, hasta (m sobre el suelo) | Franja donde se buscan los troncos (0,7 a 3,5 m). |
-| Hueco máximo sin medir (m) | Tras él se da el tronco por perdido (2 m). |
-| Altura libre de ramas esperada (%) | Proporción de la altura del árbol que se espera que sea su altura comercial; sirve para estimarla en un tronco que se perdió cuando aún era grueso y muy por debajo de la cima (por ejemplo, 65 % en eucalipto). 0: sin estimación, y el tronco queda truncado. |
-| Vóxel (cm) | La nube se reduce a un punto por vóxel. |
-| Diámetro máximo esperado (m) | El mayor diámetro de tronco que se acepta (1 m). |
-| Pasadas de poda de ramas | Rondas de filtrado vertical y de agrupación con las que se quitan las ramas de los puntos de tronco (2). |
-| Verticalidad mínima (0–1) | Menor verticalidad que debe tener un punto para contarse como tronco (0,7), medida en un entorno de 10 cm. |
-| Vóxeles mínimos de un tronco en la franja | Menor número de vóxeles de un grupo de puntos de tronco dentro de la franja (300); con menos no se cuenta como tronco. |
-| Semigrosor de la sección (cm) | Semigrosor de la rebanada horizontal a la que se ajusta cada círculo (5 cm). |
-| Puntos mínimos por sección | Menor número de vóxeles de una sección (25); con menos no vale. |
-| Sectores ocupados (de 16) | Cuántos de los 16 sectores alrededor del círculo deben tener puntos (9), para que la sección esté repartida y no sea un arco. |
-| Malla del terreno simulado (m) | Distancia entre las partículas de la tela con la que se simula el suelo cuando la nube no trae clase 2 (0,5 m). |
-| Altura máxima medida (m) | La sección más alta que se mide (40 m). |
-| Altura del diámetro (m) | Los troncos separados a esta altura son brotes de una cepa, cada uno un árbol; los que son uno a esa altura y se bifurcan por encima son un solo árbol bifurcado (1,30 m). |
-| Distancia entre las bases de una cepa (m) | Distancia entre las bases de los troncos que crecen en una misma cepa (brotes de monte bajo o ramas de una bifurcación), 0,6 m. |
-| Guardar la nube con troncos (clase 64), ramas (clase 65) y treeID | Para editar: los puntos dentro del círculo medido pasan a la clase 64 y los demás próximos a un tronco a la 65, hasta la *Distancia máxima al eje (m)*. |
-| Guardar también la nube de puntos de cada individuo | Escribe una nube por árbol. |
+| Longitud de la troza (m) | Distancia entre los diámetros de las trozas (0,5 m). |
+| Diámetro desde el que la madera es gruesa (cm) | Umbral para separar el volumen grueso del fino (7 cm). |
+| Altura del diámetro (m) | Los troncos separados a esta altura son brotes de una cepa, cada uno un árbol; los que son uno a esa altura y se bifurcan por encima son un solo árbol (1,30 m). |
+| Distancia entre los troncos de una cepa (m) | Distancia máxima entre los troncos de una misma cepa (0,6 m). |
+| Toda la nube es un solo árbol | No exige `treeID`. |
+| Guardar ejes y cilindros | Líneas 3D del esqueleto y cilindros del modelo. |
+| Guardar nube del modelo | Puntos cada 2 cm sobre los cilindros. |
+| Guardar la nube con troncos (clase 64) y ramas (clase 65) | Para editar a mano. |
 
-El resultado son puntos en la base de cada tronco con diámetro a 1,30 m, alturas, volumen, número de trozas, inclinación y calidad (`.gpkg` o `.csv`), y `<nombre>_trozas.csv` con el detalle de cada troza. La orden es `hipso stem-volume`.
+El resultado son los árboles (`.gpkg` o `.csv`), con un punto en la base de cada uno, y `<nombre>_trozas.csv`. La orden es `hipso tls-volume`.
 
 #### LiDAR → Infraestructuras
 
@@ -2960,7 +2972,7 @@ La selección es geométrica, no depende de lo que se ve, y por eso vale igual p
 
 Una escena completa se muestra decimada (en esa nube, un punto de cada doce), y a esa densidad una rama fina apenas existe. El botón *Aislar selección* (panel *Edición*) fija un **foco**: la ventana que rodea a la selección se lee del archivo a toda su densidad y se dibuja solo lo seleccionado; lo demás queda oculto. No se crea ningún archivo ni se cambia de nube: las ediciones hechas con el foco puesto entran en el mismo historial de la nube de origen, se deshacen y rehacen igual, y *Guardar nube editada…* escribe la nube entera, con lo editado dentro del foco y todo lo demás intacto. Con el foco puesto, una selección y lo que se haga con ella (*Eliminar*, *Cambiar clase*, *Exportar puntos…*) solo alcanzan lo que cae dentro del foco, esté a la vista o no: un lazo sobre un árbol no toca los vecinos ocultos. *Volver a la nube* quita el foco y se ve toda la nube otra vez, con las ediciones hechas. Podar un árbol de escáner terrestre es corto: un círculo en la planta alrededor del árbol, *Aislar selección*, giro hasta ver las ramas de perfil, lazo en 3D (con rebanada si hace falta), *Eliminar*, *Volver a la nube* y guardar. Aislar de nuevo con un foco puesto lo acota más: queda lo que está en los dos.
 
-El foco usa la **forma** de la selección (el rectángulo, el lazo, la rebanada…) y no sus filtros de atributos: si se aísla con un filtro de clase, entra todo lo que cae en esa forma, y los puntos que se reclasifican dentro del foco no salen de él. La lectura a toda densidad necesita la copia COPC de la caché, que se crea sola al abrir una nube LAS o LAZ grande; una nube pequeña, que ya se muestra entera, se dibuja tal cual y el foco solo oculta lo de fuera. Si la ventana del foco tiene más puntos que el presupuesto de las ventanas de detalle (unos tres millones), se dibujan los que caben. Cuando la nube viene de la herramienta *Medición de troncos*, con los puntos del tronco y de las ramas en clases distintas (apartado 7.6), el filtro de clase evita incluso el trazo: se seleccionan las ramas por su clase.
+El foco usa la **forma** de la selección (el rectángulo, el lazo, la rebanada…) y no sus filtros de atributos: si se aísla con un filtro de clase, entra todo lo que cae en esa forma, y los puntos que se reclasifican dentro del foco no salen de él. La lectura a toda densidad necesita la copia COPC de la caché, que se crea sola al abrir una nube LAS o LAZ grande; una nube pequeña, que ya se muestra entera, se dibuja tal cual y el foco solo oculta lo de fuera. Si la ventana del foco tiene más puntos que el presupuesto de las ventanas de detalle (unos tres millones), se dibujan los que caben. Cuando la nube viene de la herramienta *Cubicar árboles*, con los puntos del tronco y de las ramas en clases distintas (apartado 7.6), el filtro de clase evita incluso el trazo: se seleccionan las ramas por su clase.
 
 ### Guardar las ediciones y aplicarlas a otra nube
 
@@ -2999,7 +3011,7 @@ La edición, en resumen, nunca toca el original y siempre es reversible hasta el
 
 ## 7. LiDAR
 
-La familia *LiDAR* del panel de herramientas reúne las herramientas que parten de una nube de puntos, en seis grupos ordenados como suelen usarse en un trabajo real: *Preparar* (*Clasificar*, *Asignar proyección*, *Exportar puntos*, *Recortar con polígonos*, *Adelgazar nube*, *Alturas sobre suelo*, *Quitar duplicados*, *Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*), *Calidad* (*Comparar nubes*, *Ajustar nubes*, *Entre pasadas*, *Líneas de vuelo*, *Densidad de Voronoi*, *Unir nubes* y *Validar MDT*), *Superficies* (*MDT*, *MDS / CHM* y *Cambio de la cubierta vegetal*), *ALS* (nubes aéreas: *Extraer muestras*, *Métricas por celda*, *Modelos de transición*, *Segmentar con CHM*, *Segmentar con puntos*, *Métricas por árbol*, *Análisis por objetos*, *Huecos del dosel* y *Métricas de vóxeles*), *TLS* (escáner terrestre: *Medición de troncos*) e *Infraestructuras* (*Corredores eléctricos*). La información de las nubes y de las demás capas está en la pestaña *Información* del panel lateral. El relieve, la hidrología, las rutas y los volúmenes están en la familia *Ráster*, grupo *Análisis del terreno*, porque trabajan sobre cualquier MDT y no solo sobre una nube, y se describen en el apartado 8.3. El apartado 4.5 explica cada botón de la pestaña, y este capítulo, el método que hay detrás, con un apartado por grupo de la cinta y un título por herramienta. La única excepción es *Clasificar*, que por su extensión tiene apartado propio (7.2).
+La familia *LiDAR* del panel de herramientas reúne las herramientas que parten de una nube de puntos, en seis grupos ordenados como suelen usarse en un trabajo real: *Preparar* (*Clasificar*, *Asignar proyección*, *Exportar puntos*, *Recortar con polígonos*, *Adelgazar nube*, *Alturas sobre suelo*, *Quitar duplicados*, *Colorear con imagen*, *Normalizar intensidad* e *Imagen de intensidad*), *Calidad* (*Comparar nubes*, *Ajustar nubes*, *Entre pasadas*, *Líneas de vuelo*, *Densidad de Voronoi*, *Unir nubes* y *Validar MDT*), *Superficies* (*MDT*, *MDS / CHM* y *Cambio de la cubierta vegetal*), *ALS* (nubes aéreas: *Extraer muestras*, *Métricas por celda*, *Modelos de transición*, *Segmentar con CHM*, *Segmentar con puntos*, *Métricas por árbol*, *Análisis por objetos*, *Huecos del dosel* y *Métricas de vóxeles*), *TLS* (escáner terrestre: *Clasificar árboles y suelo*, *Separar árboles* y *Cubicar árboles*) e *Infraestructuras* (*Corredores eléctricos*). La información de las nubes y de las demás capas está en la pestaña *Información* del panel lateral. El relieve, la hidrología, las rutas y los volúmenes están en la familia *Ráster*, grupo *Análisis del terreno*, porque trabajan sobre cualquier MDT y no solo sobre una nube, y se describen en el apartado 8.3. El apartado 4.5 explica cada botón de la pestaña, y este capítulo, el método que hay detrás, con un apartado por grupo de la cinta y un título por herramienta. La única excepción es *Clasificar*, que por su extensión tiene apartado propio (7.2).
 
 La cinta se adapta al ancho de la ventana. Si no caben todos los grupos, los de la derecha se pliegan en un botón grande con su nombre y una flecha (▾) que despliega sus herramientas, así que todas quedan siempre a un clic.
 
@@ -3806,33 +3818,47 @@ Los puntos se cuentan por teselas de 250 m, y la memoria es la de una tesela (co
 
 Las nubes de escáner terrestre describen cada tronco desde el suelo, de modo que lo que se mide es el individuo y no la masa.
 
-#### Medición de troncos
+#### Clasificar árboles y suelo
 
-Es la herramienta que permite estimar la ubicación y volumen maderable de árboles en pie (en la línea de comandos, `stem-volume`). Está pensada para nubes de escáner terrestre, móvil o fotogramétrico. El procedimiento tiene siete pasos encadenados.
+Una nube de escáner terrestre mezcla el suelo, los troncos, las ramas y un mar de hojas y matorral. Esta herramienta los separa en cuatro clases (suelo 2, ruido bajo el suelo 7, hoja o matorral 5 y madera 65) y deja en el atributo `altura` la altura de cada punto sobre el suelo, calculada contra una malla de suelo y sin modificar la Z.
 
-Primero, la nube se reduce a un punto por vóxel (3 cm por defecto). Segundo, se calcula el terreno (con la clase 2 si la nube la tiene, o simulando una tela) y las alturas sobre el suelo; si la nube ya viene normalizada, se marca la casilla. Tercero, se buscan troncos en una franja (de 0,7 a 3,5 m): puntos de entorno vertical, agrupados y limpiados de ramas. Cuarto, se sigue cada tronco hacia arriba y hacia abajo, ajustando un círculo a una rebanada horizontal cada pocos centímetros. Una sección vale si tiene puntos suficientes, repartidos alrededor y sin puntos dentro, y el centro de la siguiente se predice, así que el seguimiento sigue troncos inclinados o curvos. Si una zona del tronco no se ve (una oclusión, follaje, una parte con pocos puntos), el seguimiento sigue más allá, ensanchando la búsqueda, hasta un hueco máximo sin medir (2 m por defecto); a partir de ahí se da el tronco por perdido, y las secciones del hueco se rellenan por interpolación (`INTERPOLADO`).
+Primero se descarta el ruido bajo: un punto es ruido si queda más de 0,5 m por debajo del suelo de sus vecinos. El suelo se halla después con la densificación progresiva de una red de triángulos (Axelsson, 2000), a partir de un candidato por celda de 10 cm, y se vuelca en una malla de 0,25 m. La madera se separa con dos pistas a la vez, porque ninguna basta sola. La forma local del entorno de cada punto (si los vecinos se alinean como una línea o una superficie, y no como una nube sin forma) confunde una ramilla fina con una hoja plana. Los caminos más cortos desde el suelo sobre un grafo de vecinos confunden una hoja densa con una rama. Un punto es madera cuando su forma es de madera y, además, muchos otros puntos dependen de él para llegar hasta el suelo, que es lo que ocurre en un tronco y en una rama y no en una hoja. Después la madera crece unos centímetros para recoger los puntos que quedaron en su borde. El caudal de caminos se calcula con el algoritmo de Dijkstra (1959).
 
-Quinto, se estima el volumen con la fórmula de Smalian: para cada troza, V = (A₁ + A₂) / 2 · L, con A el área del círculo de cada extremo y L la longitud de la troza. Se empieza en la altura de la base (10 cm sobre el suelo por defecto) y se termina donde el diámetro baja al diámetro en punta delgada (7 cm por defecto), y la última troza se corta en ese punto. Sexto, la longitud de la troza (0,5 m por defecto) es la separación entre los diámetros medidos a lo largo del tronco.
+Las nubes que no caben en memoria se reparten en teselas de 30 m con un margen de 6 m, que se guardan en archivos temporales del disco y se procesan una a una; una nube de hasta 80 millones de puntos se procesa de una sola vez. El resultado no depende del número de hilos. Con teselas, lo que decide la clase de un punto cerca del borde de una tesela puede cambiar respecto a procesar la nube entera, y cambia en menos del 1 % de los puntos.
 
-Séptimo, los varios troncos en un mismo individuo (masas de rebrote, como el eucalipto). En cada nivel de la franja se buscan todos los círculos del grupo, no uno solo, y se encadenan de un nivel a otro, así dos troncos pegados son dos troncos y no un círculo ancho que los envuelva. La regla para tratarlos es la altura del diámetro (1,30 m). Si los troncos están separados a 1,30 m (se bifurcan por debajo), son brotes de una cepa: cada uno es un árbol, con su diámetro a 1,30 m y su volumen, y comparten el número de cepa (`CEPA`) y el aviso `BROTES`, que cuenta cuántos tiene la cepa. Si a 1,30 m es un solo tronco y se bifurca por encima, es un árbol bifurcado, un solo árbol: el diámetro a 1,30 m es el del tronco, y el volumen es el del tronco hasta la bifurcación más el de cada rama desde ella (`RAMA` en las trozas; `H_BIF` es la altura de la bifurcación; aviso `BIFURCADO`). El mismo tronco encontrado dos veces se cuenta una vez, y los troncos cuyas bases están a menos de la distancia entre bases (0,6 m) son de la misma cepa.
+Con *Solo suelo* se omite la madera: sale el suelo, el ruido y la altura, y es la parte rápida del proceso. Si la nube ya trae una clase 2 fiable, *Respetar la clase 2* la conserva. En la línea de comandos: `hipso tls-classify nube.laz --voxel 0.02`.
 
-##### Troncos perdidos y altura libre de ramas
+#### Separar árboles
 
-El seguimiento del tronco se detiene cuando pasa el hueco máximo sin medir, y en una nube de escáner terrestre eso ocurre antes de lo esperable: a partir de unos 5 m la densidad de puntos baja, y el follaje o los verticilos de ramas ocultan el tronco. El resultado es una altura libre de ramas (`ALT_LIBRE_RAMAS`) corta, marcada con el aviso `TRUNCADO`. Lo que delata el fallo es una incoherencia sencilla: si un árbol mide 20 m y su tronco se pierde a 5 m con un diámetro todavía mayor que el de punta delgada (7 cm), el tronco no ha terminado ahí, algo lo ha ocultado. En la nube de prueba (94 millones de puntos) el hueco máximo pesa tremendamente: con 2 m salían 329 árboles truncados de 471 y 45,7 m³; con 4 m, 281 de 479 y 57,6 m³; y con 6 m, 270 de 486 y 66,0 m³.
+Parte de la nube clasificada y da a cada punto el número de su árbol en el atributo `treeID`, con 0 para lo que no es de ningún árbol. Para cada árbol escribe una capa con un punto en la base (`TreeID`, `X`, `Y`, `Z_SUELO`) y la tabla `DN_CM` (diámetro a 1,30 m), `ALTURA_M`, `DIAM_COPA` (diámetro de copa, por el casco cóncavo de los puntos del árbol), `PUNTOS` y `AVISOS`.
 
-Hay dos remedios, y se pueden combinar. El primero es subir el hueco máximo (4 m es un buen punto de partida cuando hay poco follaje bajo la copa), a costa de más tiempo y del riesgo de enganchar una rama. El segundo es indicar la altura libre de ramas esperada de la especie, como porcentaje de la altura total (65 para el eucalipto, 0 para no estimar). Los troncos perdidos con un diámetro superior al de punta, y a más de un metro de la copa, se completan entonces hasta esa altura, con el diámetro bajando en línea recta desde la última sección medida hasta el diámetro en punta delgada. Salen con el aviso `ESTIMADO` en lugar de `TRUNCADO`, y el informe cuenta cuántos son y qué volumen incluye el tramo estimado. Es una estimación y no una medida, y conviene decirlo con claridad: la bajada lineal del diámetro probablemente da un volumen algo alto, y el resultado debe contrastarse con datos de campo (con 4 m de hueco y un 65 %, la nube de prueba pasó de 57,6 a 102,5 m³). Los árboles bifurcados no se estiman. En la línea de comandos son `--max-gap` y `--lost-top-share`.
+El procedimiento tiene cuatro pasos. Primero, la madera se reduce a un punto por vóxel (3 cm) y la hoja a uno por vóxel de 8 cm. Segundo, se buscan semillas en una franja (de 0,7 a 3,5 m): en cada nivel de 10 cm se ajustan círculos a los puntos de madera, por celdas de 4 m para que una escena con cientos de troncos no confunda a la búsqueda, y los círculos de niveles sucesivos se encadenan. Una cadena es un tronco si sus círculos son coherentes en posición y en radio. Tercero, se depuran las semillas: se unen los tramos de un mismo tronco que dejan un hueco (donde un matorral lo oculta), se descartan las cadenas duplicadas por niveles contiguos y las que rodean a otras (la unión de varios troncos de una cepa se ve como un círculo grande que no existe). Cuarto, cada punto va al árbol de la semilla a la que llega por el camino más barato. Es un reparto de abajo arriba por la madera, de modo que una rama larga pertenece al árbol al que está unida y no al que queda más cerca.
+
+Dos troncos que son el mismo visto desde caras distintas se reúnen cuando, juntos, forman un círculo. Un árbol que toca el borde de la escena (el 5 % o más de sus celdas de 1 m limitan con una vacía) lleva el aviso `BORDE`, porque su altura y su copa están cortadas. Los árboles sin tronco en la franja (matorral y regenerado, de menos de unos 2 m) se numeran aparte y llevan `PEQUENO`; con *No numerar los árboles pequeños* se omiten.
+
+Las nubes grandes se parten en teselas de 30 m con 12 m de margen, y las semillas de los márgenes se unen a las propias cuando distan menos de 1 m. Los números finales se dan por la X y luego por la Y de la semilla, y no dependen del orden de las teselas. En la línea de comandos: `hipso tls-trees nube_clases.laz`.
+
+#### Cubicar árboles
+
+Mide cada árbol de una nube con `treeID`. Del grupo de madera de cada árbol saca un esqueleto: un nodo por anillo de puntos a igual distancia de la base, unidos por los caminos más cortos, con el tronco como eje 1 y cada rama como un eje de orden superior. A cada nodo le da un radio, medido donde hay puntos, alisado para que no engorde hacia la punta y deducido donde no hay medida. El volumen es la suma de los cilindros del modelo. Para el tronco se calcula también por trozas con la fórmula de Smalian, V = (A₁ + A₂)/2 · L, desde la altura de la base (10 cm) hasta el diámetro en punta delgada (7 cm). Un tronco que se midió solo en su parte baja se completa hasta la cima con la curva de perfil de Kozak, Munro y Smith (1969), que vale cero en la punta.
+
+Por cada árbol salen `DN_CM` (diámetro a 1,30 m) y `H_DN` (la altura a la que se midió, que se desplaza si el tronco se ensancha en la base), `ALTURA_M`, `VOL_TOTAL`, `VOL_FUSTE` (el fuste hasta el diámetro en punta), `VOL_RAMAS`, `VOL_GRUESO` (la madera de al menos 7 cm), `VOL_MEDIDO` y `PCT_MEDIDO` (cuánto del volumen se midió y cuánto se estimó), `H_MEDIDA` (hasta dónde se ve el tronco), `N_RAMAS`, `N_TROZAS`, `AB_M2` (área basimétrica), `INCLIN`, `CEPA`, `BROTES`, `H_BIF`, `PUNTOS` y `AVISOS`. El archivo `…_trozas.csv` recoge cada troza del tronco y de las ramas.
+
+##### Cepas y troncos bifurcados
+
+La regla para los troncos múltiples es la altura del diámetro (1,30 m). Si dos troncos están separados a 1,30 m, son brotes de una cepa (eucalipto, chirpial): cada uno es un árbol, con su diámetro a 1,30 m y su volumen, y comparten el número de cepa `CEPA`, y `BROTES` cuenta cuántos tiene. Si a 1,30 m son uno y se bifurcan por encima, es un árbol bifurcado con la altura de la bifurcación en `H_BIF`. Lo que está por debajo de la bifurcación, la base común de la cepa, se reparte entre los brotes en proporción al cuadrado del diámetro de cada uno. Los avisos `BIFURCADO` y `BROTE` marcan unos y otros.
+
+##### Avisos y límites
+
+`AVISOS` lleva, separados, los motivos por los que una cifra merece una segunda mirada: `BORDE` (árbol cortado por el borde de la escena), `PEQUENO` (sin tronco en la franja), `ESTIMADO` (volumen estimado en buena parte), `SIN_MEDIDA` (no se midió el diámetro), `BASE_ANCHA` (contrafuertes o base muy ensanchada: el diámetro a 1,30 m no es fiable), `SUELO_SUPUESTO`, `BIFURCADO`, `BROTE` y `DN_DESPLAZADO`. Tras cada ejecución, el informe resume cuántos árboles tiene cada aviso.
+
+Hay límites que conviene conocer. Con mucho matorral en una cepa, la base común se estima y no se mide. El volumen de las ramas finas es una estimación: el escáner no ve lo que oculta el follaje. Un tronco visto desde un solo lado se mide peor que uno rodeado de escaneos. Un poste o un objeto vertical puede salir como un tronco. Y todo lo que hay por debajo de 7 cm de diámetro cuenta como madera fina, no como fuste.
 
 ##### Troncos y ramas clasificados
 
-Editar a mano las ramas de un árbol exige distinguirlas del tronco, y el análisis ya conoce el tronco (su eje y su círculo a cada altura). Con la casilla *Guardar la nube con troncos (clase 64), ramas (clase 65) y treeID* (o `--stem-classes` en la consola) se aprovecha para escribir `…_troncos.laz`: la nube completa, con los puntos del tronco en la clase 64 (naranja) y los demás puntos junto a un tronco, hasta la distancia máxima al eje, en la 65 (verde). El resto conserva su clase. Cada punto lleva además el atributo `treeID`, el número de su árbol (0 si no es de ninguno). Un punto es de tronco cuando queda dentro del círculo medido a su altura, más un margen de un vóxel; entre secciones el círculo se interpola, y por encima de la última se prolonga siguiendo la inclinación del tronco hasta la altura del árbol, con un adelgazamiento de entre 0,5 y 2 cm de radio por metro.
+Con *Guardar la nube con troncos (clase 64) y ramas (clase 65)* (o `--stem-classes` en la consola) se escribe una nube con el tronco de cada árbol en la clase 64 y el resto de su madera en la 65, para editar a mano en el visor. Con *Guardar ejes y cilindros* (`--axes`) salen el esqueleto como líneas 3D y los cilindros del modelo, y con *Guardar nube del modelo* (`--model-cloud`), puntos cada 2 cm sobre los cilindros, que sirven para comparar el modelo con la nube. Si la nube es un solo árbol suelto, `--single` evita exigir el `treeID`.
 
-Para tener los árboles marcados en una sola nube está la casilla *Guardar una nube con el treeID de cada punto* (o `--tree-ids` en la consola). Escribe `…_treeid.laz`: la nube completa con el atributo adicional `treeID`, que lleva el número del árbol al que asigna cada punto la misma regla de las nubes por árbol (el tronco más cercano, a menos de la distancia máxima al eje y por encima de 0,2 m del suelo). Los puntos que no son de ningún árbol llevan 0. Sirve para colorear por árbol y como entrada de *Métricas por árbol*. Si se marcan a la vez esta casilla y la de troncos y ramas, no se escriben dos nubes: la de troncos y ramas toma el nombre `…_treeid.laz` y es la que se carga al terminar. El suelo ya clasificado (clase 2) no pasa nunca a rama.
-
-Por defecto cada punto va al tronco cuyo eje queda más cerca. Con `--crowns` (casilla *Asignar la copa por el camino más corto desde el tronco*) se hace de otra manera, pensada para copas que se tocan: la nube se pasa a una retícula de vóxeles ocupados (10 cm por defecto, `--crown-voxel`), cada tronco siembra los vóxeles de su eje medido y el camino avanza por los vóxeles vecinos con un coste igual a su longitud (algoritmo de Dijkstra, 1959). Cada vóxel se queda con el tronco al que llega antes, hasta 30 m de camino (`--crown-reach`). Así una rama larga pertenece al árbol al que está unida por follaje y madera, aunque pase junto a otro tronco; es una variante propia del camino más corto entre troncos que usan Tao et al. (2015). El suelo clasificado (clase 2) y lo que queda a menos de 20 cm del suelo de un tronco no entran en la retícula, porque unirían todos los árboles. Lo que el camino no alcanza, por estar aislado, vuelve a la regla del eje más cercano. La retícula guarda un vóxel por cada 10 cm de nube ocupada: en una zona grande, divídela.
-
-En un árbol bien medido de la nube de prueba el resultado es limpio, con el tronco entero en la clase 64 y la copa en la 65. Pero la clasificación es tan buena como la medición: donde el tronco no se midió (los pinos más altos de esa misma nube, por ejemplo) el tronco sale como rama, y un tronco que el análisis no detectó, si está cerca de otro árbol, también. El análisis completo de esa nube, con la clasificación, tarda unos 30 s. Por su tamaño, `…_troncos.laz` no se abre solo al terminar (se abre con *Abrir*). Una vez abierto, editar un árbol es ocultar la clase 64, rodear las ramas con el lazo en 3D y eliminarlas.
-
-El resultado consta de tres archivos. Una capa (y/o un CSV) con un punto en la base de cada árbol lleva `DIAM_130_CM`, `ALT_TOT`, `ALT_LIBRE_RAMAS` (altura hasta la punta delgada), `VOL_M3`, `NTROZAS`, `D_BASE_CM`, `D_TOP_CM`, `AB_M2` (área basimétrica), `INCLIN`, `PUNTOS`, `CALIDAD`, `AVISOS`, `Date`, `CEPA` (número de cepa), `BROTES` (número de árboles de esa cepa; 1 si va solo) y `H_BIF` (altura de la bifurcación, solo en árboles bifurcados). El archivo `…_trozas.csv` recoge cada troza de cada árbol, con alturas, diámetros, longitud y volumen, donde `RAMA` es 0 para el tronco y 1, 2… para cada rama de un árbol bifurcado. Si se marca *Guardar también la nube de cada árbol*, se crea una carpeta `…_arboles` con un archivo por árbol, y cada punto va al eje de tronco más cercano dentro de la distancia indicada. Los árboles se escriben por tandas de 150, con una lectura de la nube por tanda, porque el sistema limita los archivos abiertos a la vez (256 por defecto en macOS) y los 471 de la nube de prueba lo superaban.
+Las tres herramientas se encadenan en el flujo de ejemplo *Inventario TLS* (clasificar, numerar y cubicar), que se abre desde *Flujos*. En la línea de comandos: `hipso tls-volume nube_arboles.laz --csv`.
 
 Con esto se cierra el capítulo de procesos. El hilo común de todas las herramientas es el mismo: leer la nube como un flujo, producir un archivo nuevo junto al original y dejar en el informe la cifra que permite juzgar si el resultado es fiable.
 
@@ -4944,9 +4970,10 @@ hipso dtm nube.laz --cell 1 --breaklines bordes_camino.gpkg
 hipso geojson capa.gpkg
 hipso cog chm.tif
 hipso --results-dir D:/resultados chm nube.laz --dtm mdt.tif
-hipso stem-volume muestra_tls.laz --csv --tree-clouds --log-length 0.5 --top-diameter 0.07
-hipso stem-volume muestra_tls.laz --csv --stem-classes --max-gap 4 --lost-top-share 0.65
-hipso stem-volume muestra_tls.laz --csv --tree-ids
+hipso tls-classify muestra_tls.laz -o muestra_clases.laz
+hipso tls-trees muestra_clases.laz -o muestra_arboles.laz
+hipso tls-volume muestra_arboles.laz --csv --log-length 0.5 --top-diameter 0.07
+hipso tls-volume muestra_arboles.laz --csv --stem-classes
 hipso dedup nube.laz --also class,gps
 hipso compare nube2.laz --reference nube1.laz --distance 0.5
 hipso fit nube2.laz --reference nube1.laz
@@ -5047,7 +5074,7 @@ Los problemas más frecuentes tienen causas identificables, y cada uno se descri
 
 Si el volumen de las copas sale absurdo (cientos de miles de m³) o las alturas son enormes, se ha usado como superficie el ráster de copas, que guarda números de árbol, en vez del CHM. En *Volumen sobre MDT* hay que elegir el CHM (el programa ya no confunde ambos al buscarlos solo). Si un MDT o un CHM antiguo es un rectángulo con valores inventados fuera de la nube, se calculó con una versión anterior; los rásteres nuevos siguen el contorno de la nube, y basta regenerarlos. El mensaje 'No hay MDT de esta nube' se resuelve generando antes el MDT con la herramienta MDT.
 
-Si el informe de *Medición de troncos* avisa de muchos árboles `TRUNCADO`, el tronco se perdió antes de llegar al diámetro en punta, casi siempre por el hueco máximo sin medir (véase el apartado 7.6, donde se explica cómo subirlo y cómo estimar la altura libre de ramas). Si la nube no se ve completa, se sube *Máx.* en *Ver → Visualización* y se pulsa Intro. Si los diámetros de los árboles salen vacíos, hay que comprobar que la nube tenga suelo (o marcar que ya está normalizada) y que la franja de búsqueda esté dentro de la altura de los troncos. Si el mosaico de imágenes dice que los sistemas son distintos, se pasan los rásteres al mismo sistema con `hipso reproject` antes de unirlos. Un resultado a medias tras detener un proceso se borra solo, y si queda algún archivo, se borra a mano.
+Si *Cubicar árboles* avisa de muchos árboles `SIN_MEDIDA` o `ESTIMADO`, el tronco se vio poco: conviene comprobar que la nube se clasificó con *Clasificar árboles y suelo* y que la franja de búsqueda de *Separar árboles* queda dentro de la altura de los troncos (apartado 7.6). Si la nube no se ve completa, se sube *Máx.* en *Ver → Visualización* y se pulsa Intro. Si el mosaico de imágenes dice que los sistemas son distintos, se pasan los rásteres al mismo sistema con `hipso reproject` antes de unirlos. Un resultado a medias tras detener un proceso se borra solo, y si queda algún archivo, se borra a mano.
 
 Cuando la interfaz va lenta o a saltos, lo primero es saber qué usa para dibujar. Con una tarjeta gráfica moderna usa wgpu (DirectX 12, Vulkan o Metal). Con un controlador antiguo (por ejemplo una Intel HD de 2015, que no llega a DirectX 12), wgpu solo ofrece un adaptador por programa, que dibuja con el procesador y va muy lento, y el programa elige entonces OpenGL. Para ver lo que detecta se ejecuta `hipso-gui --gpu-info`. Para medir los fotogramas por segundo con una nube, `hipso-gui nube.laz --bench` (cuenta 8 s y sale). Con una escena de Gaussian Splatting, `hipso-gui escena.splat --splat-bench` gira la cámara del visor y hace lo mismo. Para forzar uno, se usa la variable de entorno `HIPSO_RENDERER` con `glow` (OpenGL) o `wgpu`.
 
@@ -5217,6 +5244,7 @@ Referencias de los métodos descritos en este manual.
 - Chen, Y. y Medioni, G. (1992). Object modelling by registration of multiple range images. *Image and Vision Computing*, 10(3), 145–155.
 - Chetverikov, D., Svirko, D., Stepanov, D. y Krsek, P. (2002). The trimmed iterative closest point algorithm. *Proceedings of the 16th International Conference on Pattern Recognition*, 3, 545–548.
 - Husch, B., Beers, T. W. y Kershaw, J. A. (2003). *Forest Mensuration* (4.ª ed.). John Wiley & Sons. (Fórmula de Smalian.)
+- Kozak, A., Munro, D. D. y Smith, J. H. G. (1969). Taper functions and their application in forest inventory. *The Forestry Chronicle*, 45(4), 278–283.
 - Isenburg, M. (2013). LASzip: lossless compression of LiDAR data. *Photogrammetric Engineering & Remote Sensing*, 79(2), 209–217.
 - Liang, X., Kankare, V., Hyyppä, J., Wang, Y., Kukko, A., Haggrén, H., et al. (2016). Terrestrial laser scanning in forest inventories. *ISPRS Journal of Photogrammetry and Remote Sensing*, 115, 63–77.
 - Umeyama, S. (1991). Least-squares estimation of transformation parameters between two point patterns. *IEEE Transactions on Pattern Analysis and Machine Intelligence*, 13(4), 376–380.

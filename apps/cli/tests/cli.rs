@@ -133,6 +133,27 @@ fn files(dir: &Path) -> Result<Vec<String>> {
 }
 
 #[test]
+fn the_tls_example_flow_validates_and_its_first_steps_run() -> Result<()> {
+    let d = Dir::new("tlsflow")?;
+    synthetic_cloud(&d.join("nube.las"))?;
+    let flow = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/recetas/flujos-extra/inventario-tls.model.json");
+    let cloud = d.s("nube.las");
+    let res = d.join("res").display().to_string();
+    let out = run(&[
+        "run",
+        flow,
+        "--input",
+        &format!("Nube terrestre={cloud}"),
+        "--results-dir",
+        &res,
+        "--until",
+        "Separar árboles",
+    ])?;
+    assert!(out.contains("Separar árboles"), "{out}");
+    Ok(())
+}
+
+#[test]
 fn every_command_has_a_description() -> Result<()> {
     let help = run(&["--help"])?;
     let commands: Vec<&str> = help
@@ -374,14 +395,6 @@ fn damaged_files_are_reported_in_spanish_with_their_path() -> Result<()> {
             assert!(text.contains("no_existe.las"), "{text}");
         }
     }
-    Ok(())
-}
-
-#[test]
-fn the_old_name_of_the_volume_command_still_works() -> Result<()> {
-    let new = run(&["stem-volume", "--help"])?;
-    let old = run(&["cubicar", "--help"])?;
-    assert_eq!(new.lines().nth(1), old.lines().nth(1));
     Ok(())
 }
 

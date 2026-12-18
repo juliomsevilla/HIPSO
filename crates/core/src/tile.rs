@@ -77,7 +77,7 @@ impl Layout {
     }
 
     /// Llama a `f(tesela, es_propia)` para cada tesela cuya extensión con margen contiene el punto.
-    fn visit(&self, x: f64, y: f64, mut f: impl FnMut(usize, bool)) {
+    pub(crate) fn visit(&self, x: f64, y: f64, mut f: impl FnMut(usize, bool)) {
         let (hc, hr) = self.home(x, y);
         for r in hr.saturating_sub(1)..=(hr + 1).min(self.rows - 1) {
             for c in hc.saturating_sub(1)..=(hc + 1).min(self.cols - 1) {

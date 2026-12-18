@@ -2174,12 +2174,61 @@ enum Cmd {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima el volumen de
-    /// cada individuo con la fórmula de Smalian (una capa o CSV de árboles, un CSV de trozas y,
-    /// opcionalmente, nubes por árbol)
-    #[command(alias = "cubicar")]
-    StemVolume {
-        /// Nubes LAS o LAZ de escáner terrestre; cada una es una unidad de muestreo
+    /// Clasifica una nube terrestre: suelo (2), ruido bajo (7), madera (65) y hoja o matorral (5), y
+    /// añade la altura de cada punto sobre el suelo como atributo `altura`, sin tocar la Z
+    TlsClassify {
+        /// Nubes LAS o LAZ de escáner terrestre o móvil
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Nube de salida (solo una entrada); por defecto: <resultados>/<entrada>_clases.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Detalle (m) de trabajo: 0,03 para escáner móvil
+        #[arg(long, default_value_t = 0.02)]
+        voxel: f64,
+        /// Solo suelo, ruido y altura: no separa madera de hoja
+        #[arg(long)]
+        ground_only: bool,
+        /// Respeta la clase 2 que ya trae la nube
+        #[arg(long)]
+        keep_ground: bool,
+    },
+    /// Numera los árboles de una nube terrestre clasificada con `tls-classify`: escribe la nube con el
+    /// atributo `treeID` y una capa de puntos con un árbol por fila (base, diámetro, altura y copa)
+    TlsTrees {
+        /// Nubes LAS o LAZ clasificadas por `tls-classify`
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Nube de salida (solo una entrada); por defecto: <resultados>/<entrada>_arboles.<ext>
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Capa de árboles (solo una entrada); por defecto: <resultados>/<entrada>_arboles.gpkg
+        #[arg(long)]
+        layer: Option<PathBuf>,
+        /// Detalle (m) de trabajo
+        #[arg(long, default_value_t = 0.03)]
+        voxel: f64,
+        /// Altura (m) donde empieza la franja en la que se buscan troncos
+        #[arg(long, default_value_t = 0.7)]
+        stripe_low: f32,
+        /// Altura (m) donde acaba esa franja
+        #[arg(long, default_value_t = 3.5)]
+        stripe_high: f32,
+        /// No numera los árboles pequeños sin tronco en la franja
+        #[arg(long)]
+        no_small: bool,
+        /// Lado (m) de las teselas con que se trocean las nubes grandes
+        #[arg(long, default_value_t = 30.0)]
+        tile: f64,
+        /// Margen (m) que se lee alrededor de cada tesela
+        #[arg(long, default_value_t = 12.0)]
+        buffer: f64,
+    },
+    /// Cubica los árboles de una nube terrestre con `treeID`: mide el esqueleto, el radio de cada
+    /// tramo y el volumen del tronco y de las ramas, y separa los troncos bifurcados bajo 1,3 m
+    /// (una capa o CSV de árboles, un CSV de trozas y, opcionalmente, ejes, cilindros y nubes)
+    TlsVolume {
+        /// Nubes LAS o LAZ con el atributo treeID (las que numera `tls-trees`)
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
         /// Tabla de árboles (.gpkg, .shp o .csv); por defecto: <resultados>/<entrada>_volumen.gpkg
@@ -2188,69 +2237,36 @@ enum Cmd {
         /// Escribe una tabla de texto además de la capa
         #[arg(long)]
         csv: bool,
-        /// Las z de la nube ya son alturas sobre el suelo
-        #[arg(long)]
-        normalized: bool,
         /// Altura sobre el suelo (m) donde empieza la primera troza
         #[arg(long, default_value_t = 0.10)]
         base_height: f64,
         /// Diámetro (m) en el que termina el fuste comercial
         #[arg(long, default_value_t = 0.07)]
         top_diameter: f64,
-        /// Distancia (m) entre los diámetros medidos: la longitud de una troza
+        /// Longitud (m) de una troza
         #[arg(long, default_value_t = 0.5)]
         log_length: f64,
-        /// Vóxel (m) al que se reduce la nube
-        #[arg(long, default_value_t = 0.03)]
-        voxel: f64,
-        /// Franja (m sobre el suelo) donde se buscan los troncos
-        #[arg(long, default_value_t = 0.7)]
-        stripe_low: f64,
-        /// Límite superior (m sobre el suelo) de la franja donde se buscan los troncos
-        #[arg(long, default_value_t = 3.5)]
-        stripe_high: f64,
-        /// Mayor diámetro de tronco esperado (m)
-        #[arg(long, default_value_t = 1.0)]
-        max_diameter: f64,
-        /// Escribe además una nube por árbol
-        #[arg(long)]
-        tree_clouds: bool,
-        /// Asigna los puntos de la copa a cada árbol por el camino más corto desde su tronco, por los
-        /// vóxeles ocupados, en vez de por la distancia al eje (afecta a --tree-ids, --tree-clouds y
-        /// --stem-classes)
-        #[arg(long)]
-        crowns: bool,
-        /// Vóxel (m) de la retícula del camino de --crowns
-        #[arg(long, default_value_t = 0.10)]
-        crown_voxel: f64,
-        /// Mayor longitud (m) del camino desde el tronco hasta un punto de su copa
-        #[arg(long, default_value_t = 30.0)]
-        crown_reach: f64,
-        /// Escribe además una sola nube con el atributo treeID de cada punto (0 si no es de ningún árbol)
-        #[arg(long)]
-        tree_ids: bool,
-        /// Escribe además la nube con los troncos en la clase 64, las ramas en la clase 65 y el treeID de cada punto
-        #[arg(long)]
-        stem_classes: bool,
-        /// Distancia (m) hasta la que un punto va al árbol más cercano en las nubes por árbol
-        #[arg(long, default_value_t = 8.0)]
-        assign_dist: f64,
-        /// Distancia (m) entre las bases de los troncos de una cepa (brotes de monte bajo)
-        #[arg(long, default_value_t = 0.6)]
-        stool_dist: f64,
-        /// Altura (m) del diámetro: los troncos separados a esa altura son brotes, cada uno un
-        /// árbol; los troncos que son uno a esa altura y se bifurcan por encima son un solo árbol
-        /// bifurcado
+        /// Diámetro (m) desde el que la madera cuenta como gruesa
+        #[arg(long, default_value_t = 0.07)]
+        thick_diameter: f64,
+        /// Altura (m) que separa brotes de una cepa de ramas de un tronco bifurcado
         #[arg(long, default_value_t = 1.3)]
         fork_height: f64,
-        /// Mayor tramo (m) de un tronco que puede quedar sin medir antes de darlo por perdido
-        #[arg(long, default_value_t = 2.0)]
-        max_gap: f64,
-        /// Altura comercial como proporción (0-1) de la altura del árbol, para estimarla en los
-        /// troncos perdidos cuando aún eran gruesos y muy por debajo de la cima (por ejemplo 0,65
-        /// para el eucalipto); 0: sin estimación
-        #[arg(long, default_value_t = 0.0)]
-        lost_top_share: f64,
+        /// Distancia (m) máxima entre los troncos de una misma cepa
+        #[arg(long, default_value_t = 0.6)]
+        stool_distance: f64,
+        /// Toda la nube es un solo árbol: no exige treeID
+        #[arg(long)]
+        single: bool,
+        /// Escribe los ejes (líneas 3D) y los cilindros del modelo
+        #[arg(long)]
+        axes: bool,
+        /// Escribe una nube con puntos cada 2 cm sobre los cilindros del modelo
+        #[arg(long)]
+        model_cloud: bool,
+        /// Escribe la nube de entrada con el tronco en la clase 64 y las ramas en la 65
+        #[arg(long)]
+        stem_classes: bool,
     },
     /// Modelo de transición (por área): regresión de una variable de campo (volumen, área
     /// basimétrica…) sobre las métricas LiDAR de las parcelas, con validación cruzada dejando una
@@ -8614,66 +8630,109 @@ fn run(cmd: Cmd) -> Result<()> {
             let rep = swath_separation_by(&inputs, &out, cell, returns, by)?;
             swath_text(&rep, &out)
         }
-        Cmd::StemVolume {
+        Cmd::TlsClassify {
             inputs,
             output,
-            csv,
-            normalized,
-            base_height,
-            top_diameter,
-            log_length,
             voxel,
-            stripe_low,
-            stripe_high,
-            max_diameter,
-            tree_clouds,
-            tree_ids,
-            crowns,
-            crown_voxel,
-            crown_reach,
-            stem_classes,
-            assign_dist,
-            stool_dist,
-            fork_height,
-            max_gap,
-            lost_top_share,
+            ground_only,
+            keep_ground,
         } => {
-            use hipso_core::tls::{TlsJob, TlsParams, run};
+            use hipso_core::tls::classify::{TlsClassifyJob, run};
             let output = single_output(output, inputs.len())?;
             let mut lines = Vec::new();
             for input in &inputs {
-                let job = TlsJob {
+                let ext = input
+                    .extension()
+                    .map_or("laz".to_string(), |e| e.to_string_lossy().into_owned());
+                let job = TlsClassifyJob {
                     input: input.clone(),
-                    output: out_path(output.clone(), input, "volumen", hipso_core::paths::vector_ext()),
-                    params: TlsParams {
-                        voxel,
-                        normalized,
-                        base_height,
-                        top_diam: top_diameter,
-                        log_len: log_length,
-                        stripe: (stripe_low, stripe_high),
-                        max_diam: max_diameter,
-                        assign_dist,
-                        stool_dist,
-                        fork_height,
-                        max_gap,
-                        lost_top_share,
-                        crowns,
-                        crown_voxel,
-                        crown_reach,
-                        ..TlsParams::default()
-                    },
-                    formats: paths::Formats { vector: true, csv },
-                    tree_clouds,
-                    stem_classes,
-                    tree_ids,
+                    output: out_path(output.clone(), input, "clases", &ext),
+                    voxel,
+                    ground_only,
+                    keep_ground,
+                    tile_points: hipso_core::tls::classify::TILE_POINTS,
                 };
                 lines.push(run(&job)?);
             }
-            lines.join(
-                "
-",
-            )
+            lines.join("\n")
+        }
+        Cmd::TlsTrees {
+            inputs,
+            output,
+            layer,
+            voxel,
+            stripe_low,
+            stripe_high,
+            no_small,
+            tile,
+            buffer,
+        } => {
+            use hipso_core::tls::trees::{TlsTreesJob, TreesParams, run};
+            let output = single_output(output, inputs.len())?;
+            let layer = single_output(layer, inputs.len())?;
+            let mut lines = Vec::new();
+            for input in &inputs {
+                let ext = input
+                    .extension()
+                    .map_or("laz".to_string(), |e| e.to_string_lossy().into_owned());
+                let job = TlsTreesJob {
+                    input: input.clone(),
+                    output: out_path(output.clone(), input, "arboles", &ext),
+                    layer: out_path(layer.clone(), input, "arboles", hipso_core::paths::vector_ext()),
+                    params: TreesParams {
+                        voxel,
+                        stripe_low,
+                        stripe_high,
+                        no_small,
+                        tile,
+                        buffer,
+                        ..TreesParams::default()
+                    },
+                };
+                lines.push(run(&job)?);
+            }
+            lines.join("\n")
+        }
+        Cmd::TlsVolume {
+            inputs,
+            output,
+            csv,
+            base_height,
+            top_diameter,
+            log_length,
+            thick_diameter,
+            fork_height,
+            stool_distance,
+            single,
+            axes,
+            model_cloud,
+            stem_classes,
+        } => {
+            use hipso_core::tls::volume::{VolumeJob, VolumeParams, run};
+            let output = single_output(output, inputs.len())?;
+            let mut lines = Vec::new();
+            for input in &inputs {
+                let job = VolumeJob {
+                    input: input.clone(),
+                    output: out_path(output.clone(), input, "volumen", hipso_core::paths::vector_ext()),
+                    params: VolumeParams {
+                        base_height,
+                        top_diameter,
+                        log_length,
+                        thick_diameter,
+                        fork_height,
+                        stool_distance,
+                        ..VolumeParams::default()
+                    },
+                    formats: paths::Formats { vector: true, csv },
+                    axes,
+                    model_cloud,
+                    stem_classes,
+                    single,
+                };
+                lines.push(run(&job)?);
+            }
+            lines.join("\n")
         }
         Cmd::Render {
             inputs,

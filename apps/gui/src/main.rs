@@ -1416,7 +1416,6 @@ impl App {
                         Some("trees") => Some(ToolId::Trees),
                         Some("clip") => Some(ToolId::Clip),
                         Some("export") => Some(ToolId::Export),
-                        Some("tls") => Some(ToolId::Tls),
                         Some("vdensity") => Some(ToolId::VDensity),
                         Some("intensityimage") => Some(ToolId::IntensityImage),
                         Some("flightlines") => Some(ToolId::FlightLines),
@@ -1978,7 +1977,11 @@ impl App {
             Group {
                 caption: "TLS",
                 icon: "@tree",
-                big: vec![tool("@tree", "Medición\nde troncos", ToolId::Tls)],
+                big: vec![
+                    other(cli_tool_ui::TOOLS[46].1, cli_tool_ui::TOOLS[46].2, self.cli_tool_open(46), Action::CliTool(46)),
+                    other(cli_tool_ui::TOOLS[47].1, cli_tool_ui::TOOLS[47].2, self.cli_tool_open(47), Action::CliTool(47)),
+                    other(cli_tool_ui::TOOLS[48].1, cli_tool_ui::TOOLS[48].2, self.cli_tool_open(48), Action::CliTool(48)),
+                ],
                 menus: vec![],
                 columns: vec![],
             },
@@ -3905,7 +3908,6 @@ impl App {
             ("Clasificar puntos", Action::Tool(ToolId::Classify)),
             ("Asignar sistema de coordenadas", Action::Tool(ToolId::Crs)),
             ("Adelgazar nube (decimar)", Action::Tool(ToolId::Thin)),
-            ("Medición de troncos", Action::Tool(ToolId::Tls)),
             ("Volúmenes respecto al MDT", Action::Tool(ToolId::Volume)),
             ("Quitar puntos duplicados", Action::Tool(ToolId::Dups)),
             ("Unir dos o más nubes", Action::Tool(ToolId::Merge)),

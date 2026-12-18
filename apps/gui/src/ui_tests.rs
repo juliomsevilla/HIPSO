@@ -2585,7 +2585,7 @@ fn every_process_window_has_the_same_apply_to_row_on_top() {
 fn every_lidar_window_has_the_same_apply_to_row_on_top() {
     use crate::tools::ToolId::*;
     let all = [
-        Classify, Dtm, Chm, Metrics, Trees, Clip, Export, Crs, Thin, Tls, Dups, Merge, Compare, Fit, Swath,
+        Classify, Dtm, Chm, Metrics, Trees, Clip, Export, Crs, Thin, Dups, Merge, Compare, Fit, Swath,
         FlightLines, VDensity, IntensityImage, Volume, Hag, Colorize, Intensity, ClipPoly, Propagate, EditLayers,
     ];
     let inputs: Vec<PathBuf> = ["a.laz", "b.laz", "c.laz"].iter().map(PathBuf::from).collect();

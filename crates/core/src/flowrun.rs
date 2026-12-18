@@ -45,7 +45,7 @@ const CHATTY: usize = 20;
 pub const PER_FILE: &[&str] = &[
     "info", "classify", "thin", "dedup", "crs", "hag", "colorize", "intensity", "copc",
     "propagate-class", "apply-edits", "dtm", "chm", "dsm", "metrics", "trees3d", "voxel-metrics",
-    "stem-volume",
+    "tls-classify", "tls-trees", "tls-volume",
 ];
 
 /// Las que además saben leer las hojas vecinas y unir un mosaico: entonces necesitan el bloque

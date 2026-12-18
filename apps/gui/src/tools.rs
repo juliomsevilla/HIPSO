@@ -60,7 +60,6 @@ pub enum ToolId {
     Export,
     Crs,
     Thin,
-    Tls,
     Dups,
     /// Une dos o más nubes en una.
     Merge,
@@ -96,7 +95,6 @@ impl ToolId {
             ToolId::Export => "Exportar puntos (LAZ / COPC / ASCII / shapefile)",
             ToolId::Crs => "Asignar sistema de coordenadas",
             ToolId::Thin => "Adelgazar nube (decimar)",
-            ToolId::Tls => "Medición de troncos",
             ToolId::Dups => "Quitar puntos duplicados",
             ToolId::Merge => "Unir nubes",
             ToolId::Compare => "Comparar nubes (cambios)",
@@ -733,7 +731,6 @@ fn describe(tool: ToolId) -> &'static str {
         ToolId::Export => "Saca los puntos a otro formato: LAZ, LAS, texto con las columnas que se elijan o shapefile 3D, con filtro por clases, uno de cada n puntos y, si se marca Normalizar, alturas sobre el suelo. Con puntos seleccionados en pantalla, exporta solo la selección.",
         ToolId::Crs => "Da a las nubes cargadas que no tienen sistema de coordenadas el de otra nube, o un código EPSG. Se escribe una copia nueva (…_crs); los puntos no cambian.",
         ToolId::Thin => "Reduce la densidad de la nube sin cambiar su extensión. Sirve para llevar a la misma densidad nubes de coberturas distintas (por ejemplo la primera y la tercera del PNOA) antes de compararlas. Se escribe una copia nueva por hoja (…_delgada_…); la original no cambia.",
-        ToolId::Tls => "Mide el diámetro del tronco a lo largo de todo el tronco en nubes de escáner terrestre, móvil o fotogramétrico, y estima el volumen de cada individuo con la fórmula de Smalian: V = (A₁ + A₂)/2 · L por cada troza, desde la altura de la base hasta donde el diámetro baja al diámetro de punta delgada. Cada nube es una hoja y da su propio resultado.",
         ToolId::Dups => "Quita los puntos que están en el mismo sitio (x, y, z iguales). Marca los atributos que también deben coincidir para que dos puntos cuenten como repetidos. Se escribe una copia nueva (…_sin_duplicados).",
         ToolId::Merge => "Une dos o más nubes en una nueva (…_unida). Sirve, por ejemplo, para juntar trozos que se extrajeron para editarlos. Las nubes pueden tener otra escala o sistema de coordenadas, pero el mismo formato de punto. Las nubes que se unen son las de «Aplicar a» (todas, un grupo o una selección); aquí se elige qué hacer con los puntos que quedan repetidos (mismas x, y, z).",
         ToolId::Compare => "Detección de cambios: escribe los puntos de la nube cargada que están a más de la distancia indicada de todos los puntos de la referencia (por ejemplo, la primera y la tercera cobertura del PNOA adelgazadas a la misma densidad). Da también la distancia media y la compleción.",
@@ -1164,7 +1161,6 @@ impl Tools {
                             ToolId::Metrics => self.metrics_form(ui, t, inputs),
                             ToolId::Crs => self.crs_form(ui, t, inputs),
                             ToolId::Thin => self.thin_form(ui, t, inputs),
-                            ToolId::Tls => self.tls_form(ui, t),
                             ToolId::Dups => self.dups_form(ui, t),
                             ToolId::Merge => self.merge_form(ui, t, inputs),
                             ToolId::Hag => self.hag_form(ui, t),
@@ -1915,7 +1911,6 @@ impl Tools {
             ToolId::Clip => return self.build_clip(inputs, aois, log),
             ToolId::Volume => return self.build_volume(inputs, aois, log),
             ToolId::Thin
-            | ToolId::Tls
             | ToolId::Dups
             | ToolId::Merge
             | ToolId::Hag
@@ -1969,7 +1964,6 @@ impl Tools {
             | ToolId::Metrics
             | ToolId::Crs
             | ToolId::Thin
-            | ToolId::Tls
             | ToolId::Dups
             | ToolId::Merge
             | ToolId::Hag

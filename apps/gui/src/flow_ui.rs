@@ -169,7 +169,7 @@ pub fn place(tool: &str) -> (&'static str, &'static str) {
         | "voronoi-density" | "dtm-validate" => (L, "Calidad"),
         "dtm" | "chm" | "dsm" | "change" | "raster" | "contour" => (L, "Superficies"),
         "trees" | "obia" | "metrics" | "model" | "canopy-gaps" | "voxel-metrics" | "trees3d" | "tree-metrics" => (L, "ALS"),
-        "stem-volume" => (L, "TLS"),
+        "tls-classify" | "tls-trees" | "tls-volume" => (L, "TLS"),
         "corridor" => (L, "Infraestructuras"),
         "make-valid" | "is-valid" | "simplify" | "fix-topology" | "topology" | "smooth" | "parallel" | "remove-holes"
         | "split-polygons" | "clip-vector" | "drape" | "shape-metrics" | "bounding" | "concave-hull" | "grid"
@@ -1829,7 +1829,7 @@ pub(crate) fn label_es(tool: &str, id: &str) -> Option<&'static str> {
 
 /// Los flujos de ejemplo que trae el programa: nombre y contenido (`docs/recetas/flujos` y
 /// `docs/recetas/flujos-extra`).
-pub const EXAMPLES: [(&str, &str); 17] = [
+pub const EXAMPLES: [(&str, &str); 18] = [
     ("MDT, CHM y árboles", include_str!("../../../docs/recetas/flujos/mdt-chm-arboles.model.json")),
     ("MDT y derivados del terreno", include_str!("../../../docs/recetas/flujos/terreno-derivados.model.json")),
     ("Volumen de acopios", include_str!("../../../docs/recetas/flujos/acopios.model.json")),
@@ -1846,6 +1846,7 @@ pub const EXAMPLES: [(&str, &str); 17] = [
     ("Afección sobre rodales", include_str!("../../../docs/recetas/flujos-extra/afeccion-rodales.model.json")),
     ("Aptitud por pendientes", include_str!("../../../docs/recetas/flujos-extra/aptitud-pendientes.model.json")),
     ("Hidrología", include_str!("../../../docs/recetas/flujos-extra/hidrologia.model.json")),
+    ("Inventario TLS", include_str!("../../../docs/recetas/flujos-extra/inventario-tls.model.json")),
     ("Desmonte y terraplén", include_str!("../../../docs/recetas/flujos-extra/desmonte-terraplen.model.json")),
 ];
 
@@ -1861,6 +1862,6 @@ mod examples_tests {
             let m = Model::from_json(text).unwrap_or_else(|e| panic!("«{name}» no se carga: {e}"));
             assert!(!m.nodes.is_empty(), "«{name}» no tiene nodos");
         }
-        assert_eq!(names.len(), 17);
+        assert_eq!(names.len(), 18);
     }
 }

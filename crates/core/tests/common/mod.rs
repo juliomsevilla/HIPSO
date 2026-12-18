@@ -2,6 +2,8 @@
 //! temporal.
 #![allow(dead_code)]
 
+pub mod forest;
+
 use hipso_core::Result;
 use std::path::PathBuf;
 

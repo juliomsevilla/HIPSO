@@ -13,7 +13,7 @@
 
 use crate::features::smallest_direction;
 use crate::las::Point;
-use crate::tls::eigen;
+use crate::geom3::eigen;
 use crate::view::PointStore;
 use rayon::prelude::*;
 use std::collections::HashMap;

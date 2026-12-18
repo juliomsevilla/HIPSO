@@ -372,7 +372,7 @@ pub fn measure_cloud(job: &TreeMetricsJob) -> Result<Vec<TreeMetrics>> {
     let r = Reader::open(&job.input)?;
     let field = r.extra_field(&job.dim).ok_or_else(|| {
         Error::Param(format!(
-            "la nube no tiene el atributo {}: segméntala antes con `trees --cloud`, `trees3d` o `stem-volume --tree-ids`, o indica con --dim el atributo que numera los individuos",
+            "la nube no tiene el atributo {}: segméntala antes con `trees --cloud`, `trees3d` o `tls-trees`, o indica con --dim el atributo que numera los individuos",
             job.dim
         ))
     })?;

@@ -149,7 +149,7 @@ HIPSO tiene además lo que QGIS no trae de serie: toda la parte LiDAR (clasifica
 | Raster layer unique values report | `tabulate` (áreas por clase y zona), `zonal` |
 | Raster layer zonal statistics | `tabulate` (áreas por clase y zona), `zonal` |
 | Raster rank | `calc` con `min`, `max`, `if`; sin estadísticos de pila (mediana, percentil, rango) |
-| Raster surface volume | `cutfill`, `piles` y `stem-volume` miden volúmenes; no hay la herramienta general |
+| Raster surface volume | `cutfill`, `piles` y `tls-volume` miden volúmenes; no hay la herramienta general |
 | Refactor fields | `fields` quita y renombra; no cambia el tipo |
 | Rotate | `transform-features --angle` gira alrededor del centro del conjunto, no de cada elemento |
 | Ruggedness index | `terrain --product tri` es el índice de Wilson (media de diferencias), no el de Riley |

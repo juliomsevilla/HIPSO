@@ -282,8 +282,14 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "Recortar con polígonos" => {
             "Recorta las nubes con los polígonos de una capa: una nube por polígono o una sola ajustada al perímetro de todos, con búfer opcional."
         }
-        "Medición de troncos" => {
-            "Inventario con nubes de escáner terrestre (TLS): mide los troncos, estima su volumen y clasifica troncos y ramas."
+        "Clasificar árboles y suelo" => {
+            "Primer paso con una nube de escáner terrestre: separa suelo, ruido, madera y hoja y añade la altura de cada punto sobre el suelo."
+        }
+        "Separar árboles" => {
+            "Segundo paso: numera los árboles de la nube (también los brotes de una cepa) y escribe la nube con treeID y una capa con un árbol por fila."
+        }
+        "Cubicar árboles" => {
+            "Tercer paso: mide el diámetro, la altura y el volumen del tronco y de las ramas de cada árbol numerado."
         }
         "Manual" => "Abre el manual de uso (F1).",
         "Atajos de teclado" => "Lista de los atajos de teclado.",

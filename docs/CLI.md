@@ -913,36 +913,59 @@ Métricas de vóxeles: la estructura vertical del dosel en columnas de celdas y 
 | `-o`, `--output` | archivo o carpeta | ninguno | Ruta base: cada métrica es <ruta>_<métrica>.tif; por defecto: <resultados>/<primera nube>_voxeles. |
 | `--same-as` | archivo o carpeta | ninguno | Mide con las mismas opciones con que se calculó otra salida de métricas (su receta): clases, retornos, límites de altura y parámetros de vóxel. |
 
-### hipso stem-volume
+### hipso tls-classify
 
-Mide los troncos de una nube terrestre o móvil a lo largo del tronco y estima el volumen de cada individuo con la fórmula de Smalian (una capa o CSV de árboles, un CSV de trozas y, opcionalmente, nubes por árbol)
+Clasifica una nube terrestre: suelo (2), ruido bajo (7), madera (65) y hoja o matorral (5), y añade la altura de cada punto sobre el suelo como atributo `altura`, sin tocar la Z
 
-**En la interfaz:** LiDAR → TLS → Medición de troncos. El método se explica en el apartado 7.6.
+**En la interfaz:** LiDAR → TLS → Clasificar árboles y suelo. El método se explica en el apartado 7.6.
 
 | Opción | Valor | Por defecto | Qué hace |
 |---|---|---|---|
-| `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ de escáner terrestre; cada una es una unidad de muestreo. **Obligatoria.** Se puede repetir. |
+| `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ de escáner terrestre o móvil. **Obligatoria.** Se puede repetir. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Nube de salida (solo una entrada); por defecto: <resultados>/<entrada>_clases.<ext>. |
+| `--voxel` | número | `0.02` | Detalle (m) de trabajo: 0,03 para escáner móvil. |
+| `--ground-only` | casilla | desactivada | Solo suelo, ruido y altura: no separa madera de hoja. |
+| `--keep-ground` | casilla | desactivada | Respeta la clase 2 que ya trae la nube. |
+
+### hipso tls-trees
+
+Numera los árboles de una nube terrestre clasificada con `tls-classify`: escribe la nube con el atributo `treeID` y una capa de puntos con un árbol por fila (base, diámetro, altura y copa)
+
+**En la interfaz:** LiDAR → TLS → Separar árboles. El método se explica en el apartado 7.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ clasificadas por `tls-classify`. **Obligatoria.** Se puede repetir. |
+| `-o`, `--output` | archivo o carpeta | ninguno | Nube de salida (solo una entrada); por defecto: <resultados>/<entrada>_arboles.<ext>. |
+| `--layer` | archivo o carpeta | ninguno | Capa de árboles (solo una entrada); por defecto: <resultados>/<entrada>_arboles.gpkg. |
+| `--voxel` | número | `0.03` | Detalle (m) de trabajo. |
+| `--stripe-low` | número | `0.7` | Altura (m) donde empieza la franja en la que se buscan troncos. |
+| `--stripe-high` | número | `3.5` | Altura (m) donde acaba esa franja. |
+| `--no-small` | casilla | desactivada | No numera los árboles pequeños sin tronco en la franja. |
+| `--tile` | número | `30` | Lado (m) de las teselas con que se trocean las nubes grandes. |
+| `--buffer` | número | `12` | Margen (m) que se lee alrededor de cada tesela. |
+
+### hipso tls-volume
+
+Cubica los árboles de una nube terrestre con `treeID`: mide el esqueleto, el radio de cada tramo y el volumen del tronco y de las ramas, y separa los troncos bifurcados bajo 1,3 m (una capa o CSV de árboles, un CSV de trozas y, opcionalmente, ejes, cilindros y nubes)
+
+**En la interfaz:** LiDAR → TLS → Cubicar árboles. El método se explica en el apartado 7.6.
+
+| Opción | Valor | Por defecto | Qué hace |
+|---|---|---|---|
+| `INPUTS` | archivo o carpeta | ninguno | Nubes LAS o LAZ con el atributo treeID (las que numera `tls-trees`) **Obligatoria.** Se puede repetir. |
 | `-o`, `--output` | archivo o carpeta | ninguno | Tabla de árboles (.gpkg, .shp o .csv); por defecto: <resultados>/<entrada>_volumen.gpkg. |
 | `--csv` | casilla | desactivada | Escribe una tabla de texto además de la capa. |
-| `--normalized` | casilla | desactivada | Las z de la nube ya son alturas sobre el suelo. |
 | `--base-height` | número | `0.1` | Altura sobre el suelo (m) donde empieza la primera troza. |
 | `--top-diameter` | número | `0.07` | Diámetro (m) en el que termina el fuste comercial. |
-| `--log-length` | número | `0.5` | Distancia (m) entre los diámetros medidos: la longitud de una troza. |
-| `--voxel` | número | `0.03` | Vóxel (m) al que se reduce la nube. |
-| `--stripe-low` | número | `0.7` | Franja (m sobre el suelo) donde se buscan los troncos. |
-| `--stripe-high` | número | `3.5` | Límite superior (m sobre el suelo) de la franja donde se buscan los troncos. |
-| `--max-diameter` | número | `1` | Mayor diámetro de tronco esperado (m) |
-| `--tree-clouds` | casilla | desactivada | Escribe además una nube por árbol. |
-| `--crowns` | casilla | desactivada | Asigna los puntos de la copa a cada árbol por el camino más corto desde su tronco, por los vóxeles ocupados, en vez de por la distancia al eje (afecta a --tree-ids, --tree-clouds y --stem-classes) |
-| `--crown-voxel` | número | `0.1` | Vóxel (m) de la retícula del camino de --crowns. |
-| `--crown-reach` | número | `30` | Mayor longitud (m) del camino desde el tronco hasta un punto de su copa. |
-| `--tree-ids` | casilla | desactivada | Escribe además una sola nube con el atributo treeID de cada punto (0 si no es de ningún árbol) |
-| `--stem-classes` | casilla | desactivada | Escribe además la nube con los troncos en la clase 64, las ramas en la clase 65 y el treeID de cada punto. |
-| `--assign-dist` | número | `8` | Distancia (m) hasta la que un punto va al árbol más cercano en las nubes por árbol. |
-| `--stool-dist` | número | `0.6` | Distancia (m) entre las bases de los troncos de una cepa (brotes de monte bajo) |
-| `--fork-height` | número | `1.3` | Altura (m) del diámetro: los troncos separados a esa altura son brotes, cada uno un árbol; los troncos que son uno a esa altura y se bifurcan por encima son un solo árbol bifurcado. |
-| `--max-gap` | número | `2` | Mayor tramo (m) de un tronco que puede quedar sin medir antes de darlo por perdido. |
-| `--lost-top-share` | número | `0` | Altura comercial como proporción (0-1) de la altura del árbol, para estimarla en los troncos perdidos cuando aún eran gruesos y muy por debajo de la cima (por ejemplo 0,65 para el eucalipto); 0: sin estimación. |
+| `--log-length` | número | `0.5` | Longitud (m) de una troza. |
+| `--thick-diameter` | número | `0.07` | Diámetro (m) desde el que la madera cuenta como gruesa. |
+| `--fork-height` | número | `1.3` | Altura (m) que separa brotes de una cepa de ramas de un tronco bifurcado. |
+| `--stool-distance` | número | `0.6` | Distancia (m) máxima entre los troncos de una misma cepa. |
+| `--single` | casilla | desactivada | Toda la nube es un solo árbol: no exige treeID. |
+| `--axes` | casilla | desactivada | Escribe los ejes (líneas 3D) y los cilindros del modelo. |
+| `--model-cloud` | casilla | desactivada | Escribe una nube con puntos cada 2 cm sobre los cilindros del modelo. |
+| `--stem-classes` | casilla | desactivada | Escribe la nube de entrada con el tronco en la clase 64 y las ramas en la 65. |
 
 ### hipso corridor
 

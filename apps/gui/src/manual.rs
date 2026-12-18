@@ -146,10 +146,16 @@ fn cells(line: &str) -> Vec<String> {
         match c {
             '\\' if chars.peek() == Some(&'|') => {
                 chars.next();
-                out.last_mut().expect("siempre hay una celda").push('|');
+                if let Some(cell) = out.last_mut() {
+                    cell.push('|');
+                }
             }
             '|' => out.push(String::new()),
-            _ => out.last_mut().expect("siempre hay una celda").push(c),
+            _ => {
+                if let Some(cell) = out.last_mut() {
+                    cell.push(c);
+                }
+            }
         }
     }
     out.iter().map(|c| c.trim().to_string()).collect()
