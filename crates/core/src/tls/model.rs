@@ -207,6 +207,23 @@ impl TreeModel {
         }
     }
 
+    /// Mediana de los diámetros del perfil a menos de `half` metros de `s`: un solo anillo mal
+    /// ajustado a esa altura no cambia la medida. Con menos de tres anillos cerca, el valor
+    /// interpolado en `s`.
+    fn diameter_near(&self, s: f64, half: f64) -> Option<f64> {
+        let mut near: Vec<f64> = self
+            .stem_profile()
+            .iter()
+            .filter(|q| (q.0 - s).abs() <= half && q.1 > 0.0)
+            .map(|q| q.1)
+            .collect();
+        if near.len() < 3 {
+            return self.diameter_at(s);
+        }
+        near.sort_by(f64::total_cmp);
+        Some(near[near.len() / 2])
+    }
+
     /// Diámetro normal, a 1,3 m a lo largo del eje (o donde `dbh_at` lo desplace), y la altura a la
     /// que se tomó. Un esqueleto que empieza por encima de esa altura se mide en su primer tramo
     /// limpio, 30 cm sobre la raíz.
@@ -217,7 +234,7 @@ impl TreeModel {
         } else {
             own.max(0.0)
         };
-        let d = self.diameter_at(s).filter(|d| *d > 0.0)?;
+        let d = self.diameter_near(s, 0.15).filter(|d| *d > 0.0)?;
         // una horquilla que arranca justo por debajo de 1,3 m estrecha la sección medida: el
         // forestal mide en el último tramo limpio de debajo, antes de que el tronco se parta
         let t = self.trunk();
