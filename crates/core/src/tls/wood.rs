@@ -129,6 +129,25 @@ fn shape(pts: &[[f32; 3]], at: &[u32], tree: &KdTree, k: usize) -> Vec<f32> {
         .collect()
 }
 
+/// Arcocoseno con error menor de 7e-5 rad (Abramowitz y Stegun, 4.4.45): el giro se evalúa en cada
+/// arista que relaja el camino más corto y la función exacta pesaba más que el resto del coste.
+fn acos_approx(x: f32) -> f32 {
+    let a = x.abs();
+    let r = (1.0 - a).max(0.0).sqrt()
+        * (1.570_728_8 + a * (-0.212_114_4 + a * (0.074_261_0 + a * -0.018_729_3)));
+    if x < 0.0 { std::f32::consts::PI - r } else { r }
+}
+
+/// Reparte los 21 bits bajos de `v` de tres en tres, para entrelazar tres coordenadas.
+fn morton(v: u64) -> u64 {
+    let mut x = v & 0x1f_ffff;
+    x = (x | x << 32) & 0x1f00000000ffff;
+    x = (x | x << 16) & 0x1f0000ff0000ff;
+    x = (x | x << 8) & 0x100f00f00f00f00f;
+    x = (x | x << 4) & 0x10c30c30c30c30c3;
+    (x | x << 2) & 0x1249249249249249
+}
+
 fn turn_cost(nodes: &[[f32; 3]], power: f32) -> impl Fn(u32, u32, f32, Option<u32>) -> f32 + '_ {
     move |u, v, len, par| {
         let turn = par.map_or(1.0, |p| {
@@ -144,10 +163,11 @@ fn turn_cost(nodes: &[[f32; 3]], power: f32) -> impl Fn(u32, u32, f32, Option<u3
             }
             let cos =
                 ((d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2]) / (n1 * n2)).clamp(-1.0, 1.0);
-            let theta = cos.acos().to_degrees();
+            let theta = acos_approx(cos).to_degrees();
             (1.0 + 24.0 * (theta / 90.0).powi(2)).min(25.0)
         });
-        len.powf(power) * turn
+        let base = if power == 2.0 { len * len } else { len.powf(power) };
+        base * turn
     }
 }
 
@@ -182,6 +202,28 @@ pub fn wood(pts: &[[f32; 3]], height: &[f32], tree: &KdTree, p: &WoodParams) -> 
             (nodes.len() - 1) as u32
         });
         node_of[i] = id;
+    }
+    // los nodos se ordenan por curva Z: el camino más corto salta de vecino en vecino y, con los
+    // nodos en el orden de la nube, cada salto cae en una página de memoria distinta
+    {
+        let min = nodes.iter().fold([f32::MAX; 3], |m, q| {
+            [m[0].min(q[0]), m[1].min(q[1]), m[2].min(q[2])]
+        });
+        let code = |q: [f32; 3]| {
+            let c = key([q[0] - min[0], q[1] - min[1], q[2] - min[2]], p.node_voxel);
+            morton(c.0 as u64) | morton(c.1 as u64) << 1 | morton(c.2 as u64) << 2
+        };
+        let mut order: Vec<u32> = (0..nodes.len() as u32).collect();
+        order.par_sort_unstable_by_key(|&i| (code(nodes[i as usize]), i));
+        let mut rank = vec![0u32; nodes.len()];
+        for (new, &old) in order.iter().enumerate() {
+            rank[old as usize] = new as u32;
+        }
+        nodes = order.iter().map(|&i| nodes[i as usize]).collect();
+        node_height = order.iter().map(|&i| node_height[i as usize]).collect();
+        for k in node_of.iter_mut() {
+            *k = rank[*k as usize];
+        }
     }
     // la forma se mide una vez por vóxel de nodo: el vecindario de 60 puntos apenas cambia dentro de
     // él, y así el coste sigue a los nodos y no a todos los puntos

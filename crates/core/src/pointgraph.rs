@@ -51,11 +51,24 @@ pub fn knn_graph(pts: &[[f32; 3]], tree: &KdTree, k: usize, max_edge: f32) -> Gr
             }
         });
     let has = |a: usize, b: usize| nb[a * k..(a + 1) * k].contains(&(b as u32));
+    // si el vecino también tiene al punto (la arista ya está en los dos lados); es la comprobación
+    // cara, `k` comparaciones por arista, y se hace en paralelo
+    let mutual: Vec<bool> = (0..n * k)
+        .into_par_iter()
+        .map(|e| {
+            let j = nb[e];
+            j != NONE && has(j as usize, e / k)
+        })
+        .collect();
     let mut deg = vec![0u32; n];
     for i in 0..n {
-        for &j in nb[i * k..(i + 1) * k].iter().take_while(|&&j| j != NONE) {
+        for slot in 0..k {
+            let j = nb[i * k + slot];
+            if j == NONE {
+                break;
+            }
             deg[i] += 1;
-            if !has(j as usize, i) {
+            if !mutual[i * k + slot] {
                 deg[j as usize] += 1;
             }
         }
@@ -78,7 +91,7 @@ pub fn knn_graph(pts: &[[f32; 3]], tree: &KdTree, k: usize, max_edge: f32) -> Gr
             to[p] = j;
             len[p] = d;
             at[i] += 1;
-            if !has(j as usize, i) {
+            if !mutual[i * k + slot] {
                 let q = at[j as usize] as usize;
                 to[q] = i as u32;
                 len[q] = d;

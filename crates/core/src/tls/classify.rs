@@ -28,8 +28,9 @@ const GROUND_BAND: f32 = 0.05;
 /// Lado de las teselas de la madera y margen que se lee de más (m).
 const TILE: f64 = 30.0;
 const MARGIN: f64 = 5.0;
-/// Teselas de madera que se procesan a la vez.
-const TILES_AT_ONCE: usize = 2;
+/// Puntos (con el margen repetido) de las teselas de madera que se procesan a la vez: las grandes
+/// van juntas, porque el camino más corto de cada una es secuencial y la más lenta marca el tiempo.
+const POINTS_AT_ONCE: usize = 100_000_000;
 const HEIGHT_FIELD: &str = "altura";
 
 #[derive(Clone, Debug)]
@@ -161,7 +162,8 @@ fn classify_cloud(
     if !job.ground_only {
         let map = tiles(&cloud.pts, &candidates);
         let voxel = job.voxel as f32;
-        let tiles: Vec<(&(i32, i32), &Vec<(u32, bool)>)> = map.iter().collect();
+        let mut tiles: Vec<(&(i32, i32), &Vec<(u32, bool)>)> = map.iter().collect();
+        tiles.sort_by_key(|(key, list)| (std::cmp::Reverse(list.len()), **key));
         // la semilla sale de la posición de la tesela y no de su orden, para que una misma tesela dé
         // lo mismo dentro de cualquier tesela mayor
         let one = |key: &(i32, i32), list: &Vec<(u32, bool)>| -> Vec<(u32, u8)> {
@@ -193,7 +195,17 @@ fn classify_cloud(
         };
         // el camino más corto es secuencial: varias teselas a la vez ocupan los demás núcleos, con la
         // memoria acotada a unas pocas teselas
-        for group in tiles.chunks(TILES_AT_ONCE) {
+        let mut groups: Vec<&[(&(i32, i32), &Vec<(u32, bool)>)]> = Vec::new();
+        let (mut from, mut points) = (0, 0usize);
+        for (at, (_, list)) in tiles.iter().enumerate() {
+            if at > from && points + list.len() > POINTS_AT_ONCE {
+                groups.push(&tiles[from..at]);
+                (from, points) = (at, 0);
+            }
+            points += list.len();
+        }
+        groups.push(&tiles[from..]);
+        for group in groups {
             crate::check_cancel()?;
             let done: Vec<Vec<(u32, u8)>> =
                 group.par_iter().map(|(key, list)| one(key, list)).collect();
