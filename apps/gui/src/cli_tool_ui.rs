@@ -68,7 +68,7 @@ pub const TOOLS: [(&str, &str, &str, &str); 49] = [
 fn tls_advanced(tool: &str, id: &str) -> bool {
     match tool {
         "tls-classify" => matches!(id, "voxel" | "keep_ground"),
-        "tls-trees" => matches!(id, "voxel" | "stripe_low" | "stripe_high" | "tile" | "buffer"),
+        "tls-trees" => matches!(id, "voxel" | "stripe_low" | "stripe_high" | "crown_reach" | "tile" | "buffer"),
         "tls-volume" => matches!(
             id,
             "base_height" | "top_diameter" | "log_length" | "thick_diameter" | "fork_height" | "stool_distance"
@@ -206,6 +206,7 @@ pub(crate) fn short_label(tool: &str, id: &str) -> Option<String> {
         ("tls-trees", "stripe_low") => Some("Altura donde empieza la búsqueda de troncos (m)"),
         ("tls-trees", "stripe_high") => Some("Altura donde acaba (m)"),
         ("tls-trees", "no_small") => Some("No numerar árboles pequeños sin tronco"),
+        ("tls-trees", "crown_reach") => Some("Alcance de la copa sin tronco (m)"),
         ("tls-trees", "tile") => Some("Lado de las teselas (m)"),
         ("tls-trees", "buffer") => Some("Margen de las teselas (m)"),
         ("tls-volume", "csv") => Some("Escribir también un CSV"),

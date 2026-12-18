@@ -942,6 +942,7 @@ Numera los árboles de una nube terrestre clasificada con `tls-classify`: escrib
 | `--stripe-low` | número | `0.7` | Altura (m) donde empieza la franja en la que se buscan troncos. |
 | `--stripe-high` | número | `3.5` | Altura (m) donde acaba esa franja. |
 | `--no-small` | casilla | desactivada | No numera los árboles pequeños sin tronco en la franja. |
+| `--crown-reach` | número | `6` | Distancia (m) hasta la que un punto de hoja sin árbol toma el del punto con árbol más cercano; 0 lo desactiva. |
 | `--tile` | número | `30` | Lado (m) de las teselas con que se trocean las nubes grandes. |
 | `--buffer` | número | `12` | Margen (m) que se lee alrededor de cada tesela. |
 

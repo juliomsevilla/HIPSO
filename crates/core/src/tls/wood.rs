@@ -26,6 +26,15 @@ pub struct WoodParams {
     pub min_component: usize,
     /// Distancia (m) a la madera dentro de la cual todo punto se une a ella.
     pub grow: f32,
+    /// Distancia (m) a la madera vertical dentro de la cual todo punto se une a ella: la nube de un
+    /// tronco escaneado desde varias estaciones tiene un grosor de varios centímetros de puntos
+    /// que no tienen forma de línea.
+    pub stem_grow: f32,
+    /// Cuánto debe alinearse con la vertical el eje local de la madera para engordarla.
+    pub stem_axis: f32,
+    /// Altura (m) que debe abarcar una pieza de madera para engordarla: un matorral denso también
+    /// tiene madera vertical y, engordado, daría árboles falsos.
+    pub stem_span: f32,
 }
 
 impl Default for WoodParams {
@@ -41,6 +50,9 @@ impl Default for WoodParams {
             likely: 0.75,
             min_component: 1000,
             grow: 0.03,
+            stem_grow: 0.06,
+            stem_axis: 0.85,
+            stem_span: 2.0,
         }
     }
 }
@@ -125,6 +137,23 @@ fn shape(pts: &[[f32; 3]], at: &[u32], tree: &KdTree, k: usize) -> Vec<f32> {
             } else {
                 ((l[0] - l[2]) / l[0]) as f32
             }
+        })
+        .collect()
+}
+
+/// Cuánto se alinea con la vertical el eje principal de los `k` vecinos de cada punto de `at`.
+fn verticality(pts: &[[f32; 3]], at: &[u32], tree: &KdTree, k: usize) -> Vec<f32> {
+    at.par_iter()
+        .map_init(Vec::new, |hits, &i| {
+            tree.nearest(pts[i as usize], k, f32::MAX, hits);
+            let (_, c, n) = covariance(hits.iter().map(|h| {
+                let q = pts[h.1 as usize];
+                [f64::from(q[0]), f64::from(q[1]), f64::from(q[2])]
+            }));
+            if n < 5 {
+                return 0.0;
+            }
+            eigen(c).1[2].abs() as f32
         })
         .collect()
 }
@@ -309,6 +338,44 @@ pub fn wood(pts: &[[f32; 3]], height: &[f32], tree: &KdTree, p: &WoodParams) -> 
         .collect();
     for i in grown {
         is_wood[i] = true;
+    }
+    if p.stem_grow > p.grow {
+        let at: Vec<u32> = (0..n as u32).filter(|&i| is_wood[i as usize]).collect();
+        let (piece, _) = components(pts, &is_wood, tree);
+        let mut span: std::collections::HashMap<u32, (f32, f32)> = std::collections::HashMap::new();
+        for &i in &at {
+            let e = span
+                .entry(piece[i as usize])
+                .or_insert((f32::MAX, f32::MIN));
+            e.0 = e.0.min(height[i as usize]);
+            e.1 = e.1.max(height[i as usize]);
+        }
+        let up = verticality(pts, &at, tree, 2 * p.k_shape);
+        let stem: Vec<u32> = at
+            .iter()
+            .zip(&up)
+            .filter(|(i, v)| {
+                let (lo, hi) = span[&piece[**i as usize]];
+                **v >= p.stem_axis && hi - lo >= p.stem_span
+            })
+            .map(|(&i, _)| i)
+            .collect();
+        let mut is_stem = vec![false; n];
+        for &i in &stem {
+            is_stem[i as usize] = true;
+        }
+        let thick: Vec<usize> = (0..n)
+            .into_par_iter()
+            .filter(|&i| !is_wood[i])
+            .filter(|&i| {
+                let mut hits = Vec::new();
+                tree.within(pts[i], p.stem_grow, &mut hits);
+                hits.iter().any(|h| is_stem[h.1 as usize])
+            })
+            .collect();
+        for i in thick {
+            is_wood[i] = true;
+        }
     }
     let (label, size) = components(pts, &is_wood, tree);
     for i in 0..n {

@@ -25,6 +25,9 @@ pub struct TreesParams {
     pub stripe_high: f32,
     /// Descarta los árboles pequeños.
     pub no_small: bool,
+    /// Distancia (m) hasta la que un punto sin árbol toma el del punto con árbol más cercano; 0 lo
+    /// desactiva.
+    pub crown_reach: f32,
     /// Lado (m) de las teselas y margen (m) con que se leen.
     pub tile: f64,
     pub buffer: f64,
@@ -40,6 +43,7 @@ impl Default for TreesParams {
             stripe_low: 0.7,
             stripe_high: 3.5,
             no_small: false,
+            crown_reach: 6.0,
             tile: 30.0,
             buffer: 12.0,
             whole_points: WHOLE_CLOUD_POINTS,
@@ -235,7 +239,10 @@ fn process_tile(
     if p.no_small {
         found.retain(|s| s.kind == SeedKind::Stem);
     }
-    let res = split(&rp, &rh, &rw, &found, &g, &SplitParams::default());
+    let mut res = split(&rp, &rh, &rw, &found, &g, &SplitParams::default());
+    if p.crown_reach > 0.0 {
+        crate::tls::split::fill_crowns(&rp, &rw, &mut res.tree, &tree, p.crown_reach);
+    }
     let info: Vec<SeedInfo> = found
         .iter()
         .map(|s| {

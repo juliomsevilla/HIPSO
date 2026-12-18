@@ -123,6 +123,28 @@ pub fn split(
     Split { tree, merged }
 }
 
+/// Da a los puntos sin árbol el del punto con árbol más cercano por un grafo con aristas de hasta
+/// 1 m, sin pasar de `reach` metros. Solo reparte hoja: la madera suelta es de otro tronco o ruido
+/// y, atribuida a un árbol, rompe su esqueleto. Las semillas se siembran a pie de tronco y el reparto por
+/// caminos de hoja se agota a pocos metros: sin esto la copa alta se queda sin árbol.
+pub fn fill_crowns(pts: &[[f32; 3]], wood: &[bool], tree: &mut [u32], kd: &KdTree, reach: f32) {
+    let g = crate::pointgraph::knn_graph(pts, kd, 16, 1.0);
+    let sources: Vec<Source> = (0..pts.len() as u32)
+        .filter(|&i| tree[i as usize] != 0)
+        .map(|i| Source {
+            node: i,
+            label: tree[i as usize],
+            cost: 0.0,
+        })
+        .collect();
+    let paths = shortest(&g, &sources, |_, _, len, _| len);
+    for (i, t) in tree.iter_mut().enumerate() {
+        if *t == 0 && !wood[i] && paths.label[i] != NONE && paths.cost[i] <= reach {
+            *t = paths.label[i];
+        }
+    }
+}
+
 /// Parejas de semillas cuya madera se toca y que, juntas, forman un círculo: son un tronco.
 fn merge_halves(
     pts: &[[f32; 3]],
@@ -294,4 +316,38 @@ pub fn edge_trees(xy: &[[f32; 2]], tree: &[u32], n: usize) -> Vec<EdgeInfo> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(n: usize, step: f32) -> Vec<[f32; 3]> {
+        (0..n).map(|i| [0.0, 0.0, i as f32 * step]).collect()
+    }
+
+    #[test]
+    fn crown_takes_the_tree_of_the_nearest_labelled_leaf() {
+        let pts = line(40, 0.1);
+        let wood = vec![false; pts.len()];
+        let mut tree = vec![0u32; pts.len()];
+        tree[0] = 7;
+        let kd = KdTree::new(&pts);
+        fill_crowns(&pts, &wood, &mut tree, &kd, 2.0);
+        assert!(tree[..=20].iter().all(|&t| t == 7));
+        assert!(tree[25..].iter().all(|&t| t == 0), "más allá del alcance no se asigna");
+    }
+
+    #[test]
+    fn loose_wood_is_never_given_to_a_tree() {
+        let pts = line(10, 0.1);
+        let mut wood = vec![false; pts.len()];
+        wood[5] = true;
+        let mut tree = vec![0u32; pts.len()];
+        tree[0] = 3;
+        let kd = KdTree::new(&pts);
+        fill_crowns(&pts, &wood, &mut tree, &kd, 6.0);
+        assert_eq!(tree[5], 0);
+        assert_eq!(tree[9], 3);
+    }
 }

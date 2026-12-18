@@ -2217,6 +2217,9 @@ enum Cmd {
         /// No numera los árboles pequeños sin tronco en la franja
         #[arg(long)]
         no_small: bool,
+        /// Distancia (m) hasta la que un punto sin árbol toma el del punto con árbol más cercano (0 lo desactiva)
+        #[arg(long, default_value_t = 6.0)]
+        crown_reach: f32,
         /// Lado (m) de las teselas con que se trocean las nubes grandes
         #[arg(long, default_value_t = 30.0)]
         tile: f64,
@@ -8664,6 +8667,7 @@ fn run(cmd: Cmd) -> Result<()> {
             stripe_low,
             stripe_high,
             no_small,
+            crown_reach,
             tile,
             buffer,
         } => {
@@ -8684,6 +8688,7 @@ fn run(cmd: Cmd) -> Result<()> {
                         stripe_low,
                         stripe_high,
                         no_small,
+                        crown_reach,
                         tile,
                         buffer,
                         ..TreesParams::default()
