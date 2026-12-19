@@ -33,6 +33,12 @@ pub struct GpuView {
 }
 
 /// El identificador de un nodo en la GPU: nunca 0, que es el almacén base.
+impl GpuView {
+    pub(crate) fn awaiting_first_nodes(&self) -> bool {
+        self.job.is_some() && self.resident.keys().all(|id| *id == 0)
+    }
+}
+
 fn node_id(k: viewdetail::NodeKey) -> u64 {
     hash_of(k) | 1
 }

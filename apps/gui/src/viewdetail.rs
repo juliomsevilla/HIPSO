@@ -43,7 +43,45 @@ impl ViewDetail {
     }
 }
 
+/// Aviso mientras el 3D enseña solo la muestra porque el detalle aún no ha llegado. `None` si la
+/// nube está entera o no hay nada en camino.
+pub(crate) fn pending_notice(stride: u64, copying: bool, reading: bool) -> Option<String> {
+    let paso = if copying {
+        "preparando el detalle (solo la primera vez, puede tardar unos minutos)…"
+    } else if reading {
+        "cargando el detalle…"
+    } else {
+        return None;
+    };
+    (stride > 1).then(|| format!("Nube incompleta: se ve 1 de cada {stride} puntos · {paso}"))
+}
+
 impl App {
+    /// Si el detalle por vista está abriendo la nube o leyendo sus primeros puntos. Las lecturas
+    /// siguientes, al mover la cámara, no cuentan: ya hay detalle en pantalla.
+    fn first_view_detail_pending(&self, gpu_drawn: bool) -> bool {
+        let reading = if gpu_drawn {
+            self.gpu_view.awaiting_first_nodes()
+        } else {
+            self.vdet.data.is_none() && self.vdet.job.is_some()
+        };
+        self.vdet.on && (self.vdet.opening.is_some() || reading)
+    }
+
+    pub(crate) fn paint_pending_notice(&self, painter: &egui::Painter, rect: Rect, stride: u64, gpu_drawn: bool) {
+        let Some(text) = pending_notice(stride, self.cache_job.is_some(), self.first_view_detail_pending(gpu_drawn))
+        else {
+            return;
+        };
+        let galley = painter.layout_no_wrap(text, egui::FontId::proportional(13.0), egui::Color32::WHITE);
+        let card = egui::Align2::CENTER_TOP.anchor_size(
+            rect.center_top() + egui::vec2(0.0, 30.0),
+            galley.size() + egui::vec2(20.0, 10.0),
+        );
+        painter.rect_filled(card, 4.0, egui::Color32::from_black_alpha(200));
+        painter.galley(card.min + egui::vec2(10.0, 5.0), galley, egui::Color32::WHITE);
+    }
+
     /// Mantiene el detalle por vista de la cámara actual. Devuelve `true` si hay un almacén listo
     /// para dibujar.
     pub fn update_view_detail(&mut self, ctx: &egui::Context, w: usize, h: usize, interactive: bool) {
@@ -181,5 +219,19 @@ impl App {
             c.request_repaint();
         });
         vd.job = Some((rx, key));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pending_notice;
+
+    #[test]
+    fn a_sampled_cloud_says_so_until_the_detail_arrives() {
+        let copying = pending_notice(10, true, false).unwrap_or_default();
+        assert!(copying.contains("1 de cada 10") && copying.contains("primera vez"));
+        assert!(pending_notice(10, false, true).is_some_and(|t| t.contains("cargando")));
+        assert_eq!(pending_notice(10, false, false), None);
+        assert_eq!(pending_notice(1, true, true), None);
     }
 }

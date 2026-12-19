@@ -6760,6 +6760,9 @@ ui.menu_button("⚙", |ui| {
                     painter.circle_stroke(c, 7.0, Stroke::new(2.0, Color32::WHITE));
                 }
             }
+            if has_cloud {
+                self.paint_pending_notice(&painter, rect, store.stride, gpu_drawn);
+            }
             if self.fly3 {
                 let pad = flyhud::show(ui, rect, self.fly_speed);
                 if pad.speed_step != 0 {
