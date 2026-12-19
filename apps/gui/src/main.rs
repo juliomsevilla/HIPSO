@@ -510,6 +510,8 @@ struct Running {
     started: Instant,
     label: String,
     show: Vec<PathBuf>,
+    /// Cuándo empezó, para saber qué archivos escribió.
+    since: std::time::SystemTime,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -692,6 +694,8 @@ struct App {
     hide_log: bool,
     /// Un mensaje que se queda en pantalla hasta que el usuario lo cierra.
     notice: Option<String>,
+    /// Los resultados de un proceso entre los que el usuario elige cuáles abrir, con su casilla.
+    pending_results: Option<Vec<(PathBuf, bool)>>,
     added: Option<Added>,
     renaming: Option<rename::Rename>,
     /// El título de la ventana que se envió por última vez: solo se manda cuando cambia.
@@ -974,6 +978,7 @@ impl Default for App {
             hide_log: false,
             show_log: false,
             notice: None,
+            pending_results: None,
             added: None,
             renaming: None,
             window_title: String::new(),
@@ -1240,6 +1245,41 @@ fn raster_actions() -> Vec<(&'static str, Action)> {
         ("Cambiar simbología", Action::ShowSide(Side::Symbology)),
         ("Zoom a la capa", Action::ZoomLayer),
     ]
+}
+
+/// La nube de troncos y ramas de la herramienta TLS es grande y está hecha para abrirse a demanda.
+fn is_on_demand(f: &Path) -> bool {
+    f.file_stem()
+        .is_some_and(|n| n.to_string_lossy().ends_with("_troncos"))
+}
+
+/// Los archivos que el programa sabe abrir en el mapa entre los que ha escrito un proceso: los que
+/// anuncia y los que se modificaron desde que empezó (los que ya existían y se sobrescriben cuentan;
+/// los que no ha tocado, no).
+fn result_files(show: &[PathBuf], outputs: &[PathBuf], since: std::time::SystemTime) -> Vec<PathBuf> {
+    // los sistemas de archivos guardan la hora con menos precisión que el reloj
+    let from = since - Duration::from_secs(2);
+    let written = |f: &PathBuf| {
+        std::fs::metadata(f)
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t >= from)
+    };
+    let mut list: Vec<PathBuf> = Vec::new();
+    for f in show.iter().chain(outputs.iter().filter(|o| written(o))) {
+        let e = f
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        let loadable = hipso_core::raster::is_raster_ext(&e)
+            || matches!(
+                e.as_str(),
+                "shp" | "geojson" | "gpkg" | "kml" | "kmz" | "gml" | "gpx" | "fgb" | "dxf" | "parquet" | "geoparquet" | "las" | "laz"
+            );
+        if f.is_file() && loadable && !list.contains(f) {
+            list.push(f.clone());
+        }
+    }
+    list
 }
 
 fn is_cloud(p: &Path) -> bool {
@@ -2745,6 +2785,7 @@ impl App {
         {
             let secs = run.started.elapsed().as_secs_f64();
             let (label, show) = (run.label.clone(), run.show.clone());
+            let since = run.since;
             let (outputs, pre) = (run.outputs.clone(), run.pre.clone());
             self.running = None;
             // la parada es una señal global: si no se retira aquí, las lecturas del visor nacen
@@ -2771,7 +2812,7 @@ impl App {
             match result {
                 Ok(summary) => {
                     self.log(format!("{label}: {summary}\nhecho en {secs:.2} s"));
-                    self.load_results(ctx, show, &outputs, &pre);
+                    self.finish_results(ctx, &show, &outputs, since);
                 }
                 Err(e) => {
                     if e.contains("cancelado") {
@@ -2869,13 +2910,83 @@ impl App {
     /// los archivos que la herramienta pidió mostrar y todo ráster, capa vectorial o nube entre sus
     /// salidas. El primer resultado queda el primero en la lista de capas (dibujado encima y
     /// seleccionado); una nube resultado va la primera en la lista de nubes.
-    fn load_results(
+    /// Qué se abre de lo que ha escrito un proceso, según el ajuste *Resultados de los procesos*.
+    fn finish_results(
         &mut self,
         ctx: &egui::Context,
-        show: Vec<PathBuf>,
+        show: &[PathBuf],
         outputs: &[PathBuf],
-        pre: &std::collections::HashSet<PathBuf>,
+        since: std::time::SystemTime,
     ) {
+        let files = result_files(show, outputs, since);
+        if files.is_empty() {
+            return;
+        }
+        match prefs::result_load() {
+            prefs::ResultLoad::All => {
+                let now: Vec<PathBuf> = files.into_iter().filter(|f| !is_on_demand(f)).collect();
+                self.load_results(ctx, now);
+            }
+            prefs::ResultLoad::Choose => {
+                self.pending_results = Some(
+                    files
+                        .into_iter()
+                        .map(|f| {
+                            let on = !is_on_demand(&f);
+                            (f, on)
+                        })
+                        .collect(),
+                );
+            }
+            prefs::ResultLoad::Nothing => {
+                self.log(format!(
+                    "{} archivos sin abrir en el mapa (están en disco); cambia este comportamiento en Ajustes, Resultados de los procesos.",
+                    files.len()
+                ));
+            }
+        }
+    }
+
+    /// La ventana que deja elegir qué resultados se abren en el mapa.
+    fn results_window(&mut self, ctx: &egui::Context) {
+        let Some(list) = self.pending_results.as_mut() else {
+            return;
+        };
+        let mut answer = None;
+        egui::Window::new("Resultados del proceso")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label("Elige qué archivos se abren en el mapa:");
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    for (f, on) in list.iter_mut() {
+                        let name = f.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                        ui.checkbox(on, name).on_hover_text(f.display().to_string());
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Abrir los marcados").clicked() {
+                        answer = Some(true);
+                    }
+                    if ui.button("No abrir ninguno").clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+        if let Some(open) = answer
+            && let Some(list) = self.pending_results.take()
+        {
+            if open {
+                let files: Vec<PathBuf> = list.into_iter().filter(|(_, on)| *on).map(|(f, _)| f).collect();
+                self.load_results(ctx, files);
+            }
+        }
+    }
+
+    fn load_results(&mut self, ctx: &egui::Context, list: Vec<PathBuf>) {
         const MAX_CLOUDS: usize = 8;
         // sobre un mapa vacío sí se encuadra lo que llega
         self.hold_view = self.store.is_some() || !self.refs.is_empty();
@@ -2885,24 +2996,6 @@ impl App {
                 .map(|e| e.to_string_lossy().to_ascii_lowercase())
                 .unwrap_or_default()
         };
-        let mut list: Vec<PathBuf> = Vec::new();
-        for f in show
-            .iter()
-            .chain(outputs.iter().filter(|o| !pre.contains(*o)))
-        {
-            let e = ext(f);
-            // la nube de troncos y ramas de la herramienta TLS es grande y está hecha para abrirse
-            // a demanda
-            let on_demand = f
-                .file_stem()
-                .is_some_and(|n| n.to_string_lossy().ends_with("_troncos"));
-            let loadable = !on_demand
-                && (hipso_core::raster::is_raster_ext(&e)
-                    || matches!(e.as_str(), "shp" | "geojson" | "gpkg" | "kml" | "kmz" | "gml" | "gpx" | "fgb" | "dxf" | "parquet" | "geoparquet" | "las" | "laz"));
-            if f.is_file() && loadable && !list.contains(f) {
-                list.push(f.clone());
-            }
-        }
         let (clouds, layers): (Vec<PathBuf>, Vec<PathBuf>) =
             list.into_iter().partition(|f| is_cloud(f));
         for f in layers.into_iter().rev() {
@@ -3024,6 +3117,7 @@ impl App {
             started: Instant::now(),
             label: l.label,
             show: l.show,
+            since: std::time::SystemTime::now(),
         });
         self.show_log = true;
     }
@@ -7451,6 +7545,7 @@ impl eframe::App for App {
             self.log(msg.clone());
             self.notice = Some(msg);
         }
+        self.results_window(&ctx);
         if let Some(msg) = self.notice.clone() {
             // un error o una advertencia: no tapa el mapa ni bloquea nada y se queda hasta que se
             // cierra
@@ -7640,6 +7735,7 @@ mod stop_tests {
             started: Instant::now(),
             label: "prueba".into(),
             show: Default::default(),
+            since: std::time::SystemTime::now(),
         });
         hipso_core::request_cancel();
         tx.send(Err("cancelado por el usuario".to_string())).unwrap();

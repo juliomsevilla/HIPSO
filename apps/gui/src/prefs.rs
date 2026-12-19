@@ -33,7 +33,20 @@ pub struct Advanced {
     pub renderer: String,
 }
 
+/// Qué hace la aplicación con los archivos que crea un proceso al terminar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ResultLoad {
+    /// Los abre todos en el mapa.
+    #[default]
+    All,
+    /// Pregunta cuáles abrir.
+    Choose,
+    /// No abre ninguno: están en disco.
+    Nothing,
+}
+
 struct Prefs {
+    results: ResultLoad,
     adv: Advanced,
     dir: Option<PathBuf>,
     recent: Vec<PathBuf>,
@@ -80,6 +93,7 @@ fn load() -> Prefs {
         .and_then(|f| std::fs::read_to_string(f).ok())
         .unwrap_or_default();
     let mut p = Prefs {
+        results: ResultLoad::default(),
         adv: Advanced::default(),
         dir: None,
         recent: Vec::new(),
@@ -96,6 +110,12 @@ fn load() -> Prefs {
             p.cache_dir = Some(PathBuf::from(d)).filter(|d| !d.as_os_str().is_empty());
         } else if let Some(g) = line.strip_prefix("cache_gb=") {
             p.cache_gb = g.trim().parse().ok().filter(|g| *g > 0).unwrap_or(DEFAULT_CACHE_GB);
+        } else if let Some(v) = line.strip_prefix("resultados=") {
+            p.results = match v.trim() {
+                "elegir" => ResultLoad::Choose,
+                "ninguno" => ResultLoad::Nothing,
+                _ => ResultLoad::All,
+            };
         } else if let Some(d) = line.strip_prefix("favorita=") {
             p.favorites.push(PathBuf::from(d));
         } else if let Some(d) = line.strip_prefix("rejillas_carpeta=") {
@@ -153,6 +173,11 @@ fn save(p: &Prefs) {
         text.push_str(&format!("cache_carpeta={}\n", d.display()));
     }
     text.push_str(&format!("cache_gb={}\n", p.cache_gb));
+    text.push_str(match p.results {
+        ResultLoad::All => "resultados=todos\n",
+        ResultLoad::Choose => "resultados=elegir\n",
+        ResultLoad::Nothing => "resultados=ninguno\n",
+    });
     for d in &p.favorites {
         text.push_str(&format!("favorita={}\n", d.display()));
     }
@@ -219,6 +244,18 @@ pub fn set_advanced(a: Advanced) {
     let _ = with(|p| {
         p.adv = a;
         apply_advanced(&p.adv);
+        save(p);
+    });
+}
+
+/// Qué se hace con los archivos que crea un proceso al terminar.
+pub fn result_load() -> ResultLoad {
+    with(|p| p.results).unwrap_or_default()
+}
+
+pub fn set_result_load(r: ResultLoad) {
+    let _ = with(|p| {
+        p.results = r;
         save(p);
     });
 }

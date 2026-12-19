@@ -259,6 +259,31 @@ impl App {
         self.settings.stats = None;
     }
 
+    /// Qué se abre en el mapa de lo que crea un proceso al terminar.
+    fn results_settings(&mut self, ui: &mut egui::Ui) {
+        let t = self.tokens();
+        ui.add_space(18.0);
+        ui.label(egui::RichText::new("Resultados de los procesos").size(16.0).strong().color(t.text));
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(
+                "Al terminar un proceso, los archivos que ha creado pueden abrirse en el mapa. Las \
+                 nubes de troncos y ramas de las herramientas TLS no se abren solas, porque son \
+                 grandes; con la opción de elegir salen sin marcar.",
+            )
+            .color(t.weak),
+        );
+        ui.add_space(6.0);
+        let mut now = prefs::result_load();
+        let before = now;
+        ui.radio_value(&mut now, prefs::ResultLoad::All, "Abrir todos los resultados");
+        ui.radio_value(&mut now, prefs::ResultLoad::Choose, "Preguntar cuáles abrir");
+        ui.radio_value(&mut now, prefs::ResultLoad::Nothing, "No abrir ninguno (se quedan en disco)");
+        if now != before {
+            prefs::set_result_load(now);
+        }
+    }
+
     /// Las rejillas de transformación y los demás ajustes que sin la aplicación se darían con
     /// variables de entorno.
     fn advanced_settings(&mut self, ui: &mut egui::Ui) {
@@ -530,6 +555,7 @@ impl App {
             ui.label(egui::RichText::new(&self.settings.result).color(theme::brand_text(&t)));
         }
         self.ai_settings(ui);
+        self.results_settings(ui);
         self.advanced_settings(ui);
         if self.settings.confirm {
             let mut answer = None;

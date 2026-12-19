@@ -2144,15 +2144,14 @@ fn loading_the_results_of_a_tool_leaves_the_view_where_it_was() {
     )
     .unwrap();
     let ctx = egui::Context::default();
-    let none = std::collections::HashSet::new();
     // sobre un mapa vacío se encuadra el resultado
     let mut app = App::default();
     app.plan_fit = false;
-    app.load_results(&ctx, vec![result.clone()], &[], &none);
+    app.load_results(&ctx, vec![result.clone()]);
     assert!(app.plan_fit);
     // con algo en el mapa, la vista no se mueve
     app.plan_fit = false;
-    app.load_results(&ctx, vec![result], &[], &none);
+    app.load_results(&ctx, vec![result]);
     assert!(!app.plan_fit);
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -3483,4 +3482,25 @@ fn a_filtered_layer_shows_and_hands_over_only_its_rows() {
     app.write_gpkg_table(0, gpkg.clone(), "montes", hipso_core::gpkg::Put::Replace);
     assert_eq!(hipso_core::gpkg::read_vector(&gpkg, Some("montes")).map(|d| d.features.len()).ok(), Some(2));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn results_include_overwritten_files_but_not_untouched_ones() {
+    let dir = std::env::temp_dir().join(format!("hipso_resultados_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (old, fresh, other) = (dir.join("viejo.geojson"), dir.join("nuevo.geojson"), dir.join("datos.csv"));
+    for f in [&old, &fresh, &other] {
+        std::fs::write(f, "{}").unwrap();
+    }
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options()
+        .write(true)
+        .open(&old)
+        .unwrap()
+        .set_modified(long_ago)
+        .unwrap();
+    let since = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let list = result_files(&[], &[old, fresh.clone(), other], since);
+    assert_eq!(list, vec![fresh]);
+    std::fs::remove_dir_all(&dir).ok();
 }
