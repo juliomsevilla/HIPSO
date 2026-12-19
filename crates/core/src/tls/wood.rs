@@ -35,6 +35,13 @@ pub struct WoodParams {
     /// Altura (m) que debe abarcar una pieza de madera para engordarla: un matorral denso también
     /// tiene madera vertical y, engordado, daría árboles falsos.
     pub stem_span: f32,
+    /// Margen máximo (m) del engorde de la madera vertical: los troncos gruesos escaneados solo por
+    /// fuera tienen una nube de puntos más ancha que la de un brote fino.
+    pub stem_grow_max: f32,
+    /// Fracción del radio del grupo de madera vertical que se suma al engorde.
+    pub stem_grow_k: f32,
+    /// Distancia (m) a la que dos puntos de madera vertical forman el mismo grupo para medir su radio.
+    pub stem_link: f32,
 }
 
 impl Default for WoodParams {
@@ -53,6 +60,9 @@ impl Default for WoodParams {
             stem_grow: 0.06,
             stem_axis: 0.85,
             stem_span: 1.0,
+            stem_grow_max: 0.14,
+            stem_grow_k: 0.8,
+            stem_link: 0.06,
         }
     }
 }
@@ -62,7 +72,29 @@ pub struct Wood {
     pub is_wood: Vec<bool>,
     /// Celdas que dependen del nodo de cada punto.
     pub flow: Vec<f32>,
+    /// Brotes finos de la altura del diámetro normal que, por estar tan cerca de otro tronco, pueden
+    /// haberse fundido con él al engordar la madera.
+    pub at_risk: Vec<AtRisk>,
 }
+
+/// Un brote fino que puede haberse perdido como tronco propio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AtRisk {
+    pub x: f32,
+    pub y: f32,
+    /// Diámetro (m) aproximado a la altura del diámetro normal.
+    pub diameter: f32,
+}
+
+/// Altura (m) del diámetro normal y semiancho de la franja que se mide en torno a ella.
+const DBH_HEIGHT: f32 = 1.3;
+const DBH_BAND: f32 = 0.1;
+/// Un brote cuenta si mide al menos esto (m) de diámetro y hasta `AT_RISK_MAX`.
+const AT_RISK_MIN: f32 = 0.07;
+const AT_RISK_MAX: f32 = 0.20;
+/// Separación (m) entre superficies por debajo de la cual el engorde y la semilla de tls-trees pueden
+/// confundir dos troncos (en las cepas de eucalipto se perdió un brote de 8 cm a 28 cm de otro).
+const AT_RISK_GAP: f32 = 0.30;
 
 /// Menos que esto de componentes de madera son ramas sueltas del suelo o del ruido.
 const MIN_PIECE: usize = 30;
@@ -208,6 +240,7 @@ pub fn wood(pts: &[[f32; 3]], height: &[f32], tree: &KdTree, p: &WoodParams) -> 
         return Wood {
             is_wood: Vec::new(),
             flow: Vec::new(),
+            at_risk: Vec::new(),
         };
     }
 
@@ -339,6 +372,7 @@ pub fn wood(pts: &[[f32; 3]], height: &[f32], tree: &KdTree, p: &WoodParams) -> 
     for i in grown {
         is_wood[i] = true;
     }
+    let mut at_risk = Vec::new();
     if p.stem_grow > p.grow {
         let at: Vec<u32> = (0..n as u32).filter(|&i| is_wood[i as usize]).collect();
         let (piece, _) = components(pts, &is_wood, tree);
@@ -364,13 +398,56 @@ pub fn wood(pts: &[[f32; 3]], height: &[f32], tree: &KdTree, p: &WoodParams) -> 
         for &i in &stem {
             is_stem[i as usize] = true;
         }
+        let (gmax, gk, link) = (p.stem_grow_max, p.stem_grow_k, p.stem_link);
+        let slab = |z: f32| (z / 0.2).floor() as i32;
+        let mut dsu: Vec<u32> = (0..n as u32).collect();
+        fn find(d: &mut [u32], mut x: u32) -> u32 {
+            while d[x as usize] != x {
+                d[x as usize] = d[d[x as usize] as usize];
+                x = d[x as usize];
+            }
+            x
+        }
+        let mut hits = Vec::new();
+        for &i in &stem {
+            tree.within(pts[i as usize], link, &mut hits);
+            for h in &hits {
+                let j = h.1;
+                if is_stem[j as usize] && slab(pts[j as usize][2]) == slab(pts[i as usize][2]) {
+                    let (ri, rj) = (find(&mut dsu, i), find(&mut dsu, j));
+                    if ri != rj {
+                        dsu[ri as usize] = rj;
+                    }
+                }
+            }
+        }
+        let mut bb: std::collections::HashMap<u32, [f32; 4]> = std::collections::HashMap::new();
+        for &i in &stem {
+            let r = find(&mut dsu, i);
+            let q = pts[i as usize];
+            let e = bb.entry(r).or_insert([f32::MAX, f32::MIN, f32::MAX, f32::MIN]);
+            e[0] = e[0].min(q[0]);
+            e[1] = e[1].max(q[0]);
+            e[2] = e[2].min(q[1]);
+            e[3] = e[3].max(q[1]);
+        }
+        at_risk = thin_shoots(pts, height, &stem, tree);
+        let mut gro = vec![0f32; n];
+        let mut reach = p.stem_grow;
+        for &i in &stem {
+            let e = bb[&find(&mut dsu, i)];
+            let rad = 0.5 * ((e[1] - e[0]).powi(2) + (e[3] - e[2]).powi(2)).sqrt();
+            let g = (gk * rad).clamp(p.stem_grow, gmax);
+            gro[i as usize] = g;
+            reach = reach.max(g);
+        }
         let thick: Vec<usize> = (0..n)
             .into_par_iter()
             .filter(|&i| !is_wood[i])
             .filter(|&i| {
                 let mut hits = Vec::new();
-                tree.within(pts[i], p.stem_grow, &mut hits);
-                hits.iter().any(|h| is_stem[h.1 as usize])
+                tree.within(pts[i], reach, &mut hits);
+                hits.iter().any(|h| gro[h.1 as usize] > 0.0 && h.0 <= gro[h.1 as usize].powi(2))
             })
             .collect();
         for i in thick {
@@ -386,5 +463,149 @@ pub fn wood(pts: &[[f32; 3]], height: &[f32], tree: &KdTree, p: &WoodParams) -> 
     Wood {
         is_wood,
         flow: point_flow,
+        at_risk,
+    }
+}
+
+/// Círculo que mejor ajusta (mínimos cuadrados algebraicos) a unos puntos en planta: centro y radio.
+/// Un tronco escaneado por un lado da solo un arco, y un arco casi recto no fija el radio.
+fn fit_circle(m: &[[f32; 2]]) -> Option<([f32; 2], f32)> {
+    let n = m.len() as f64;
+    let (mx, my) = (
+        m.iter().map(|q| f64::from(q[0])).sum::<f64>() / n,
+        m.iter().map(|q| f64::from(q[1])).sum::<f64>() / n,
+    );
+    let (mut sxx, mut sxy, mut syy) = (0.0, 0.0, 0.0);
+    let (mut sxz, mut syz, mut sz) = (0.0, 0.0, 0.0);
+    for q in m {
+        let (x, y) = (f64::from(q[0]) - mx, f64::from(q[1]) - my);
+        let z = x * x + y * y;
+        sxx += x * x;
+        sxy += x * y;
+        syy += y * y;
+        sxz += x * z;
+        syz += y * z;
+        sz += z;
+    }
+    // x² + y² = a·x + b·y + c con los puntos centrados (sus sumas de x y de y son cero)
+    let det = sxx * syy - sxy * sxy;
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let a = (sxz * syy - syz * sxy) / det;
+    let b = (syz * sxx - sxz * sxy) / det;
+    let c = sz / n;
+    let r2 = c + 0.25 * (a * a + b * b);
+    if r2 <= 0.0 {
+        return None;
+    }
+    Some((
+        [(mx + 0.5 * a) as f32, (my + 0.5 * b) as f32],
+        r2.sqrt() as f32,
+    ))
+}
+
+/// Brotes de entre 7 y 20 cm de diámetro a 1,3 m cuya separación de otro tronco es menor que lo que
+/// engordan los dos: tras engordar la madera pueden quedar fundidos con él y dejar de dar una
+/// semilla propia. La madera vale igual; el aviso es para que se mire el brote.
+fn thin_shoots(
+    pts: &[[f32; 3]],
+    height: &[f32],
+    stem: &[u32],
+    tree: &KdTree,
+) -> Vec<AtRisk> {
+    const GROUP_LINK: f32 = 0.04;
+    const MIN_POINTS: usize = 20;
+    let band: Vec<u32> = stem
+        .iter()
+        .copied()
+        .filter(|&i| (height[i as usize] - DBH_HEIGHT).abs() <= DBH_BAND)
+        .collect();
+    let mut group: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+    for (k, &i) in band.iter().enumerate() {
+        group.insert(i, k as u32);
+    }
+    let mut dsu: Vec<u32> = (0..band.len() as u32).collect();
+    fn find(d: &mut [u32], mut x: u32) -> u32 {
+        while d[x as usize] != x {
+            d[x as usize] = d[d[x as usize] as usize];
+            x = d[x as usize];
+        }
+        x
+    }
+    let mut hits = Vec::new();
+    for (k, &i) in band.iter().enumerate() {
+        tree.within(pts[i as usize], GROUP_LINK, &mut hits);
+        for h in &hits {
+            if let Some(&j) = group.get(&h.1) {
+                let (a, b) = (find(&mut dsu, k as u32), find(&mut dsu, j));
+                if a != b {
+                    dsu[a as usize] = b;
+                }
+            }
+        }
+    }
+    let mut members: std::collections::HashMap<u32, Vec<[f32; 2]>> =
+        std::collections::HashMap::new();
+    for (k, &i) in band.iter().enumerate() {
+        let q = pts[i as usize];
+        members
+            .entry(find(&mut dsu, k as u32))
+            .or_default()
+            .push([q[0], q[1]]);
+    }
+    // centro, radio y engorde de cada grupo, con el círculo que mejor ajusta a sus puntos
+    let groups: Vec<([f32; 2], f32)> = members
+        .values()
+        .filter(|m| m.len() >= MIN_POINTS)
+        .filter_map(|m| {
+            let (c, radius) = fit_circle(m)?;
+            Some((c, radius))
+        })
+        .collect();
+    let mut out: Vec<AtRisk> = Vec::new();
+    for (a, &(ca, ra)) in groups.iter().enumerate() {
+        let diameter = 2.0 * ra;
+        if !(AT_RISK_MIN..=AT_RISK_MAX).contains(&diameter) {
+            continue;
+        }
+        let close = groups.iter().enumerate().any(|(b, &(cb, rb))| {
+            let gap = (ca[0] - cb[0]).hypot(ca[1] - cb[1]) - ra - rb;
+            b != a && gap < AT_RISK_GAP
+        });
+        if close {
+            out.push(AtRisk {
+                x: ca[0],
+                y: ca[1],
+                diameter,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn circle_fit_recovers_radius_from_a_partial_arc() {
+        let (cx, cy, r) = (3.0f32, -2.0f32, 0.04f32);
+        let arc: Vec<[f32; 2]> = (0..40)
+            .map(|k| {
+                let t = (k as f32 / 39.0) * std::f32::consts::PI;
+                [cx + r * t.cos(), cy + r * t.sin()]
+            })
+            .collect();
+        let (c, radius) = fit_circle(&arc).expect("fit");
+        assert!((radius - r).abs() < 0.002, "radio {radius}");
+        assert!((c[0] - cx).abs() < 0.002 && (c[1] - cy).abs() < 0.002);
+    }
+
+    #[test]
+    fn straight_line_has_no_circle() {
+        let line: Vec<[f32; 2]> = (0..30).map(|k| [k as f32 * 0.01, 0.0]).collect();
+        assert!(fit_circle(&line).is_none());
     }
 }

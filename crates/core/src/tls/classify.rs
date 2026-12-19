@@ -118,7 +118,7 @@ fn tiles(pts: &[[f32; 3]], cand: &[u32]) -> BTreeMap<(i32, i32), Vec<(u32, bool)
 fn classify_cloud(
     cloud: &Cloud,
     job: &TlsClassifyJob,
-) -> Result<(Vec<u8>, Vec<f32>, GroundSource)> {
+) -> Result<(Vec<u8>, Vec<f32>, GroundSource, Vec<[f64; 3]>)> {
     let m = cloud.pts.len();
 
     let classes: &[u8] = if job.keep_ground { &cloud.class } else { &[] };
@@ -148,6 +148,7 @@ fn classify_cloud(
         })
         .collect();
     let mut class = vec![UNCLASSIFIED; m];
+    let mut at_risk: Vec<[f64; 3]> = Vec::new();
     let mut candidates: Vec<u32> = Vec::new();
     for i in 0..m {
         if ground_result.noise[i] {
@@ -166,7 +167,7 @@ fn classify_cloud(
         tiles.sort_by_key(|(key, list)| (std::cmp::Reverse(list.len()), **key));
         // la semilla sale de la posición de la tesela y no de su orden, para que una misma tesela dé
         // lo mismo dentro de cualquier tesela mayor
-        let one = |key: &(i32, i32), list: &Vec<(u32, bool)>| -> Vec<(u32, u8)> {
+        let one = |key: &(i32, i32), list: &Vec<(u32, bool)>| -> (Vec<(u32, u8)>, Vec<[f64; 3]>) {
             let n = (i64::from(key.0) << 32) ^ i64::from(key.1);
             let local: Vec<[f32; 3]> = list.iter().map(|(i, _)| cloud.pts[*i as usize]).collect();
             let kept = reduce(&local, voxel, 0.10, n as u64);
@@ -191,7 +192,18 @@ fn classify_cloud(
                 };
                 out.push((*i, c));
             }
-            out
+            let risk = w
+                .at_risk
+                .iter()
+                .map(|r| {
+                    [
+                        f64::from(r.x) + cloud.min[0],
+                        f64::from(r.y) + cloud.min[1],
+                        f64::from(r.diameter),
+                    ]
+                })
+                .collect();
+            (out, risk)
         };
         // el camino más corto es secuencial: varias teselas a la vez ocupan los demás núcleos, con la
         // memoria acotada a unas pocas teselas
@@ -207,15 +219,18 @@ fn classify_cloud(
         groups.push(&tiles[from..]);
         for group in groups {
             crate::check_cancel()?;
-            let done: Vec<Vec<(u32, u8)>> =
+            let done: Vec<(Vec<(u32, u8)>, Vec<[f64; 3]>)> =
                 group.par_iter().map(|(key, list)| one(key, list)).collect();
-            for (i, c) in done.into_iter().flatten() {
-                class[i as usize] = c;
+            for (classes, risk) in done {
+                for (i, c) in classes {
+                    class[i as usize] = c;
+                }
+                at_risk.extend(risk);
             }
         }
     }
 
-    Ok((class, height, ground_result.source))
+    Ok((class, height, ground_result.source, at_risk))
 }
 
 pub fn run(job: &TlsClassifyJob) -> Result<String> {
@@ -296,12 +311,14 @@ pub fn run(job: &TlsClassifyJob) -> Result<String> {
     let mut class = vec![0u8; total];
     let mut height = vec![f32::NAN; total];
     let mut source = GroundSource::Classified;
+    let mut at_risk: Vec<[f64; 3]> = Vec::new();
     for t in spool.tiles() {
         crate::check_cancel()?;
         let loaded = spool.load(t)?;
         let cloud = load_cloud(&loaded, min);
         drop(loaded);
-        let (c, h, src) = classify_cloud(&cloud, job)?;
+        let (c, h, src, risk) = classify_cloud(&cloud, job)?;
+        at_risk.extend(risk);
         source = match (source, src) {
             (GroundSource::Assumed, _) | (_, GroundSource::Assumed) => GroundSource::Assumed,
             (GroundSource::Filtered, _) | (_, GroundSource::Filtered) => GroundSource::Filtered,
@@ -390,5 +407,30 @@ pub fn run(job: &TlsClassifyJob) -> Result<String> {
         ));
     }
     text.push_str(&format!(": {}", Path::new(&job.output).display()));
+    // la franja de solape repite un brote en dos teselas
+    at_risk.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    let mut shown: Vec<[f64; 3]> = Vec::new();
+    for r in at_risk {
+        if !shown
+            .iter()
+            .any(|s| (s[0] - r[0]).hypot(s[1] - r[1]) < 0.15)
+        {
+            shown.push(r);
+        }
+    }
+    if !job.ground_only && !shown.is_empty() {
+        text.push_str(&format!(
+            "\nAviso: {} brotes finos (de 7 a 20 cm a 1,3 m) están tan cerca de otro tronco que pueden haberse fundido con él y no salir como árbol propio en tls-trees; x, y y diámetro aproximado (cm):",
+            shown.len()
+        ));
+        for r in shown {
+            text.push_str(&format!(
+                "\n  {:.2} {:.2} {:.0}",
+                r[0],
+                r[1],
+                r[2] * 100.0
+            ));
+        }
+    }
     Ok(text)
 }
